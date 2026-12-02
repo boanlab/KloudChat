@@ -796,43 +796,66 @@ export function Composer({
   const [recording, setRecording] = useState(false)
   const [transcribing, setTranscribing] = useState(false)
   const recorder = useRef<WavRecorder | null>(null)
+  /** This recording's pieces: text heard so far, and the chain that puts each in the box in order. */
+  const dictation = useRef<{ heard: string[]; done: Promise<void>; failed: boolean } | null>(null)
   const canRecord =
     dictationEnabled && typeof AudioContext !== 'undefined' && Boolean(navigator.mediaDevices)
+  /** Sends a piece now; its text joins the box after the pieces before it. */
+  const transcribePiece = (blob: Blob) => {
+    const current = dictation.current
+    if (!current) return
+    // What was heard primes Whisper's vocabulary, else the last answer; no language is pinned.
+    const lastAnswer = [...(session?.messages ?? [])]
+      .reverse()
+      .find((m) => m.role === 'assistant' && m.content?.trim())
+    const prompt = current.heard.length
+      ? current.heard.join(' ').slice(-300)
+      : lastAnswer?.content.replace(/\s+/g, ' ').slice(0, 300)
+    const request = transcriptionsApi.transcribe(blob, 'speech.wav', { prompt })
+    current.done = current.done.then(async () => {
+      try {
+        const { text } = await request
+        if (!text) return
+        current.heard.push(text)
+        setValue((v) => (v.trim() ? `${v.replace(/\s+$/, '')} ${text}` : text))
+      } catch (err) {
+        if (current.failed) return
+        current.failed = true
+        setChatError(errorMessage(err, t('받아쓰지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      }
+    })
+  }
   const stopRecording = async (): Promise<string> => {
     const active = recorder.current
-    if (!active) return ''
+    const current = dictation.current
+    if (!active || !current) return ''
     recorder.current = null
     setRecording(false)
     setTranscribing(true)
     try {
       const blob = await active.stop()
       // 16 kHz 16-bit mono = 32,000 bytes/s; under 0.3 s is a key tap, not speech.
-      if (blob.size <= 44 + 32_000 * 0.3) return ''
-      // The last answer primes Whisper's vocabulary; no language is pinned.
-      const lastAnswer = [...(session?.messages ?? [])]
-        .reverse()
-        .find((m) => m.role === 'assistant' && m.content?.trim())
-      const { text } = await transcriptionsApi.transcribe(blob, 'speech.wav', {
-        prompt: lastAnswer?.content.replace(/\s+/g, ' ').slice(0, 300),
-      })
-      if (text) {
-        setValue((v) => (v.trim() ? `${v.replace(/\s+$/, '')} ${text}` : text))
-        requestAnimationFrame(() => ref.current?.focus())
-      }
-      return text ?? ''
-    } catch (err) {
-      setChatError(errorMessage(err, t('받아쓰지 못했습니다. 잠시 뒤 다시 시도하세요.')))
-      return ''
+      if (blob && blob.size > 44 + 32_000 * 0.3) transcribePiece(blob)
+      await current.done
+      if (current.heard.length) requestAnimationFrame(() => ref.current?.focus())
+      return current.heard.join(' ')
     } finally {
+      dictation.current = null
       setTranscribing(false)
     }
   }
-  const startRecording = async () => {
+  /** `handsFree`: the recording ends itself when the speaker stops (not for push to talk). */
+  const startRecording = async (handsFree = true) => {
     setChatError(null)
+    dictation.current = { heard: [], done: Promise.resolve(), failed: false }
     try {
-      recorder.current = await startWavRecording()
+      recorder.current = await startWavRecording({
+        onPiece: transcribePiece,
+        onEnd: handsFree ? () => void stopRecording() : undefined,
+      })
       setRecording(true)
     } catch {
+      dictation.current = null
       setChatError(t('마이크를 쓸 수 없습니다. 브라우저의 마이크 권한을 확인해 주세요.'))
     }
   }
@@ -845,7 +868,7 @@ export function Composer({
     e.preventDefault()
     if (e.repeat || recorder.current) return true
     pushToTalk.current = true
-    void startRecording()
+    void startRecording(false)
     return true
   }
   const releaseToTalk = (e: { key: string; preventDefault: () => void }) => {
