@@ -2469,9 +2469,10 @@ export function Composer({
         if (e.detail === 0) void (recorder.current ? stopRecording() : startRecording())
       }}
       className={cn(
-        'grid size-11 shrink-0 touch-none select-none place-items-center rounded-full transition-[transform,background-color] [-webkit-touch-callout:none]',
+        // The send button's size and shape: the root font already makes it a full touch target on a phone.
+        'grid size-9 shrink-0 touch-none select-none place-items-center rounded-full transition-colors [-webkit-touch-callout:none]',
         recording ? 'bg-danger text-white' : 'bg-accent text-accent-fg',
-        holding && 'scale-110',
+        holding && 'ring-4 ring-danger/25',
       )}
       aria-label={recording ? t('녹음 끝내기') : t('말로 쓰기')}
       aria-pressed={recording}
@@ -2479,9 +2480,9 @@ export function Composer({
       title={t('누르고 있는 동안 말하고, 손을 떼면 받아 적습니다. 짧게 누르면 다시 누를 때까지 듣습니다')}
     >
       {transcribing ? (
-        <Loader2 size={20} className="animate-spin" />
+        <Loader2 size={16} className="animate-spin" />
       ) : (
-        <Mic size={20} className={recording && !holding ? 'animate-pulse' : undefined} />
+        <Mic size={16} className={recording && !holding ? 'animate-pulse' : undefined} />
       )}
     </button>
   )

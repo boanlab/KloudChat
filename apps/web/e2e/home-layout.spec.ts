@@ -54,6 +54,30 @@ test('a chip × is at least 24px square', { tag: '@phone' }, async ({ page }, in
   expect(unexpected).toEqual([])
 })
 
+test('on a phone every surface chip shows, wrapped and centred', { tag: '@phone' }, async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { unexpected } = await composerFixture(page, info)
+  await page.goto('/')
+  const all = chips(page)
+  await expect(all.first()).toBeVisible()
+  const boxes = await all.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+  expect(boxes.length).toBeGreaterThan(3)
+  for (const box of boxes) {
+    expect(box.left).toBeGreaterThanOrEqual(0)
+    expect(box.right).toBeLessThanOrEqual(390)
+  }
+  // More than one row, each centred.
+  const rows = [...new Set(boxes.map((box) => Math.round(box.top)))]
+  expect(rows.length).toBeGreaterThan(1)
+  for (const top of rows) {
+    const row = boxes.filter((box) => Math.round(box.top) === top)
+    const left = Math.min(...row.map((box) => box.left))
+    const right = 390 - Math.max(...row.map((box) => box.right))
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(2)
+  }
+  expect(unexpected).toEqual([])
+})
+
 for (const [name, viewport] of [
   ['200% zoom', { width: 640, height: 450 }],
   ['a phone on its side', { width: 844, height: 390 }],

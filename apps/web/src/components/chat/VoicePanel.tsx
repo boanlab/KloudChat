@@ -423,9 +423,7 @@ export function VoicePanel({
           }
         }}
         className={cn(
-          // On a phone: a full-width row of its own at the bottom, in thumb's reach.
           'flex h-9 touch-none select-none items-center gap-1.5 rounded-control border px-2.5 text-sm transition-colors [-webkit-touch-callout:none] disabled:opacity-50',
-          'phone:order-last phone:h-12 phone:w-full phone:justify-center phone:text-base',
           holding || crowded >= 2
             ? 'border-accent bg-accent-soft text-accent'
             : 'border-line text-muted hover:bg-elevated hover:text-fg',
