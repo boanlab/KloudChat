@@ -174,7 +174,8 @@ test('말은 들렸는데 글이 비면 오류가 아니라 안내를 보이고,
   const panel = page.getByTestId('voice-panel')
   const heard = page.getByTestId('voice-heard')
   await expect(page.getByTestId('voice-status')).toHaveText('듣고 있습니다. 말씀하세요')
-  await expect(heard).toHaveText('말씀하시면 여기에 받아쓴 글이 보입니다.')
+  // Nothing heard yet: no hint line under the status.
+  await expect(heard).toHaveCount(0)
 
   const talk = () => page.evaluate(() => (window as unknown as { __talk: (ms: number) => void }).__talk(1500))
   await talk()
