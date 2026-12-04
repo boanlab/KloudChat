@@ -307,12 +307,12 @@ export function VoicePanel({
   }
 
   const status: Record<Phase, string> = {
-    starting: t('마이크를 준비하는 중…'),
-    listening: t('듣고 있습니다. 말씀하세요'),
+    starting: t('마이크 준비 중…'),
+    listening: t('듣고 있습니다'),
     hearing: t('말씀을 듣는 중…'),
     transcribing: t('받아쓰는 중…'),
     thinking: t('답을 쓰는 중…'),
-    speaking: t('읽어 드리는 중. 말씀하시면 멈춥니다'),
+    speaking: t('읽어 드리는 중…'),
     blocked:
       micIssue === 'missing'
         ? t('마이크를 찾지 못했습니다. 마이크 연결을 확인해 주세요.')

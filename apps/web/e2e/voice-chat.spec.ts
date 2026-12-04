@@ -123,7 +123,7 @@ test('말하면 질문이 되고, 답은 문장마다 읽어 준다', async ({ p
   await page.getByTestId('voice-chat-button').click()
   const panel = page.getByTestId('voice-panel')
   await expect(panel).toBeVisible()
-  await expect(page.getByTestId('voice-status')).toHaveText('듣고 있습니다. 말씀하세요')
+  await expect(page.getByTestId('voice-status')).toHaveText('듣고 있습니다')
 
   await page.evaluate(() => (window as unknown as { __talk: (ms: number) => void }).__talk(1500))
 
@@ -173,7 +173,7 @@ test('말은 들렸는데 글이 비면 오류가 아니라 안내를 보이고,
   await page.getByTestId('voice-chat-button').click()
   const panel = page.getByTestId('voice-panel')
   const heard = page.getByTestId('voice-heard')
-  await expect(page.getByTestId('voice-status')).toHaveText('듣고 있습니다. 말씀하세요')
+  await expect(page.getByTestId('voice-status')).toHaveText('듣고 있습니다')
   // Nothing heard yet: no hint line under the status.
   await expect(heard).toHaveCount(0)
 
@@ -217,7 +217,7 @@ test('마침표 없는 긴 문단도 요청 길이 안으로 잘라 끝까지 �
   })
   await page.goto('/new/chat')
   await page.getByTestId('voice-chat-button').click()
-  await expect(page.getByTestId('voice-status')).toHaveText('듣고 있습니다. 말씀하세요')
+  await expect(page.getByTestId('voice-status')).toHaveText('듣고 있습니다')
   await page.evaluate(() => (window as unknown as { __talk: (ms: number) => void }).__talk(1500))
   await expect.poll(() => sends.length, { timeout: 15_000 }).toBe(1)
   await expect.poll(() => speaks.some((s) => s.text === '마지막 문단입니다.'), { timeout: 15_000 }).toBe(true)
