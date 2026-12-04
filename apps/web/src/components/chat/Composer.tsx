@@ -83,6 +83,8 @@ const GATEWAY_NOTICE =
 
 /** The prompt box grows to this height, then scrolls. */
 const COMPOSER_MAX_PX = 280
+/** A press on the phone's mic held this long is push to talk; shorter is a tap. */
+const HOLD_MS = 300
 // Chip ×: a 24px target that keeps the chip's height.
 const chipRemove = '-my-1 -mr-1 grid size-6 shrink-0 place-items-center rounded-control text-faint hover:text-fg'
 
@@ -881,6 +883,43 @@ export function Composer({
     // Fills the box; never sends.
     void stopRecording()
     return true
+  }
+  // The phone's space bar: the mic in the send button's place. Held, it records until let go and fills the
+  // box (never sends); a tap starts a recording that a second tap ends.
+  const [holding, setHolding] = useState(false)
+  const press = useRef<{ opening: Promise<void> | null; held: boolean; stopOnUp: boolean;
+    timer: ReturnType<typeof setTimeout> | null }>({ opening: null, held: false, stopOnUp: false, timer: null })
+  const pressMic = () => {
+    if (transcribing) return
+    const current = press.current
+    // Already listening (or opening): this press ends it.
+    if (recorder.current || current.opening) {
+      current.stopOnUp = true
+      return
+    }
+    current.stopOnUp = false
+    current.held = false
+    const opening = startRecording().finally(() => {
+      if (current.opening === opening) current.opening = null
+    })
+    current.opening = opening
+    // Held past a tap: let go to finish.
+    current.timer = setTimeout(() => {
+      current.timer = null
+      current.held = true
+      setHolding(true)
+    }, HOLD_MS)
+  }
+  const releaseMic = () => {
+    const current = press.current
+    if (current.timer) clearTimeout(current.timer)
+    current.timer = null
+    setHolding(false)
+    if (!current.stopOnUp && !current.held) return
+    current.stopOnUp = false
+    current.held = false
+    // Let go before the microphone opened (the permission prompt): finish once it has.
+    void (current.opening ?? Promise.resolve()).then(() => stopRecordingRef.current())
   }
   // Cmd/Ctrl+Shift+M toggles the mic; unlike push-to-talk it waits for send.
   useEffect(() => {
@@ -2386,7 +2425,10 @@ export function Composer({
       </div>
     </Dropdown>
   )
-  const micButton = canRecord && (!phone || recording || transcribing) && (
+  /** On a phone with nothing to send, the send button's place holds the microphone. */
+  const micInSendSlot = phone && canRecord && !voiceMode && !streaming && !editing &&
+    !value.trim() && !pasted.length
+  const micButton = canRecord && (!phone || recording || transcribing) && !micInSendSlot && (
     <button
       onClick={() => void (recording ? stopRecording() : startRecording())}
       disabled={transcribing}
@@ -2406,6 +2448,41 @@ export function Composer({
         <Loader2 size={16} className="animate-spin" />
       ) : (
         <Mic size={16} className={recording ? 'animate-pulse' : undefined} />
+      )}
+    </button>
+  )
+  const holdMicButton = micInSendSlot && (
+    <button
+      type="button"
+      disabled={transcribing}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        pressMic()
+      }}
+      onPointerUp={releaseMic}
+      onPointerCancel={releaseMic}
+      // A long press opens no menu or selection.
+      onContextMenu={(e) => e.preventDefault()}
+      // Keyboard and screen readers: a click toggles.
+      onClick={(e) => {
+        if (e.detail === 0) void (recorder.current ? stopRecording() : startRecording())
+      }}
+      className={cn(
+        // The send button's size and shape: the root font already makes it a full touch target on a phone.
+        'grid size-9 shrink-0 touch-none select-none place-items-center rounded-full transition-colors [-webkit-touch-callout:none]',
+        recording ? 'bg-danger text-white' : 'bg-accent text-accent-fg',
+        holding && 'ring-4 ring-danger/25',
+      )}
+      aria-label={recording ? t('녹음 끝내기') : t('말로 쓰기')}
+      aria-pressed={recording}
+      data-testid="phone-mic"
+      title={t('누르고 있는 동안 말하고, 손을 떼면 받아 적습니다. 짧게 누르면 다시 누를 때까지 듣습니다')}
+    >
+      {transcribing ? (
+        <Loader2 size={16} className="animate-spin" />
+      ) : (
+        <Mic size={16} className={recording && !holding ? 'animate-pulse' : undefined} />
       )}
     </button>
   )
@@ -2939,6 +3016,10 @@ export function Composer({
             placeholder={
               recording && pushToTalk.current
                 ? t('듣고 있습니다. 스페이스를 떼면 받아 적습니다')
+                : recording && holding
+                  ? t('떼면 받아 적습니다')
+                : recording && micInSendSlot
+                  ? t('다시 누르면 끝냅니다')
                 : transcribing
                   ? t('받아쓰는 중…')
                   : editSource
@@ -2962,7 +3043,7 @@ export function Composer({
             )}
           />
           {phone && micButton}
-          {phone && sendButton}
+          {phone && (holdMicButton || sendButton)}
         </div>
 
         {!isMedia && (

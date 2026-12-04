@@ -1,4 +1,4 @@
-import { AudioLines, Hand, Loader2, Mic, X } from 'lucide-react'
+import { AudioLines, ChevronDown, Hand, Loader2, Mic, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, errorMessage, speakApi, transcriptionsApi } from '@/lib/api'
 import { micFailure } from '@/lib/wavRecorder'
@@ -7,6 +7,7 @@ import { getPlayer, panelArrived, panelLeft, resetTurn, session, setVoiceMode, s
 import { VOICE_KEY, VOICE_TONE } from '@/lib/voices'
 import { isStray, wavSeconds } from '@/lib/whisperStray'
 import { cn } from '@/lib/utils'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useStore } from '@/store/useStore'
 import { useT } from '@/lib/useT'
 
@@ -50,6 +51,8 @@ export function VoicePanel({
   const [phase, setPhase] = useState<Phase>(session.turn ? 'thinking' : 'starting')
   const [heard, setHeard] = useState('')
   const [holding, setHolding] = useState(false)
+  // A phone stacks the panel in two lines: what is happening, then the controls.
+  const phone = useMediaQuery('(pointer: coarse) and (max-width: 64rem), (max-width: 40rem)')
   /** Why the microphone is not open, when it is not. */
   const [micIssue, setMicIssue] = useState<'denied' | 'missing' | 'failed'>('denied')
   /** Whisper gave back nothing: once is a mumble, three in a row is a microphone too far away. */
@@ -335,123 +338,141 @@ export function VoicePanel({
         ? t('잘 들리지 않습니다. 마이크 가까이에서 말씀하세요.')
         : empties > 0
           ? t('말씀은 들렸지만 글로 옮기지 못했습니다. 다시 말씀해 주세요.')
-          : t('말씀하시면 여기에 받아쓴 글이 보입니다.'))
+          : '')
 
+  const endButton = (
+    <button
+      type="button"
+      onClick={() => setVoiceMode(false)}
+      aria-label={t('음성 대화 끝내기')}
+      data-testid="voice-end"
+      className="grid size-9 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-fg"
+    >
+      <X size={16} />
+    </button>
+  )
   return (
     <div
       className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5"
       data-testid="voice-panel"
       data-phase={phase}
     >
-      <span
-        className={cn(
-          'grid size-9 shrink-0 place-items-center rounded-full',
-          phase === 'blocked' ? 'bg-elevated text-muted' : 'bg-accent-soft text-accent',
-        )}
-        aria-hidden
-      >
-        {phase === 'transcribing' || phase === 'thinking' || phase === 'starting' ? (
-          <Loader2 size={16} className="animate-spin" />
-        ) : (
-          <AudioLines size={16} className={phase === 'speaking' || phase === 'hearing' ? 'animate-pulse' : undefined} />
-        )}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p
-          role={phase === 'blocked' ? 'alert' : 'status'}
-          aria-live={phase === 'blocked' ? 'assertive' : 'polite'}
-          className="text-sm font-medium"
-          data-testid="voice-status"
+      <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+        <span
+          className={cn(
+            'grid size-9 shrink-0 place-items-center rounded-full',
+            phase === 'blocked' ? 'bg-elevated text-muted' : 'bg-accent-soft text-accent',
+          )}
+          aria-hidden
         >
-          {status[phase]}
-        </p>
-        <p className="truncate text-xs text-muted" data-testid="voice-heard">
-          {line}
-        </p>
+          {phase === 'transcribing' || phase === 'thinking' || phase === 'starting' ? (
+            <Loader2 size={16} className="animate-spin" />
+          ) : (
+            <AudioLines size={16} className={phase === 'speaking' || phase === 'hearing' ? 'animate-pulse' : undefined} />
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p
+            role={phase === 'blocked' ? 'alert' : 'status'}
+            aria-live={phase === 'blocked' ? 'assertive' : 'polite'}
+            className="break-keep text-sm font-medium"
+            data-testid="voice-status"
+          >
+            {status[phase]}
+          </p>
+          {line && (
+            <p className="break-keep text-xs text-muted" data-testid="voice-heard">
+              {line}
+            </p>
+          )}
+        </div>
+        <span className="flex h-6 w-3 shrink-0 items-end" aria-hidden>
+          <span ref={level} className="block h-full w-1.5 origin-bottom rounded-full bg-accent transition-transform" style={{ transform: 'scaleY(0.12)' }} />
+        </span>
+        {phone && endButton}
       </div>
-      <span className="flex h-6 w-3 shrink-0 items-end" aria-hidden>
-        <span ref={level} className="block h-full w-1.5 origin-bottom rounded-full bg-accent transition-transform" style={{ transform: 'scaleY(0.12)' }} />
-      </span>
-      {voices.length > 1 && (
-        <select
-          value={voice}
-          onChange={(e) => pick(e.target.value)}
-          aria-label={t('목소리')}
-          className="h-9 max-w-[9rem] rounded-control border border-line bg-surface px-2 text-sm"
-        >
-          {voices.map((v) => (
-            <option key={v} value={v}>
-              {v}
-              {VOICE_TONE[v] ? ` · ${t(VOICE_TONE[v])}` : ''}
-            </option>
-          ))}
-        </select>
-      )}
-      <button
-        type="button"
-        disabled={phase === 'blocked' || phase === 'starting' || phase === 'hidden'}
-        aria-pressed={holding}
-        aria-label={t('누르고 있는 동안 말하기')}
-        title={t('소리로 알아듣기 어려우면 누른 채로 말하세요')}
-        data-testid="voice-hold"
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId)
-          setHolding(true)
-          listener.current?.holdStart()
-        }}
-        onPointerUp={() => {
-          setHolding(false)
-          listener.current?.holdEnd()
-        }}
-        onPointerCancel={() => {
-          setHolding(false)
-          listener.current?.holdEnd()
-        }}
-        onKeyDown={(e) => {
-          if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-            e.preventDefault()
-            setHolding(true)
-            listener.current?.holdStart()
-          }
-        }}
-        onKeyUp={(e) => {
-          if (e.key === ' ' || e.key === 'Enter') {
-            setHolding(false)
-            listener.current?.holdEnd()
-          }
-        }}
-        className={cn(
-          'flex h-9 touch-none select-none items-center gap-1.5 rounded-control border px-2.5 text-sm transition-colors disabled:opacity-50',
-          holding || crowded >= 2
-            ? 'border-accent bg-accent-soft text-accent'
-            : 'border-line text-muted hover:bg-elevated hover:text-fg',
+      <div className="flex items-center gap-2 phone:w-full">
+        {voices.length > 1 && (
+          <label className="relative flex h-9 shrink-0 items-center gap-1 rounded-control border border-line bg-surface px-2.5 text-sm focus-within:ring-2 focus-within:ring-accent/40">
+            {/* Closed it shows the name only, so nothing is cut; the list keeps each voice's tone. */}
+            <span className="text-muted">{t('목소리')}</span>
+            <span className="font-medium">{voice}</span>
+            <ChevronDown size={14} className="text-muted" aria-hidden />
+            <select
+              value={voice}
+              onChange={(e) => pick(e.target.value)}
+              aria-label={t('목소리')}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            >
+              {voices.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                  {VOICE_TONE[v] ? ` · ${t(VOICE_TONE[v])}` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
-      >
-        {holding ? <Mic size={14} /> : <Hand size={14} />}
-        {t('누르고 말하기')}
-      </button>
-      {(phase === 'blocked' || phase === 'hidden') && (
         <button
           type="button"
-          onClick={() => {
-            close()
-            open()
+          disabled={phase === 'blocked' || phase === 'starting' || phase === 'hidden'}
+          aria-pressed={holding}
+          aria-label={t('누르고 있는 동안 말하기')}
+          title={t('소리로 알아듣기 어려우면 누른 채로 말하세요')}
+          data-testid="voice-hold"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            setHolding(true)
+            listener.current?.holdStart()
           }}
-          data-testid="voice-retry"
-          className="h-9 shrink-0 rounded-control border border-line px-2.5 text-sm text-muted transition-colors hover:bg-elevated hover:text-fg"
+          onPointerUp={() => {
+            setHolding(false)
+            listener.current?.holdEnd()
+          }}
+          onPointerCancel={() => {
+            setHolding(false)
+            listener.current?.holdEnd()
+          }}
+          // A long press opens no menu or selection.
+          onContextMenu={(e) => e.preventDefault()}
+          onKeyDown={(e) => {
+            if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+              e.preventDefault()
+              setHolding(true)
+              listener.current?.holdStart()
+            }
+          }}
+          onKeyUp={(e) => {
+            if (e.key === ' ' || e.key === 'Enter') {
+              setHolding(false)
+              listener.current?.holdEnd()
+            }
+          }}
+          className={cn(
+            'flex h-9 touch-none select-none items-center gap-1.5 rounded-control border px-2.5 text-sm transition-colors [-webkit-touch-callout:none] disabled:opacity-50',
+            holding || crowded >= 2
+              ? 'border-accent bg-accent-soft text-accent'
+              : 'border-line text-muted hover:bg-elevated hover:text-fg',
+          )}
         >
-          {t('다시 시도')}
+          {holding ? <Mic size={14} /> : <Hand size={14} />}
+          {t('누르고 말하기')}
         </button>
-      )}
-      <button
-        type="button"
-        onClick={() => setVoiceMode(false)}
-        aria-label={t('음성 대화 끝내기')}
-        data-testid="voice-end"
-        className="grid size-9 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-fg"
-      >
-        <X size={16} />
-      </button>
+        {(phase === 'blocked' || phase === 'hidden') && (
+          <button
+            type="button"
+            onClick={() => {
+              close()
+              open()
+            }}
+            data-testid="voice-retry"
+            className="h-9 shrink-0 rounded-control border border-line px-2.5 text-sm text-muted transition-colors hover:bg-elevated hover:text-fg"
+          >
+            {t('다시 시도')}
+          </button>
+        )}
+        {!phone && endButton}
+      </div>
     </div>
   )
 }
