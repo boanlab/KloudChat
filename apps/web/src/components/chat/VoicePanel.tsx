@@ -407,6 +407,8 @@ export function VoicePanel({
           setHolding(false)
           listener.current?.holdEnd()
         }}
+        // A long press opens no menu or selection.
+        onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => {
           if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
             e.preventDefault()
@@ -421,14 +423,16 @@ export function VoicePanel({
           }
         }}
         className={cn(
-          'flex h-9 touch-none select-none items-center gap-1.5 rounded-control border px-2.5 text-sm transition-colors disabled:opacity-50',
+          // On a phone: a full-width row of its own at the bottom, in thumb's reach.
+          'flex h-9 touch-none select-none items-center gap-1.5 rounded-control border px-2.5 text-sm transition-colors [-webkit-touch-callout:none] disabled:opacity-50',
+          'phone:order-last phone:h-12 phone:w-full phone:justify-center phone:text-base',
           holding || crowded >= 2
             ? 'border-accent bg-accent-soft text-accent'
             : 'border-line text-muted hover:bg-elevated hover:text-fg',
         )}
       >
         {holding ? <Mic size={14} /> : <Hand size={14} />}
-        {t('누르고 말하기')}
+        {holding ? t('손을 떼면 보냅니다') : t('누르고 말하기')}
       </button>
       {(phase === 'blocked' || phase === 'hidden') && (
         <button

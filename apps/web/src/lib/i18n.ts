@@ -2672,6 +2672,10 @@ const EN: Record<string, string> = {
   '누르면 녹음을 끝내고 받아씁니다': 'Press to stop and transcribe',
   '마이크로 말하면 글로 받아 적습니다. 보내기 전에 고칠 수 있습니다': 'Speak and it is typed for you; edit before sending',
   '듣고 있습니다. 스페이스를 떼면 받아 적습니다': 'Listening. Release Space to type it in',
+  '떼면 받아 적습니다': 'Let go to type it in',
+  '다시 누르면 끝냅니다': 'Tap again to finish',
+  '누르고 있는 동안 말하고, 손을 떼면 받아 적습니다. 짧게 누르면 다시 누를 때까지 듣습니다':
+    'Hold to speak and let go to type it in. A tap listens until you tap again',
   '스페이스로 말하기': 'Hold Space to dictate',
   '빈 입력창에서 스페이스를 누른 채 말하면 받아 적습니다.': 'Hold Space in an empty composer and speak to dictate.',
   '앱 설치': 'Install app',

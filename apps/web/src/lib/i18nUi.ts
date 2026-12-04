@@ -193,6 +193,7 @@ export const EN_UI: Record<string, string> = {
   '누르고 있는 동안 말하기': 'Speak while holding',
   '소리로 알아듣기 어려우면 누른 채로 말하세요': 'If it does not pick you up, hold this and speak',
   '누르고 말하기': 'Hold to talk',
+  '손을 떼면 보냅니다': 'Let go to send',
   '이미 설치했다면 주소창의 「앱에서 열기」로 열 수 있습니다. 설치하지 않았다면 브라우저 메뉴의 「앱 설치」를 쓰세요.':
     'If you already installed it, open it with “Open in app” in the address bar. Otherwise use “Install app” in the browser menu.',
   '설치 방법 보기': 'How to install',
