@@ -5,6 +5,7 @@ import { PageBody } from '@/components/layout/AppShell'
 import { Badge, Button, Card, Dropdown, MenuItem } from '@/components/ui'
 import { ShellSnippet, Snippet } from '@/components/ShellSnippet'
 import { TopBar } from '@/components/layout/TopBar'
+import { pickSpeechModel } from '@/lib/speechModel'
 import { useT } from '@/lib/useT'
 import { useStore } from '@/store/useStore'
 import type { ModelInfo } from '@/types'
@@ -20,6 +21,8 @@ function priceLabel(m: ModelInfo, t: (s: string) => string): string {
 export function ApiSetupPage() {
   const t = useT()
   const { models } = useStore()
+  const avModelByMode = useStore((s) => s.avModelByMode)
+  const dictationEnabled = useStore((s) => s.dictationEnabled)
   const base = `${window.location.origin}/llm`
 
   const chat = models.filter((m) => m.kinds.includes('chat'))
@@ -42,6 +45,32 @@ export function ApiSetupPage() {
     '    messages=[{"role": "user", "content": "안녕하세요"}],',
     ')',
     'print(reply.choices[0].message.content)',
+  ].join('\n')
+
+  // Speech stays inside: the internal Whisper and a strict-local speech model, never an outside one.
+  const speech = pickSpeechModel(models, avModelByMode.audio)
+  const speechSnippet = [
+    ...(dictationEnabled
+      ? [
+          `# ${t('받아쓰기 — 내부 Whisper')}`,
+          'with open("question.wav", "rb") as f:',
+          '    heard = client.audio.transcriptions.create(model="whisper-1", file=f, language="ko")',
+          'print(heard.text)',
+        ]
+      : []),
+    ...(dictationEnabled && speech ? [''] : []),
+    ...(speech
+      ? [
+          `# ${t('읽어 주기 — strict-local 음성 모델, WAV')}`,
+          'spoken = client.audio.speech.create(',
+          `    model="${speech.id}",`,
+          `    voice="${speech.voices?.[0] ?? 'sohee'}",`,
+          '    input="오늘 날씨는 맑습니다.",',
+          '    response_format="wav",',
+          ')',
+          'spoken.write_to_file("answer.wav")',
+        ]
+      : []),
   ].join('\n')
 
   const streamSnippet = [
@@ -152,6 +181,16 @@ export function ApiSetupPage() {
           </p>
           <Snippet text={streamSnippet} />
         </section>
+
+        {(dictationEnabled || speech) && (
+          <section className="mt-5">
+            <h2 className="text-base font-medium">{t('음성')}</h2>
+            <p className="mt-1 mb-2 text-base text-muted">
+              {t('녹음과 글은 이 인스턴스 밖으로 나가지 않습니다. 내부 모델만 씁니다.')}
+            </p>
+            <Snippet text={speechSnippet} />
+          </section>
+        )}
 
         <section className="mt-5">
           <h2 className="text-base font-medium">Python · LiteLLM SDK</h2>

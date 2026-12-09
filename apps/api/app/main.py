@@ -28,6 +28,7 @@ from app.routers import (
     jobs,
     keys,
     llm,
+    llm_audio,
     media,
     models,
     perf,
@@ -217,6 +218,7 @@ app.add_middleware(RequestIdMiddleware)
 app.include_router(auth.router, prefix=settings.api_prefix)
 app.include_router(branding.router, prefix=settings.api_prefix)
 # no API prefix: base URL for external tools
+app.include_router(llm_audio.router)  # ahead of the proxy's catch-all
 app.include_router(llm.router)
 app.include_router(admin.router, prefix=settings.api_prefix)
 app.include_router(models.router, prefix=settings.api_prefix)

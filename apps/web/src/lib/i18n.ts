@@ -1738,6 +1738,11 @@ const EN: Record<string, string> = {
   '바로 확인': 'Quick check',
   '이전 턴 첨부': 'Earlier attachments',
   '키와 주소가 맞는지 코드를 쓰기 전에 한 줄로 확인합니다.': 'One line to confirm the key and address before writing code.',
+  '음성': 'Speech',
+  '녹음과 글은 이 인스턴스 밖으로 나가지 않습니다. 내부 모델만 씁니다.':
+    'Recordings and text never leave this instance: only its own models are used.',
+  '받아쓰기 — 내부 Whisper': 'Transcribe — the internal Whisper',
+  '읽어 주기 — strict-local 음성 모델, WAV': 'Read aloud — a strict-local speech model, WAV',
   '임베딩도 같은 주소로 받습니다 — client.embeddings.create(model="local/bge-m3", input=[...]).':
     'Embeddings ride the same address — client.embeddings.create(model="local/bge-m3", input=[...]).',
   '키를 폐기하면 즉시 막힙니다. 코드 쪽 설정도 함께 제거하세요.': 'A revoked key stops working immediately. Remove it from your code too.',
