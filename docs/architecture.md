@@ -2308,6 +2308,24 @@ kloudchat`) for accounts that can use them. The switch is `system_settings`
 `api_super_agent_enabled` (default on; 설정 › 시스템 › 기능); off, both ids answer
 `404 model_not_found`.
 
+**Speech, inside only.** `POST /llm/v1/audio/transcriptions` and `POST /llm/v1/audio/speech`
+(also without `v1/`) are answered by the app (`routers/llm_audio.py`), in the OpenAI shape, for
+an issued key (owner by `super_api.caller_of`; none or an unknown one gets `401
+invalid_api_key`). Neither reaches a model outside the deployment, whatever the caller names.
+A transcript comes from the internal Whisper behind the tools gateway, the dictation path:
+any `model` with `whisper` in it is accepted (`whisper-1` as the SDK sends it), another one
+gets `404 model_not_found`; `response_format` is `json`, `text` or `verbose_json`, and
+silence is an empty `text`. Speech comes from a strict-local speech model the account may
+use (`speak.speech_models`: `speechEndpoint`, `self_hosted` and `strictLocal`); any other
+`model` gets `404 model_not_found` naming the ones offered. Only `wav` is made, and `input` is
+at most 2,000 characters. The model makes about four minutes of sound and drops the rest, so
+the input is read in pieces of whole sentences of at most 300 characters (three at once) and
+the clips joined. It runs under the account's own gateway key, as the app's voice
+conversation does, and shares its per-minute and at-once limits (`429 rate_limit_exceeded`).
+Both write a ledger row on surface `api` (`api.transcribe`, `api.speech`; seconds, or
+credits for a priced model). The chat proxy still refuses audio parts in a request body,
+since that model may be outside.
+
 Calls made with a member's key reach the proxy without passing through a
 turn, so `api_key_usage.watch` reads them back: every five minutes it pulls each
 issued key's rows (revoked keys included) from LiteLLM's `/spend/logs/v2`,

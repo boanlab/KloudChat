@@ -92,39 +92,52 @@ async def _spoken(payload: SpeakRequest, catalogue: dict, api_key: str) -> tuple
     return payload.text, 0, ""
 
 
-@router.post("/speak")
-async def speak(payload: SpeakRequest, user: CurrentUser, db: DbSession) -> Response:
-    """Reads text aloud as WAV, not stored. Only a self-hosted speech model is used, so no text
-    leaves the deployment whatever the conversation's model was."""
-    if payload.warm:
-        if not _within(_warm_recent, user.id, _WARM_PER_MINUTE):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="speak_rate_limited"
-            )
-    elif _limited(user.id):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="speak_rate_limited"
-        )
-    if _inflight[user.id] >= _MAX_INFLIGHT:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="speak_rate_limited"
-        )
-    _inflight[user.id] += 1
-    try:
-        return await _speak(payload, user, db)
-    finally:
-        _inflight[user.id] -= 1
-        if _inflight[user.id] <= 0:
-            _inflight.pop(user.id, None)
-
-
-async def _speak(payload: SpeakRequest, user: User, db: AsyncSession) -> Response:
-    catalogue = await model_service.list_models()
-    usable = [
+def speech_models(user: User, catalogue: dict) -> list[dict]:
+    """The self-hosted (strict-local) speech models this account may use."""
+    return [
         m
         for m in _allowed_models(user, catalogue["models"], kind="av")
         if m.get("speechEndpoint") and _strict_model(m)
     ]
+
+
+def take_turn(user_id: str, *, warm: bool = False) -> bool:
+    """True if the account may have one more clip made now (and holds a place until
+    `end_turn`): the per-minute count, and clips being made at once."""
+    if warm:
+        if not _within(_warm_recent, user_id, _WARM_PER_MINUTE):
+            return False
+    elif _limited(user_id):
+        return False
+    if _inflight[user_id] >= _MAX_INFLIGHT:
+        return False
+    _inflight[user_id] += 1
+    return True
+
+
+def end_turn(user_id: str) -> None:
+    _inflight[user_id] -= 1
+    if _inflight[user_id] <= 0:
+        _inflight.pop(user_id, None)
+
+
+@router.post("/speak")
+async def speak(payload: SpeakRequest, user: CurrentUser, db: DbSession) -> Response:
+    """Reads text aloud as WAV, not stored. Only a self-hosted speech model is used, so no text
+    leaves the deployment whatever the conversation's model was."""
+    if not take_turn(user.id, warm=payload.warm):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="speak_rate_limited"
+        )
+    try:
+        return await _speak(payload, user, db)
+    finally:
+        end_turn(user.id)
+
+
+async def _speak(payload: SpeakRequest, user: User, db: AsyncSession) -> Response:
+    catalogue = await model_service.list_models()
+    usable = speech_models(user, catalogue)
     if not usable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="no_speech_model"
