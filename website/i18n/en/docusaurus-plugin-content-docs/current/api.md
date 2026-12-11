@@ -91,6 +91,36 @@ The response's `model` stays the id you sent; the model that actually answered i
 
 A request with `tools` goes only to a model that takes function calls. Personal data is sent to an internal model or masked. `-strict-local` returns `503 strict_local_unavailable` when no internal model can serve it. When an administrator switches it off, both ids return `404 model_not_found`.
 
+## Speech (transcription and reading aloud)
+
+The same key reaches speech in the OpenAI shape. **Only internal models are used**: recordings and text never leave the organisation, and an outside model's name is refused.
+
+| Route | What it does | Model |
+|---|---|---|
+| `POST /llm/v1/audio/transcriptions` | Recording → text | The internal Whisper. `model` is a name with whisper in it, such as `whisper-1` |
+| `POST /llm/v1/audio/speech` | Text → WAV | A strict-local speech model the account may use (for example `strict-local/qwen3-tts`) |
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="https://<service address>/llm/v1", api_key="<your API key>")
+
+with open("question.wav", "rb") as f:
+    heard = client.audio.transcriptions.create(model="whisper-1", file=f, language="ko")
+print(heard.text)
+
+spoken = client.audio.speech.create(
+    model="strict-local/qwen3-tts", voice="sohee", input="It is sunny today.", response_format="wav",
+)
+spoken.write_to_file("answer.wav")
+```
+
+- Transcription's `response_format` is `json` (the default), `text` or `verbose_json`. A recording with nothing said gives an empty `text`.
+- Reading makes `wav` only, and `input` is at most 2,000 characters. A long text is made in pieces of whole sentences and joined into one file. A `voice` the model lacks is read in its default voice.
+- The speech models you can use are listed in `GET /llm/v1/models` and in the example on the **API integration** page. Another model gets `404 model_not_found`, naming the ones offered.
+- Reading has per-minute and at-once limits (`429 rate_limit_exceeded`). What you use is counted in seconds under **API keys** on the usage page.
+- Audio inside a chat request (`input_audio`) is not accepted; use these routes.
+
 ## AI agent integration
 
 ![AI agent integration](/img/guide/agent-setup.png)

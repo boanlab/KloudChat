@@ -227,6 +227,13 @@
 "lang": "ko",
 "path": "api",
 "title": "API와 코딩 도구 연동",
+"heading": "음성 (받아쓰기·읽기)",
+"text": "같은 키로 OpenAI 형식의 음성 API 를 씁니다. **내부 모델로만 처리**합니다. 녹음과 글은 기관 밖으로 나가지 않으며, 외부 모델 이름을 보내면 거절합니다.\n\n| 경로 | 하는 일 | 모델 |\n|---|---|---|\n| `POST /llm/v1/audio/transcriptions` | 녹음 → 글 | 내부 Whisper. `model` 은 `whisper-1` 처럼 whisper 가 든 이름 |\n| `POST /llm/v1/audio/speech` | 글 → WAV | 계정이 쓸 수 있는 strict-local 음성 모델 (예: `strict-local/qwen3-tts`) |\n\n```python\nfrom openai import OpenAI\n\nclient = OpenAI(base_url=\"https://<서비스 주소>/llm/v1\", api_key=\"<내 API 키>\")\n\nwith open(\"question.wav\", \"rb\") as f:\n    heard = client.audio.transcriptions.create(model=\"whisper-1\", file=f, language=\"ko\")\nprint(heard.text)\n\nspoken = client.audio.speech.create(\n    model=\"strict-local/qwen3-tts\", voice=\"sohee\", input=\"오늘 날씨는 맑습니다.\", response_format=\"wav\",\n)\nspoken.write_to_file(\"answer.wav\")\n```\n\n- 받아쓰기의 `response_format` 은 `json`(기본), `text`, `verbose_json` 입니다. 말이 없는 녹음은 빈 `text` 입니다.\n- 읽기는 `wav` 만 만들고, `input` 은 2,000자까지입니다. 긴 글은 문장 단위로 나눠 만들어 한 파일로 이어 붙입니다. `voice` 가 모델에 없으면 기본 목소리로 읽습니다.\n- 쓸 수 있는 음성 모델은 `GET /llm/v1/models` 와 **API 연동** 화면의 예시에 나옵니다. 다른 모델을 보내면 `404 model_not_found` 와 함께 쓸 수 있는 모델을 알려 줍니다.\n- 읽기는 분당 횟수와 동시 요청 수에 한도가 있습니다(`429 rate_limit_exceeded`). 쓴 양은 사용량 화면의 **API 키** 항목에 초 단위로 집계됩니다.\n- 채팅 요청 본문에 오디오를 넣는 방식(`input_audio`)은 받지 않습니다. 이 경로를 쓰세요."
+},
+{
+"lang": "ko",
+"path": "api",
+"title": "API와 코딩 도구 연동",
 "heading": "AI 에이전트 연동",
 "text": "Claude Code, Codex 등의 코딩 에이전트를 기관 모델로 연결하는 방법을 안내합니다. 키를 발급하고 모델을 선택한 뒤, 운영체제별 탭(Linux · macOS · Windows)에서 명령을 복사합니다.\n\n| 도구 | 환경변수 |\n|---|---|\n| Claude Code | `ANTHROPIC_BASE_URL=https://<서비스 주소>/llm`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` |\n| Codex · OpenAI 호환 | `OPENAI_BASE_URL=https://<서비스 주소>/llm/v1`, `OPENAI_API_KEY`, `OPENAI_MODEL` |\n\nAnthropic 형식 주소에는 `/v1` 이 없고 OpenAI 형식 주소에는 포함된다는 점에 유의하세요.\n\n`export` 와 `$env:` 는 해당 터미널 세션에서만 유효합니다. 지속적으로 사용하려면 `~/.bashrc` 또는 `~/.zshrc` 에 등록하세요. 다른 프로젝트에서 별도의 OpenAI 키를 사용하는 경우 값이 충돌하지 않도록 터미널을 구분해 사용하세요."
 },
@@ -480,7 +487,14 @@
 "path": "chat/basics",
 "title": "대화 기본",
 "heading": "말로 쓰기",
-"text": "입력창의 🎤 버튼을 사용합니다. 관리자가 **음성 전사** 서버를 연결한 환경에서만 표시됩니다. 두 가지 방식이 있습니다.\n\n| 방식 | 동작 |\n|---|---|\n| 🎤 버튼 또는 `Ctrl+Shift+M` | 녹음한 내용이 문자로 변환되어 입력창에 입력됩니다. 수정한 뒤 전송합니다. |\n| 빈 입력창에서 `Space` 를 누른 채 발화 | 키를 떼면 받아 적은 글이 입력창에 들어가고, 보내지는 않습니다. 설정 → 환경설정의 **스페이스로 말하기**를 켠 경우에만 동작합니다. |\n\n녹음 파일은 저장되지 않습니다. 마이크가 없거나 권한이 없으면 \"마이크를 쓸 수 없습니다\"라는 안내가 표시됩니다."
+"text": "입력창의 🎤 버튼을 사용합니다. 관리자가 **음성 전사** 서버를 연결한 환경에서만 표시됩니다. 두 가지 방식이 있습니다.\n\n| 방식 | 동작 |\n|---|---|\n| 🎤 버튼 또는 `Ctrl+Shift+M` | 녹음한 내용이 문자로 변환되어 입력창에 입력됩니다. 수정한 뒤 전송합니다. |\n| 빈 입력창에서 `Space` 를 누른 채 발화 | 키를 떼면 받아 적은 글이 입력창에 들어가고, 보내지는 않습니다. 설정 → 환경설정의 **스페이스로 말하기**를 켠 경우에만 동작합니다. |\n| 휴대폰: 빈 입력창의 전송 버튼 자리에 있는 🎤 | 누르고 있는 동안 듣고, 손을 떼면 받아 적습니다. 짧게 누르면 다시 누를 때까지 듣습니다. 어느 쪽이든 보내지는 않습니다. 글을 입력하면 그 자리는 다시 전송 버튼이 됩니다. |\n\n녹음 파일은 저장되지 않습니다. 마이크가 없거나 권한이 없으면 \"마이크를 쓸 수 없습니다\"라는 안내가 표시됩니다. 아무 말도 없는 조용한 녹음은 글로 바꾸지 않고 \"들린 말이 없습니다\"라고 알려 줍니다."
+},
+{
+"lang": "ko",
+"path": "chat/basics",
+"title": "대화 기본",
+"heading": "음성 대화",
+"text": "입력창의 음성 대화 버튼(파형 아이콘)을 누르면 말로 묻고 답을 소리로 듣습니다. 관리자가 음성 전사 서버와 내부 음성 모델을 연결한 환경에서만 표시됩니다.\n\n- 말을 마치면 받아 적어 질문으로 보내고, 답은 문단마다 이어서 읽어 줍니다. 표와 코드는 소리로 읽지 않고 \"화면에 적어 두었습니다\"라고만 알려 줍니다.\n- 읽는 중에 말을 시작하면 읽기를 멈추고 다시 듣습니다. 스피커 소리가 마이크로 들어가 저절로 멈추는 환경이면 **누르고 말하기** 버튼을 누른 채 말하세요.\n- 패널의 **목소리**에서 읽는 목소리를 고릅니다. 고른 목소리는 다음에도 유지됩니다.\n- 녹음과 읽을 글은 기관 밖으로 나가지 않습니다. 받아쓰기는 내부 Whisper, 읽기는 내부 음성 모델만 씁니다. 질문에 답하는 모델은 평소 대화와 같습니다.\n- 끝내려면 패널의 ✕ 를 누릅니다."
 },
 {
 "lang": "ko",
@@ -2040,6 +2054,13 @@
 "lang": "en",
 "path": "api",
 "title": "API and coding tool integration",
+"heading": "Speech (transcription and reading aloud)",
+"text": "The same key reaches speech in the OpenAI shape. **Only internal models are used**: recordings and text never leave the organisation, and an outside model's name is refused.\n\n| Route | What it does | Model |\n|---|---|---|\n| `POST /llm/v1/audio/transcriptions` | Recording → text | The internal Whisper. `model` is a name with whisper in it, such as `whisper-1` |\n| `POST /llm/v1/audio/speech` | Text → WAV | A strict-local speech model the account may use (for example `strict-local/qwen3-tts`) |\n\n```python\nfrom openai import OpenAI\n\nclient = OpenAI(base_url=\"https:///llm/v1\", api_key=\"\")\n\nwith open(\"question.wav\", \"rb\") as f:\n    heard = client.audio.transcriptions.create(model=\"whisper-1\", file=f, language=\"ko\")\nprint(heard.text)\n\nspoken = client.audio.speech.create(\n    model=\"strict-local/qwen3-tts\", voice=\"sohee\", input=\"It is sunny today.\", response_format=\"wav\",\n)\nspoken.write_to_file(\"answer.wav\")\n```\n\n- Transcription's `response_format` is `json` (the default), `text` or `verbose_json`. A recording with nothing said gives an empty `text`.\n- Reading makes `wav` only, and `input` is at most 2,000 characters. A long text is made in pieces of whole sentences and joined into one file. A `voice` the model lacks is read in its default voice.\n- The speech models you can use are listed in `GET /llm/v1/models` and in the example on the **API integration** page. Another model gets `404 model_not_found`, naming the ones offered.\n- Reading has per-minute and at-once limits (`429 rate_limit_exceeded`). What you use is counted in seconds under **API keys** on the usage page.\n- Audio inside a chat request (`input_audio`) is not accepted; use these routes."
+},
+{
+"lang": "en",
+"path": "api",
+"title": "API and coding tool integration",
 "heading": "AI agent integration",
 "text": "This screen explains how to connect coding agents such as Claude Code and Codex to organization models. Issue a key, choose a model, then copy the commands from the tab for your operating system (Linux · macOS · Windows).\n\n| Tool | Environment variables |\n|---|---|\n| Claude Code | `ANTHROPIC_BASE_URL=https:///llm`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` |\n| Codex · OpenAI-compatible | `OPENAI_BASE_URL=https:///llm/v1`, `OPENAI_API_KEY`, `OPENAI_MODEL` |\n\nNote that the Anthropic-format address has no `/v1` while the OpenAI-format address includes it.\n\n`export` and `$env:` apply only to the current terminal session. To keep them, add them to `~/.bashrc` or `~/.zshrc`. If another project uses a separate OpenAI key, use separate terminals so that the values do not conflict."
 },
@@ -2293,7 +2314,14 @@
 "path": "chat/basics",
 "title": "Conversation basics",
 "heading": "Dictating a request",
-"text": "Use the 🎤 button in the composer. It appears only where the administrator has connected a **speech transcription** server. There are two ways to use it.\n\n| Method | What it does |\n|---|---|\n| 🎤 button or `Ctrl+Shift+M` | The recording is converted to text and placed in the composer. Edit it, then send. |\n| Hold `Space` in an empty composer and speak | On release the words are typed into the composer, not sent. Works only with **Hold Space to dictate** on under Settings → Preferences. |\n\nRecordings are not stored. If there is no microphone or no permission, the message \"Microphone is unavailable\" appears."
+"text": "Use the 🎤 button in the composer. It appears only where the administrator has connected a **speech transcription** server. There are two ways to use it.\n\n| Method | What it does |\n|---|---|\n| 🎤 button or `Ctrl+Shift+M` | The recording is converted to text and placed in the composer. Edit it, then send. |\n| Hold `Space` in an empty composer and speak | On release the words are typed into the composer, not sent. Works only with **Hold Space to dictate** on under Settings → Preferences. |\n| Phone: the 🎤 in the send button's place when the composer is empty | Hold it to talk and let go to type it in. A short tap listens until you tap again. Neither sends. Once there is text, the send button comes back. |\n\nRecordings are not stored. If there is no microphone or no permission, the message \"Microphone is unavailable\" appears. A quiet recording with nothing said is not turned into text; it says \"Nothing was heard\" instead."
+},
+{
+"lang": "en",
+"path": "chat/basics",
+"title": "Conversation basics",
+"heading": "Voice conversation",
+"text": "The voice conversation button (the waveform icon) in the composer lets you ask aloud and hear the answer. It appears only where the administrator has connected a speech transcription server and an internal speech model.\n\n- When you finish speaking, your words are sent as the question, and the answer is read paragraph by paragraph. Tables and code are not read aloud; it only says they are on the screen.\n- Start talking while it reads and it stops to listen. If the speaker's sound reaches the microphone and stops it on its own, hold **Hold to talk** while you speak.\n- Pick the reading voice under **Voice** in the panel. Your choice is kept for next time.\n- Recordings and the text read aloud never leave the organisation: transcription uses the internal Whisper and reading uses an internal speech model only. The model that answers is the same as in an ordinary chat.\n- Press ✕ in the panel to end it."
 },
 {
 "lang": "en",

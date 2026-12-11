@@ -2310,7 +2310,9 @@ kloudchat`) for accounts that can use them. The switch is `system_settings`
 
 **Speech, inside only.** `POST /llm/v1/audio/transcriptions` and `POST /llm/v1/audio/speech`
 (also without `v1/`) are answered by the app (`routers/llm_audio.py`), in the OpenAI shape, for
-an issued key (owner by `super_api.caller_of`; none or an unknown one gets `401
+an issued key (owner by `super_api.caller_of(fresh=True)`: the gateway's `/key/info` every
+time, not the 60-second owner cache, because these calls run under the account's own key and
+the gateway would never see a revoked one; none or an unknown one gets `401
 invalid_api_key`). Neither reaches a model outside the deployment, whatever the caller names.
 A transcript comes from the internal Whisper behind the tools gateway, the dictation path:
 any `model` with `whisper` in it is accepted (`whisper-1` as the SDK sends it), another one
@@ -2320,7 +2322,8 @@ use (`speak.speech_models`: `speechEndpoint`, `self_hosted` and `strictLocal`); 
 `model` gets `404 model_not_found` naming the ones offered. Only `wav` is made, and `input` is
 at most 2,000 characters. The model makes about four minutes of sound and drops the rest, so
 the input is read in pieces of whole sentences of at most 300 characters (three at once) and
-the clips joined. It runs under the account's own gateway key, as the app's voice
+the clips joined (`audiogen.read_aloud`, which narration in the 오디오·영상 mode uses too for a
+model served at `/audio/speech`). It runs under the account's own gateway key, as the app's voice
 conversation does, and shares its per-minute and at-once limits (`429 rate_limit_exceeded`).
 Both write a ledger row on surface `api` (`api.transcribe`, `api.speech`; seconds, or
 credits for a priced model). The chat proxy still refuses audio parts in a request body,
@@ -2521,6 +2524,14 @@ Both are contained within this instance.
 Whisper, and nowhere else: there is no outside-model fallback, so without a
 Whisper address dictation and audio files are unavailable, and a Whisper failure
 is reported rather than retried elsewhere.
+Whisper writes words for silence and steady noise ("감사합니다.", "you") and this server gives
+no no-speech probability; its confidence is no help either (a real "네." scores lower than
+those). So a 16-bit PCM WAV, what the app's recorder sends, is measured first
+(`speech_presence`): 30 ms frames against the recording's own quiet floor. With nothing
+speech-like over a quiet floor, Whisper is not asked (`422`, "들린 말이 없습니다."); otherwise it
+gets the recording cut to its active part, and segments it places where nothing sounded are
+dropped. A floor louder than -45 dBFS is a noisy room, where loudness cannot tell a word from
+the noise, so such a recording (and any other format) goes to Whisper whole.
 `webkitSpeechRecognition` needs no backend but streams the microphone to a third
 party, so it is not used. Recordings are not stored, and the transcript fills
 the composer rather than being sent.

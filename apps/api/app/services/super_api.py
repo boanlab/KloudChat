@@ -77,16 +77,18 @@ async def _user_of(user_id: str) -> User | None:
         ).first()
 
 
-async def caller_of(secret: str) -> User | None:
+async def caller_of(secret: str, *, fresh: bool = False) -> User | None:
     """The account a gateway key belongs to, or None for an unknown or unusable key.
 
     The gateway's `/key/info` is the authority (owner in the key's metadata, else its user id);
-    the answer is cached for `_CALLER_TTL` under the key's hash."""
+    the answer is cached for `_CALLER_TTL` under the key's hash. `fresh` asks the gateway every
+    time: for a route the app answers under the account's own key, where the gateway never sees
+    the caller's key and so cannot refuse it the moment it is revoked."""
     if not secret:
         return None
     hashed = _digest(secret)
     now = time.monotonic()
-    hit = _callers.get(hashed)
+    hit = None if fresh else _callers.get(hashed)
     if hit is not None and hit[0] > now:
         return await _user_of(hit[1])
     base, master = await settings_store.litellm_config()

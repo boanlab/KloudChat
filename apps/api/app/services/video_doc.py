@@ -197,11 +197,12 @@ def shown_line(shown: Shown) -> str:
 
 
 def render(name: str, duration: float, parts: list[Section], *, said_any: bool,
-           shown_any: bool) -> str:
-    """The file's text (see the module docstring)."""
+           shown_any: bool, video: bool = True) -> str:
+    """The file's text (see the module docstring); `video` False for a recording with no
+    picture, which is headed 녹음, not 영상."""
     sources = [what for what, has in (("말", said_any), ("화면", shown_any)) if has]
     what = "·".join(sources) or "내용 없음"
-    head = f"# {name} — 영상 {stamp(duration)} ({what}을 시간 순서로 옮김)"
+    head = f"# {name} — {'영상' if video else '녹음'} {stamp(duration)} ({what}을 시간 순서로 옮김)"
     blocks = [head]
     for part in parts:
         lines = [f"[{stamp(part.start)}]"]

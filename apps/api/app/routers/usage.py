@@ -59,6 +59,9 @@ MEDIA_REASONS = (
 #: free work in `units` (seconds, chunks, pages); one request per row
 UNIT_REASONS = (
     "speech.transcribe",
+    # speech by an issued key: seconds heard or read aloud
+    "api.transcribe",
+    "api.speech",
     "index.embed",
     "index.search",
     "ocr.engine",
@@ -191,12 +194,15 @@ def _events(since: datetime, user_id: str | None = None, until: datetime | None 
 
 
 def _unit_of(model: str | None) -> str:
-    """`units` name: seconds (STT), chunks (embeddings), pages (OCR)."""
+    """`units` name: seconds heard (STT), seconds read aloud (TTS), chunks (embeddings), pages
+    (OCR)."""
     name = (model or "").lower()
     if name.startswith("ocr-"):
         return "pages"
     if "whisper" in name or "stt" in name:
         return "seconds"
+    if "tts" in name:
+        return "spoken"
     if "bge" in name or "embed" in name:
         return "chunks"
     return ""

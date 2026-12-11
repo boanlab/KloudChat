@@ -444,7 +444,8 @@ def document(name: str, media: dict, parts: list[MediaPart]) -> tuple[str, list[
     duration = float(media.get("duration") or 0.0)
     parts_ = video_doc.sections(duration, shown, said)
     text = video_doc.render(name, duration, parts_, said_any=bool(said),
-                            shown_any=any(s.text or s.about for s in shown))
+                            shown_any=any(s.text or s.about for s in shown),
+                            video=bool(media.get("hasVideo", True)))
     return text, video_doc.segments(parts_)
 
 

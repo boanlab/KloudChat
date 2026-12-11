@@ -252,6 +252,7 @@ export function MyUsagePage() {
 function unitsLabel(units: number | undefined, unit: string | undefined, t: Translator): string {
   if (!units) return ''
   if (unit === 'seconds') return t.n('{n}초 받아씀', units)
+  if (unit === 'spoken') return t.n('{n}초 읽어 줌', units)
   if (unit === 'chunks') return t.n('{n}청크 색인', units)
   if (unit === 'pages') return t.n('{n}쪽 글자 읽음', units)
   return ''

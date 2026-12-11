@@ -107,6 +107,12 @@ def test_a_long_talk_over_one_picture_is_split_so_times_stay_close():
     assert parts[0].shown is None
 
 
+def test_a_recording_with_no_picture_is_headed_as_a_recording():
+    parts = video_doc.sections(3.0, [], _said((0, "서울에서 부산까지 기차로 얼마나 걸려?")))
+    text = video_doc.render("질문.wav", 3.0, parts, said_any=True, shown_any=False, video=False)
+    assert text.startswith("# 질문.wav — 녹음 00:00:03 (말을 시간 순서로 옮김)")
+
+
 def test_the_document_has_a_time_mark_per_section_with_what_was_said_and_shown():
     shown = [video_doc.Shown(t=0.0, kind="slide", text="Reward circuit", about="뇌 회로 슬라이드",
                              frame=0),

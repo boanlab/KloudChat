@@ -826,7 +826,12 @@ export function Composer({
       }
       return text ?? ''
     } catch (err) {
-      setChatError(errorMessage(err, t('받아쓰지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      // 422: the recording was quiet (nothing said), not a failure of the speech server
+      setChatError(
+        err instanceof ApiError && err.status === 422
+          ? t('들린 말이 없습니다. 마이크 가까이에서 다시 말해 보세요.')
+          : errorMessage(err, t('받아쓰지 못했습니다. 잠시 뒤 다시 시도하세요.')),
+      )
       return ''
     } finally {
       setTranscribing(false)
