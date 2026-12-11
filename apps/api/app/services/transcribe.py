@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import httpx
 
-from app.services import settings_store, tools_gateway
+from app.services import settings_store, speech_presence, tools_gateway
 
 log = logging.getLogger(__name__)
 
@@ -82,7 +83,16 @@ async def _transcribe_timed(
     stt_url: str, data: bytes, filename: str, language: str | None = None, prompt: str = ""
 ) -> tuple[str, int]:
     """Whisper via vLLM's OpenAI-shaped endpoint (`None` language = auto-detect): the text and
-    the audio seconds it reported, kept per call so two requests never share a reading."""
+    the audio seconds it reported, kept per call so two requests never share a reading.
+
+    A quiet recording is measured first (`speech_presence`): with nothing speech-like in it,
+    Whisper is not asked (it would write "감사합니다." for silence); otherwise it gets the
+    recording cut to its active part, and words it places where nothing sounded are dropped."""
+    presence = await asyncio.to_thread(speech_presence.measure, data)
+    if presence is not None:
+        if not presence.spans:
+            raise TranscribeError("들린 말이 없습니다.", "no_speech")
+        data = presence.data
     body = await _whisper(stt_url, data, filename, language, prompt)
     heard = str(body.get("language") or "").lower()[:2]
     if language is None and heard and heard not in SPOKEN:
@@ -95,16 +105,36 @@ async def _transcribe_timed(
         seconds = int(usage.get("seconds") or 0)
     elif isinstance(body.get("duration"), (int, float)):
         seconds = int(round(float(body["duration"])))
-    text = str(body.get("text") or "").strip()
+    text = _heard(body, presence)
     if not text and prompt.strip():
         # A vocabulary hint can leave Whisper with nothing to say for a short clip; once more
         # without it.
         log.info("whisper returned no text with a prompt; retrying without it")
         body = await _whisper(stt_url, data, filename, language)
-        text = str(body.get("text") or "").strip()
+        text = _heard(body, presence)
     if not text:
         raise TranscribeError("들린 말이 없습니다.", "no_speech")
     return text, seconds
+
+
+def _heard(body: dict, presence: speech_presence.Presence | None) -> str:
+    """The transcript, without the pieces Whisper placed where the recording was quiet."""
+    text = str(body.get("text") or "").strip()
+    segments = body.get("segments")
+    if presence is None or not isinstance(segments, list) or not segments:
+        return text
+    kept = [
+        str(s.get("text") or "").strip()
+        for s in segments
+        if isinstance(s, dict)
+        and speech_presence.overlaps(
+            presence.spans, float(s.get("start") or 0.0), float(s.get("end") or 0.0)
+        )
+    ]
+    if len(kept) == len(segments):
+        return text
+    log.info("whisper wrote %d piece(s) over quiet; dropped", len(segments) - len(kept))
+    return " ".join(k for k in kept if k).strip()
 
 
 async def segments_of(

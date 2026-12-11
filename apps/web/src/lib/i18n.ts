@@ -2611,6 +2611,8 @@ const EN: Record<string, string> = {
   '한도 대비': 'Of allowance',
   '저장 용량': 'Storage',
   '{n}초 받아씀': '{n}s transcribed',
+  '{n}초 읽어 줌': '{n}s read aloud',
+  '들린 말이 없습니다. 마이크 가까이에서 다시 말해 보세요.': 'Nothing was heard. Speak again, closer to the microphone.',
   '{n}쪽 글자 읽음': '{n} pages read',
   'OCR 엔진 + 비전 모델':
     'OCR engine + vision model',

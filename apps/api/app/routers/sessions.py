@@ -5056,16 +5056,22 @@ async def generate_audio(
     base_url, api_key = await litellm_service.credentials_for(user)
 
     try:
-        audio = await audiogen.generate(
-            base_url=base_url,
-            api_key=api_key,
-            model=model["id"],
-            prompt=prompt,
-            speech=speech,
-            voice=voice,
-            speech_endpoint=bool(model.get("speechEndpoint")),
-            seconds=payload.seconds,
-        )
+        if speech and model.get("speechEndpoint"):
+            # the speech model drops what is past about four minutes: a long script in pieces
+            audio = await audiogen.read_aloud(
+                base_url=base_url, api_key=api_key, model=model["id"], text=prompt, voice=voice
+            )
+        else:
+            audio = await audiogen.generate(
+                base_url=base_url,
+                api_key=api_key,
+                model=model["id"],
+                prompt=prompt,
+                speech=speech,
+                voice=voice,
+                speech_endpoint=bool(model.get("speechEndpoint")),
+                seconds=payload.seconds,
+            )
     except audiogen.AudioError as exc:
         # prompt recorded even on failure
         _record_media(db, session, payload.prompt, [], failed=True)

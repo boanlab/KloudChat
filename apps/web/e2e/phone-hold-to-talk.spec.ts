@@ -13,7 +13,7 @@ test.use({
   launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
 })
 
-async function phoneComposer(page: Page, testInfo: TestInfo) {
+async function phoneComposer(page: Page, testInfo: TestInfo, { quiet = false } = {}) {
   const fixture = await composerFixture(page, testInfo)
   await page.route('**/api/auth/config', (route) => route.fulfill({ json: {
     brand: { name: 'KloudChat', logo: '' }, enabledKinds: ['chat'], privacy: { externalDataGuard: false },
@@ -22,6 +22,8 @@ async function phoneComposer(page: Page, testInfo: TestInfo) {
   const heard: number[] = []
   await page.route('**/api/transcriptions', (route) => {
     heard.push(route.request().postDataBuffer()?.length ?? 0)
+    // A quiet recording: the server finds nothing said and does not ask Whisper.
+    if (quiet) return route.fulfill({ status: 422, json: { detail: '들린 말이 없습니다.' } })
     return route.fulfill({ json: { text: '오늘 날씨 어때?', seconds: 2 } })
   })
   await page.goto('/')
@@ -70,4 +72,20 @@ test('짧게 누르면 다시 누를 때까지 듣는다', { tag: '@phone' }, as
   expect(heard).toHaveLength(1)
   expect(sends).toEqual([])
   expect(unexpected).toEqual([])
+})
+
+test('아무 말도 없으면 입력창은 비어 있고, 들린 말이 없다고 알린다', { tag: '@phone' }, async ({ page }, testInfo) => {
+  const { unexpected, sends, heard, box, mic } = await phoneComposer(page, testInfo, { quiet: true })
+
+  await mic.hover()
+  await page.mouse.down()
+  await expect(mic).toHaveAttribute('aria-pressed', 'true')
+  await page.waitForTimeout(1200)
+  await page.mouse.up()
+
+  await expect(page.getByRole('alert').filter({ hasText: '들린 말이 없습니다' })).toBeVisible()
+  await expect(box).toHaveValue('')
+  expect(heard).toHaveLength(1)
+  expect(sends).toEqual([])
+  expect(unexpected.filter((u) => !/transcriptions/.test(String(u)))).toEqual([])
 })

@@ -91,6 +91,36 @@ print(reply.choices[0].message.content)
 
 `tools` 를 보내면 함수 호출을 받는 모델로만 보냅니다. 개인정보가 들어 있으면 내부 모델로 보내거나 가려서 보냅니다. `-strict-local` 에 쓸 내부 모델이 없으면 `503 strict_local_unavailable` 입니다. 관리자가 끄면 두 id 는 `404 model_not_found` 입니다.
 
+## 음성 (받아쓰기·읽기)
+
+같은 키로 OpenAI 형식의 음성 API 를 씁니다. **내부 모델로만 처리**합니다. 녹음과 글은 기관 밖으로 나가지 않으며, 외부 모델 이름을 보내면 거절합니다.
+
+| 경로 | 하는 일 | 모델 |
+|---|---|---|
+| `POST /llm/v1/audio/transcriptions` | 녹음 → 글 | 내부 Whisper. `model` 은 `whisper-1` 처럼 whisper 가 든 이름 |
+| `POST /llm/v1/audio/speech` | 글 → WAV | 계정이 쓸 수 있는 strict-local 음성 모델 (예: `strict-local/qwen3-tts`) |
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="https://<서비스 주소>/llm/v1", api_key="<내 API 키>")
+
+with open("question.wav", "rb") as f:
+    heard = client.audio.transcriptions.create(model="whisper-1", file=f, language="ko")
+print(heard.text)
+
+spoken = client.audio.speech.create(
+    model="strict-local/qwen3-tts", voice="sohee", input="오늘 날씨는 맑습니다.", response_format="wav",
+)
+spoken.write_to_file("answer.wav")
+```
+
+- 받아쓰기의 `response_format` 은 `json`(기본), `text`, `verbose_json` 입니다. 말이 없는 녹음은 빈 `text` 입니다.
+- 읽기는 `wav` 만 만들고, `input` 은 2,000자까지입니다. 긴 글은 문장 단위로 나눠 만들어 한 파일로 이어 붙입니다. `voice` 가 모델에 없으면 기본 목소리로 읽습니다.
+- 쓸 수 있는 음성 모델은 `GET /llm/v1/models` 와 **API 연동** 화면의 예시에 나옵니다. 다른 모델을 보내면 `404 model_not_found` 와 함께 쓸 수 있는 모델을 알려 줍니다.
+- 읽기는 분당 횟수와 동시 요청 수에 한도가 있습니다(`429 rate_limit_exceeded`). 쓴 양은 사용량 화면의 **API 키** 항목에 초 단위로 집계됩니다.
+- 채팅 요청 본문에 오디오를 넣는 방식(`input_audio`)은 받지 않습니다. 이 경로를 쓰세요.
+
 ## AI 에이전트 연동
 
 ![AI 에이전트 연동](/img/guide/agent-setup.png)

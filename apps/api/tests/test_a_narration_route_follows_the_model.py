@@ -72,8 +72,8 @@ def _run(monkeypatch, *, models, default, routing=None, session_model=""):
     monkeypatch.setattr(sessions.audiogen, "generate", generate)
     db = SimpleNamespace(is_modified=lambda user: False)
 
-    async def go(**payload):
-        request = AudioRequest(prompt="안녕하세요", **payload)
+    async def go(prompt="안녕하세요", **payload):
+        request = AudioRequest(prompt=prompt, **payload)
         await sessions.generate_audio("s-au", request, user, db, None)
 
     return go, calls
@@ -133,3 +133,23 @@ async def test_a_strict_local_conversation_without_a_local_narrator_is_refused(m
 
 async def _strict(text):
     return sessions._MediaBoundary(True, text, "strict_session", [])
+
+
+@pytest.mark.asyncio
+async def test_a_long_script_is_read_in_pieces_not_cut_off(monkeypatch):
+    """The speech model drops what is past about four minutes: a long script goes in pieces."""
+    go, calls = _run(monkeypatch, models=[QWEN, GPT], default=QWEN["id"])
+    script = " ".join(f"{i}번째 문장입니다." for i in range(1, 120))
+    with pytest.raises(_Done):
+        await go(prompt=script)
+    assert calls and all(len(c["prompt"]) <= audiogen.PIECE_MAX for c in calls)
+    assert script.startswith(calls[0]["prompt"]) and calls[0]["prompt"] != script
+
+
+@pytest.mark.asyncio
+async def test_a_chat_audio_model_still_gets_the_script_whole(monkeypatch):
+    go, calls = _run(monkeypatch, models=[QWEN, GPT], default=QWEN["id"])
+    script = " ".join(f"{i}번째 문장입니다." for i in range(1, 120))
+    with pytest.raises(_Done):
+        await go(prompt=script, model=GPT["id"], voice="nova")
+    assert len(calls) == 1 and calls[0]["prompt"] == script

@@ -47,8 +47,19 @@ Use the 🎤 button in the composer. It appears only where the administrator has
 |---|---|
 | 🎤 button or `Ctrl+Shift+M` | The recording is converted to text and placed in the composer. Edit it, then send. |
 | Hold `Space` in an empty composer and speak | On release the words are typed into the composer, not sent. Works only with **Hold Space to dictate** on under Settings → Preferences. |
+| Phone: the 🎤 in the send button's place when the composer is empty | Hold it to talk and let go to type it in. A short tap listens until you tap again. Neither sends. Once there is text, the send button comes back. |
 
-Recordings are not stored. If there is no microphone or no permission, the message "Microphone is unavailable" appears.
+Recordings are not stored. If there is no microphone or no permission, the message "Microphone is unavailable" appears. A quiet recording with nothing said is not turned into text; it says "Nothing was heard" instead.
+
+## Voice conversation
+
+The voice conversation button (the waveform icon) in the composer lets you ask aloud and hear the answer. It appears only where the administrator has connected a speech transcription server and an internal speech model.
+
+- When you finish speaking, your words are sent as the question, and the answer is read paragraph by paragraph. Tables and code are not read aloud; it only says they are on the screen.
+- Start talking while it reads and it stops to listen. If the speaker's sound reaches the microphone and stops it on its own, hold **Hold to talk** while you speak.
+- Pick the reading voice under **Voice** in the panel. Your choice is kept for next time.
+- Recordings and the text read aloud never leave the organisation: transcription uses the internal Whisper and reading uses an internal speech model only. The model that answers is the same as in an ordinary chat.
+- Press ✕ in the panel to end it.
 
 ## Managing conversations
 

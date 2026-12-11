@@ -4,11 +4,7 @@ recording and the text stay inside the deployment, whatever model the caller nam
 
 from __future__ import annotations
 
-import asyncio
-import io
 import logging
-import re
-import wave
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
@@ -29,14 +25,6 @@ router = APIRouter(prefix="/llm", tags=["llm"], include_in_schema=False)
 
 #: characters read in one request; a longer text is refused, not cut
 SPEECH_INPUT_MAX = 2000
-#: characters the speech model is given at once: it makes about four minutes of sound and drops
-#: the rest, so a long input is read in pieces of whole sentences and the clips joined
-PIECE_MAX = 300
-#: pieces made at once for one request
-_PIECES_AT_ONCE = 3
-
-_SENTENCE_END = re.compile(r"(?<=[.!?。！？…])\s+|\n+")
-
 #: the transcript shapes this server gives (no subtitles: Whisper here gives no timings to keep)
 _TEXT_FORMATS = ("json", "text", "verbose_json")
 
@@ -48,50 +36,12 @@ class SpeechRequest(BaseModel):
     response_format: str = "wav"
 
 
-def pieces(text: str, limit: int = PIECE_MAX) -> list[str]:
-    """The text in order, as runs of whole sentences of at most `limit` characters; a sentence
-    longer than that is cut at a space (or, with none, at the limit)."""
-    out: list[str] = []
-    run = ""
-    for sentence in (s.strip() for s in _SENTENCE_END.split(text)):
-        while len(sentence) > limit:
-            cut = sentence.rfind(" ", 0, limit + 1)
-            cut = cut if cut > limit // 2 else limit
-            head, sentence = sentence[:cut].strip(), sentence[cut:].strip()
-            if run:
-                out.append(run)
-                run = ""
-            out.append(head)
-        if not sentence:
-            continue
-        if run and len(run) + 1 + len(sentence) > limit:
-            out.append(run)
-            run = sentence
-        else:
-            run = f"{run} {sentence}" if run else sentence
-    if run:
-        out.append(run)
-    return out
-
-
-def join_wav(clips: list[bytes]) -> bytes:
-    """One WAV of the clips in order (the speech model gives them all in one format)."""
-    if len(clips) == 1:
-        return clips[0]
-    out = io.BytesIO()
-    with wave.open(out, "wb") as joined:
-        for i, clip in enumerate(clips):
-            with wave.open(io.BytesIO(clip)) as part:
-                if i == 0:
-                    joined.setparams(part.getparams())
-                joined.writeframes(part.readframes(part.getnframes()))
-    return out.getvalue()
-
-
 async def _caller(request: Request):
-    """The key's account, or None (no key, an unknown one, or an account that cannot sign in)."""
+    """The key's account, or None (no key, an unknown one, or an account that cannot sign in).
+    Asked afresh each time: these calls run under the account's own gateway key, so a revoked
+    key would otherwise pass until the owner cache expires."""
     return await super_api.caller_of(
-        super_api.bearer_of(request.headers.get("authorization", ""))
+        super_api.bearer_of(request.headers.get("authorization", "")), fresh=True
     )
 
 
@@ -201,28 +151,13 @@ async def speech(payload: SpeechRequest, request: Request) -> Response:
             # the account's own gateway key, as in the app: the issued key's calls are read back
             # from the gateway's logs, and this one is settled here, so nothing counts twice
             base_url, api_key = await litellm_service.credentials_for(user)
-            gate = asyncio.Semaphore(_PIECES_AT_ONCE)
-
-            async def read(piece: str) -> audiogen.GeneratedAudio:
-                async with gate:
-                    return await audiogen.generate(
-                        base_url=base_url, api_key=api_key, model=model["id"], prompt=piece,
-                        speech=True, voice=voice, speech_endpoint=True,
-                    )
-
             try:
-                clips = await asyncio.gather(*(read(p) for p in pieces(payload.input)))
-                data = join_wav([clip.data for clip in clips])
+                audio = await audiogen.read_aloud(
+                    base_url=base_url, api_key=api_key, model=model["id"], text=payload.input,
+                    voice=voice,
+                )
             except audiogen.AudioError as exc:
                 return _openai_error(502, "tts_failed", str(exc))
-            except (wave.Error, EOFError):
-                log.warning("speech clips could not be joined")
-                return _openai_error(502, "tts_failed", "The speech clips could not be joined.")
-            audio = audiogen.GeneratedAudio(
-                data=data, mime="audio/wav", extension="wav",
-                input_tokens=sum(c.input_tokens for c in clips),
-                output_tokens=sum(c.output_tokens for c in clips), transcript="",
-            )
             charged = max(
                 charge_for_tokens(model, audio.input_tokens, audio.output_tokens),
                 int(model.get("creditPerCall") or 0),

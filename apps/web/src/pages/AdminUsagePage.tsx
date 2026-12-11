@@ -347,6 +347,8 @@ export function AdminUsagePage() {
                       t('{n}명').replace('{n}', String(m.users)),
                       m.units && m.unit === 'seconds'
                         ? t.n('{n}초 받아씀', m.units)
+                        : m.units && m.unit === 'spoken'
+                          ? t.n('{n}초 읽어 줌', m.units)
                         : m.units && m.unit === 'chunks'
                           ? t.n('{n}청크 색인', m.units)
                           : m.units && m.unit === 'pages'

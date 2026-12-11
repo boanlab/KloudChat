@@ -67,7 +67,9 @@ def world(monkeypatch):
     book: list = []
     calls: dict[str, list] = {"whisper": [], "speech": []}
 
-    async def caller_of(secret):
+    async def caller_of(secret, *, fresh=False):
+        # the gateway is asked every time: a revoked key must stop at once
+        assert fresh is True
         return user if secret == KEY else None
 
     async def available():
@@ -185,7 +187,7 @@ def test_a_long_text_is_read_in_pieces_of_whole_sentences_and_joined(world):
     assert answered.status_code == 200
     sent = [c["prompt"] for c in world.calls["speech"]]
     assert len(sent) > 1
-    assert all(len(piece) <= llm_audio.PIECE_MAX for piece in sent)
+    assert all(len(piece) <= audiogen.PIECE_MAX for piece in sent)
     # nothing is dropped and every piece ends on a whole sentence
     assert " ".join(sent) == text
     assert all(piece.endswith("입니다.") for piece in sent)
@@ -197,8 +199,8 @@ def test_a_long_text_is_read_in_pieces_of_whole_sentences_and_joined(world):
 def test_pieces_never_drop_or_reorder_text():
     long_word = "가" * 700
     text = f"짧은 문장. {long_word}\n다음 줄 {'단어 ' * 120}끝."
-    got = llm_audio.pieces(text)
-    assert all(0 < len(p) <= llm_audio.PIECE_MAX for p in got)
+    got = audiogen.pieces(text)
+    assert all(0 < len(p) <= audiogen.PIECE_MAX for p in got)
     assert "".join(got).replace(" ", "") == text.replace(" ", "").replace("\n", "")
 
 
@@ -268,3 +270,47 @@ def test_audio_parts_in_a_chat_request_stay_refused(world, monkeypatch):
             {"type": "input_audio", "input_audio": {"data": "", "format": "wav"}}]}]},
     )
     assert answered.status_code == 400
+
+
+def test_a_revoked_key_stops_at_once_though_its_owner_was_remembered(monkeypatch):
+    """The owner cache must not carry a key the gateway no longer knows into these routes."""
+    import asyncio
+
+    import httpx
+
+    from app.services import super_api
+
+    live = {"revoked": False}
+    owner = SimpleNamespace(id="u1", status=super_api.UserStatus.active)
+
+    def gateway(request: httpx.Request) -> httpx.Response:
+        if live["revoked"]:
+            return httpx.Response(404, json={"detail": "key not found"})
+        return httpx.Response(200, json={"info": {"metadata": {"kchat_user_id": "u1"}}})
+
+    real_client = httpx.AsyncClient
+
+    async def config():
+        return "http://litellm.invalid", "sk-master"
+
+    async def user_of(user_id):
+        return owner if user_id == "u1" else None
+
+    monkeypatch.setattr(super_api.settings_store, "litellm_config", config)
+    monkeypatch.setattr(super_api, "_user_of", user_of)
+    monkeypatch.setattr(
+        super_api.httpx,
+        "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(gateway), **kw),
+    )
+    super_api.forget_callers()
+
+    async def run():
+        assert await super_api.caller_of(KEY) is owner
+        live["revoked"] = True
+        # the chat path's cache still answers within its minute; the speech routes do not
+        assert await super_api.caller_of(KEY) is owner
+        assert await super_api.caller_of(KEY, fresh=True) is None
+
+    asyncio.run(run())
+    super_api.forget_callers()

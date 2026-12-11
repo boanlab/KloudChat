@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import io
@@ -21,6 +22,14 @@ log = logging.getLogger(__name__)
 
 #: speech is real-time
 _TIMEOUT = 240.0
+
+#: characters the speech model is given at once: it makes about four minutes of sound and drops
+#: the rest, so a long input is read in pieces of whole sentences and the clips joined
+PIECE_MAX = 300
+#: pieces made at once for one reading
+_PIECES_AT_ONCE = 3
+
+_SENTENCE_END = re.compile(r"(?<=[.!?。！？…])\s+|\n+")
 
 #: GPT Audio PCM format, for the WAV header
 _PCM_RATE = 24_000
@@ -239,6 +248,73 @@ async def _speech(
     return GeneratedAudio(
         data=body, mime="audio/wav", extension="wav", input_tokens=0, output_tokens=0,
         transcript="",
+    )
+
+
+def pieces(text: str, limit: int = PIECE_MAX) -> list[str]:
+    """The text in order, as runs of whole sentences of at most `limit` characters; a sentence
+    longer than that is cut at a space (or, with none, at the limit)."""
+    out: list[str] = []
+    run = ""
+    for sentence in (s.strip() for s in _SENTENCE_END.split(text)):
+        while len(sentence) > limit:
+            cut = sentence.rfind(" ", 0, limit + 1)
+            cut = cut if cut > limit // 2 else limit
+            head, sentence = sentence[:cut].strip(), sentence[cut:].strip()
+            if run:
+                out.append(run)
+                run = ""
+            out.append(head)
+        if not sentence:
+            continue
+        if run and len(run) + 1 + len(sentence) > limit:
+            out.append(run)
+            run = sentence
+        else:
+            run = f"{run} {sentence}" if run else sentence
+    if run:
+        out.append(run)
+    return out
+
+
+def join_wav(clips: list[bytes]) -> bytes:
+    """One WAV of the clips in order (the speech model gives them all in one format)."""
+    if len(clips) == 1:
+        return clips[0]
+    out = io.BytesIO()
+    with wave.open(out, "wb") as joined:
+        for i, clip in enumerate(clips):
+            with wave.open(io.BytesIO(clip)) as part:
+                if i == 0:
+                    joined.setparams(part.getparams())
+                joined.writeframes(part.readframes(part.getnframes()))
+    return out.getvalue()
+
+
+async def read_aloud(
+    *, base_url: str, api_key: str, model: str, text: str, voice: str
+) -> GeneratedAudio:
+    """A text of any length read by a model served at /audio/speech, as one WAV: whole
+    sentences in pieces (a few at once), the clips joined in order. AudioError as `generate`."""
+    gate = asyncio.Semaphore(_PIECES_AT_ONCE)
+
+    async def read(piece: str) -> GeneratedAudio:
+        async with gate:
+            return await generate(
+                base_url=base_url, api_key=api_key, model=model, prompt=piece, speech=True,
+                voice=voice, speech_endpoint=True,
+            )
+
+    clips = await asyncio.gather(*(read(p) for p in pieces(text)))
+    try:
+        data = join_wav([clip.data for clip in clips])
+    except (wave.Error, EOFError) as exc:
+        log.warning("speech clips could not be joined")
+        raise AudioError("오디오를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.") from exc
+    return GeneratedAudio(
+        data=data, mime="audio/wav", extension="wav",
+        input_tokens=sum(c.input_tokens for c in clips),
+        output_tokens=sum(c.output_tokens for c in clips), transcript="",
     )
 
 
