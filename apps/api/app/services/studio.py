@@ -2,8 +2,8 @@
 
 `start` checks the request, writes a `running` row and returns; `_run` reads the numbered sources
 (within the writer's window), asks the model (`shelf_calls.route`), turns the answer into its kind
-(`studio_kinds`) and saves it: documents as an artifact in a conversation of their own (web report,
-or HWP/Word through the report path), quizzes and flashcards as item sets the player reads.
+(`studio_kinds`) and saves it: documents as an HWP (default) or Word file in a conversation of
+their own, through the report path; quizzes and flashcards as item sets the player reads.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from app.core import logs
 from app.models.chat import ChatSession, SessionKind
 from app.models.shelf import StudioItem
 from app.models.user import User, utcnow
-from app.models.workspace import Artifact, ArtifactKind, Project, StoredFile
+from app.models.workspace import ArtifactKind, Project, StoredFile
 from app.services import push as push_service
 from app.services import (
     shelf_calls,
@@ -34,7 +34,8 @@ from app.services.shelf_names import kind_name
 log = logging.getLogger(__name__)
 
 REASON = "knowledge.studio"
-FORMATS = ("web", "hwp", "docx")
+#: the files a document is saved as; anything else (an older `web`) becomes the first
+FORMATS = ("hwp", "docx")
 #: the writer's window share the sources may take, in chars (~2.5 a token)
 _WINDOW_SHARE = 0.55
 _CHARS_PER_TOKEN = 2.5
@@ -90,8 +91,8 @@ def options_of(kind: str, raw: dict[str, Any] | None) -> dict[str, Any]:
     if out["language"] not in ("auto", "ko", "en"):
         out["language"] = "auto"
     if kind in studio_kinds.DOCUMENTS:
-        fmt = str(raw.get("format") or "web")
-        out["format"] = fmt if fmt in FORMATS and kind != "mindmap" else "web"
+        fmt = str(raw.get("format") or "")
+        out["format"] = fmt if fmt in FORMATS else FORMATS[0]
     if kind in studio_kinds.SETS:
         default, low, high = (10, 3, 30) if kind == "quiz" else (15, 5, 40)
         try:
@@ -325,7 +326,7 @@ async def _write(db, user: User, item: StudioItem) -> None:
         content.update(doc)
         item.content = content
         await _save_document(db, user, item, doc, made.wire(),
-                             str(options.get("format") or "web"))
+                             str(options.get("format") or ""))
     elif item.kind == "quiz":
         questions = studio_kinds.quiz(data, count, random.Random())
         if len(questions) < 3:
@@ -465,20 +466,17 @@ async def _save_document(db, user: User, item: StudioItem, doc: dict[str, Any],
 
 async def _store(db, user: User, session: ChatSession, project_id: str, title: str,
                  data: dict[str, Any], fmt: str) -> str:
-    if fmt in ("hwp", "docx"):
-        from app.services import docx_doc, hwp_doc, report_office
+    """The document as an HWP or Word file (`report_office`: a mind map's mermaid drawn as a
+    picture); any other format asked is the HWP file."""
+    from app.services import docx_doc, hwp_doc, report_office
 
-        kind = ArtifactKind.hwp if fmt == "hwp" else ArtifactKind.docx
-        blob = await report_office.write(kind, title, data)
-        service = hwp_doc if fmt == "hwp" else docx_doc
-        made = await service.create(db, user_id=user.id, title=title, data=blob,
-                                    session_id=session.id, project_id=project_id)
-        return made.id
-    artifact = Artifact(user_id=user.id, session_id=session.id, project_id=project_id,
-                        kind=ArtifactKind.report, title=title[:200], data=data)
-    db.add(artifact)
-    await db.flush()
-    return artifact.id
+    word = fmt == "docx"
+    kind = ArtifactKind.docx if word else ArtifactKind.hwp
+    blob = await report_office.write(kind, title, data)
+    service = docx_doc if word else hwp_doc
+    made = await service.create(db, user_id=user.id, title=title, data=blob,
+                                session_id=session.id, project_id=project_id)
+    return made.id
 
 
 async def save_sheet(db, user: User, item: StudioItem, fmt: str) -> tuple[str, str]:
@@ -497,7 +495,7 @@ async def save_sheet(db, user: User, item: StudioItem, fmt: str) -> tuple[str, s
                                     list((item.content or {}).get("sources") or []),
                                     {"itemId": item.id, "kind": "quiz-sheet"})
     artifact_id = await _store(db, user, session, item.project_id, title, data,
-                               fmt if fmt in FORMATS else "web")
+                               fmt)
     session.artifact_id = artifact_id
     db.add(session)
     await db.commit()

@@ -8,8 +8,7 @@ import { useT } from '@/lib/useT'
 import { formatTokens } from '@/lib/utils'
 import { shelfFailure } from './failures'
 
-const DOCUMENT_FORMATS: { id: 'web' | 'hwp' | 'docx'; label: string }[] = [
-  { id: 'web', label: '웹 보고서' },
+const DOCUMENT_FORMATS: { id: 'hwp' | 'docx'; label: string }[] = [
   { id: 'hwp', label: '한글' },
   { id: 'docx', label: 'Word' },
 ]
@@ -36,7 +35,7 @@ export function StudioDialog({
 
   useEffect(() => {
     if (!kind) return
-    setOptions(kind === 'quiz' ? { count: 10 } : kind === 'flashcards' ? { count: 15 } : { format: 'web' })
+    setOptions(kind === 'quiz' ? { count: 10 } : kind === 'flashcards' ? { count: 15 } : { format: 'hwp' })
   }, [kind])
 
   const request = kind ? { kind, sourceIds, options } : null
@@ -94,9 +93,9 @@ export function StudioDialog({
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        {(kind === 'study_guide' || kind === 'faq' || kind === 'briefing' || kind === 'timeline' || kind === 'glossary') && (
+        {(kind === 'study_guide' || kind === 'faq' || kind === 'briefing' || kind === 'timeline' || kind === 'glossary' || kind === 'mindmap') && (
           <Field label={t('저장 형식')}>
-            <Select value={options.format ?? 'web'} onChange={(e) => set({ format: e.target.value as 'web' | 'hwp' | 'docx' })}>
+            <Select value={options.format ?? 'hwp'} onChange={(e) => set({ format: e.target.value as 'hwp' | 'docx' })}>
               {DOCUMENT_FORMATS.map((f) => (
                 <option key={f.id} value={f.id}>{t(f.label)}</option>
               ))}

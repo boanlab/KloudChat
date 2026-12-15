@@ -50,7 +50,7 @@ In the project's **Studio** tab, pick the sources to use, then what to make.
 | Mind map | The structure of the subject on one diagram |
 | Quiz, flashcards | See “Learning tools” below |
 
-Before anything is made you see how many sources are read, the model, the tokens read and written, and the expected credits. Models running inside cost no credits. Sources too long to read whole are read in parts spread across them, and you are told which. You can choose the format (web report, Hangul, Word), the language and a focus (e.g. “focus on lectures 5–8”).
+Before anything is made you see how many sources are read, the model, the tokens read and written, and the expected credits. Models running inside cost no credits. Sources too long to read whole are read in parts spread across them, and you are told which. You can choose the format (Hangul or Word, mind maps included), the language and a focus (e.g. “focus on lectures 5–8”).
 
 Documents cite a source number for each statement; numbers not in the source list are removed. Afterwards every sentence, question and card is checked: are its content and figures in the sources it cites, and is it free of foreign script, misspelt terms and garbled wording? What fails is rewritten once, and left out if the sources still do not back it. Suggested questions in source guides are kept only when the sources answer them. A document is saved as an artifact in a conversation of its own, so **Open as a document** edits and exports it in the editor. Reading it in the studio, a source number opens the source too. **Make again** makes it anew with the same sources and settings.
 
@@ -58,7 +58,7 @@ Documents cite a source number for each statement; numbers not in the source lis
 
 - **Quiz**: multiple-choice and short-answer questions with explanations and sources. Answer one at a time, see your score, and use **Only the wrong ones again** and **Shuffle**. Short answers are compared ignoring spaces and punctuation; an answer written differently but right can be marked with **Count it as correct**.
 - **Flashcards**: front-and-back cards. Click a card or press Space to flip it, and review **Only the cards not known yet**.
-- **Export**: CSV (Excel), text for Anki import, and for quizzes a Hangul, Word or web-report quiz sheet (questions, then answers and explanations).
+- **Export**: CSV (Excel), text for Anki import, and for quizzes a Hangul or Word quiz sheet (questions, then answers and explanations).
 
 ## Notes
 

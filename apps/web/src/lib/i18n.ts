@@ -283,7 +283,6 @@ const EN: Record<string, string> = {
   '새 메모': 'New note',
   '메모 고치기': 'Edit note',
   '이 프로젝트에 자료가 없습니다. 프로젝트 화면에서 파일이나 웹 자료를 넣으세요.': 'This project has no sources. Add files or web pages on the project screen.',
-  '웹 보고서 시험지': 'Quiz sheet (web report)',
   '한글 시험지': 'Quiz sheet (Hangul)',
   'Word 시험지': 'Quiz sheet (Word)',
   '예: 기말고사 범위인 5~8강 중심으로': 'e.g. focus on lectures 5–8 for the final exam',
