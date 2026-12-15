@@ -79,9 +79,6 @@ const groups: Record<string, Group> = {
     projects: { desktop, phone: touchPhone },
   },
   'i18n-gates': { files: ['i18n-audit-gates.spec.ts', 'i18n-placeholders.spec.ts'], projects: { default: { ...devices['Desktop Chrome'] } } },
-  'report-table': { files: ['report-table-roundtrip.spec.ts', 'report-title-block.spec.ts', 'report-broken-picture.spec.ts', 'report-follows-a-dropped-stream.spec.ts', 'report-edits-in-place.spec.ts'], projects: { default: desktop } },
-  // the web report as one Markdown document: one editor, 「Markdown 원문」, sections split back by heading
-  'report-markdown': { files: ['report-markdown-editor.spec.ts'], projects: { default: desktop } },
   'session-hydration': {
     files: [
       'session-hydration.spec.ts',
@@ -91,7 +88,7 @@ const groups: Record<string, Group> = {
     ],
     projects: { desktop: { viewport: desktop.viewport } },
   },
-  'report-audit': { files: ['report-panel-audit.spec.ts', 'sign-in-landing.spec.ts'], projects: { default: desktop } },
+  'report-audit': { files: ['sign-in-landing.spec.ts'], projects: { default: desktop } },
   'search-masking': { files: ['search-masking-origin.spec.ts'], projects: { default: {} } },
   // a strict-local turn's search card: allow, edit, material only, reload, phone; the badge
   'search-consent': { files: ['search-consent.spec.ts'], projects: { desktop, phone: touchPhone } },
@@ -163,9 +160,7 @@ const groups: Record<string, Group> = {
     ],
     projects: { desktop },
   },
-  results: { files: ['results.spec.ts', 'panel-header.spec.ts'], projects: { desktop, phone: pixel } },
-  // the web slides as the PowerPoint editor: header, toolbar, rail, notes, keys, saves, phone
-  'deck-editor': { files: ['deck-editor.spec.ts'], projects: { desktop, phone: touchPhone } },
+  results: { files: ['results.spec.ts'], projects: { desktop, phone: pixel } },
   search: { files: ['search-dialog.spec.ts'], projects: { desktop, phone: pixel } },
   // numbered pages on the long lists: in memory (projects) and from the server (file box)
   'list-paging': { files: ['list-paging.spec.ts'], projects: { desktop, phone: touchPhone } },

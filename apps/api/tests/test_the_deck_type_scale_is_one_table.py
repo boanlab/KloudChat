@@ -221,19 +221,18 @@ def test_the_title_holds_still_at_every_scale() -> None:
     assert title_size(1.25) == title_size(1.0) == title_size(0.8) == deck_type.TYPE["title"]
 
 
-def test_every_look_the_panel_offers_can_be_exported() -> None:
-    """A look listed for the panel has an export twin, a prompt label and a style word."""
+def test_every_look_the_slides_draw_can_be_exported() -> None:
+    """A look the shared slides draw has an export twin, a prompt label and a style word."""
     from app.services import design
 
     assert set(deck_export._LOOKS) == set(design.VISUAL_STYLES)
     assert set(deck._STYLES.values()) == set(design.VISUAL_STYLES)
     assert set(deck._STYLE_LABELS) == set(design.VISUAL_STYLES)
     panel = (
-        Path(__file__).resolve().parents[3] / "apps/web/src/components/slides/DeckPanel.tsx"
+        Path(__file__).resolve().parents[3] / "apps/web/src/components/slides/SlideView.tsx"
     ).read_text(encoding="utf-8")
     for look in design.VISUAL_STYLES:
-        assert f"\n  {look}: {{ bg:" in panel, f"{look} is missing from the panel's LOOKS"
-        assert f"{{ id: '{look}'," in panel, f"{look} is missing from the panel's picker"
+        assert f"\n  {look}: {{ bg:" in panel, f"{look} is missing from the slides' LOOKS"
     slides = [
         {"layout": "title", "title": "표지"},
         {"layout": "bullets", "title": "본문", "bullets": ["한 줄"]},

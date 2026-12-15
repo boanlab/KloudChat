@@ -47,9 +47,10 @@ test('the answer that wrote the report carries its card; the question card does 
   await card(page).scrollIntoViewIfNeeded()
   await shot(page, 'result-card', viewport(testInfo))
 
+  // a web report opens as its file; the fixture's server cannot make one, which the panel says
   await card(page).getByRole('button', { name: '열기' }).click()
   await expect(panel(page)).toBeVisible()
-  await expect(panel(page).getByText(reportTitle).first()).toBeVisible()
+  await expect(panel(page).getByRole('alert')).toContainText('파일로 열지 못했습니다')
   expect(recorded.unexpected).toEqual([])
   expect(recorded.problems).toEqual([])
 })
@@ -70,12 +71,6 @@ test('the card downloads every report format by the export endpoint, after the c
   await menu(page).getByRole('menuitem', { name: /Word 문서/ }).click()
   expect((await download).suggestedFilename()).toMatch(/\.docx$/)
   expect(recorded.exports).toEqual(['report:docx'])
-
-  // 「먼저 확인」 opens the panel on the review pane.
-  await card(page).getByRole('button', { name: '내려받기' }).click()
-  await menu(page).getByRole('menuitem', { name: /내보내기 전 근거 확인/ }).click()
-  await expect(panel(page).getByRole('heading', { name: '참고문헌' })).toBeVisible()
-  await expect(panel(page).getByRole('region', { name: '검토' })).toBeVisible()
 })
 
 test('a deck card offers the deck formats', async ({ page }, testInfo) => {
@@ -128,17 +123,6 @@ test('「새 대화에 첨부」 attaches the deck and leaves the box to the per
   await expect(page.getByLabel('프롬프트 입력')).toHaveValue('')
 })
 
-test('an answer whose version was later edited opens that version', async ({ page }, testInfo) => {
-  await resultsFixture(page, testInfo, { reportVersion: 2 })
-  await openSession(page, reportSession)
-  await closePanel(page)
-  await expect(card(page)).toContainText('v1 · 지금 v2')
-  await card(page).getByRole('button', { name: '열기' }).click()
-  const dialog = page.getByRole('dialog', { name: '버전 기록' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('region', { name: 'v1 내용 미리보기' })).toBeVisible()
-})
-
 test('파일함 › 작업 문서 offers the same reuse', async ({ page }, testInfo) => {
   const recorded = await resultsFixture(page, testInfo)
   await page.goto('/files?tab=working')
@@ -160,21 +144,4 @@ test('a shared conversation shows the card with nothing to change it', async ({ 
   await expect(card(page).getByRole('button', { name: '더보기' })).toHaveCount(0)
   await card(page).getByRole('button', { name: '보기' }).click()
   await shot(page, 'shared-card', viewport(testInfo))
-})
-
-test('a deck saved in the panel moves the card under its answer to the new version', async ({ page }, testInfo) => {
-  const recorded = await resultsFixture(page, testInfo)
-  await openSession(page, deckSession)
-  await expect(panel(page)).toBeVisible()
-  const header = panel(page).locator('header').first()
-  // the web slides edit in place, as the PowerPoint editor does: an edit, then 저장
-  const notes = panel(page).getByRole('textbox', { name: '발표자 노트' })
-  await notes.fill('고친 첫 장의 노트')
-  await notes.blur()
-  await expect(header.getByText('저장 안 됨')).toBeVisible()
-  await header.getByRole('button', { name: '저장' }).click()
-  await expect(header.getByText('저장 안 됨')).toHaveCount(0)
-  await closePanel(page)
-  await expect(card(page)).toContainText('v1 · 지금 v2')
-  expect(recorded.unexpected).toEqual([])
 })

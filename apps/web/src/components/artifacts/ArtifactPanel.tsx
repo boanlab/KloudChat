@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Share2,
 } from 'lucide-react'
-import { SlideView } from '@/components/slides/DeckPanel'
+import { SlideView } from '@/components/slides/SlideView'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChartPanel, ChartThumb } from '@/components/chart/ChartPanel'
@@ -25,8 +25,8 @@ import {
 import { VersionHistory } from '@/components/artifacts/VersionHistory'
 import { ShareButton } from '@/components/share/ShareButton'
 import { htmlPreviewDocument } from '@/components/artifacts/htmlPreview'
-import { DeckPanel, PresentStage } from '@/components/slides/DeckPanel'
-import { ReportPanel } from '@/components/report/ReportPanel'
+import { PresentStage } from '@/components/slides/SlideView'
+import { WebDocumentAsFile } from '@/components/artifacts/WebDocumentAsFile'
 import { sectionText } from '@/components/report/SectionBody'
 import { Badge, Button, ButtonLink, Dropdown, MenuItem, MenuLabel, Modal, Textarea } from '@/components/ui'
 import { artifactsApi, downloadArtifact, errorMessage, fileUrl } from '@/lib/api'
@@ -961,20 +961,9 @@ export function ArtifactPanel() {
 
       {selfChrome && (
         <div className="min-h-0 flex-1">
-          {artifact.kind === 'report' ? (
-            <ReportPanel
-              report={artifact}
-              onClose={() => openArtifact(null)}
-              onModeChange={changeMode}
-            />
-          ) : artifact.kind === 'deck' ? (
-            // one editor per deck: its hand edits and undo belong to that deck
-            <DeckPanel
-              key={artifact.id}
-              deck={artifact}
-              onClose={() => openArtifact(null)}
-              onModeChange={changeMode}
-            />
+          {artifact.kind === 'report' || artifact.kind === 'deck' ? (
+            // a web document from before documents were files: opened as its file
+            <WebDocumentAsFile key={artifact.id} artifact={artifact} onClose={() => openArtifact(null)} />
           ) : artifact.kind === 'chart' ? (
             <ChartPanel
               chart={artifact}

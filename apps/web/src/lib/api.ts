@@ -1909,6 +1909,8 @@ export const artifactsApi = {
       `/artifacts/counts${q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`,
     ),
   get: (id: string) => call<ArtifactRow>(`/artifacts/${id}`),
+  /** A web report as a 한글 file, a web deck as a PowerPoint file (made once, then the same). */
+  asFile: (id: string) => call<ArtifactRow>(`/artifacts/${id}/as-file`, { method: 'POST' }),
   create: (payload: { kind: string; title?: string; data?: unknown; sessionId?: string | null }) =>
     call<ArtifactRow>('/artifacts', body(payload)),
   /** `expectedVersion`: conditional write; 409 if someone else got there first. */
