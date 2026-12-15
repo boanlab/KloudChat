@@ -145,7 +145,7 @@ test('home opens a blank HWP document from the report surface\'s 한글 pick', a
   await expect(page.getByRole('button', { name: '빈 문서로 시작' })).toHaveCount(0)
   await page.getByRole('group', { name: '만들 것' }).getByRole('button', { name: '보고서' }).click()
   // 형식 is a chip in the prompt box
-  await expect(page.getByRole('button', { name: /^형식/ })).toContainText('웹 보고서')
+  await expect(page.getByRole('button', { name: /^형식/ })).toContainText('한글')
   await page.getByRole('button', { name: /^형식/ }).click()
   await page.getByRole('menuitemcheckbox', { name: '한글', exact: true }).click()
   await page.getByRole('button', { name: '빈 문서로 시작' }).click()

@@ -43,7 +43,7 @@ export function ProposalCard({
   const setDensity = setPickedDensity
   // A report's file, as offered with the outline; changed here, it goes with the approval.
   const [pickedOutput, setPickedOutput] = useState<ReportOutput | null>(null)
-  const output: ReportOutput = pickedOutput ?? pending.output ?? 'web'
+  const output: ReportOutput = pickedOutput ?? pending.output ?? 'hwp'
 
   const run = (
     opts: {
@@ -349,7 +349,6 @@ export function ProposalCard({
               onChange={(e) => setPickedOutput(e.target.value as ReportOutput)}
               className="h-8 rounded-control border border-line bg-panel px-2 text-sm focus:border-accent focus:outline-none"
             >
-              <option value="web">{t('웹 보고서')}</option>
               <option value="hwp">{t('한글')}</option>
               <option value="docx">Word</option>
             </select>

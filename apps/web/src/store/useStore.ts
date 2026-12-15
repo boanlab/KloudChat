@@ -100,7 +100,6 @@ import type {
   UserRole,
 } from '@/types'
 import { fileSize, uid } from '@/lib/utils'
-import { reportFileKind } from '@/lib/documentRequest'
 import { DEFAULT_PASSWORD_MIN } from '@/lib/formCheck'
 import { currentLang, translator, type Lang } from '@/lib/i18n'
 import { counters } from '@/lib/usage'
@@ -3316,6 +3315,15 @@ function officeReport(state: Pick<State, 'sessions' | 'artifacts'>, sessionId: s
   return kind === 'hwp' || kind === 'docx'
 }
 
+/** Whether the conversation already has a web report or deck: its turns keep writing it, so a
+ *  draft shows while they do. A new document is a file (한글, Word or PowerPoint). */
+function hasWebDocument(state: Pick<State, 'sessions' | 'artifacts'>, sessionId: string,
+  kind: 'report' | 'deck'): boolean {
+  const session = state.sessions.find((c) => c.id === sessionId)
+  if (!session?.artifactId) return false
+  return state.artifacts.find((a) => a.id === session.artifactId)?.kind === kind
+}
+
 function draftTitle(
   text: string,
   gate: { approve?: boolean; plan?: Record<string, unknown> },
@@ -4378,9 +4386,10 @@ async function streamReport(
   const opened = openTarget(get)
   // A planning pass produces no document, so it opens none; a rerun writes into the one there is.
   // A report written as an HWP or Word file shows no HTML draft: the file opens when written.
+  // Only a conversation that already has a web report (or asks for one by name) writes HTML.
   const waiting = get().sessions.find((c) => c.id === sessionId)?.pending
   const picked = gate.outputFormat ?? waiting?.output
-  const asFile = picked ? picked !== 'web' : !!reportFileKind(waiting?.request ?? text)
+  const asFile = picked ? picked !== 'web' : !hasWebDocument(get(), sessionId, 'report')
   const willWrite = gate.approve === true && !gate.rerun && !asFile
   // Approved outline spent; a new proposal arrives as its own event.
   if (gate.approve === true) setPending(set, sessionId, () => null)
@@ -4698,7 +4707,9 @@ async function streamDeck(
   // The document the person sees, sent with the turn before a draft takes the panel.
   const opened = openTarget(get)
   // A planning pass produces no document, so it opens none; a rerun writes into the one there is.
-  const willWrite = gate.approve === true && !gate.rerun
+  // A deck is written as a PowerPoint file, which opens when written: only a conversation that
+  // already has a web deck shows a draft.
+  const willWrite = gate.approve === true && !gate.rerun && hasWebDocument(get(), sessionId, 'deck')
   // Approved outline spent; a new proposal arrives as its own event.
   if (gate.approve === true) setPending(set, sessionId, () => null)
   const targetId = gate.rerun

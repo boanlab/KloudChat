@@ -195,18 +195,14 @@ function OptionGroup<T extends string | number>({
   )
 }
 
-/** A report's or deck's file: the web report or an HWP or Word file the report screen writes;
- *  the deck screen's deck or a PowerPoint file in its editor beside a chat. */
+/** A report's or deck's file: a 한글 (the default) or Word file the report screen writes; a
+ *  PowerPoint file the deck screen writes, each opened in its editor beside the chat. */
 const OUTPUTS = {
   report: [
-    { value: 'web', label: '웹 보고서' },
     { value: 'hwp', label: '한글' },
     { value: 'docx', label: 'Word' },
   ],
-  slides: [
-    { value: 'deck', label: '웹 슬라이드' },
-    { value: 'pptx', label: 'PowerPoint' },
-  ],
+  slides: [{ value: 'pptx', label: 'PowerPoint' }],
 } as const satisfies Record<'report' | 'slides', readonly { value: ReportOutput | SlidesOutput; label: string }[]>
 
 /** What 「빈 문서로 시작」 says while its document opens. */
@@ -1964,11 +1960,11 @@ export function Composer({
       attachmentRoles: rolesFor(readableAttachments),
       ...(savedFormsOff ? { savedFormsOff } : {}),
       activatedSkillIds: sentSkillIds,
-      // a file picked beside the surface chips; else the server reads the request
-      // PowerPoint for a deck is the same send: the server makes the blank file the turn fills.
+      // a file picked beside the surface chips; else the server reads the request (한글 when it
+      // names none). A deck is always a PowerPoint file.
       outputFormat: !fresh ? undefined
         : kind === 'report' ? (formOutput as ReportOutput | null) ?? (output as ReportOutput | null) ?? undefined
-          : kind === 'slides' && (formOutput || (output ?? detectedOutput) === 'pptx') ? 'pptx' : undefined,
+          : kind === 'slides' ? 'pptx' : undefined,
       // Sending from /new/:kind creates a session; the URL has to follow it.
       onSession: (id) => {
         landedSessionId = id
@@ -2902,7 +2898,7 @@ export function Composer({
           <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2">
             <OutputOptions
               surface={outputSurface}
-              shown={formOutput ?? output ?? detectedOutput ?? (outputSurface === 'report' ? 'web' : 'deck')}
+              shown={formOutput ?? output ?? detectedOutput ?? (outputSurface === 'report' ? 'hwp' : 'pptx')}
               onPick={onPickOutput}
               onBlank={onBlankDocument}
               opening={openingDocument}
@@ -3166,9 +3162,7 @@ export function Composer({
                 ? t('Enter로 생성 · 음성과 음악은 파일함에 쌓입니다')
                 : kind === 'av'
                   ? t('Enter로 생성 · 동영상은 몇 분 걸리고 진행은 카드에 표시됩니다')
-                  : kind === 'slides' && outputSurface && (output ?? detectedOutput) === 'pptx'
-                    ? t('Enter로 생성 · PowerPoint 편집기가 열리고 대화가 그 파일을 채웁니다')
-                    : kind === 'slides'
+                  : kind === 'slides'
                     ? t('Enter로 생성 · 구성을 잡은 뒤 한 장씩 채웁니다')
                     : `${t('Enter 전송, Shift+Enter 줄바꿈')}, ${isMac() ? 'Cmd' : 'Ctrl'}+/ ${t('단축키 보기')}`}
       </p>
