@@ -3154,7 +3154,6 @@ async def _export_deck(artifact: Artifact, format: str) -> Response:
     tokens = (artifact.data or {}).get("design") or None
     title = artifact.title or "슬라이드"
     stem = re.sub(r'[\\/:*?"<>|]+', "_", title)[:60] or "deck"
-    chosen = design_templates.get((artifact.data or {}).get("templateId") or "")
 
     if format == "md":
         return _attachment(
@@ -3169,31 +3168,33 @@ async def _export_deck(artifact: Artifact, format: str) -> Response:
         )
     if format in ("pptx", "docx"):
         # `docx` default → `.pptx` for decks
-        await elk_layout.prepare(deck_export.figure_sources(slides))
-        form = await _deck_form(artifact)
-        if form is not None:
-            # the conversation's or project's PowerPoint form (`pptx_form`)
-            from app.services import pptx_doc
-
-            try:
-                return _attachment(
-                    pptx_doc.on_form(form, title, slides),
-                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                    stem, "pptx")
-            except ValueError as exc:
-                log.warning("deck %s not written on its form: %s", artifact.id, exc)
         return _attachment(
-            deck_export.to_pptx(
-                title,
-                slides,
-                tokens=tokens,
-                template=chosen.pptx_template if chosen else "",
-            ),
+            await _deck_pptx(artifact),
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
             stem,
             "pptx",
         )
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="unknown_format")
+
+
+async def _deck_pptx(artifact: Artifact) -> bytes:
+    """A web deck as a `.pptx`: on its conversation's PowerPoint form (`pptx_form`) when there is
+    one, else in its template's look (`deck_export`)."""
+    slides = list((artifact.data or {}).get("slides") or [])
+    title = artifact.title or "슬라이드"
+    await elk_layout.prepare(deck_export.figure_sources(slides))
+    form = await _deck_form(artifact)
+    if form is not None:
+        from app.services import pptx_doc
+
+        try:
+            return pptx_doc.on_form(form, title, slides)
+        except ValueError as exc:
+            log.warning("deck %s not written on its form: %s", artifact.id, exc)
+    chosen = design_templates.get((artifact.data or {}).get("templateId") or "")
+    return deck_export.to_pptx(
+        title, slides, tokens=(artifact.data or {}).get("design") or None,
+        template=chosen.pptx_template if chosen else "")
 
 
 async def _export_page(artifact: Artifact, format: str) -> Response:
@@ -3294,6 +3295,43 @@ async def export_artifact(artifact_id: str, user: CurrentUser, db: DbSession, fo
     if artifact.kind not in (ArtifactKind.report, ArtifactKind.deck, ArtifactKind.html):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_exportable")
     return await _export_document(artifact, format)
+
+
+@router.post("/artifacts/{artifact_id}/as-file", response_model=ArtifactOut)
+async def web_document_as_file(artifact_id: str, user: CurrentUser, db: DbSession):
+    """A web report as a 한글 file, a web deck as a PowerPoint file, opened in their editors in its
+    place: a new document in the same conversation and project, which becomes the conversation's.
+    Asked again, the same file is answered (`convertedTo`); the web document is kept as it was."""
+    artifact = await _own(db, Artifact, "user_id", user, artifact_id)
+    if artifact.kind not in (ArtifactKind.report, ArtifactKind.deck):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_a_web_document")
+    data = dict(artifact.data or {})
+    if made_id := str(data.get("convertedTo") or ""):
+        made = await db.get(Artifact, made_id)
+        if made is not None and made.user_id == user.id:
+            return ArtifactOut.of(made)
+    from app.services import hwp_doc, pptx_doc, report_office
+
+    title = (artifact.title or ("슬라이드" if artifact.kind is ArtifactKind.deck
+                                else "보고서"))[:200]
+    if artifact.kind is ArtifactKind.deck:
+        service, blob = pptx_doc, await _deck_pptx(artifact)
+    else:
+        service = hwp_doc
+        blob = await report_office.write(ArtifactKind.hwp, title, data)
+    made = await service.create(db, user_id=user.id, title=title, data=blob,
+                                session_id=artifact.session_id, project_id=artifact.project_id)
+    artifact.data = {**data, "convertedTo": made.id}
+    db.add(artifact)
+    if artifact.session_id:
+        session = await db.get(ChatSession, artifact.session_id)
+        if session is not None and session.artifact_id == artifact.id:
+            # the conversation goes on with the file, as the office chat
+            session.artifact_id = made.id
+            db.add(session)
+    await db.commit()
+    await db.refresh(made)
+    return ArtifactOut.of(made)
 
 
 class DeckOverflowIn(Wire):

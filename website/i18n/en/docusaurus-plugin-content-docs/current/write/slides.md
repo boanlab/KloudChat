@@ -6,7 +6,7 @@ title: Writing slides
 
 On the home screen, select **Slides** and enter the presentation topic and the audience. The procedure is the same as for a report. It runs through clarifying questions, the **structure check**, the **Add pictures?** card, and then writing slide by slide.
 
-Choose **Web slides** or **PowerPoint** with the **Format** chip above the prompt box (the same in a new conversation, one started from a project or an agent, or one reopened from history). When you pick PowerPoint, a **Start blank** button appears, and the turn makes a PowerPoint file and fills it. You edit the file in the [PowerPoint editor](pptx). Attach a PowerPoint form (`.pptx`, `.potx`), or keep one in the project's or agent's **Default form files**, and the deck is made on that form ([Writing on a form](pptx#writing-on-a-form)). A project form shows as a **Project form** chip beside the format chip; ✕ removes it for this conversation only. The deck's purpose pattern (see [Structure by purpose](#structure-by-purpose) below) is chosen automatically from the words of the request. Opening `/new/slides?format=pptx` preselects the format. What follows describes web slides.
+Slides are made as a PowerPoint file. The deck is planned and written slide by slide, then saved as a PowerPoint file and opened in the [PowerPoint editor](pptx) beside the conversation, where later changes are made too. **Start blank** on the **Format** chip above the prompt box opens an empty file first. Attach a PowerPoint form (`.pptx`, `.potx`), or keep one in the project's or agent's **Default form files**, and the deck is made on that form ([Writing on a form](pptx#writing-on-a-form)). A project form shows as a **Project form** chip beside the format chip; ✕ removes it for this conversation only. The deck's purpose pattern (see [Structure by purpose](#structure-by-purpose) below) is chosen automatically from the words of the request.
 
 ![A finished slide deck](/img/guide/slides.png)
 
@@ -15,7 +15,7 @@ Choose **Web slides** or **PowerPoint** with the **Format** chip above the promp
 - Slide titles and their order
 - **How will this be used?**: presenting with narration, or handing over the material only
 
-The look of web slides is not chosen on the structure card. After writing, choose it in the panel from editorial, minimal, poster, split, dark, steel, warm, pastel, forest, academic, and monochrome.
+The look is not chosen on the structure card: it follows the project's theme and template, or the words of the request.
 
 ## Structure by purpose
 
@@ -39,7 +39,7 @@ The words of the request tell the deck's purpose, and the deck follows that purp
 
 - Each purpose has questions to ask before writing. A results report, for instance, asks for the period and the targets when the material lacks them, and leaves bracket blanks when there is no answer.
 - Results reports, research talks, project retrospectives and meeting decks are made from your material alone; they search the web only when the request asks for it ("search", "latest").
-- When two purposes match, the one higher in the table is taken, and the progress steps say 「구조: … 패턴」 with the other match. Web slides show the same line under their card.
+- When two purposes match, the one higher in the table is taken, and the progress steps say 「구조: … 패턴」 with the other match.
 - With a PowerPoint form attached, the look follows the form and the flow follows the purpose.
 
 ## Setting the number of slides

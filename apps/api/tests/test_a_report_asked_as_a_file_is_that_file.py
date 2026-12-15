@@ -243,7 +243,9 @@ def test_a_pick_on_the_screen_wins_over_the_words():
     assert sessions._report_output("docx", asks_hwp) == "docx"
     # 웹 보고서 picked: the HTML report, though the words name a file
     assert sessions._report_output("web", asks_hwp) == ""
-    assert sessions._report_output("", "2027 사업계획 보고서 써 줘") == ""
+    # nothing named: a 한글 file; Word only when named or picked
+    assert sessions._report_output("", "2027 사업계획 보고서 써 줘") == "hwp"
+    assert sessions._report_output("", "Word로 2027 사업계획 보고서 써 줘") == "docx"
     # the decided file waits on the outline card for the approval that writes it
     source = inspect.getsource(sessions._send_message)
     assert 'payload.output_format or str(pending.get("output") or "")' in source

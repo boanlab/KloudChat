@@ -272,7 +272,7 @@ async def test_the_viewer_finds_the_cited_passage_its_page_and_time(shelf):
 # ── studio ────────────────────────────────────────────────────────────
 
 
-async def test_a_study_guide_cites_only_listed_sources_and_opens_as_a_report(shelf):
+async def test_a_study_guide_cites_only_listed_sources_and_opens_as_a_hangul_file(shelf):
     shelf.answers.append(json.dumps({"title": "논리 시계 학습 가이드", "sections": [
         {"heading": "개요",
          "content": "전역 시계가 없다 [1]. 래프트는 리더를 뽑는다 [2]. 지어낸 것 [7]."},
@@ -280,6 +280,7 @@ async def test_a_study_guide_cites_only_listed_sources_and_opens_as_a_report(she
     started = await shelf.client.post(f"/projects/{shelf.ids.project}/studio", json={
         "kind": "study_guide", "sourceIds": [shelf.ids.lecture, shelf.ids.video],
         "options": {"format": "web"}})
+    # an older client's 「web」 is the 한글 file now
     assert started.status_code == 202, started.text
     await shelf_jobs.drain()
     item = (await shelf.client.get(f"/studio/{started.json()['id']}")).json()
@@ -290,10 +291,11 @@ async def test_a_study_guide_cites_only_listed_sources_and_opens_as_a_report(she
     async with shelf.maker() as db:
         artifact = await db.get(Artifact, item["artifactId"])
         session = await db.get(ChatSession, item["sessionId"])
-    assert artifact.kind.value == "report" and artifact.project_id == shelf.ids.project
+    assert artifact.kind.value == "hwp" and artifact.project_id == shelf.ids.project
     assert session.artifact_id == artifact.id and session.project_id == shelf.ids.project
-    assert [s["title"] for s in artifact.data["sources"]] == [
-        "03강 논리 시계.pdf", "래프트 강의.mp4"]
+    # the cited files are listed in the file, the uncited number is gone
+    text = artifact.data["text"]
+    assert "03강 논리 시계.pdf" in text and "래프트 강의.mp4" in text and "[7]" not in text
     # strict-local by default, sources numbered as the prompt lists them; then proofread
     assert shelf.calls[0]["model"] == STRICT["id"]
     assert shelf.calls[1]["check"] == "proofread" and shelf.calls[1]["model"] == STRICT["id"]
@@ -372,11 +374,13 @@ async def test_a_quiz_keeps_only_sound_questions_and_exports(shelf):
                                    params={"format": "anki"})).text
     assert anki.startswith("#separator:tab") and "\t" in anki.splitlines()[2]
 
-    sheet = await shelf.client.post(f"/studio/{item['id']}/sheet", json={"format": "web"})
+    sheet = await shelf.client.post(f"/studio/{item['id']}/sheet", json={"format": "docx"})
     async with shelf.maker() as db:
         artifact = await db.get(Artifact, sheet.json()["artifactId"])
-    assert [s["heading"] for s in artifact.data["sections"]] == ["문제", "정답과 해설"]
-    assert "① " in artifact.data["sections"][0]["content"]
+    assert artifact.kind.value == "docx"
+    text = artifact.data["text"]
+    assert "정답과 해설" in text and text.index("문제") < text.index("정답과 해설")
+    assert "①" in text
 
 
 # ── notes ─────────────────────────────────────────────────────────────

@@ -31,9 +31,9 @@ export function HomePage({ initialKind }: { initialKind?: SessionKind }) {
   const linkedFormat = params.get('format')
   useEffect(() => {
     if (!linkedFormat) return
-    if (initialKind === 'report' && ['web', 'hwp', 'docx'].includes(linkedFormat)) {
+    if (initialKind === 'report' && ['hwp', 'docx'].includes(linkedFormat)) {
       setOutputPick('report', linkedFormat as ReportOutput)
-    } else if (initialKind === 'slides' && ['deck', 'pptx'].includes(linkedFormat)) {
+    } else if (initialKind === 'slides' && ['pptx'].includes(linkedFormat)) {
       setOutputPick('slides', linkedFormat as SlidesOutput)
     }
   }, [initialKind, linkedFormat, setOutputPick])

@@ -112,10 +112,12 @@ from app.services import (
     conversation_summary,
     coverage,
     date_rules,
+    deck_export,
     design_templates,
     doc_stages,
     docx_doc,
     docx_edit,
+    elk_layout,
     exact_facts,
     fallback_watch,
     figures,
@@ -486,31 +488,8 @@ async def _xlsx_form_surface(db: AsyncSession, user: User, session: ChatSession,
     await db.refresh(session)
 
 
-async def _pptx_surface(db: AsyncSession, user: User, session: ChatSession) -> None:
-    """Give a slides conversation that asked for `pptx` and has no document a blank deck, so the
-    turn runs as the office chat (`_office_report`)."""
-    if session.kind is not SessionKind.slides or session.artifact_id:
-        return
-    blank = pptx_doc.blank()
-    form = await form_files.for_session(db, session, "pptx")
-    if form is not None:
-        # the conversation's PowerPoint form, its sample slides taken out
-        blank = pptx_doc.blank(form=form)
-    elif project_look := getattr(pptx_doc, "project_look", None):
-        # the project's theme and slides template (the conversation's pick first)
-        tokens, template = await project_look(db, user, session)
-        blank = pptx_doc.blank(tokens=tokens, template=template or "")
-    made = await pptx_doc.create(db, user_id=user.id, title="PowerPoint 문서",
-                                 data=blank, session_id=session.id,
-                                 project_id=session.project_id)
-    session.artifact_id = made.id
-    db.add(session)
-    await db.commit()
-    await db.refresh(session)
-
-
 async def _drop_unwritten_blank(db: AsyncSession, session: ChatSession, ctx: Any) -> bool:
-    """Remove the blank deck `_pptx_surface` opened when every `pptx_write` failed, so no empty
+    """Remove a slides conversation's blank deck when every `pptx_write` failed, so no empty
     「PowerPoint 문서」 is offered. A deck written into, or a turn that never tried to write,
     keeps it."""
     if session.kind is not SessionKind.slides or not session.artifact_id:
@@ -5294,13 +5273,21 @@ async def _document_base(session_id: str) -> dict[str, Any]:
 
 
 def _report_output(picked: str, request: str) -> str:
-    """`hwp`, `docx` or `` (the HTML report): a pick wins over the file the request names."""
+    """`hwp`, `docx` or `` (the HTML report): a pick wins over the file the request names, and
+    a report nobody named a file for is a 한글 file. `web` is kept for callers that still ask
+    for the HTML report by name."""
     if picked in ("hwp", "docx"):
         return picked
     if picked == "web":
         return ""
     asked = report_office.asked_file(request)
-    return asked.value if asked is not None else ""
+    return asked.value if asked is not None else "hwp"
+
+
+def _deck_output(picked: str) -> str:
+    """`pptx`, or `` (the web deck) when a caller still asks for it by name: a deck is written
+    by the deck pipeline and stored as a PowerPoint file."""
+    return "" if picked in ("web", "deck") else "pptx"
 
 
 async def _office_target(
@@ -5314,6 +5301,73 @@ async def _office_target(
         return current.kind if current.kind in report_office.FORMATS else None
     asked = str(turn.get("office") or "")
     return ArtifactKind(asked) if asked in {k.value for k in report_office.FORMATS} else None
+
+
+async def _deck_office_target(
+    db: AsyncSession, session: ChatSession, turn: dict[str, Any]
+) -> bool:
+    """Whether a deck pass is stored as a PowerPoint file: the file the conversation already
+    wrote (a rerun), else the turn's pick; a web deck the conversation already has stays one."""
+    current = await db.get(Artifact, session.artifact_id) if session.artifact_id else None
+    if current is not None and current.session_id == session.id:
+        return current.kind is ArtifactKind.pptx
+    return turn.get("office") == "pptx"
+
+
+async def _store_office_deck(
+    db: AsyncSession,
+    session: ChatSession,
+    *,
+    user_id: str,
+    project_id: str | None,
+    title: str,
+    summary: str,
+    slides: list[dict],
+    tokens: dict | None,
+    template: design_templates.DesignTemplate | None,
+    base: dict | None = None,
+    drafted: list[str] | None = None,
+) -> str:
+    """The deck's slides as a PowerPoint file (`deck_export`, or the conversation's PowerPoint
+    form): a new pptx artifact, or the next version of the conversation's.
+
+    If a manual save moved the version past `base`, the file is kept as a new document and
+    `drafted` says so."""
+    await elk_layout.prepare(deck_export.figure_sources(slides))
+    form = await form_files.for_session(db, session, "pptx")
+    blob = b""
+    if form is not None:
+        try:
+            blob = pptx_doc.on_form(form, title, slides)
+        except ValueError as exc:
+            log.warning("deck of %s not written on its form: %s", session.id, exc)
+    if not blob:
+        blob = deck_export.to_pptx(title, slides, tokens=tokens,
+                                   template=template.pptx_template if template else "")
+    current = await db.get(Artifact, session.artifact_id) if session.artifact_id else None
+    if (current is not None and current.kind is ArtifactKind.pptx
+            and current.session_id == session.id):
+        expected = (base or {}).get("version") if (base or {}).get("artifactId") == current.id \
+            else current.version
+        try:
+            saved = await pptx_doc.save(db, current, blob, expected=int(expected or 0),
+                                        summary=summary, title=title)
+        except office_doc.Conflict:
+            await db.refresh(current)
+            kept = await pptx_doc.create(
+                db, user_id=user_id, title=f"{title}{artifact_versions.DRAFT_SUFFIX}"[:200],
+                data=blob, session_id=session.id, project_id=project_id)
+            if drafted is not None:
+                drafted.append(
+                    f"쓰는 사이 「{current.title}」이 v{current.version}로 저장되어 그 판을 "
+                    f"덮어쓰지 않았습니다. 새로 쓴 문서는 「{kept.title}」으로 따로 남겼습니다.")
+            return kept.id
+        follow_document_title(session, title)
+        return saved.id
+    follow_document_title(session, title)
+    made = await pptx_doc.create(db, user_id=user_id, title=title, data=blob,
+                                 session_id=session.id, project_id=project_id)
+    return made.id
 
 
 async def _store_office_report(
@@ -5886,8 +5940,6 @@ async def _send_message(
     #: the whole answer to a request to fill an old `.hwp` as a form (`form_files.hwp_refusal`)
     hwp_refusal = (form_files.hwp_refusal(turn_forms, payload.content)
                    if turn_forms is not None else "")
-    if published is None and payload.output_format == "pptx" and not session.pending:
-        await _pptx_surface(db, user, session)
     if (published is None and not session.pending
             and _report_output(payload.output_format or "", payload.content) == "hwp"):
         await _hwpx_form_surface(db, user, session)
@@ -7516,6 +7568,10 @@ async def _send_message(
                     skills_event=skills_event,
                     context_steps=context_steps,
                     outline_model=outline_model,
+                    # a PowerPoint file unless the web deck is asked by name; an existing
+                    # document is kept (`_deck_office_target`)
+                    office="" if session.artifact_id else _deck_output(
+                        payload.output_format or str(pending.get("output") or "")),
                     # strict-local: only the searches the person allowed; on 「auto」 a talk
                     # built from the person's own material looks nothing up
                     web_search=document_web if strict_local else effective_web_search and not (
@@ -9640,6 +9696,8 @@ async def _run_deck(
     carry_note: str = "",
     #: set by the stop button (`_stoppable`): the writer is closed, nothing stored as finished
     stopping: asyncio.Event | None = None,
+    #: `pptx`: the deck is stored as a PowerPoint file; `` for the web deck
+    office: str = "",
 ) -> AsyncIterator[str]:
     """Drives one deck to completion (`deck` pipeline `make`); deck is an artifact."""
     #: this call's arguments, for writing a plan with nothing to decide straight away
@@ -9672,6 +9730,7 @@ async def _run_deck(
         # the document as this turn found it (`_store_document`)
         "base": await _document_base(session_id),
         "pattern": purposes[0].wire(purposes[1:]) if purposes else None,
+        **({"office": office} if office else {}),
         "writer": {
             "web_search": web_search, "figures_plan": figures_plan, "image_model": image_model,
             "auto_image_model": auto_image_model,
@@ -9991,30 +10050,39 @@ async def _deck_save(work: PipelineBundle) -> AsyncIterator[dict]:
                         }
                     )
                 drafted: list[str] = []
-                artifact_id = await _store_document(
-                    db,
-                    session,
-                    user_id=user_id,
-                    project_id=turn.get("project_id"),
-                    kind=ArtifactKind.deck,
-                    title=title,
-                    base=turn.get("base"),
-                    drafted=drafted,
-                    summary=(rerun_note(turn) or _regeneration_summary(request))[:80],
-                    data={
-                        "kind": "deck",
-                        "theme": "기본",
-                        # export uses the template's PowerPoint half
-                        **({"templateId": template.id} if template else {}),
-                        # snapshot: later project changes mustn't repaint
-                        **({"design": artifact_design} if artifact_design else {}),
-                        # the structure pattern the request named (`patterns.deck_purposes`)
-                        **({"pattern": turn["pattern"]} if turn.get("pattern") else {}),
-                        "lint": lint.wire(lint.check(lint.from_slides(slides), slides=True)),
-                        # every slide, unwritten included: gaps stay visible
-                        "slides": slides,
-                    },
-                )
+                if await _deck_office_target(db, session, turn):
+                    # the deck is a PowerPoint file: the slides are its content, not a web deck
+                    artifact_id = await _store_office_deck(
+                        db, session, user_id=user_id, project_id=turn.get("project_id"),
+                        title=title, summary=(rerun_note(turn)
+                                              or _regeneration_summary(request))[:80],
+                        slides=slides, tokens=artifact_design, template=template,
+                        base=turn.get("base"), drafted=drafted)
+                else:
+                    artifact_id = await _store_document(
+                        db,
+                        session,
+                        user_id=user_id,
+                        project_id=turn.get("project_id"),
+                        kind=ArtifactKind.deck,
+                        title=title,
+                        base=turn.get("base"),
+                        drafted=drafted,
+                        summary=(rerun_note(turn) or _regeneration_summary(request))[:80],
+                        data={
+                            "kind": "deck",
+                            "theme": "기본",
+                            # export uses the template's PowerPoint half
+                            **({"templateId": template.id} if template else {}),
+                            # snapshot: later project changes mustn't repaint
+                            **({"design": artifact_design} if artifact_design else {}),
+                            # the structure pattern the request named (`patterns.deck_purposes`)
+                            **({"pattern": turn["pattern"]} if turn.get("pattern") else {}),
+                            "lint": lint.wire(lint.check(lint.from_slides(slides), slides=True)),
+                            # every slide, unwritten included: gaps stay visible
+                            "slides": slides,
+                        },
+                    )
                 if not drafted:
                     session.artifact_id = artifact_id
                 # proposal became the document

@@ -16,7 +16,7 @@ Field-by-field examples are in [Agent examples](agent-examples).
 
 Jobs such as minutes or a bullet-point report are **official skills**. For minutes, on the report screen choose **+** → **Skills** → **회의록 작성** (Meeting minutes) in the composer, attach or paste the recording transcript or notes, and send 「회의록으로 정리해 주세요」. Work you do often becomes an agent of your own with that skill kept on ([Working with skills and building agents](skill-recipes)).
 
-The buttons that create a report or slides in an agent conversation (**보고서 만들기** and **슬라이드 만들기**) open a menu to pick the format (Web report, HWP or Word for a report; Web slides or PowerPoint for slides).
+The buttons that create a report or slides in an agent conversation (**보고서 만들기** and **슬라이드 만들기**) open a menu to pick the format (HWP or Word for a report; PowerPoint for slides).
 
 - The first screen of the conversation shows the agent's **How to use** text and its **opening prompts**, up to six of them. Select an opening prompt to send it as it is.
 - An agent conversation uses the model, tools, and material set on the agent. When material is registered, the model searches it with the **Find in files** tool. Not all of the material is sent with every request.

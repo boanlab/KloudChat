@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { shellRead } from './shell-mocks'
 
-/** A report whose response drops mid-write: the screen keeps stop, then opens the finished report. Every call is mocked. */
+/** A web report whose response drops mid-write: the screen keeps stop, then opens the finished report. Every call is mocked. */
 
 test.use({ serviceWorkers: 'block' })
 
@@ -42,7 +42,7 @@ test('a report whose stream dropped is followed until the server has written it'
     id: 'm2', role: 'assistant', content: '이렇게 구성하려고 합니다. 확인해 주세요.', createdAt: at,
   }
   const approval = { id: 'm3', role: 'user', content: '이대로 생성해 주세요', createdAt: at }
-  const pending = { stage: 'outline', request, attachments: [], answers: {},
+  const pending = { stage: 'outline', request, attachments: [], answers: {}, output: 'web',
     plan: { title: '보안 점검 결과', sections: headings } }
   const session = {
     id: sessionId, kind: 'report', title: '보안 점검', projectId: null, agentId: null,

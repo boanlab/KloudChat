@@ -3997,7 +3997,7 @@ export const shelfApi = {
   regenerate: (id: string) => call<StudioItem>(`/studio/${id}/regenerate`, { method: 'POST' }),
   remove: (id: string) => call<void>(`/studio/${id}`, { method: 'DELETE' }),
   exportSet: (id: string, format: 'csv' | 'anki') => authedText(`/studio/${id}/export?format=${format}`),
-  sheet: (id: string, format: 'web' | 'hwp' | 'docx') =>
+  sheet: (id: string, format: 'hwp' | 'docx') =>
     call<{ sessionId: string; artifactId: string }>(`/studio/${id}/sheet`, body({ format })),
   notes: (projectId: string) => call<Note[]>(`/projects/${projectId}/notes`),
   addNote: (projectId: string, note: { title?: string; body: string; origin?: 'manual' | 'answer' | 'selection'; sessionId?: string | null; messageId?: string | null }) =>

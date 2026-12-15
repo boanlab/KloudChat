@@ -54,7 +54,7 @@ export interface StudioRequest {
   sourceIds: string[]
   options: {
     language?: 'auto' | 'ko' | 'en'
-    format?: 'web' | 'hwp' | 'docx'
+    format?: 'hwp' | 'docx'
     count?: number
     focus?: string
     model?: string

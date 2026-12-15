@@ -35,7 +35,7 @@ export function SetExports({ item, onError }: { item: StudioItem; onError: (mess
       onError(errorMessage(err, t('내려받지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     }
   }
-  const sheet = async (format: 'hwp' | 'docx' | 'web') => {
+  const sheet = async (format: 'hwp' | 'docx') => {
     try {
       const made = await shelfApi.sheet(item.id, format)
       navigate(`/s/${made.sessionId}?artifact=${made.artifactId}`)
@@ -59,7 +59,6 @@ export function SetExports({ item, onError }: { item: StudioItem; onError: (mess
         <>
           <MenuItem icon={<FileText size={14} />} onClick={() => void sheet('hwp')}>{t('한글 시험지')}</MenuItem>
           <MenuItem icon={<FileText size={14} />} onClick={() => void sheet('docx')}>{t('Word 시험지')}</MenuItem>
-          <MenuItem icon={<FileText size={14} />} onClick={() => void sheet('web')}>{t('웹 보고서 시험지')}</MenuItem>
         </>
       )}
     </Dropdown>

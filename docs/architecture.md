@@ -1518,6 +1518,14 @@ editor, in the chrome every document panel shares (`components/document/Document
 
 ### Reports written as HWP or Word files
 
+Documents are files: a report is an HWP file unless Word is picked or named, and a deck is
+a PowerPoint file. The web report and web deck are kept only for conversations that already
+have one and for callers that ask for `web` by name (`sessions._report_output`,
+`sessions._deck_output`). A deck is written by the deck pipeline as before and stored at save
+as a `.pptx` (`sessions._store_office_deck`: `deck_export.to_pptx` on the slides template, or
+`pptx_doc.on_form` on the conversation's PowerPoint form); its later turns run as the office
+chat with the PowerPoint tools, as a report's do with the HWP and Word tools.
+
 A report asked for as an HWP or Word file (「한글 문서로 2027 사업계획 보고서 써 줘」,
 "write the quarterly report as a Word document") is written by the report pipeline —
 outline, research, `[n]` citations and their sources, checks, figures — and stored as that
@@ -1714,7 +1722,7 @@ material that is read. It decides the look of PowerPoint, Word and HWPX output.
   placeholders; tables, charts, patterns and figures are moved and scaled into the layout's body
   area, with the accent and ink rewritten as theme colours (`schemeClr`) and typefaces left to
   the theme. The form's sample slides go and its slide size stays. Used by the PowerPoint tools
-  (`pptx_write`, the blank deck a slides conversation starts) and by a web deck's `.pptx`
+  (`pptx_write`), by a deck stored as a PowerPoint file, and by a web deck's `.pptx`
   download.
 - **Writing on a Word form.** `services/docx_form.py` sets the form's body aside and writes the
   report into the emptied form with `report_export.to_docx(form_mode=True)` (the form's styles,

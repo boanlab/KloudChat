@@ -243,8 +243,8 @@ function HandOffButtons({ agent, sessionId }: { agent: Agent; sessionId: string 
             : t(kindMeta[k].label)
         const formats: { value: TurnOutput | undefined; label: string }[] =
           k === 'report'
-            ? [{ value: undefined, label: '웹 보고서' }, { value: 'hwp', label: '한글' }, { value: 'docx', label: 'Word' }]
-            : [{ value: undefined, label: '웹 슬라이드' }, { value: 'pptx', label: 'PowerPoint' }]
+            ? [{ value: 'hwp', label: '한글' }, { value: 'docx', label: 'Word' }]
+            : [{ value: 'pptx', label: 'PowerPoint' }]
         const start = (outputFormat: TurnOutput | undefined) => {
           setBusy(true)
           void handOff(
