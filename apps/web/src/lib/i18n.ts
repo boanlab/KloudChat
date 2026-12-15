@@ -4046,6 +4046,9 @@ const EN: Record<string, string> = {
   '한글 편집기를 여는 중…': 'Opening the HWP editor…',
   'Word 편집기를 여는 중…': 'Opening the Word editor…',
   'PowerPoint 편집기를 여는 중…': 'Opening the PowerPoint editor…',
+  'PowerPoint 파일로 여는 중…': 'Opening as a PowerPoint file…',
+  '한글 파일로 여는 중…': 'Opening as an HWP file…',
+  '파일로 열지 못했습니다. 잠시 뒤 다시 시도하세요.': 'Could not open it as a file. Try again in a moment.',
   '대화를 만드는 중…': 'Creating the chat…',
   '빈 문서를 만드는 중…': 'Creating the blank document…',
   '이 대화에서 연 사본을 다시 열었습니다. 새 사본을 따로 만듭니다.':

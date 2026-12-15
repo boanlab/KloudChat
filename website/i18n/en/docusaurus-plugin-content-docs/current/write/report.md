@@ -28,20 +28,20 @@ KloudChat does not write the document right away. It proposes a **structure** fi
 
 ## Step 2: Writing
 
-It writes section by section in order, and shows the first section in the right-hand panel as soon as it is complete. A section that fails is marked as failed, and writing continues for the remaining sections.
+It writes section by section in order, and shows its progress in the conversation. A section that fails is marked as failed, and writing continues for the remaining sections.
 
 ![A finished report](/img/guide/report.png)
 
-The finished file appears in the editor beside the conversation, and you keep editing it there. What follows describes a web report made earlier.
+When it is done, the HWP or Word file opens in the [HWP](hwp) or [Word](docx) editor beside the conversation, and you keep editing it there.
 
-The default look is an official document: body text justified, a navy accent, and plain statements with their basis instead of strong adjectives. Numbers stay in the sentences and tables that use them; there is no separate strip of key figures at the end. Change the look and the accent colour from **Edit** → **Layout → Look** and **Accent**, and the look of a whole project in its [design brief](../personal/projects.md#design-brief).
+The default look is an official document: body text justified, a navy accent, and plain statements with their basis instead of strong adjectives. Numbers stay in the sentences and tables that use them; there is no separate strip of key figures at the end. Change the look of a whole project in its [design brief](../personal/projects.md#design-brief).
 
 ## Step 3: Revising
 
 Two methods are provided.
 
-- **Revise by request**: type into the input box at the bottom of the document, for example "Cut section 2 in half" or "Add one more section". [Revising by request](revise)
-- **Edit directly**: use the **Edit** ribbon and the **Edit the section** menu in the panel to edit sentences, reorder sections, insert pictures, and get a review. [Artifact editor](editor)
+- **Revise by request**: type into the prompt box, for example "Cut section 2 in half" or "Add one more section", and only what is needed in the file changes. [HWP documents](hwp#writing-and-editing-by-chat) · [Word documents](docx#writing-and-editing-by-chat)
+- **Edit directly**: edit it in the [HWP](hwp) or [Word](docx) editor beside the conversation.
 
 ## Items you can specify in your request
 
@@ -53,4 +53,4 @@ Two methods are provided.
 
 ## Export
 
-Open **Download** in the panel header and choose PDF, Word document (DOCX), Hangul document (HWPX), the Markdown source, or print. If any item has evidence that is not confirmed, it tells you before exporting. PDF reproduces the chosen look as it is, and DOCX puts an easily editable structure first.
+**Download** in the editor gives the HWP (HWPX) or Word (DOCX) file. For the formats on offer, see [HWP documents](hwp) and [Word documents](docx).

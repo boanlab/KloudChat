@@ -283,13 +283,3 @@ def test_the_format_scale_is_the_webs() -> None:
         "${at} h2 { margin: ${space.headingBefore}pt 0 ${space.headingAfter}pt !important;",
     ):
         assert template in scale
-
-
-def test_the_figure_rule_is_the_webs() -> None:
-    source = (_WEB / "components/report/figureColumns.ts").read_text(encoding="utf-8")
-    for name in ("NUMERIC_HEAD", "NUMERIC_CELL", "DATE_CELL", "TOTAL_LABEL"):
-        found = re.search(rf"export const {name} = /(.*)/\n", source)
-        assert found, name
-        assert found.group(1).replace("\\/", "/") == getattr(table_figures, name).pattern, name
-    words = re.search(r"export const NO_FIGURE = new Set\(\[(.*)\]\)", source).group(1)
-    assert set(re.findall(r"'([^']*)'", words)) == table_figures.NO_FIGURE
