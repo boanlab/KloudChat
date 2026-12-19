@@ -6,7 +6,7 @@
 # The bundle is architecture-independent, so the build stage runs on the
 # build host: rolldown hangs at "rendering chunks" under QEMU, and only the
 # nginx stage is built per platform.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:25-alpine AS build
 WORKDIR /app
 
 # Dependency layer separate from source, so a source-only rebuild skips it. `npm ci` applies patches/ (patch-package,
@@ -28,7 +28,7 @@ RUN node node_modules/typescript/bin/tsc -b \
 # The HWP editor (rhwp-studio), pinned in rhwp/build-studio.sh and built from its source
 # and the published wasm, so it is served from this origin. Its own stage: it changes only
 # when that script does.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS rhwp
+FROM --platform=$BUILDPLATFORM node:25-alpine AS rhwp
 RUN apk add --no-cache git
 WORKDIR /rhwp
 COPY rhwp/build-studio.sh ./
