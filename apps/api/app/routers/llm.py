@@ -277,10 +277,9 @@ async def _super_chat(
     skip: frozenset[str] = frozenset()
     failed = False
     for attempt in (0, 1):
-        try:
-            resolved = await super_api.resolve(user, mode, payload, secret=secret, skip=skip)
-        except super_api.ApiRouteError as exc:
-            return _openai_error(exc.status, exc.code, exc.message)
+        resolved = await super_api.resolve(user, mode, payload, secret=secret, skip=skip)
+        if isinstance(resolved, super_api.Refusal):
+            return _openai_error(resolved.status, resolved.code, resolved.message)
         if not await super_api.affordable(secret, resolved.model["id"]):
             return _no_credits()
         legacy = (await governance.current()).pii_masking
