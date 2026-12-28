@@ -127,6 +127,36 @@ def _listen(client, model="whisper-1", **form):
     )
 
 
+@pytest.mark.parametrize(
+    ("code", "status", "answered_code"),
+    [("too_long", 413, "too_long"), ("no_sound", 400, "no_sound"), ("failed", 502, "stt_failed")],
+)
+def test_a_failed_transcription_answers_its_own_words(
+    world, monkeypatch, code, status, answered_code
+):
+    async def refuse(*_args):
+        raise llm_audio.transcribe_service.TranscribeError("inner detail", code)
+
+    monkeypatch.setattr(llm_audio.transcribe_service, "transcribe_with_duration", refuse)
+    answered = _listen(world.client)
+    assert answered.status_code == status
+    assert answered.json()["error"]["code"] == answered_code
+    assert "inner detail" not in answered.text
+
+
+def test_a_failed_reading_answers_its_own_words(world, monkeypatch):
+    async def fail(**_kwargs):
+        raise audiogen.AudioError("inner detail")
+
+    monkeypatch.setattr(llm_audio.audiogen, "read_aloud", fail)
+    answered = world.client.post(
+        "/llm/v1/audio/speech", json={"model": "local/qwen3-tts", "input": "안녕하세요"}
+    )
+    assert answered.status_code == 502
+    assert answered.json()["error"]["code"] == "tts_failed"
+    assert "inner detail" not in answered.text
+
+
 def test_a_recording_becomes_text_by_the_internal_whisper(world):
     answered = _listen(world.client, language="ko")
     assert answered.status_code == 200
