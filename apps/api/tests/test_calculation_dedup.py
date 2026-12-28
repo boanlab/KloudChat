@@ -150,7 +150,7 @@ async def test_cached_and_parallel_results_are_detached_before_masking(monkeypat
         snapshots,
     )
 
-    def sanitizer(text):
+    def sanitizer(text, _tool=""):
         return text + " MASKED_ONCE", 0
 
     events, context = await _turn(_tool(ran), sanitizer=sanitizer)

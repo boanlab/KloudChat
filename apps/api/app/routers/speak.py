@@ -24,22 +24,19 @@ log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/audio", tags=["audio"])
 
-#: sentences per minute per account across the deployment: each API replica counts on its own,
-#: so each takes its share
+#: sentences per minute per account across the deployment, split per replica
 _PER_MINUTE = max(1, math.ceil(90 / max(1, settings.api_replicas)))
-#: warm-up clips per minute per account (one is enough; a second covers a reload)
+#: warm-up clips per minute per account (second covers a reload)
 _WARM_PER_MINUTE = 2
-#: clips being made at once per account (this replica): one person cannot hold the speech
-#: server for everyone
+#: concurrent clips per account (this replica)
 _MAX_INFLIGHT = 3
-#: the throwaway clip that loads the model: the server's own phrase, never the caller's text
+#: model warm-up clip: a fixed phrase, never caller text
 _WARM_PHRASE = "네."
 _recent: dict[str, deque[float]] = defaultdict(deque)
 _warm_recent: dict[str, deque[float]] = defaultdict(deque)
 _inflight: dict[str, int] = defaultdict(int)
 
-#: the rewrite step is skipped for a while after this many failures in a row, so a helper model
-#: that is down costs one wait, not one per sentence
+#: consecutive rewrite failures before the rewrite step pauses
 _REWRITE_STRIKES = 3
 _REWRITE_PAUSE_SEC = 60.0
 _rewrite_failures = 0
@@ -55,7 +52,7 @@ def _within(book: dict[str, deque[float]], user_id: str, cap: int) -> bool:
     if len(window) >= cap:
         return False
     window.append(now)
-    if len(book) > 1000:  # accounts that went quiet leave nothing behind
+    if len(book) > 1000:  # idle accounts dropped
         for key in [k for k, w in book.items() if not w or now - w[-1] > 60]:
             book.pop(key, None)
     return True
@@ -66,9 +63,8 @@ def _limited(user_id: str) -> bool:
 
 
 async def _spoken(payload: SpeakRequest, catalogue: dict, api_key: str) -> tuple[str, int, str]:
-    """`(text to read, credits for the rewrite, the helper model)`: the block put into spoken
-    words by a self-hosted helper model, else the cleaned text the client sent. Only
-    `strict-local/` helper models are asked, so the text stays inside the deployment."""
+    """`(text to read, rewrite credits, helper model)`: spoken rewrite by a `local/` helper model,
+    else the client's cleaned text; text stays inside the deployment."""
     global _rewrite_failures, _rewrite_paused_until
     if time.monotonic() < _rewrite_paused_until:
         return payload.text, 0, ""
@@ -102,8 +98,7 @@ def speech_models(user: User, catalogue: dict) -> list[dict]:
 
 
 def take_turn(user_id: str, *, warm: bool = False) -> bool:
-    """True if the account may have one more clip made now (and holds a place until
-    `end_turn`): the per-minute count, and clips being made at once."""
+    """True if the account may start one more clip (place held until `end_turn`)."""
     if warm:
         if not _within(_warm_recent, user_id, _WARM_PER_MINUTE):
             return False
@@ -123,8 +118,7 @@ def end_turn(user_id: str) -> None:
 
 @router.post("/speak")
 async def speak(payload: SpeakRequest, user: CurrentUser, db: DbSession) -> Response:
-    """Reads text aloud as WAV, not stored. Only a self-hosted speech model is used, so no text
-    leaves the deployment whatever the conversation's model was."""
+    """Text read aloud as WAV, not stored; self-hosted speech models only."""
     if not take_turn(user.id, warm=payload.warm):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="speak_rate_limited"
@@ -142,7 +136,7 @@ async def _speak(payload: SpeakRequest, user: User, db: AsyncSession) -> Respons
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="no_speech_model"
         )
-    default = (catalogue.get("defaultAvModelByMode") or {}).get("audio") or ""
+    default = (catalogue.get("defaultModelByKind") or {}).get("av") or ""
     model = model_service.find(usable, payload.model or default) or sorted(
         usable, key=model_service.fallback_order
     )[0]

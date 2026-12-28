@@ -1,4 +1,5 @@
-"""X-Tools-Key on tool-backend requests only; stripped on every other hop."""
+"""X-Tools-Key on requests to the tools gateway (`docker-compose.tools.yml`) only; stripped on
+every other hop."""
 
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ def under(url: str | httpx.URL, base: str) -> bool:
     return target.path == prefix or target.path.startswith(prefix + "/")
 
 
-FEATURES = ("search", "fetch", "exec", "research", "stt", "index", "ocr")
+FEATURES = ("search", "fetch", "exec", "research", "index", "ocr")
 
 
 async def is_tools_url(url: str | httpx.URL, features: tuple[str, ...] = FEATURES) -> bool:

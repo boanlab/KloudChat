@@ -1,12 +1,7 @@
 /**
- * The sheet grid's data, apart from the grid itself: the server's model drawn as Univer
- * workbook data, a Univer workbook read back as cells, and the difference between what was shown
- * and what the grid holds now, as the ops `PATCH /artifacts/{id}/xlsx/cells` takes.
- *
- * Both sides go through the same reading (`readStyle`), so a style only counts as changed when the
- * person changed it. Rows and columns inserted or deleted, and sheets added, renamed or deleted,
- * are tracked as they happen (`Structure`); the baseline is moved the same way before the cells
- * are compared, so the cells that moved are not sent as edits.
+ * Model ↔ Univer workbook data, and the diff as `PATCH /artifacts/{id}/xlsx/cells` ops.
+ * Both sides read styles via `readStyle`; structural changes move the baseline first, so moved
+ * cells are not sent as edits.
  */
 import type { SheetModel, SheetModelSheet, SheetOp, SheetStylePatch } from '@/lib/api'
 
@@ -55,7 +50,7 @@ export function colLetters(index: number): string {
   }
   return out
 }
-export const colIndex = (letters: string) =>
+const colIndex = (letters: string) =>
   [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1
 export const a1 = (r: number, c: number) => `${colLetters(c)}${r + 1}`
 
@@ -87,7 +82,7 @@ const BORDER_NAME = invert(BORDER)
 const SIDE_KEY: Record<Side, string> = { t: 't', b: 'b', l: 'l', r: 'r' }
 
 /** A model style as the grid's. */
-export function toGridStyle(style: Style): Raw {
+function toGridStyle(style: Style): Raw {
   const out: Raw = {}
   const font = style.font
   if (font?.b) out.bl = 1
@@ -119,7 +114,7 @@ const rgbOf = (value: unknown): string | undefined => {
 }
 
 /** The grid's style (an object, or an id into `styles`) as a model style; undefined when plain. */
-export function readStyle(raw: unknown, styles: Record<string, unknown> = {}): Style | undefined {
+function readStyle(raw: unknown, styles: Record<string, unknown> = {}): Style | undefined {
   const s = (typeof raw === 'string' ? styles[raw] : raw) as Raw | undefined
   if (!s || typeof s !== 'object') return undefined
   const out: Style = {}
@@ -156,7 +151,7 @@ export function readStyle(raw: unknown, styles: Record<string, unknown> = {}): S
 }
 
 /** What differs between two cell styles, as the patch the server writes; undefined when they match. */
-export function styleDelta(next: Style | undefined, prev: Style | undefined): SheetStylePatch | undefined {
+function styleDelta(next: Style | undefined, prev: Style | undefined): SheetStylePatch | undefined {
   const out: SheetStylePatch = {}
   const font: NonNullable<SheetStylePatch['font']> = {}
   for (const flag of ['b', 'i', 'u', 's'] as const) {
@@ -185,7 +180,7 @@ export function styleDelta(next: Style | undefined, prev: Style | undefined): Sh
 
 /* ── the model → the grid ─────────────────────────────────────────────────────────────────── */
 
-export const sheetId = (index: number) => `sheet${index}`
+const sheetId = (index: number) => `sheet${index}`
 
 /** The model's cells, merges and widths as the baseline a later reading is compared with. */
 export function baselineOf(model: SheetModel): BaseSheet[] {
@@ -278,7 +273,7 @@ function richText(p: unknown): string | undefined {
 }
 
 /** One grid cell (and its resolved formula) as a model cell; undefined when empty and plain. */
-export function readCell(
+function readCell(
   raw: Raw | null | undefined,
   formula: string,
   styles: Record<string, unknown>,
@@ -357,7 +352,7 @@ export function readWorkbook(
 /* ── moving the baseline as the grid moved ────────────────────────────────────────────────── */
 
 /** The span `lo..hi` after `count` lines are inserted at `at` or deleted from it; null when gone. */
-export function mapSpan(
+function mapSpan(
   lo: number, hi: number, at: number, count: number, remove: boolean,
 ): [number, number] | null {
   if (!remove) return [lo >= at ? lo + count : lo, hi >= at ? hi + count : hi]
@@ -378,7 +373,7 @@ function moveRef(ref: string, rows: boolean, at: number, count: number, remove: 
 }
 
 /** The baseline sheet after one structural change; the formulas of moved cells are left as they were. */
-export function moveBaseline(sheet: BaseSheet, change: Structure): BaseSheet {
+function moveBaseline(sheet: BaseSheet, change: Structure): BaseSheet {
   const rows = change.kind.endsWith('Rows')
   const remove = change.kind.startsWith('delete')
   const cells = new Map<string, Cell>()
@@ -481,7 +476,7 @@ export function diffWorkbook(
   let moved = baseline
   for (const change of structure) {
     const own = moved.find((sheet) => sheet.id === change.sheet)
-    // a sheet made this session starts empty, so its shape changes need no ops; one deleted needs none either
+    // sheets made or deleted this session need no shape ops
     if (!own || !alive.has(own.id)) continue
     ops.push({ sheet: nameOf.get(own.id)!, op: change.kind, at: change.at, count: change.count })
     moved = moved.map((sheet) => (sheet === own ? moveBaseline(sheet, change) : sheet))

@@ -125,8 +125,8 @@ def outline_gaps(items: list[Item], headings: list[str]) -> list[Item]:
 def note(left_out: list[Item], total: int) -> str:
     """The line an answer ends with when it reached fewer files than it was asked about."""
     names = ", ".join(item.shown for item in left_out)
-    return (f"※ 자료 {total}건 중 {len(left_out)}건은 이 답에서 다루지 못했습니다: {names}. "
-            "필요하면 그 자료를 지정해 다시 요청해 주세요.")
+    return (f"※ 자료 {total}건 중 {len(left_out)}건은 이 답변에서 다루지 못했습니다: {names}. "
+            "필요하면 해당 자료를 지정해 다시 요청하세요.")
 
 
 def distinct(items: list[Item]) -> list[Item]:

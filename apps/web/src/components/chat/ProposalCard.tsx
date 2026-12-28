@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
 import type { PendingPlan, ReportOutput, SessionKind } from '@/types'
 import { useT } from '@/lib/useT'
+import { reportFile } from '@/lib/reportFile'
 import { layoutLabel } from '@/components/slides/patterns'
 
 /** Clarification or outline approval before artifact generation. */
@@ -29,7 +30,7 @@ export function ProposalCard({
   kind: SessionKind
 }) {
   const t = useT()
-  const send = useStore((s) => s.send)
+  const send = useStore((s) => s.sendOrSay)
   const streaming = useStore((s) => !!s.running[sessionId])
   const [picked, setPicked] = useState<Record<string, string>>({})
 
@@ -43,7 +44,8 @@ export function ProposalCard({
   const setDensity = setPickedDensity
   // A report's file, as offered with the outline; changed here, it goes with the approval.
   const [pickedOutput, setPickedOutput] = useState<ReportOutput | null>(null)
-  const output: ReportOutput = pickedOutput ?? pending.output ?? 'hwp'
+  // a new report is a file: a stored plan's legacy `web` (or none) reads as 한글
+  const output: ReportOutput = pickedOutput ?? reportFile(pending.output)
 
   const run = (
     opts: {
@@ -58,7 +60,9 @@ export function ProposalCard({
     void send(sessionId, kind, label, {
       ...opts,
       attachments: pending.attachments,
-      ...(kind === 'report' && opts.approve && pickedOutput ? { outputFormat: pickedOutput } : {}),
+      // always named: a legacy plan's `web` must not reach the server as the new document's file
+      ...(kind === 'report' && opts.approve ? { outputFormat: output } : {}),
+      ...(kind === 'slides' && opts.approve ? { outputFormat: 'pptx' as const } : {}),
     })
 
   if (pending.stage === 'figures') {
@@ -66,7 +70,7 @@ export function ProposalCard({
     const drawn = pending.figures ?? []
     const credits = pending.figureCredits ?? 0
     return (
-      <Shell tone="accent" icon={<ImagePlus size={15} />} title={t('그림을 넣을까요?')}>
+      <Shell tone="accent" icon={<ImagePlus size={15} />} title={t('이미지를 추가할까요?')}>
         <ul className="space-y-1">
           {drawn.map((figure, i) => (
             <li key={`${i}-${figure.caption}`} className="flex items-baseline gap-2 text-base">
@@ -88,20 +92,20 @@ export function ProposalCard({
             size="sm"
             disabled={streaming}
             onClick={() =>
-              run({ approve: true, includeFigures: true }, t('그림을 넣어 주세요'))
+              run({ approve: true, includeFigures: true }, t('이미지를 넣어 주세요'))
             }
           >
             {streaming ? <Loader2 size={13} className="animate-spin" /> : <ImagePlus size={13} />}
-            {t('그림 넣고 생성')}
+            {t('이미지 추가하고 생성')}
           </Button>
           <Button
             size="sm"
             disabled={streaming}
             onClick={() =>
-              run({ approve: true, includeFigures: false }, t('그림 없이 생성해 주세요'))
+              run({ approve: true, includeFigures: false }, t('이미지 없이 생성해 주세요'))
             }
           >
-            {t('그림 없이 생성')}
+            {t('이미지 없이 생성')}
           </Button>
         </div>
       </Shell>
@@ -135,14 +139,14 @@ export function ProposalCard({
                     }
                     placeholder={
                       q.placeholder
-                        ? t('비워 두면 「{blank}」로 둡니다').replace('{blank}', q.placeholder)
-                        : t('알면 적어 주세요. 비워 두면 빈칸으로 둡니다')
+                        ? t('입력하지 않으면 「{blank}」 상태로 남습니다').replace('{blank}', q.placeholder)
+                        : t('아는 내용을 입력하세요. 입력하지 않으면 빈칸으로 남습니다')
                     }
                     className="mt-1.5 w-full rounded-control border border-line bg-transparent px-2.5 py-1 text-base focus:border-accent focus:outline-none"
                   />
                 )}
                 {q.options.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label={t('{q} 예시 답').replace('{q}', q.label || q.question)}>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label={t('{q} 예시 답변').replace('{q}', q.label || q.question)}>
                     {q.options.map((option) => (
                       <button
                         key={option}
@@ -165,14 +169,14 @@ export function ProposalCard({
             )
           })}
           <p className="text-sm text-faint">
-            {t('답하지 않은 항목은 빈칸으로 남아 나중에 채울 수 있습니다.')}
+            {t('답변하지 않은 항목은 빈칸으로 남으며, 나중에 채울 수 있습니다.')}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="primary"
               size="sm"
               disabled={streaming || !answered}
-              title={answered ? undefined : t('먼저 위 항목에 답해 주세요')}
+              title={answered ? undefined : t('위 항목에 먼저 답변하세요')}
               onClick={() => {
                 const given = Object.fromEntries(
                   Object.entries(picked).filter(([, value]) => value.trim()),
@@ -181,7 +185,7 @@ export function ProposalCard({
               }}
             >
               {streaming ? <Loader2 size={13} className="animate-spin" /> : null}
-              {t('답하고 계속')}
+              {t('답변하고 계속')}
               {answered && blanks > 0 && (
                 <span className="font-normal opacity-80">· {t.n('빈칸 {n}개', blanks)}</span>
               )}
@@ -232,7 +236,7 @@ export function ProposalCard({
     <Shell
       tone="accent"
       icon={<ListOrdered size={15} />}
-      title={plan.title || t('이렇게 구성하려고 합니다')}
+      title={plan.title || t('다음과 같이 구성합니다')}
     >
       <ol className="space-y-1">
         {items.map((item, i) => (
@@ -254,7 +258,7 @@ export function ProposalCard({
             <Button
               variant="ghost"
               size="icon"
-              aria-label={t('{n}번 위로').replace('{n}', String(i + 1))}
+              aria-label={t('{n}번 위로 옮기기').replace('{n}', String(i + 1))}
               disabled={i === 0}
               onClick={() => move(i, -1)}
             >
@@ -263,7 +267,7 @@ export function ProposalCard({
             <Button
               variant="ghost"
               size="icon"
-              aria-label={t('{n}번 아래로').replace('{n}', String(i + 1))}
+              aria-label={t('{n}번 아래로 옮기기').replace('{n}', String(i + 1))}
               disabled={i === items.length - 1}
               onClick={() => move(i, 1)}
             >
@@ -284,11 +288,11 @@ export function ProposalCard({
       {/* No look picker: the outline is about content; the look is chosen from the document's ribbon. */}
       {plan.slides && (
         <fieldset className="mt-4">
-          <legend className="mb-2 text-sm font-medium text-fg">{t('어떻게 사용할 자료인가요?')}</legend>
+          <legend className="mb-2 text-sm font-medium text-fg">{t('자료를 어떻게 사용하나요?')}</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             {([
-              ['speaker', t('발표하면서 설명'), t('한 장에 한 가지 핵심, 큰 글자와 짧은 문장')],
-              ['reading', t('자료만 전달'), t('설명 없이 읽어도 이해되는 표·근거·세부 내용')],
+              ['speaker', t('발표용'), t('한 장에 핵심 하나, 큰 글자와 짧은 문장')],
+              ['reading', t('배포용'), t('설명 없이 읽어도 이해되는 표·근거·세부 내용')],
             ] as const).map(([value, label, description]) => (
               <button type="button" key={value} aria-pressed={density === value} onClick={() => setDensity(value)} className={cn('rounded-lg border px-3 py-2 text-left transition', density === value ? 'border-accent bg-accent-soft' : 'border-line hover:bg-elevated')}>
                 <span className="block text-sm font-medium text-fg">{label}</span>
@@ -315,7 +319,7 @@ export function ProposalCard({
             setPickedDensity(null)
           }}>
             <RotateCcw size={13} />
-            {t('처음 제안으로')}
+            {t('처음 제안으로 되돌리기')}
           </Button>
         )}
       </div>
@@ -323,7 +327,7 @@ export function ProposalCard({
         // Accepted and being written: a status, not a button that cannot be pressed.
         <p role="status" className="mt-3 flex items-center gap-1.5 text-sm text-muted">
           <Loader2 size={13} className="animate-spin" />
-          {kind === 'slides' ? t('이 구성으로 만드는 중…') : t('이 개요로 쓰는 중…')}
+          {kind === 'slides' ? t('이 구성으로 생성하는 중…') : t('이 개요로 작성하는 중…')}
         </p>
       ) : (
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -339,7 +343,7 @@ export function ProposalCard({
           }
         >
           <CircleCheck size={13} />
-          {dirty ? t('고친 대로 생성') : t('이대로 생성')}
+          {dirty ? t('수정한 대로 생성') : t('이대로 생성')}
         </Button>
         {kind === 'report' && (
           <label className="flex items-center gap-1.5 text-sm">
@@ -355,7 +359,7 @@ export function ProposalCard({
           </label>
         )}
         <span className="text-sm text-muted">
-          {t('제목을 직접 고치거나, 크게 바꿀 것이 있으면 아래 입력창에 적어 주세요.')}
+          {t('제목은 여기에서 직접 수정할 수 있습니다. 크게 바꾸려면 아래 입력창에 요청을 입력하세요.')}
         </span>
       </div>
       )}

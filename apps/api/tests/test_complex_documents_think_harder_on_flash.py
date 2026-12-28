@@ -10,7 +10,7 @@ import json
 
 import httpx
 import pytest
-from test_super_agent_turns import DEEPSEEK, FLASH, STRICT_27B, STRICT_FLASH, _model
+from test_super_agent_turns import DEEPSEEK, FLASH, _model
 
 from app.models.chat import ChatSession, Message, RoutingMode, SessionKind
 from app.models.governance import Governance
@@ -18,19 +18,21 @@ from app.models.user import User
 from app.routers import sessions
 from app.services import complex_turn, deck, model_health
 from app.services import super_agent as sa
+from app.services.models import local_only_models, local_only_view
 
 LOCAL_27B = _model("local/qwen3.8-27b", boundary="hybrid")
 #: a slower self-hosted model an admin may put in the complex row (the built-in table names none)
 SLOW = {**_model("local/slow-writer", boundary="hybrid"), "contextWindow": 258_048}
-STRICT_SLOW = {**_model("strict-local/slow-writer", boundary="self_hosted", strict=True,
-                        privacy_only=True), "contextWindow": 258_048}
-CATALOGUE = [FLASH, LOCAL_27B, SLOW, STRICT_27B, STRICT_FLASH, STRICT_SLOW]
+#: the same `local/` models as a strict (local-only) turn sees them: no twin may carry it out
+STRICT_FLASH = local_only_view({**FLASH, "dataBoundary": "hybrid"})
+STRICT_SLOW = local_only_view(SLOW)
+CATALOGUE = [FLASH, LOCAL_27B, SLOW]
 USER = User(id="u-cx", email="cx@example.test", password_hash="h", name="Cx")
 POLICY = Governance(external_data_guard=True, internal_data_strict_local=False)
 #: the complex row pointed at the slower model: the `document` row's flash is behind it
 SLOW_ROW = Governance(external_data_guard=True, internal_data_strict_local=False,
                       super_agent_rules={"complex_document": {
-                          "model": SLOW["id"], "strictModel": STRICT_SLOW["id"]}})
+                          "model": SLOW["id"], "strictModel": SLOW["id"]}})
 
 FORM = sa.DocSignals(forms=("hwpx",))
 MANY = sa.DocSignals(sources=sa.COMPLEX_MANY_FILES)
@@ -72,7 +74,7 @@ async def _route(doc, *, mode=RoutingMode.super, kind=SessionKind.report, chip=s
 
 def test_the_table_has_a_proper_complex_document_row() -> None:
     rule = sa.DEFAULT_RULES["complex_document"]
-    assert rule == {"model": "local/qwen3.8-flash", "strictModel": "strict-local/qwen3.8-flash",
+    assert rule == {"model": "local/qwen3.8-flash", "strictModel": "local/qwen3.8-flash",
                     "effort": "high", "strictEffort": "high"}
     assert "complex_document" in sa.CLASSES and "complex_document" in sa.OVERRIDE_ROWS
     # an admin may empty a column (the row then moves nothing there) or change the model
@@ -83,7 +85,7 @@ def test_the_table_has_a_proper_complex_document_row() -> None:
         "complex_document": {"model": ""}}
     # the document row writes on the same model without thinking
     assert sa.DEFAULT_RULES["document"] == {
-        "model": "local/qwen3.8-flash", "strictModel": "strict-local/qwen3.8-flash",
+        "model": "local/qwen3.8-flash", "strictModel": "local/qwen3.8-flash",
         "effort": "none"}
 
 
@@ -230,7 +232,7 @@ async def test_a_complex_model_that_failed_lately_is_passed_over_for_the_documen
     assert route["effort"] == "none"
     model_health.reset()
     # not served here: the same
-    model, _, route = await _route(FORM, policy=SLOW_ROW, catalogue=[FLASH, STRICT_FLASH])
+    model, _, route = await _route(FORM, policy=SLOW_ROW, catalogue=[FLASH])
     assert model["id"] == FLASH["id"] and "complexReason" not in route
 
 
@@ -268,8 +270,9 @@ def test_a_complex_documents_fallback_is_the_document_rows_model_in_its_boundary
     found = sa.complex_fallback(rules, CATALOGUE, SLOW, kind="report", strict=False,
                                 allowed=set())
     assert found["id"] == FLASH["id"]
-    found = sa.complex_fallback(rules, CATALOGUE, STRICT_SLOW, kind="report", strict=True,
-                                allowed=set())
+    # a strict turn reads the catalogue as it sees it: every `local/` model strict
+    found = sa.complex_fallback(rules, local_only_models(CATALOGUE), STRICT_SLOW, kind="report",
+                                strict=True, allowed=set())
     assert found["id"] == STRICT_FLASH["id"]
     # the writer is the document row's model already, or it failed lately: none
     assert sa.complex_fallback(rules, CATALOGUE, FLASH, kind="report", strict=False,
@@ -289,7 +292,7 @@ def test_the_router_names_the_fallback_for_complex_turns_only() -> None:
                                       catalogue=CATALOGUE, writer=STRICT_SLOW, strict_local=True,
                                       needs_tools=True, rules_raw=raw)
     assert strict["id"] == STRICT_FLASH["id"]
-    # a plain turn outside strict-local has none, as before
+    # a plain turn outside strict-local has none
     assert sessions._super_fallback({"mode": "super"}, user=USER, catalogue=CATALOGUE,
                                     writer=SLOW, strict_local=False,
                                     needs_tools=True) is None
@@ -470,8 +473,10 @@ async def test_a_busy_gateway_and_a_silent_call_hand_over_too(monkeypatch) -> No
     async def busy(model: str):
         if model == SLOW["id"]:
             request = httpx.Request("POST", "http://x")
-            raise httpx.HTTPStatusError("503", request=request, response=httpx.Response(
-                503, text='{"error":"strict_local_unavailable"}', request=request))
+            raise httpx.HTTPStatusError("429", request=request, response=httpx.Response(
+                429, text='{"error":{"type":"local_saturated","code":"429"}}',
+                headers={"X-KloudLLM-Error": "local_saturated", "Retry-After": "3"},
+                request=request))
         return "ok", {}
 
     assert (await complex_turn.run_call(SLOW["id"], busy))[0] == "ok"
@@ -791,7 +796,7 @@ async def test_a_turn_behind_two_running_ones_shows_the_line_then_the_fallback_w
 
     out = [json.loads(c.removeprefix("data: ")) async for c in sessions._with_slot(plan, events())]
     labels = [e.get("label") for e in out if e.get("id") == "complex-queue"]
-    assert labels[0] == "대기 중 · 1번째" and labels[-1] == "다른 모델로 쓰기"
+    assert labels[0] == "대기 중 · 1번째" and labels[-1] == "다른 모델로 작성"
     assert plan.use_fallback and plan.slot is None
     assert out[-1]["type"] == "done"
     # the turns holding slots are untouched, and one finishing lets the next turn in

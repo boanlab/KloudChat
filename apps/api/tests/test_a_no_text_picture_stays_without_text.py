@@ -76,6 +76,7 @@ async def test_a_failed_planner_still_sends_the_no_text_rule_and_the_planner_is_
     monkeypatch.setattr(sessions, "_owned", owned)
     monkeypatch.setattr(sessions, "_require_egress_policy", policy)
     monkeypatch.setattr(sessions, "_history", no_history)
+    monkeypatch.setattr(sessions, "_opened_files", no_history)
     monkeypatch.setattr(sessions.model_service, "list_models", catalogue)
     monkeypatch.setattr(sessions.litellm_service, "ensure_key", nothing)
     monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
@@ -84,7 +85,7 @@ async def test_a_failed_planner_still_sends_the_no_text_rule_and_the_planner_is_
     monkeypatch.setattr(sessions, "has_headroom", lambda user, model: True)
     monkeypatch.setattr(sessions.imagegen, "plan", failed_plan)
     monkeypatch.setattr(sessions.imagegen, "generate", generate)
-    db = SimpleNamespace(is_modified=lambda user: False)
+    db = SimpleNamespace(is_modified=lambda user: False, add=lambda row: None)
     payload = ImageRequest(
         prompt="가을 도서관 풍경 SNS 썸네일. 창밖의 단풍.", aspect="1:1", labels="none"
     )

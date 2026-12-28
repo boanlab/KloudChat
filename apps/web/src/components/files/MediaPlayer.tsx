@@ -5,6 +5,7 @@ import { errorMessage, mediaApi, type MediaInfo } from '@/lib/api'
 import { clock, frameAt, frameSrc, mediaInfo, mediaNote } from '@/lib/media'
 import { useT } from '@/lib/useT'
 import { cn } from '@/lib/utils'
+import { useStore } from '@/store/useStore'
 
 /** How often a player asks after a video still being read. */
 const POLL_MS = 4000
@@ -14,31 +15,39 @@ export function MediaPlayer({ fileId, start, audio = false }: { fileId: string; 
   const t = useT()
   const [info, setInfo] = useState<MediaInfo | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const setNotice = useStore((s) => s.setNotice)
   const [now, setNow] = useState(start ?? 0)
   const player = useRef<HTMLVideoElement & HTMLAudioElement>(null)
   const seekTo = useRef<number | null>(start ?? null)
 
   useEffect(() => {
     let live = true
-    let timer: number | undefined
-    const load = (fresh: boolean) =>
-      mediaInfo(fileId, fresh)
-        .then((found) => {
-          if (!live) return
-          setInfo(found)
-          if (found.state === 'queued' || found.state === 'running') {
-            timer = window.setTimeout(() => void load(true), POLL_MS)
-          }
-        })
-        .catch((err) => live && setFailed(errorMessage(err, t('영상을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
-    void load(false)
+    setInfo(null)
+    setFailed(null)
+    mediaInfo(fileId)
+      .then((found) => live && setInfo(found))
+      .catch((err) => live && setFailed(errorMessage(err, t('영상을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
     return () => {
       live = false
-      window.clearTimeout(timer)
     }
-  }, [fileId, t])
+    // `t` is new per render of the language, not a reason to load again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileId])
 
-  // a new moment asked for while open (another chip): play from there
+  // Asked again while it is being read, a retry included; a failed poll waits for the next one.
+  const reading = info?.state === 'queued' || info?.state === 'running'
+  useEffect(() => {
+    if (!reading) return
+    let live = true
+    const timer = window.setInterval(() => {
+      void mediaInfo(fileId, true).then((found) => live && setInfo(found)).catch(() => undefined)
+    }, POLL_MS)
+    return () => {
+      live = false
+      window.clearInterval(timer)
+    }
+  }, [fileId, reading])
+
   useEffect(() => {
     if (start === undefined) return
     seekTo.current = start
@@ -58,7 +67,8 @@ export function MediaPlayer({ fileId, start, audio = false }: { fileId: string; 
   }
 
   const retry = () => {
-    void mediaApi.retry(fileId).then(() => mediaInfo(fileId, true)).then(setInfo).catch(() => undefined)
+    void mediaApi.retry(fileId).then(() => mediaInfo(fileId, true)).then(setInfo)
+      .catch((err) => setNotice(errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
   }
 
   if (failed) return <p className="py-8 text-center text-base text-danger">{failed}</p>
@@ -76,7 +86,6 @@ export function MediaPlayer({ fileId, start, audio = false }: { fileId: string; 
           controls
           preload="metadata"
           poster={Tag !== 'video' ? undefined
-            // the very moment it opens at, else the nearest kept frame
             : start && info.posterUrl ? info.posterUrl.replace('{t}', String(Math.floor(start)))
               : info.frames.length ? frameSrc(info, frameAt(info, start ?? 0) ?? 0, false) : undefined}
           data-testid="media-element"

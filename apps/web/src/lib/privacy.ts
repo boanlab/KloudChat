@@ -1,4 +1,4 @@
-import type { PrivacyRouting, SearchConsent } from '@/types'
+import type { ModelInfo, PrivacyRouting, SearchConsent } from '@/types'
 
 /** Interface labels for the privacy detector's categories, shared by the composer dialog and the transcript. */
 export const FINDING_LABEL: Record<string, string> = {
@@ -17,7 +17,7 @@ const CONTEXT_SOURCES = new Set([
   'project_design', 'project_knowledge', 'memory', 'agent', 'skills', 'tool_definitions',
 ])
 
-export function requestMaskingLabel(findings: PrivacyRouting['findingCounts']): string {
+function requestMaskingLabel(findings: PrivacyRouting['findingCounts']): string {
   const sources = (findings ?? []).filter((finding) =>
     finding.count > 0 && !['tool_output', 'assistant_output'].includes(finding.source),
   ).map((finding) => finding.source)
@@ -26,8 +26,8 @@ export function requestMaskingLabel(findings: PrivacyRouting['findingCounts']): 
   }
   const input = sources.includes('current_input')
   const context = sources.some((source) => CONTEXT_SOURCES.has(source))
-  return input && context ? '요청·참고자료를 가려 전송함'
-    : input ? '사용자 입력을 가려 전송함' : '참고자료를 가려 전송함'
+  return input && context ? '요청·참고자료의 개인정보를 가려 전송함'
+    : input ? '입력 내용의 개인정보를 가려 전송함' : '참고자료의 개인정보를 가려 전송함'
 }
 
 /** Only aggregate labels reach the tooltip, never original values or unknown metadata strings. */
@@ -57,6 +57,21 @@ export function isStrictAction(action: string | null | undefined): boolean {
   return !!action && STRICT_ACTIONS.has(action)
 }
 
+/** The boundary an answer's badge shows: the turn's own record first, the catalogue row only without one.
+ *  An answer an outside fallback gave shows that model's boundary; a turn kept inside (strict action,
+ *  local-only conversation) cannot hand over to the outside twin, so `hybrid` reads as self-hosted there. */
+export function answerBoundary(
+  model: Pick<ModelInfo, 'dataBoundary'> | undefined,
+  routing: Pick<PrivacyRouting, 'dataBoundary' | 'action' | 'fallback'> | null | undefined,
+  session: { localOnly?: boolean } | null | undefined,
+): ModelInfo['dataBoundary'] | undefined {
+  if (routing?.fallback?.external) return routing.fallback.dataBoundary ?? 'external'
+  const recorded = routing?.dataBoundary && routing.dataBoundary !== 'mixed' ? routing.dataBoundary : undefined
+  const boundary = recorded ?? model?.dataBoundary
+  if (boundary !== 'hybrid') return boundary
+  return isStrictAction(routing?.action) || session?.localOnly ? 'self_hosted' : boundary
+}
+
 /** Request-protection badge from the routing record (`base`: how protected; `search`: strict-local web handling, `n` searches); untranslated, null when nothing is claimed. */
 export function requestProtection(routing: Partial<PrivacyRouting> | null | undefined): {
   base: string
@@ -71,7 +86,7 @@ export function requestProtection(routing: Partial<PrivacyRouting> | null | unde
   const n = consent ? searchCount(consent) : 0
   // A search-consent record exists only on strict-local turns.
   if ((requested && STRICT_ACTIONS.has(requested)) || consent) {
-    return { base: 'strict-local로 보호됨', search, n, tone: 'success' }
+    return { base: '내부 모델로만 처리됨', search, n, tone: 'success' }
   }
   if (requested === 'mask_external') {
     return { base: requestMaskingLabel(routing.findingCounts), search: null, n: 0, tone: 'success' }
@@ -79,7 +94,7 @@ export function requestProtection(routing: Partial<PrivacyRouting> | null | unde
   if (requested === 'send_raw_external') {
     // Raw request sent; tool output may have been masked afterwards.
     return {
-      base: routing.action === 'send_raw_external' ? '확인 후 외부 원문 전송' : '확인 후 요청 원문은 외부 전송',
+      base: routing.action === 'send_raw_external' ? '확인 후 원문 외부 전송' : '확인 후 요청 원문 외부 전송',
       search: null,
       n: 0,
       tone: 'warn',
@@ -89,7 +104,7 @@ export function requestProtection(routing: Partial<PrivacyRouting> | null | unde
 }
 
 /** Searches a strict-local turn actually sent. */
-export function searchCount(consent: SearchConsent): number {
+function searchCount(consent: SearchConsent): number {
   if (consent.status !== 'allowed' && consent.status !== 'auto') return 0
   return consent.searches ?? consent.queries.length
 }

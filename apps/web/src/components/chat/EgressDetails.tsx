@@ -17,7 +17,7 @@ const PART_LABEL: Record<EgressRecord['parts'][number]['source'], string> = {
 const PLACEHOLDER = /(\[(?:이메일|전화번호|주민번호|카드번호|IP주소|API키|JWT|개인키|민감정보)\])/g
 
 /** 「이메일 2 · 전화번호 1 가림」, untranslated labels translated by the caller's `t`. */
-export function egressSummary(record: EgressRecord, t: (text: string) => string): string {
+function egressSummary(record: EgressRecord, t: (text: string) => string): string {
   const counts = new Map<string, number>()
   for (const row of record.masked) {
     if (!Number.isSafeInteger(row.count) || row.count <= 0) continue
@@ -74,7 +74,7 @@ export function EgressDetails({ record }: { record: EgressRecord }) {
           className="mt-1 space-y-2 rounded-control border border-line bg-elevated px-3 py-2 text-sm text-fg"
         >
           <p className="text-xs text-muted">
-            {t('외부 모델에는 아래 내용만 보냈습니다. 표시된 부분은 원래 값 대신 보낸 자리 표시입니다.')}
+            {t('외부 모델에는 아래 내용만 전송했습니다. 표시된 부분은 원래 값 대신 전송한 자리표시자입니다.')}
           </p>
           {record.parts.map((part) => (
             <section key={part.source} data-testid={`egress-part-${part.source}`}>
@@ -83,7 +83,7 @@ export function EgressDetails({ record }: { record: EgressRecord }) {
                 <Highlighted text={part.text} />
               </pre>
               {part.truncated && (
-                <p className="mt-0.5 text-xs text-faint">{t('앞부분만 보여 줍니다.')}</p>
+                <p className="mt-0.5 text-xs text-faint">{t('앞부분만 표시합니다.')}</p>
               )}
             </section>
           ))}

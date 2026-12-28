@@ -51,7 +51,6 @@ from app.models.workspace import (
     Artifact,
     ArtifactKind,
     ArtifactVersion,
-    Job,
     Memory,
     MemoryType,
     Project,
@@ -139,6 +138,7 @@ from app.services import (
     message_links,
     model_health,
     model_tier,
+    ocr_jobs,
     office_claims,
     office_doc,
     office_edit,
@@ -147,18 +147,20 @@ from app.services import (
     paper_figure,
     patterns,
     pptx_doc,
+    pptx_edit,
     prompt_tier,
     publishing,
     red_flags,
     report_office,
     revise,
-    richtext,
     run_info,
     sandbox,
+    saturation,
     search_consent,
     server_notes,
     settings_store,
     sheet_doc,
+    sheet_edit,
     shelf_sources,
     skill_specs,
     skill_turn,
@@ -169,7 +171,9 @@ from app.services import (
     super_agent,
     table_pivots,
     thinking,
+    usage_fields,
     user_templates,
+    video_jobs,
 )
 from app.services import agent as agent_service
 from app.services import audit as audit_service
@@ -187,7 +191,6 @@ from app.services import models as model_service
 from app.services import (
     outline as outline_rules,
 )
-from app.services import page as page_service
 from app.services import push as push_service
 from app.services import reasoning as reasoning_service
 from app.services import report as report_service
@@ -277,9 +280,8 @@ def _project_source(item: ContextFile) -> dict[str, Any]:
 
 async def _with_paper_fields(db: AsyncSession, user_id: str,
                              sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Project and attached PDFs as the works they are: title, authors, year and arXiv link
-    read from the stored text's first page (`paper_meta`), so a reference entry never names
-    a work by its file name (「2309.06180.pdf. 프로젝트 파일」)."""
+    """Project and attached PDFs with title, authors, year and arXiv link from the stored
+    text's first page (`paper_meta`), so a reference never names a work by its file name."""
     from app.services import paper_meta
 
     ids = [str(s["id"]) for s in sources if s.get("id") and not s.get("sourceUrl")
@@ -301,6 +303,12 @@ async def _with_paper_fields(db: AsyncSession, user_id: str,
 
 def _strict_model(model: dict) -> bool:
     return model.get("dataBoundary") == "self_hosted" and model.get("strictLocal") is True
+
+
+def _session_models(session: ChatSession, models: list[dict]) -> list[dict]:
+    """The catalogue as this conversation sees it: a local-only one's `local/` models are
+    strict-local there (`models.local_only_view`)."""
+    return model_service.local_only_models(models) if session.local_only else models
 
 
 _STRICT_LOCAL_TOOL_NAMES = frozenset(
@@ -364,8 +372,7 @@ async def _opened_document(
 
 
 async def _office_report(db: AsyncSession, session: ChatSession) -> Artifact | None:
-    """The office file (HWP, Word or PowerPoint) a report or slides conversation works on, or
-    None."""
+    """The office file (HWP, Word or PowerPoint) of a report or slides conversation, or None."""
     if session.kind not in (SessionKind.report, SessionKind.slides) or not session.artifact_id:
         return None
     found = await db.get(Artifact, session.artifact_id)
@@ -442,9 +449,8 @@ _ASKS_SEARCH = re.compile(
 
 
 async def _hwpx_form_surface(db: AsyncSession, user: User, session: ChatSession) -> None:
-    """A report asked as an HWP file whose conversation follows a 한글 form: the form becomes
-    the conversation's HWP document, and the turn fills it in place as the office chat
-    (`hwpx_form`), its tables and page kept as they are."""
+    """A report asked as an HWP file in a conversation following a 한글 form: the form becomes
+    the conversation's HWP document, filled in place (`hwpx_form`)."""
     if session.kind is not SessionKind.report or session.artifact_id:
         return
     form = await form_files.for_session(db, session, "hwpx")
@@ -489,9 +495,8 @@ async def _xlsx_form_surface(db: AsyncSession, user: User, session: ChatSession,
 
 
 async def _drop_unwritten_blank(db: AsyncSession, session: ChatSession, ctx: Any) -> bool:
-    """Remove a slides conversation's blank deck when every `pptx_write` failed, so no empty
-    「PowerPoint 문서」 is offered. A deck written into, or a turn that never tried to write,
-    keeps it."""
+    """Removes a slides conversation's blank deck when every `pptx_write` failed, so no empty
+    「PowerPoint 문서」 is offered."""
     if session.kind is not SessionKind.slides or not session.artifact_id:
         return False
     if not (getattr(ctx, "tool_calls", None) or {}).get("pptx_write"):
@@ -666,6 +671,7 @@ async def _knowledge_shelf(
     db: AsyncSession, user: User, session: ChatSession, agent: WorkspaceAgent | None
 ) -> tuple[list[tuple[str, str, str | None]], str]:
     """Documents `search_knowledge` may search this turn, and their index collection."""
+    attached = await sandbox.attached_ids(db, session.id)
     rows = (
         await db.exec(
             select(StoredFile)
@@ -673,6 +679,7 @@ async def _knowledge_shelf(
                 StoredFile.user_id == user.id,
                 or_(
                     StoredFile.session_id == session.id,
+                    col(StoredFile.id).in_(attached),
                     StoredFile.agent_id == (session.agent_id or ""),
                     StoredFile.project_id == (session.project_id or ""),
                 ),
@@ -693,7 +700,8 @@ async def _knowledge_shelf(
         if row.text
         and (
             (row.agent_id and row.agent_id == session.agent_id)
-            or (row.session_id == session.id and row.project_id is None and row.agent_id is None)
+            or ((row.session_id == session.id or row.id in attached)
+                and row.project_id is None and row.agent_id is None)
             # project knowledge too: overflow still searchable by passage
             or (row.project_id and row.project_id == session.project_id and row.agent_id is None)
         )
@@ -1054,7 +1062,7 @@ def _document_image_model(user: User, catalogue: dict, *, strict_local: bool) ->
     """Figure model: strict-local turns take the person's strict-local pick; else the default."""
     usable = _allowed_models(user, catalogue["models"], kind="image")
     if strict_local:
-        inside = sorted((m for m in usable if _strict_model(m)), key=model_service.fallback_order)
+        inside = sorted(model_service.strict_choices(usable), key=model_service.fallback_order)
         return model_service.strict_image_model(inside, Preferences.of(user).strict_image_model)
     return model_service.pick_default(usable, catalogue, "image")
 
@@ -1112,14 +1120,14 @@ async def _media_boundary(
 ) -> _MediaBoundary:
     """The chat turn's egress rules for media calls, without the decision dialog."""
     policy = await _require_egress_policy()
-    current = model_service.find(catalogue, session.model or "")
+    current = model_service.find(_session_models(session, catalogue), session.model or "")
     # a Super Agent strict-local conversation keeps its pictures inside whatever model it last held
-    if (current is not None and _strict_model(current)) or (
+    if session.local_only or (current is not None and _strict_model(current)) or (
         session.routing_mode == RoutingMode.super_strict
     ):
         return _MediaBoundary(True, text, "strict_session", [])
     if policy.internal_data_strict_local and _internal_data_present(
-        session, None, None, await _history(db, session.id)
+        session, None, await _opened_files(db, session), await _history(db, session.id)
     ):
         return _MediaBoundary(True, text, "internal_data", [])
     rows = (
@@ -1143,11 +1151,8 @@ async def _edit_boundary(
     *,
     own_file: bool = False,
 ) -> _MediaBoundary:
-    """A document edit's egress: a media call's, but personal data stays on strict-local.
-
-    The edit is written back into the document, so masking would leave placeholders
-    in it. `own_file`: the text is the person's uploaded file, internal material.
-    """
+    """A document edit's egress: a media call's, but personal data stays strict-local (masking
+    would leave placeholders in the document). `own_file`: the person's file, internal."""
     if session is not None:
         boundary = await _media_boundary(db, session, catalogue, text)
     else:
@@ -1186,17 +1191,12 @@ def _media_model(
         defaults = (default, *defaults)
     usable = sorted(_allowed_models(user, catalogue, kind=kind), key=model_service.fallback_order)
     if boundary.strict:
-        usable = [m for m in usable if _strict_model(m)]
+        # a `local/` default or ask runs as itself, with no fallback to its twin
+        usable = model_service.strict_choices(usable)
         if kind in ("image", _IMAGE_EDIT):
             return model_service.find(usable, asked or "") or model_service.strict_image_model(
                 usable, Preferences.of(user).strict_image_model
             )
-        # a default's strict-local entry, as an asked `local/` model's
-        defaults = tuple(
-            "strict-local/" + wanted.removeprefix("local/") if wanted.startswith("local/")
-            else wanted
-            for wanted in defaults
-        )
     for wanted in (asked, *defaults):
         found = model_service.find(usable, wanted or "")
         if found is not None:
@@ -1222,7 +1222,7 @@ def _refuse_outside_boundary(boundary: _MediaBoundary, kind: str) -> HTTPExcepti
         )
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail={"image": "no_image_models", "av": "no_video_models"}.get(kind, "no_chat_models"),
+        detail={"image": "no_image_models", "av": "no_audio_models"}.get(kind, "no_chat_models"),
     )
 
 
@@ -1301,12 +1301,11 @@ def _planner_model(
     if not wanted:
         return None
     wanted = str(wanted)
-    # strict-local route: same model's strict-local entry plans
+    # strict-local route: a `local/` planner plans as itself, never through its twin
     allowed = _allowed_models(user, catalogue, kind=kind)
-    planner = None
-    if strict_local and wanted.startswith("local/"):
-        planner = model_service.find(allowed, "strict-local/" + wanted.removeprefix("local/"))
-    planner = planner or model_service.find(allowed, wanted)
+    if strict_local:
+        allowed = model_service.strict_choices(allowed)
+    planner = model_service.find(allowed, wanted)
     # strict-local: self-hosted planner only; internal material never leaves
     if strict_local and (planner is None or planner.get("dataBoundary") != "self_hosted"):
         return None
@@ -1317,8 +1316,8 @@ def _planner_model(
 
 
 def _document_role(roles: settings_store.ModelRoles) -> str:
-    """The model that plans and judges when the governance row names none: the report
-    writer's (27B by default), not the chat default, which is the faster model."""
+    """Planning and judging model when the governance row names none: the report writer's,
+    not the faster chat default."""
     return roles.report or roles.chat
 
 
@@ -1344,7 +1343,7 @@ async def _rescue_model(
     Read from the model roles (chat, report, slides), the Super Agent's helper pick, else the
     outline model; an external writer gets the chat model."""
     roles = await settings_store.model_roles()
-    if not str(writer.get("id") or "").startswith(("local/", "strict-local/")):
+    if not str(writer.get("id") or "").startswith("local/"):
         if strict_local or not roles.chat or roles.chat == writer.get("id"):
             return None
         return _planner_model(roles.chat, user=user, catalogue=catalogue, kind="chat",
@@ -1358,19 +1357,20 @@ async def _rescue_model(
         super_agent.HELPER_CODE_ROW, strict=strict_local)
     for wanted in (roles.chat, roles.report, roles.slides, *helper,
                    (outline or {}).get("id")):
-        if not wanted or not str(wanted).startswith(("local/", "strict-local/")) or (
+        if not wanted or not str(wanted).startswith("local/") or (
                 bare(str(wanted)) == bare(str(writer["id"]))):
             continue
         found = _planner_model(wanted, user=user, catalogue=catalogue, kind="chat",
                                writer=writer, strict_local=strict_local)
-        if found is not None and found.get("dataBoundary") == "self_hosted":
+        # called directly: a `local/` rescue writes inside even when its turns may be twinned
+        if found is not None and found.get("dataBoundary") in ("self_hosted", "hybrid"):
             return found
     return None
 
 
 async def _enrichment_model(writer: dict, *, strict_local: bool, disable_fallbacks: bool) -> dict:
     """Catalogue row for titles and memory extraction: the Super Agent's helper pick (internal
-    only; its `strict-local/` twin on a strict-local turn), else the writer."""
+    only; as strict-local on a strict-local turn), else the writer."""
     if disable_fallbacks:
         return writer
     rules = super_agent.normalise_rules((await governance.current()).super_agent_rules)
@@ -1380,7 +1380,7 @@ async def _enrichment_model(writer: dict, *, strict_local: bool, disable_fallbac
             return writer
         found = model_service.find(catalogue["models"], wanted)
         if found is not None and "chat" in (found.get("kinds") or []):
-            return found
+            return model_service.local_only_view(found) if strict_local else found
     return writer
 
 
@@ -1540,7 +1540,7 @@ async def _resolve_cost_routing(
             classifier_model=classifier_id,
         )
 
-    # not `credentials_for` (may fall back to master key); classifier needs user's own key
+    # not `credentials_for` (may fall back to the application key); classifier needs user's own key
     api_key = litellm_service.user_key(user) or await litellm_service.ensure_key(user)
     if not api_key:
         return quality_model, _cost_routing(
@@ -1694,7 +1694,7 @@ def _super_fallback(
 ) -> dict | None:
     """Who carries a strict-local Super Agent turn on, in the same turn, when its writer fails
     (refused, unreachable, a broken stream, nothing shown within its patience): the first
-    strict fallback (Qwen3.8 Flash) when the writer is another model; never one that may leave."""
+    strict fallback when the writer is another model; never one that may leave."""
     if route is None:
         return None
     if route.get("row") == super_agent.COMPLEX_CLASS:
@@ -1803,9 +1803,7 @@ async def _super_route(
         governance.findings(router_sources, legacy=policy.pii_masking),
         {"current_input": [content], "conversation_history": [m.content or "" for m in history]},
     )
-    internal = policy.internal_data_strict_local and _internal_data_present(
-        session, None, attachments, history
-    )
+    internal = _kept_inside(policy, session, None, attachments, history)
     strict = mode == super_agent.SUPER_STRICT or bool(personal) or internal
     #: a column where the material row names a model: whether this turn works over files
     material = bool(
@@ -2003,9 +2001,67 @@ def _document_stays_inside(
     return bool(
         (session.routing_mode not in _SUPER_MODES and _strict_model(model))
         or session.routing_mode == RoutingMode.super_strict
-        or (policy.internal_data_strict_local
-            and _internal_data_present(session, blocks, attachments, history))
+        or _kept_inside(policy, session, blocks, attachments, history)
     )
+
+
+def _kept_inside(
+    policy, session: ChatSession, blocks, attachments: list[str] | None,
+    history: list[Message],
+) -> bool:
+    """Whether the turn must stay on strict-local models: a local-only conversation always,
+    internal material where the policy says so."""
+    return bool(session.local_only) or bool(
+        policy.internal_data_strict_local
+        and _internal_data_present(session, blocks, attachments, history))
+
+
+async def _opened_files(db: AsyncSession, session: ChatSession | None) -> list[str]:
+    """File-box files the conversation's documents were opened from: internal material, as an
+    attachment is."""
+    if session is None or not session.id:
+        return []
+    rows = (await db.exec(select(Artifact).where(Artifact.session_id == session.id))).all()
+    return [source for row in rows if (source := office_doc.source_of(row.data))]
+
+
+_PLAIN_TEXT: dict[ArtifactKind, Callable[[bytes], str]] = {
+    ArtifactKind.hwp: hwpx_edit.plain_text,
+    ArtifactKind.docx: docx_edit.plain_text,
+    ArtifactKind.pptx: pptx_edit.plain_text,
+    ArtifactKind.xlsx: sheet_edit.plain_text,
+}
+
+
+def _strings_in(value: Any) -> list[str]:
+    """Every string of a JSON value."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        value = list(value.values())
+    return [s for item in value for s in _strings_in(item)] if isinstance(value, list) else []
+
+
+async def _attached_texts(db: AsyncSession, user: User, session: ChatSession) -> list[str]:
+    """The text of every file the conversation's messages carry."""
+    ids = await sandbox.attached_ids(db, session.id)
+    return [text for text in (await db.exec(select(StoredFile.text).where(
+        col(StoredFile.id).in_(ids), StoredFile.user_id == user.id))).all() if text] if ids else []
+
+
+async def _document_words(artifact: Artifact | None) -> str:
+    """A document's own text for the privacy scan: what the turn's tools or revision send."""
+    if artifact is None:
+        return ""
+    if artifact.kind in (ArtifactKind.report, ArtifactKind.deck):
+        return "\n".join(_part_texts(artifact))
+    reader = _PLAIN_TEXT.get(artifact.kind)
+    if reader is None or not artifact.storage_key:
+        return ""
+    try:
+        return await asyncio.to_thread(lambda: reader(office_doc.read(artifact)))
+    except Exception:  # noqa: BLE001 — an unreadable file is not sent either
+        return str((artifact.data or {}).get("text") or "")
 
 
 def _internal_data_present(
@@ -2015,7 +2071,8 @@ def _internal_data_present(
     history: list[Message] | None = None,
 ) -> bool:
     """Whether this turn handles internal material; once true for a session, stays true."""
-    if attachment_ids or getattr(session, "project_id", None):
+    if attachment_ids or getattr(session, "project_id", None) \
+            or getattr(session, "internal_data", False) is True:
         return True
     for message in history or []:
         if getattr(message, "attachments", None):
@@ -2027,42 +2084,65 @@ def _internal_data_present(
 
 
 def _strict_route_possible(
-    model: dict, catalogue: list[dict], policy: Governance, user: User, *, auto_turn: bool
+    model: dict, catalogue: list[dict], policy: Governance, user: User, *, auto_turn: bool,
 ) -> bool:
-    """Whether privacy routing could go strict-local (in-boundary tools needed first)."""
+    """Whether privacy routing could go strict-local (in-boundary tools needed first): internal
+    material, or personal data under the guard, moves to the same model's strict view."""
     if _strict_model(model):
         return True
-    if policy.internal_data_strict_local and _strict_twin(
-        model, catalogue, set(user.allowed_models or [])
-    ):
+    if (policy.internal_data_strict_local or policy.external_data_guard) \
+            and _strict_twin(model, catalogue, set(user.allowed_models or [])):
         return True
     safe_ids = set(policy.privacy_safe_model_ids or [])
     economy_ids = set(policy.adaptive_economy_model_ids or []) if auto_turn else set()
     return any(
-        m.get("id") in safe_ids | economy_ids and _strict_model(m) for m in catalogue
+        m.get("id") in safe_ids | economy_ids for m in model_service.strict_choices(catalogue)
     )
 
 
 def _strict_twin(model: dict, catalogue: list[dict], allowed: set[str]) -> dict | None:
-    """`strict-local/` twin of a `local/` model (no external fallback), if listed and allowed."""
+    """The `local/` model itself as strict-local (no fallback to its OpenRouter twin), if
+    listed and allowed; None for a model outside."""
     model_id = str(model.get("id") or "")
-    if not model_id.startswith("local/"):
+    if not model_service.is_local(model_id):
         return None
-    twin_id = "strict-local/" + model_id.split("/", 1)[1]
-    twin = next((m for m in catalogue if m.get("id") == twin_id), None)
-    if twin is None or not _strict_model(twin) or "chat" not in twin.get("kinds", []):
+    listed = next((m for m in catalogue if m.get("id") == model_id), None)
+    if listed is None or "chat" not in listed.get("kinds", []):
         return None
-    return twin if not allowed or twin_id in allowed else None
+    strict = model_service.local_only_view(listed)
+    if not _strict_model(strict):
+        return None
+    return strict if not allowed or model_id in allowed else None
+
+
+def _twin_writer(user: User, model: dict, catalogue: list[dict]) -> dict | None:
+    """The OpenRouter twin of a `local/` writer (`openrouterTwin`), when listed, chat-capable,
+    allowed and affordable to this person; KloudChat, not KloudLLM, sends a saturated turn there.
+    None for a strict-local row (a local-only conversation's view, `models.local_only_view`)."""
+    twin_id = str(model.get("openrouterTwin") or "")
+    if not twin_id or model.get("dataBoundary") != "hybrid":
+        return None
+    twin = model_service.find(_allowed_models(user, catalogue, kind="chat"), twin_id)
+    if twin is None or "chat" not in (twin.get("kinds") or []) or not has_headroom(user, twin):
+        return None
+    return twin
+
+
+def _twin_affordable(user: User, model: dict, catalogue: list[dict]) -> bool:
+    """Whether a saturated call of this turn may go to a twin; for a writer without one only its
+    helpers might, on whatever credits are left."""
+    if model.get("openrouterTwin"):
+        return _twin_writer(user, model, catalogue) is not None
+    return user.credits_remaining > 0
 
 
 def _safe_models(policy: Governance, catalogue: list[dict], allowed: set[str]) -> list[dict]:
     """Privacy-safe strict-local chat models in the admin's priority order (governance screen)."""
-    by_id = {m.get("id"): m for m in catalogue}
+    by_id = {m.get("id"): m for m in model_service.strict_choices(catalogue)}
     return [
         by_id[model_id]
         for model_id in dict.fromkeys(policy.privacy_safe_model_ids or [])
         if model_id in by_id
-        and _strict_model(by_id[model_id])
         and "chat" in by_id[model_id].get("kinds", [])
         and (not allowed or model_id in allowed)
     ]
@@ -2172,9 +2252,12 @@ async def _document_super_route(
     request: str,
     reasoning_mode: str = super_agent.AUTO,
     doc: super_agent.DocSignals | None = None,
+    personal_data: bool = False,
 ) -> tuple[dict, bool, dict[str, Any] | None] | JSONResponse:
     """Super Agent's document writer: the table's document model, kept for the whole revision
-    chain; strict-local for the strict entry, internal material or personal data."""
+    chain; strict-local for the strict entry, internal material or personal data.
+    `personal_data` (the guard's findings in the material too): a pick that may leave moves to
+    its own strict view, else stays as picked for the caller to mask."""
     usable = _allowed_models(user, catalogue, kind=session.kind.value)
     chosen, route, _effort = await _super_route(
         db=db, user=user, session=session, policy=policy, catalogue=usable, default=model,
@@ -2182,11 +2265,16 @@ async def _document_super_route(
         attachments=attachments, tool_bound=False, reasoning_mode=reasoning_mode, doc=doc,
     )
     strict = _strict_model(chosen)
-    if (
-        not strict
-        and policy.internal_data_strict_local
-        and _internal_data_present(session, blocks, attachments, history)
-    ):
+    kept_inside = not strict and _kept_inside(policy, session, blocks, attachments, history)
+    if not strict and personal_data and not kept_inside and (
+            view := _strict_twin(chosen, catalogue, set(user.allowed_models or []))):
+        route = {**route, "boundaryModel": view["id"], "strictReason": "personal_data"}
+        if stage_ids := _document_stage_ids(user=user, policy=policy, session=session,
+                                            catalogue=usable, writer=view, strict=True):
+            route["stages"] = stage_ids
+        return view, True, {
+            **_personal_strict_routing(chosen, view), "superAgent": route}
+    if kept_inside:
         # project knowledge or design blocks only show up here: the twin, as for a manual pick
         twin = _strict_twin(chosen, catalogue, set(user.allowed_models or []))
         if twin is None:
@@ -2241,20 +2329,24 @@ async def _document_route(
     request: str,
     reasoning_mode: str = super_agent.AUTO,
     doc: super_agent.DocSignals | None = None,
+    personal_data: bool = False,
 ) -> tuple[dict, bool, dict[str, Any] | None] | JSONResponse:
-    """Report/deck writer, strict-local flag, route note; internal → strict-local twin."""
+    """Report/deck writer, strict-local flag, route note; internal → strict-local twin.
+    `personal_data` under the guard: the writer's own strict view (never its OpenRouter twin),
+    else the caller masks."""
     allowed = set(user.allowed_models or [])
     if session.routing_mode in _SUPER_MODES:
         return await _document_super_route(
             db=db, user=user, session=session, policy=policy, catalogue=catalogue,
             model=model, blocks=blocks, attachments=attachments, history=history,
             request=request, reasoning_mode=reasoning_mode, doc=doc,
+            personal_data=personal_data,
         )
-    if (
-        policy.internal_data_strict_local
-        and not _strict_model(model)
-        and _internal_data_present(session, blocks, attachments, history)
-    ):
+    if personal_data and not _strict_model(model) and not _kept_inside(
+            policy, session, blocks, attachments, history) and (
+            view := _strict_twin(model, catalogue, allowed)):
+        return view, True, _personal_strict_routing(model, view)
+    if not _strict_model(model) and _kept_inside(policy, session, blocks, attachments, history):
         safe = _safe_models(policy, catalogue, allowed)
         twin = _strict_twin(model, catalogue, allowed) or (safe[0] if safe else None)
         if twin is None:
@@ -2294,11 +2386,23 @@ async def _document_route(
     return routed, _strict_model(routed), {"costRouting": cost_routing}
 
 
+def _personal_strict_routing(requested: dict, view: dict) -> dict[str, Any]:
+    """Route note of a document moved to its writer's strict view over personal data."""
+    return {
+        "action": "route_strict_local",
+        "requestedModels": [requested.get("id")],
+        "routedModels": [view.get("id")],
+        "effectiveModels": [view.get("id")],
+        "dataBoundary": view.get("dataBoundary") or "self_hosted",
+    }
+
+
 def _privacy_sources(
     content: str,
     history: list[Message],
     blocks: tuple[ContextBlock, ...] | list[ContextBlock] | None = None,
     summary: str | None = None,
+    document: str = "",
 ) -> dict[str, str | list[str]]:
     sources: dict[str, str | list[str]] = {
         "current_input": content,
@@ -2315,6 +2419,8 @@ def _privacy_sources(
         "project.knowledge": "project_knowledge",
         "memory": "memory",
     }
+    if document:
+        sources["document"] = document
     for block in blocks or []:
         source = (
             "skills"
@@ -2372,8 +2478,11 @@ async def _resolve_privacy(
     internal_data: bool = False,
     force_strict_local: bool = False,
     chosen_model_id: str | None = None,
+    unattended: bool = False,
 ) -> _PrivacyResolution | JSONResponse:
-    """One egress decision before persistence, billing or upstream; unknown = external."""
+    """One egress decision before persistence, billing or upstream; unknown = external.
+    Personal data for an internal model stays on its strict view; for an outside one the person
+    is asked, or (`unattended`, a published bot's visitor) it is masked."""
     rows = (
         governance.findings(sources, legacy=policy.pii_masking)
         if (policy.external_data_guard or policy.pii_masking)
@@ -2385,6 +2494,11 @@ async def _resolve_privacy(
     allowed_models = set(user.allowed_models or [])
     # priority = the admin's order on the governance screen
     safe = _safe_models(policy, catalogue, allowed_models)
+    if not safe and session.local_only:
+        # the person keeps this conversation inside: any local chat model they may use
+        safe = [m for m in model_service.strict_choices(catalogue)
+                if "chat" in m.get("kinds", [])
+                and (not allowed_models or m["id"] in allowed_models)]
 
     action = "none"
     effective = requested
@@ -2429,6 +2543,12 @@ async def _resolve_privacy(
         mask_outbound = True
     elif rows and action == "internal_strict_local":
         pass
+    elif rows and policy.external_data_guard and explicit_action is None and all(
+            inside := [_strict_twin(model, catalogue, allowed_models) for model in requested]):
+        # an internal model was picked: it answers without its outside twin, nothing to ask
+        action, effective = "strict_local", [m for m in inside if m is not None]
+    elif rows and policy.external_data_guard and unattended:
+        action, mask_outbound = "mask_external", True
     elif rows and policy.external_data_guard:
         preference = Preferences.of(user).privacy_default_action
         chosen = explicit_action or preference
@@ -2691,12 +2811,12 @@ def _skill_step(event: dict | None) -> dict | None:
 
 #: Per-file detail line by `ContextFile.state`.
 _FILE_NOTE = {
-    "truncated": "{name} {kept:,}자만 반영",
-    "omitted": "{name} 분량을 넘겨 제외",
-    "unreadable": "{name} 읽지 못함",
-    "picture_unseen": "{name} 그림 · 이 모델은 보지 못함",
-    "reading": "{name} 글자 읽는 중",
-    "watching": "{name} 영상 읽는 중",
+    "truncated": "{name} · {kept:,}자만 반영",
+    "omitted": "{name} · 분량 초과로 제외",
+    "unreadable": "{name} · 읽지 못함",
+    "picture_unseen": "{name} · 이 모델은 이미지를 볼 수 없음",
+    "reading": "{name} 텍스트 인식 중",
+    "watching": "{name} 영상 분석 중",
 }
 #: A state without its own line (a newer `ContextFile` state) still names the file.
 _FILE_NOTE_OTHER = "{name}"
@@ -2722,13 +2842,13 @@ def _file_context_step(step_id: str, subject: str, files: tuple[ContextFile, ...
     reading = sum(1 for file in short if file.state == "reading")
     watching = sum(1 for file in short if file.state == "watching")
     dropped = len(short) - cut - reading - watching
-    fates = [f"{cut}개 잘림"] if cut else []
+    fates = [f"{cut}개 일부 반영"] if cut else []
     if reading:
-        fates.append(f"{reading}개 글자 읽는 중")
+        fates.append(f"{reading}개 텍스트 인식 중")
     if watching:
-        fates.append(f"{watching}개 영상 읽는 중")
+        fates.append(f"{watching}개 영상 분석 중")
     if dropped:
-        fates.append(f"{dropped}개 빠짐")
+        fates.append(f"{dropped}개 제외")
     label = (
         f"{subject} {len(files)}개 중 " + ", ".join(fates)
         if fates
@@ -2804,7 +2924,7 @@ def _context_steps(workspace: WorkspaceContext) -> list[dict]:
         _personal_context_step(workspace),
         _memory_context_step(workspace),
         _file_context_step("context-attachments", "첨부", workspace.attachments),
-        _file_context_step("context-earlier", "이전 첨부", workspace.carried),
+        _file_context_step("context-earlier", "이전 메시지 첨부", workspace.carried),
         _file_context_step("context-knowledge", "프로젝트 지식", workspace.knowledge),
     ]
     return [step for step in steps if step]
@@ -3013,9 +3133,9 @@ def _summary_context_step(dropped: int, *, summarised: bool) -> dict:
         ),
         "status": "done",
         "detail": (
-            "모델의 문맥 길이를 넘어 오래된 턴은 요약으로 대신했습니다"
+            "대화가 모델이 처리할 수 있는 길이를 넘어 오래된 메시지는 요약해 전달했습니다."
             if summarised
-            else "요약을 만들지 못해 오래된 턴은 보내지 않았습니다"
+            else "요약을 만들지 못해 오래된 메시지는 전달하지 않았습니다."
         ),
         "summarisedTurns": dropped,
         "summarised": summarised,
@@ -3425,6 +3545,7 @@ async def create_session(payload: SessionCreate, user: CurrentUser, db: DbSessio
         agent_id=payload.agent_id,
         model=model,
         routing_mode=routing_mode,
+        local_only=payload.local_only,
         reasoning_mode=_stored_reasoning(payload.reasoning_mode),
     )
     db.add(session)
@@ -3472,16 +3593,9 @@ async def fork_message(session_id: str, message_id: str, user: CurrentUser, db: 
     target = history[at]
     if target.role is not Role.user:
         raise HTTPException(status_code=422, detail="fork_user_message_required")
-    jobs = (
-        await db.exec(
-            select(Job).where(
-                Job.session_id == source.id, col(Job.status).in_(["queued", "running"])
-            )
-        )
-    ).all()
     # trailing unanswered question also catches a stream on another replica
     unanswered = history[-1].role is Role.user and history[-1].failure is None
-    if source.pending or _STOPPING.get(source.id) or jobs or unanswered:
+    if source.pending or _STOPPING.get(source.id) or unanswered:
         raise HTTPException(status_code=409, detail="session_busy")
     if "chat" not in await settings_store.enabled_kinds():
         raise HTTPException(status_code=403, detail="이 기능은 사용할 수 없습니다.")
@@ -3530,7 +3644,8 @@ async def fork_message(session_id: str, message_id: str, user: CurrentUser, db: 
         title=f"{source.title[:190]} (편집)" if source.title else "",
         project_id=source.project_id, agent_id=source.agent_id, model=source.model,
         routing_mode=source.routing_mode, reasoning_mode=source.reasoning_mode,
-        render_template_id=source.render_template_id,
+        render_template_id=source.render_template_id, local_only=source.local_only,
+        internal_data=source.internal_data,
     )
     copied_files: dict[str, StoredFile] = {}
     copied_artifacts: dict[str, Artifact] = {}
@@ -3542,7 +3657,15 @@ async def fork_message(session_id: str, message_id: str, user: CurrentUser, db: 
                 user_id=user.id, session_id=branch.id if stored.id in prefix_file_ids else None,
                 name=stored.name, size=stored.size, mime=stored.mime, text=stored.text,
                 tokens=stored.tokens, error=stored.error, source_url=stored.source_url,
-                origin=stored.origin,
+                origin=stored.origin, media=deepcopy(stored.media),
+                form_profile=deepcopy(stored.form_profile),
+                # still being read: read again for the copy
+                ocr_state="queued" if stored.ocr_state in ocr_jobs.OPEN_STATES
+                else stored.ocr_state,
+                ocr_total=stored.ocr_total, ocr_review=stored.ocr_review,
+                ocr_done=0 if stored.ocr_state in ocr_jobs.OPEN_STATES else stored.ocr_done,
+                media_state="queued" if stored.media_state in ("queued", "running")
+                else stored.media_state,
             )
             if stored.storage_key:
                 copied.storage_key = file_service.copy_blob(
@@ -3574,6 +3697,9 @@ async def fork_message(session_id: str, message_id: str, user: CurrentUser, db: 
             copied_messages.append(Message(
                 session_id=branch.id, role=message.role, content=message.content,
                 attachments=attachments, model=message.model, failure=message.failure,
+                # keeps the branch inside (`_internal_data_present`)
+                routing=deepcopy(message.routing)
+                if (message.routing or {}).get("action") == "internal_strict_local" else None,
                 started_from=deepcopy(message.started_from), created_at=created,
                 artifact_ids=[copied_artifacts[key].id for key in message.artifact_ids or []]
                 or None,
@@ -3595,6 +3721,10 @@ async def fork_message(session_id: str, message_id: str, user: CurrentUser, db: 
         if isinstance(exc, FileNotFoundError):
             raise HTTPException(status_code=404, detail="attachment_not_found") from None
         raise
+    if any(copied.ocr_state == "queued" for copied in copied_files.values()):
+        ocr_jobs.wake()
+    if any(copied.media_state == "queued" for copied in copied_files.values()):
+        video_jobs.wake()
     return output
 
 
@@ -3673,6 +3803,8 @@ async def handoff_session(
         agent_id=source.agent_id,
         model=handoff_model,
         routing_mode=handoff_mode,
+        local_only=source.local_only,
+        internal_data=source.internal_data,
     )
     files: list[StoredFile] = []
     key = ""
@@ -3702,7 +3834,7 @@ async def handoff_session(
         raise
     await db.refresh(target)
     files.extend(by_id[file_id] for file_id in earlier if file_id in by_id)
-    fitting = {SessionKind.report: ("web", "hwp", "docx"), SessionKind.slides: ("web", "pptx")}
+    fitting = {SessionKind.report: ("hwp", "docx"), SessionKind.slides: ("pptx",)}
     return HandoffOut(
         session=SessionOut.of(target, []), attachments=[FileOut.of(f) for f in files],
         output_format=(payload.output_format
@@ -3807,7 +3939,7 @@ async def _draft_decided(db: AsyncSession, user: User, session: ChatSession, *,
     rows = (await db.exec(select(Message).where(Message.session_id == session.id)
                           .order_by(col(Message.created_at)))).all()
     said = [m.content for m in rows if m.role is Role.user and (m.content or "").strip()]
-    catalogue = (await model_service.list_models_for_egress())["models"]
+    catalogue = _session_models(session, (await model_service.list_models_for_egress())["models"])
     used = [model_service.find(catalogue, m.model or "") for m in rows
             if m.role is Role.assistant and m.model]
     used = [m for m in used if m is not None]
@@ -3884,7 +4016,7 @@ async def agent_draft(session_id: str, user: CurrentUser, db: DbSession, distill
         doc_formats.TEMPLATE_FORMATS.get(session.render_template_id or "")
     own_skills = set((await db.exec(select(Skill.id).where(Skill.owner_id == user.id))).all())
     files = (await db.exec(select(StoredFile).where(
-        StoredFile.session_id == session.id, StoredFile.user_id == user.id,
+        await sandbox.in_conversation(db, session.id), StoredFile.user_id == user.id,
         col(StoredFile.agent_id).is_(None), col(StoredFile.text) != "")
         .order_by(col(StoredFile.created_at)))).all()
     title = (session.title or "").strip()
@@ -3927,6 +4059,11 @@ async def patch_session(session_id: str, payload: SessionPatch, user: CurrentUse
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="auto_routing_chat_only",
         )
+    if changes.get("local_only") is None:
+        changes.pop("local_only", None)
+    elif session.local_only and not changes["local_only"] and await _has_turns(db, session):
+        # a local-only conversation's earlier turns were never masked: they stay inside
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="local_only_locked")
     # model-only patch → manual
     if "model" in changes and "routing_mode" not in changes:
         changes["routing_mode"] = RoutingMode.manual
@@ -3970,6 +4107,12 @@ async def patch_session(session_id: str, payload: SessionPatch, user: CurrentUse
     return SessionOut.of(session)
 
 
+async def _has_turns(db: AsyncSession, session: ChatSession) -> bool:
+    found = (await db.exec(select(Message.id).where(Message.session_id == session.id)
+                           .limit(1))).first()
+    return found is not None
+
+
 @router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_session(
     session_id: str,
@@ -3982,8 +4125,6 @@ async def delete_session(
     session = await _owned(db, user, session_id)
     counts = await _conversation_counts(db, [session.id])
     await db.exec(delete(Message).where(Message.session_id == session.id))
-    # Job rows: no cascade
-    await db.exec(delete(Job).where(Job.session_id == session.id))
     kept: set[str] = set()
     counts["artifacts"] = await _delete_artifacts_of(db, [session.id], kept)
     gone = await delete_session_files(db, [session.id]) if files else 0
@@ -3997,6 +4138,14 @@ async def delete_session(
     ))
     await db.commit()
     office_doc.drop_files(kept)
+    await _stop_deleted([session_id])
+
+
+async def _stop_deleted(session_ids: list[str]) -> None:
+    """Stops what still answers a deleted conversation, here or on another replica."""
+    for session_id in session_ids:
+        fire_stop_locally(session_id)
+        await stop_signal.broadcast(session_id)
 
 
 #: conversation uploads stay in the file box; only their search entries go
@@ -4007,7 +4156,7 @@ def _files_note(files: int, gone: int) -> str:
     """The audit note on a conversation's files: kept in the file box, or deleted with it."""
     if not files:
         return ""
-    return f"파일 {gone}개도 지움" if gone else _FILES_KEPT
+    return f"파일 {gone}개 함께 삭제" if gone else _FILES_KEPT
 
 
 async def _conversation_counts(db: DbSession, session_ids: list[str]) -> dict[str, int]:
@@ -4076,6 +4225,31 @@ def _record_media(
     db.add(session)
 
 
+async def _settle_helper(
+    db: AsyncSession, user: User, session: ChatSession, model: dict, spent: dict[str, int],
+    *, reason: str,
+) -> None:
+    """Charges a media helper's model call, and a twin's that answered it. Caller commits."""
+    bill = [(model, charge_for_tokens(model, int(spent.get("inputTokens") or 0),
+                                      int(spent.get("outputTokens") or 0))),
+            *await saturation.charges({}, charge_for_tokens)]
+    for row, cost in bill:
+        settle(db, user, cost, reason=reason, session_id=session.id, model=row["id"],
+               surface=session.kind.value)
+
+
+async def _settle_tally(
+    db: AsyncSession, user: User, session: ChatSession, catalogue: dict,
+    tally: list[tuple[str, dict[str, int]]], *, reason: str,
+) -> None:
+    """Charges the helper calls noted since `usage_fields.open_tally`, each at its model's
+    price. Caller commits."""
+    for model_id, spent in tally:
+        if (row := model_service.find(catalogue["models"], model_id)) is not None:
+            await _settle_helper(db, user, session, row, spent, reason=reason)
+    tally.clear()
+
+
 @router.post("/{session_id}/figure-suggestion", response_model=FigureSuggestion)
 async def suggest_figure(
     session_id: str,
@@ -4084,7 +4258,7 @@ async def suggest_figure(
     db: DbSession,
     request: Request,
 ):
-    """Proposes a figure caption and prompt; nothing drawn or charged."""
+    """Proposes a figure caption and prompt; nothing drawn, the model call charged."""
     session = await _owned(db, user, session_id)
     catalogue = await model_service.list_models()
     said = "\n".join((payload.title or session.title or "", payload.about, payload.context))
@@ -4102,6 +4276,8 @@ async def suggest_figure(
         db.add(user)
         await db.commit()
     _, api_key = await litellm_service.credentials_for(user)
+    spent: dict[str, int] = {}
+    saturation.open_ledger()
     figure = await figures.suggest(
         title=boundary.carry(payload.title or session.title or ""),
         about=boundary.carry(payload.about),
@@ -4109,7 +4285,10 @@ async def suggest_figure(
         model=str(model["id"]),
         api_key=api_key,
         look=payload.visual_style,
+        usage=spent,
     )
+    await _settle_helper(db, user, session, model, spent, reason="image.suggest")
+    await db.commit()
     if figure is None:
         return FigureSuggestion(caption="", prompt="")
     return FigureSuggestion(
@@ -4151,8 +4330,8 @@ async def generate_images(
     paper = paper_figure.routes_here(payload.style, model)
     figure_chip = payload.style in paper_figure.STYLES and not payload.raw and not payload.figure
     if figure_chip and not paper:
-        # a figure chip on a picture model inside the institution (or the boundary moved the
-        # model there): shapes drawn by code, as before
+        # a figure chip on an in-house picture model (or one the boundary moved there): shapes
+        # drawn by code
         return await _figure_by_code(session, payload, user, db, request)
     await _audit_media_boundary(user, request, session, boundary)
     if not has_headroom(user, model):
@@ -4191,6 +4370,8 @@ async def generate_images(
     # LM expands the prompt unless an edited one comes back (`raw`)
     planned = boundary.text
     labels = payload.labels
+    planner: dict | None = None
+    plan_usage: dict[str, int] = {}
     if strings:
         planner = _media_model(
             user, catalogue["models"], kind="chat", boundary=boundary,
@@ -4198,7 +4379,8 @@ async def generate_images(
         )
         if planner is not None:
             planned, overlay_lines = await imagegen.plan_text_overlay(
-                boundary.text, strings, model=str(planner["id"]), api_key=api_key
+                boundary.text, strings, model=str(planner["id"]), api_key=api_key,
+                usage=plan_usage,
             )
         else:
             planned = image_text.without_quoted(boundary.text)
@@ -4211,7 +4393,7 @@ async def generate_images(
             asked=session.model or "", default=catalogue.get("defaultChatModel"),
         )
         if planner is not None:
-            planned, _ = await imagegen.plan(
+            planned, plan_usage = await imagegen.plan(
                 boundary.text,
                 style=payload.style,
                 labels=payload.labels,
@@ -4219,6 +4401,8 @@ async def generate_images(
                 model=str(planner["id"]),
                 api_key=api_key,
             )
+    if planner is not None:
+        await _settle_helper(db, user, session, planner, plan_usage, reason="image.plan")
     composed = imagegen.compose_prompt(
         planned,
         aspect=payload.aspect,
@@ -4451,9 +4635,12 @@ async def _edit_image(
             asked=session.model or "", default=catalogue.get("defaultChatModel"),
         )
         if planner is not None:
+            tally = usage_fields.open_tally()
             instruction = await imagegen.plan_edit(
                 boundary.text, model=str(planner["id"]), api_key=api_key
             )
+            await _settle_tally(db, user, session, catalogue, tally, reason="image.plan")
+            await db.commit()
     composed = imagegen.edit_prompt(instruction)
     lineage = (
         str((source.data or {}).get("lineage") or source.id) if source is not None
@@ -4574,9 +4761,8 @@ async def _draw_paper_figure(
     """구조도·흐름도·개념도 on an outside picture model: a text model lists the labels and layout,
     the picture model draws one figure, a picture-reading model lists what it sees and code
     compares it with the labels; at most one redraw. `None` when no layout could be planned.
-
-    The planner and the reader are billed as the prompt planner is (not at all: a few hundred
-    tokens); every picture drawn is billed, the redraw too."""
+    Every call and every picture drawn is billed, a failed figure's too."""
+    tally = usage_fields.open_tally()
     planner = _media_model(
         user,
         catalogue["models"],
@@ -4591,6 +4777,8 @@ async def _draw_paper_figure(
         boundary.text, style=payload.style, model=str(planner["id"]), api_key=api_key
     )
     if laid_out is None:
+        await _settle_tally(db, user, session, catalogue, tally, reason="image.plan")
+        await db.commit()
         return None
     seeing = [
         m
@@ -4615,7 +4803,9 @@ async def _draw_paper_figure(
             reader=str(reader["id"]) if reader else None,
             second_reader=str(second["id"]) if second else None,
         )
+        await _settle_tally(db, user, session, catalogue, tally, reason="image.plan")
     except imagegen.ImageError as exc:
+        await _settle_tally(db, user, session, catalogue, tally, reason="image.plan")
         _record_media(db, session, payload.prompt, [], model=model["id"], failed=True)
         await db.commit()
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
@@ -4725,6 +4915,7 @@ async def _draw_chart(
         )
     except chart_code.ChartError as exc:
         _record_media(db, session, payload.prompt, [], model=str(writer["id"]), failed=True)
+        await _settle_helper(db, user, session, writer, exc.tokens, reason="image.generate")
         await db.commit()
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
@@ -4973,7 +5164,7 @@ async def generate_audio(
     speech = payload.audio_kind == "narration"
     catalogue = await model_service.list_models()
     # asked, else the admin's audio default; none chosen: no silent pick
-    default = (catalogue.get("defaultAvModelByMode") or {}).get("audio") or ""
+    default = (catalogue.get("defaultModelByKind") or {}).get("av") or ""
     if not payload.model and not default:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="default_audio_model_unset"
@@ -4990,8 +5181,8 @@ async def generate_audio(
 
     usable = _allowed_models(user, catalogue["models"], kind="av")
     if boundary.strict:
-        # nothing leaves: only self-hosted, strict-local models
-        usable = [m for m in usable if _strict_model(m)]
+        # nothing leaves: only self-hosted models, with no twin fallback
+        usable = model_service.strict_choices(usable)
     model = model_service.find(usable, payload.model or default)
     swapped = False
     # model must match kind; mismatch = proxy 400
@@ -5135,8 +5326,6 @@ async def delete_sessions(
     ids = [row.id for row in rows]
     counts = await _conversation_counts(db, ids)
     await db.exec(delete(Message).where(col(Message.session_id).in_(ids)))
-    # Job rows: no cascade
-    await db.exec(delete(Job).where(col(Job.session_id).in_(ids)))
 
     kept: set[str] = set()
     artifacts_deleted = await _delete_artifacts_of(db, ids, kept)
@@ -5152,6 +5341,7 @@ async def delete_sessions(
     ))
     await db.commit()
     office_doc.drop_files(kept)
+    await _stop_deleted(ids)
     return {"deleted": len(ids), "artifactsDeleted": artifacts_deleted, "filesDeleted": gone}
 
 
@@ -5221,8 +5411,9 @@ async def _store_document(
         kept = await artifact_versions.draft(db, existing, title=title, data=data)
         if drafted is not None:
             drafted.append(
-                f"쓰는 사이 「{existing.title}」이 v{existing.version}로 저장되어 그 판을 "
-                f"덮어쓰지 않았습니다. 새로 쓴 문서는 「{kept.title}」으로 따로 남겼습니다.")
+                f"작성하는 동안 문서가 저장되어(「{existing.title}」 v{existing.version}) 그 "
+                f"버전을 덮어쓰지 않았습니다. 새로 작성한 문서는 따로 저장했습니다: "
+                f"「{kept.title}」")
         return kept.id
     follow_document_title(session, title)
     if (
@@ -5273,45 +5464,37 @@ async def _document_base(session_id: str) -> dict[str, Any]:
 
 
 def _report_output(picked: str, request: str) -> str:
-    """`hwp`, `docx` or `` (the HTML report): a pick wins over the file the request names, and
-    a report nobody named a file for is a 한글 file. `web` is kept for callers that still ask
-    for the HTML report by name."""
+    """`hwp` or `docx`: a pick wins over the file the request names; a report nobody named a
+    file for is a 한글 file."""
     if picked in ("hwp", "docx"):
         return picked
-    if picked == "web":
-        return ""
     asked = report_office.asked_file(request)
     return asked.value if asked is not None else "hwp"
-
-
-def _deck_output(picked: str) -> str:
-    """`pptx`, or `` (the web deck) when a caller still asks for it by name: a deck is written
-    by the deck pipeline and stored as a PowerPoint file."""
-    return "" if picked in ("web", "deck") else "pptx"
 
 
 async def _office_target(
     db: AsyncSession, session: ChatSession, turn: dict[str, Any]
 ) -> ArtifactKind | None:
     """The office file a report pass is stored as: the file the conversation already wrote
-    (a rerun), else the one its request named (`report_office.asked_file`); an HTML report the
-    conversation already has stays one."""
+    (a rerun), else the turn's pick, else a 한글 file; only an HTML report the conversation
+    already has stays one (None)."""
     current = await db.get(Artifact, session.artifact_id) if session.artifact_id else None
     if current is not None and current.session_id == session.id:
         return current.kind if current.kind in report_office.FORMATS else None
     asked = str(turn.get("office") or "")
-    return ArtifactKind(asked) if asked in {k.value for k in report_office.FORMATS} else None
+    return ArtifactKind(asked) if asked in {k.value for k in report_office.FORMATS} \
+        else ArtifactKind.hwp
 
 
 async def _deck_office_target(
     db: AsyncSession, session: ChatSession, turn: dict[str, Any]
 ) -> bool:
-    """Whether a deck pass is stored as a PowerPoint file: the file the conversation already
-    wrote (a rerun), else the turn's pick; a web deck the conversation already has stays one."""
+    """Whether a deck pass is stored as a PowerPoint file: yes for a new deck; a conversation's
+    existing deck keeps its kind (a web deck stays one)."""
     current = await db.get(Artifact, session.artifact_id) if session.artifact_id else None
     if current is not None and current.session_id == session.id:
         return current.kind is ArtifactKind.pptx
-    return turn.get("office") == "pptx"
+    return True
 
 
 async def _store_office_deck(
@@ -5359,8 +5542,9 @@ async def _store_office_deck(
                 data=blob, session_id=session.id, project_id=project_id)
             if drafted is not None:
                 drafted.append(
-                    f"쓰는 사이 「{current.title}」이 v{current.version}로 저장되어 그 판을 "
-                    f"덮어쓰지 않았습니다. 새로 쓴 문서는 「{kept.title}」으로 따로 남겼습니다.")
+                    f"작성하는 동안 문서가 저장되어(「{current.title}」 v{current.version}) 그 "
+                    f"버전을 덮어쓰지 않았습니다. 새로 작성한 문서는 따로 저장했습니다: "
+                    f"「{kept.title}」")
             return kept.id
         follow_document_title(session, title)
         return saved.id
@@ -5407,8 +5591,9 @@ async def _store_office_report(
                 data=blob, session_id=session.id, project_id=project_id)
             if drafted is not None:
                 drafted.append(
-                    f"쓰는 사이 「{current.title}」이 v{current.version}로 저장되어 그 판을 "
-                    f"덮어쓰지 않았습니다. 새로 쓴 문서는 「{kept.title}」으로 따로 남겼습니다.")
+                    f"작성하는 동안 문서가 저장되어(「{current.title}」 v{current.version}) 그 "
+                    f"버전을 덮어쓰지 않았습니다. 새로 작성한 문서는 따로 저장했습니다: "
+                    f"「{kept.title}」")
             return kept.id
         follow_document_title(session, title)
         return saved.id
@@ -5442,8 +5627,8 @@ async def _settle_plan_turn(
     run_parent: str | None = None,
     #: a report's decided file (`web`, `hwp`, `docx`), kept for the writing pass
     output: str = "",
-) -> None:
-    """Stores a planning/asking turn and charges for it; no artifact."""
+) -> int:
+    """Stores a planning/asking turn and charges for it; no artifact. The credits charged."""
     credits = charge_for_tokens(model, usage.get("inputTokens", 0), usage.get("outputTokens", 0))
     credits += charge_for_tokens(
         outline_model or model,
@@ -5453,11 +5638,14 @@ async def _settle_plan_turn(
     if (stages := doc_stages.CURRENT.get()) is not None:
         # the staged outline: the upper model's tokens at its own price
         credits += doc_stages.credits(usage, stages.rows, charge_for_tokens)
+    # calls a saturated model's twin answered, on ledger lines of their own
+    twin_bill = await saturation.charges(usage, charge_for_tokens)
+    total = credits + sum(paid for _, paid in twin_bill)
     async with SessionLocal() as db:
         session = await db.get(ChatSession, session_id)
         user = await db.get(User, user_id)
         if session is None or user is None:
-            return
+            return 0
         stage = "clarify" if questions else "figures" if figures else "outline"
         session.pending = {
             "stage": stage,
@@ -5476,13 +5664,13 @@ async def _settle_plan_turn(
                 session_id=session_id,
                 role=Role.assistant,
                 content=(
-                    "시작하기 전에 확인할 것이 있습니다."
+                    "시작하기 전에 확인할 내용이 있습니다."
                     if questions
-                    else "그림을 넣을지 확인해 주세요."
+                    else "이미지를 추가할지 확인하세요."
                     if figures
-                    else "이렇게 구성하려고 합니다. 확인해 주세요."
+                    else "다음과 같이 구성하려고 합니다. 확인하세요."
                 ),
-                usage={**usage, "credits": credits},
+                usage={**usage, "credits": total},
                 model=model["id"],
                 **({"routing": {"run": run}} if run else {}),
             )
@@ -5496,9 +5684,13 @@ async def _settle_plan_turn(
             model=(outline_model or model)["id"],
             surface=session.kind.value,
         )
+        for row, paid in twin_bill:
+            settle(db, user, paid, reason="document.plan", session_id=session_id,
+                   model=row["id"], surface=session.kind.value)
         session.updated_at = utcnow()
         db.add(session)
         await db.commit()
+    return total
 
 
 #: Above any real outline size; rejects bad payloads only.
@@ -5629,12 +5821,12 @@ def render_template_checks(session: ChatSession, pattern: str | None = None) -> 
 
 def _gap_judge_model(user: User, catalogue_models: list[dict],
                      requested: dict | None) -> str:
-    """Judge model for 빠진 정보 질문 (strict-local only); "" if none."""
-    if requested and requested.get("strictLocal"):
+    """Judge model for 빠진 정보 질문 (strict-local only); "" if none. The judge is called
+    directly, so a `local/` model judges inside even where its turns may go to its twin."""
+    if requested and model_service.local_only_view(requested).get("strictLocal"):
         return str(requested["id"])
-    usable = _allowed_models(user, catalogue_models, kind="chat")
-    return next((str(m["id"]) for m in sorted(usable, key=model_service.fallback_order)
-                 if m.get("strictLocal")), "")
+    usable = model_service.strict_choices(_allowed_models(user, catalogue_models, kind="chat"))
+    return next((str(m["id"]) for m in usable), "")
 
 
 def _today() -> dt.date:
@@ -5671,7 +5863,7 @@ async def _ask_before_writing(
             attachments=None,
         )
     )
-    said = "시작하기 전에 확인할 것이 있습니다."
+    said = "시작하기 전에 확인할 내용이 있습니다."
     pipeline = str((pre.request.turn.get("pipeline") if pre is not None else "") or "")
     summary = (_run_summary(pre, pipeline, "pre", run_id=run_id)
                if pre is not None else None)
@@ -5724,7 +5916,7 @@ async def _close_waiting_run(run_id: str, *, answers: dict[str, str], as_is: boo
             if run is None or run.status != "waiting":
                 return
             given = sum(1 for v in answers.values() if str(v or "").strip())
-            said = (f"있는 자료로 진행 · 빈칸 {blanks}개" if as_is else f"답 {given}개")
+            said = (f"있는 자료로 진행 · 빈칸 {blanks}개" if as_is else f"답변 {given}개")
             rows = []
             for row in run.stages or []:
                 if row.get("status") == "waiting":
@@ -5983,7 +6175,7 @@ async def _send_message(
                 ),
                 "output_format": payload.output_format or (
                     turn_options.get("outputFormat")
-                    if turn_options.get("outputFormat") in ("web", "hwp", "docx", "pptx")
+                    if turn_options.get("outputFormat") in ("hwp", "docx", "pptx")
                     else None),
                 # reasoning chip in force when asked
                 "reasoning": turn_options.get("reasoning")
@@ -6125,6 +6317,10 @@ async def _send_message(
     content = payload.content
     await _refuse_blocked(user, request, policy, content)
     catalogue = await model_service.list_models_for_egress()
+    if session.local_only:
+        # a local-only conversation: every `local/` model strict-local
+        catalogue = {**catalogue,
+                     "models": model_service.local_only_models(catalogue["models"])}
     catalogue_models = catalogue["models"]
     usable = _allowed_models(user, catalogue_models, kind=kind.value)
     # model precedence: turn override, session, agent
@@ -6137,10 +6333,11 @@ async def _send_message(
         _raise_workspace_error(exc)
     model_id = session.model if auto_turn else payload.model or session.model or agent_model
     if published is not None:
-        # version's strict-local model or no answer: never a fallback that may leave
+        # the version's own `local/` model or no answer; whether it may hand over to its twin
+        # is the privacy decision below, as for any turn
         model_id = published.model_id
         fixed = model_service.find(usable, model_id)
-        if fixed is None or not _strict_model(fixed):
+        if fixed is None or fixed.get("dataBoundary") not in ("self_hosted", "hybrid"):
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                                 detail="published_model_unavailable")
         agent_tools = [t for t in (agent_tools or []) if t in publishing.PUBLISHABLE_TOOLS]
@@ -6212,6 +6409,9 @@ async def _send_message(
 
     #: the Super Agent route note for this turn (its effort is `super_route["effort"]`)
     super_route: dict[str, Any] | None = None
+    #: what makes the turn internal: files sent, and files the conversation's documents came from
+    internal_files = [*(payload.attachments or []),
+                      *(await _opened_files(db, session) if published is None else [])]
     if super_turn:
         model, super_route, _effort = await _super_route(
             db=db,
@@ -6224,7 +6424,7 @@ async def _send_message(
             content=content,
             kind=kind,
             web_search=payload.web_search,
-            attachments=payload.attachments,
+            attachments=internal_files,
             tool_bound=bool(payload.activated_skill_ids or session.agent_id),
             reasoning_mode=reasoning_mode,
             # a report or deck written as an office file runs here as a chat turn
@@ -6286,7 +6486,7 @@ async def _send_message(
 
     requested_is_strict = _strict_model(requested_model)
     strict_candidate_available = _strict_route_possible(
-        requested_model, catalogue_models, policy, user, auto_turn=auto_turn
+        requested_model, catalogue_models, policy, user, auto_turn=auto_turn,
     )
     # web toggle + sentence → tools offered and forced first tool; before tool build
     if pending and payload.web_search is False:
@@ -6416,6 +6616,8 @@ async def _send_message(
                     allowed=agent_tools,
                     knowledge=shelf,
                     knowledge_collection=shelf_key,
+                    # a bot offers only its publishable tools, never the owner's connectors
+                    include_connectors=published is None,
                     skills=skill_shelf,
                     **office_open,
                 ),
@@ -6615,10 +6817,71 @@ async def _send_message(
     #: what an outside model is sent once masked (`_egress_record`), shown on the answer
     egress: dict[str, Any] | None = None
     egress_findings: list[governance.Finding] = []
+    #: a report/deck's writer, settled before masking (`_document_route`)
+    document_decided: tuple[dict, bool, dict[str, Any] | None] | None = None
+    #: the masker a report/deck that may leave is sent through; None = sent as given
+    document_masker: Callable[[str], tuple[str, int]] | None = None
+    if kind in (SessionKind.report, SessionKind.slides):
+        document_inside = _document_stays_inside(
+            session, model, policy, workspace.blocks, internal_files, history)
+        # personal data under the guard: nobody to ask mid-document, so the strict view of
+        # the same writer, else masked (as a published bot's turn)
+        document_personal = bool(
+            policy.external_data_guard and not policy.pii_masking and not document_inside
+            and governance.findings(_privacy_sources(
+                content, history, workspace.blocks,
+                document="\n".join([
+                    await _document_words(await db.get(Artifact, session.artifact_id)
+                                          if session.artifact_id else None),
+                    *_strings_in(approved_plan)]))))
+        route_request = (
+            governance.mask_legacy(content)[0] if policy.pii_masking and not document_inside
+            else governance.mask(content)[0] if document_personal else content)
+        # document route settled here: internal → strict-local; Auto may move the writer
+        decided = await _document_route(
+            db=db, user=user, session=session, policy=policy, catalogue=catalogue_models,
+            model=model, blocks=workspace.blocks, attachments=internal_files,
+            history=history, request=route_request, reasoning_mode=reasoning_mode,
+            personal_data=document_personal,
+            doc=(await _document_signals(
+                db, user, session, request=route_request, attachments=payload.attachments,
+                turn_forms=turn_forms, output_format=payload.output_format)
+                 if session.routing_mode in _SUPER_MODES else None),
+        )
+        if isinstance(decided, JSONResponse):
+            return decided
+        document_decided = decided
+        inside_boundary = decided[1] or document_inside
+        if not inside_boundary and (policy.pii_masking or document_personal):
+            document_masker = governance.mask_legacy if policy.pii_masking else governance.mask
+            approved_plan = _mask_text_tree(approved_plan, document_masker)
+            # a file hand-over and 「되돌려 줘」 call no model
+            handed = revise.export_request(typed_content)
+            rewrites = not (handed is not None and not handed[1]
+                            or revise.asks_undo(typed_content)[0])
+            if revising and rewrites and session.artifact_id and governance.findings(
+                    {"document": await _document_words(
+                        await db.get(Artifact, session.artifact_id)),
+                     "conversation_history": [m.content for m in history],
+                     # what `revise-load` puts before the writer
+                     "attachments": await _attached_texts(db, user, session)},
+                    legacy=policy.pii_masking):
+                # the writer reads the stored document itself, and placeholders cannot be saved
+                # into it: an internal model edits it, or the turn is refused
+                inside = next((m for m in _safe_models(
+                    policy, catalogue_models, set(user.allowed_models or []))
+                    if kind.value in m.get("kinds", [])), None)
+                if inside is None:
+                    raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                        detail="document_personal_requires_internal")
+                document_decided = decided = (
+                    inside, True, _personal_strict_routing(decided[0], inside))
+                inside_boundary, document_masker = True, None
     if kind is SessionKind.chat:
         privacy_sources = _privacy_sources(
             content, history, workspace.blocks,
             summary=_memory_text(session.summary),
+            document=await _document_words(office_target),
         )
         if requested_tools:
             privacy_sources["tool_definitions"] = _tool_definition_source(requested_tools)
@@ -6636,11 +6899,16 @@ async def _send_message(
             explicit_action=payload.privacy_action,
             decision_token=payload.privacy_decision_token,
             chosen_model_id=payload.privacy_model_id,
-            internal_data=published is not None
+            # a local-only conversation is kept inside whatever the policy; a bot's own
+            # material counts as internal
+            internal_data=session.local_only
+            or (published is not None
+                and (agent_material or await _has_agent_material(db, user, session)))
             or _internal_data_present(
-                session, workspace.blocks, payload.attachments, history
+                session, workspace.blocks, internal_files, history
             ),
-            force_strict_local=published is not None,
+            force_strict_local=session.local_only,
+            unattended=published is not None,
         )
         if isinstance(resolved, JSONResponse):
             await _audit_policy(
@@ -6720,11 +6988,13 @@ async def _send_message(
             if turn_consent.offers:
                 tools = [*tools, turn_consent.tool()]
         tool_definitions = openai_snapshot(tools)
-    elif policy.pii_masking and not (inside_boundary := _document_stays_inside(
-            session, model, policy, workspace.blocks, payload.attachments, history)):
+    elif (document_masker is not None if document_decided is not None
+          else policy.pii_masking and not (inside_boundary := _document_stays_inside(
+              session, model, policy, workspace.blocks, internal_files, history))):
         # decision flow chat-only; report/slides always mask once they may leave
-        masker = governance.mask_legacy
-        egress_findings = governance.findings({"current_input": content}, legacy=True)
+        masker = document_masker or governance.mask_legacy
+        egress_findings = governance.findings({"current_input": content},
+                                              legacy=masker is governance.mask_legacy)
         content, masked = masker(content)
         stored_content = content
         if attachment_meta:
@@ -6775,14 +7045,16 @@ async def _send_message(
             ("material", untrusted_context), ("instructions", trusted_context),
             ("conversation_history", list(outbound_history)),
         ])
-    elif policy.pii_masking and not inside_boundary:
+    elif (document_masker is not None if document_decided is not None
+          else policy.pii_masking and not inside_boundary):
         # always-mask covers context blocks too
+        context_masker = document_masker or governance.mask_legacy
         egress_findings = [*egress_findings, *governance.findings(
             {"attachments": turn_context, "material": untrusted_context,
-             "instructions": trusted_context}, legacy=True)]
-        trusted_context = _mask_text_tree(trusted_context, governance.mask_legacy)
-        untrusted_context = _mask_text_tree(untrusted_context, governance.mask_legacy)
-        turn_context = _mask_text_tree(turn_context, governance.mask_legacy)
+             "instructions": trusted_context}, legacy=context_masker is governance.mask_legacy)]
+        trusted_context = _mask_text_tree(trusted_context, context_masker)
+        untrusted_context = _mask_text_tree(untrusted_context, context_masker)
+        turn_context = _mask_text_tree(turn_context, context_masker)
         egress = _egress_record(egress_findings, [
             ("prompt", [content]), ("attachments", turn_context),
             ("material", untrusted_context), ("instructions", trusted_context),
@@ -6798,12 +7070,14 @@ async def _send_message(
         if guide := app_help.block(content, lang="en" if _english(content) else "ko"):
             trusted_context = [*trusted_context, guide]
     context_steps = _context_steps(workspace)
-    if policy.pii_masking and not inside_boundary:
+    if document_masker is not None or (
+            document_decided is None and policy.pii_masking and not inside_boundary):
         # skill names are user-controlled
+        context_masker = document_masker or governance.mask_legacy
         if skills_event:
-            skills_event = _mask_text_tree(skills_event, governance.mask_legacy)
+            skills_event = _mask_text_tree(skills_event, context_masker)
         # memory names too
-        context_steps = _mask_text_tree(context_steps, governance.mask_legacy)
+        context_steps = _mask_text_tree(context_steps, context_masker)
 
     # report/slides: no privacy resolution to carry a substitution
     document_routing = (
@@ -6847,20 +7121,8 @@ async def _send_message(
             document_routing = {**(document_routing or {}), "turnOptions": turn_options}
 
     strict_local = bool(privacy_resolution and privacy_resolution.strict_local)
-    if kind in (SessionKind.report, SessionKind.slides):
-        # document route settled here: internal → strict-local; Auto may move the writer
-        decided = await _document_route(
-            db=db, user=user, session=session, policy=policy, catalogue=catalogue_models,
-            model=model, blocks=workspace.blocks, attachments=payload.attachments,
-            history=history, request=content, reasoning_mode=reasoning_mode,
-            doc=(await _document_signals(
-                db, user, session, request=content, attachments=payload.attachments,
-                turn_forms=turn_forms, output_format=payload.output_format)
-                 if session.routing_mode in _SUPER_MODES else None),
-        )
-        if isinstance(decided, JSONResponse):
-            return decided
-        model, document_strict, note = decided
+    if document_decided is not None:
+        model, document_strict, note = document_decided
         strict_local = strict_local or document_strict
         if document_strict:
             # the writer turned out strict-local: nothing left after all
@@ -7015,6 +7277,17 @@ async def _send_message(
             messages = economy_messages
             routed_down = True
         strict_local = resolved.strict_local
+    # helpers that see only a model id keep a strict-local turn inside (`models.TURN_LOCAL_ONLY`)
+    model_service.TURN_LOCAL_ONLY.set(bool(strict_local or session.local_only))
+    #: attached pictures read by a `local/` writer that may hand over: the guard cannot read
+    #: them, so neither its twin nor an outside helper is sent them (`reads_pictures`)
+    pictures_inside = kind is SessionKind.chat and bool(workspace.pictures) and not strict_local
+    model_service.TURN_MAY_LEAVE.set(
+        not (strict_local or session.local_only or pictures_inside)
+        # a twin is paid for, unlike the local model it stands in for
+        and _twin_affordable(user, model, catalogue_models))
+    # helper calls a twin answers during this turn: their tokens billed at the twin's price
+    saturation.open_ledger()
 
     if super_route is not None and privacy_resolution is not None:
         if model["id"] != super_route["selectedModel"]:
@@ -7030,7 +7303,7 @@ async def _send_message(
 
     super_rescue, rescue_effort = (
         _super_rescue(super_route, policy=policy, user=user, catalogue=catalogue_models,
-                      writer=model, strict_local=strict_local)
+                      writer=model, strict_local=strict_local or pictures_inside)
         if super_route is not None else (None, "default")
     )
     #: the Super Agent route of a document turn is in its routing note
@@ -7039,10 +7312,10 @@ async def _send_message(
     turn_route = super_route if super_route is not None else document_route
     complex_turn_route = bool(turn_route and turn_route.get("row") == super_agent.COMPLEX_CLASS)
     #: who carries the turn on when its writer fails mid-turn: a strict-local chat turn's
-    #: Qwen3.8 Flash, a complex document turn's `document` row model
+    #: strict fallback, a complex document turn's `document` row model
     writer_fallback = (
         _super_fallback(turn_route, user=user, catalogue=catalogue_models, writer=model,
-                        strict_local=strict_local, needs_tools=bool(tools),
+                        strict_local=strict_local or pictures_inside, needs_tools=bool(tools),
                         rules_raw=policy.super_agent_rules, kind=kind.value)
         if kind is SessionKind.chat or complex_turn_route else None
     )
@@ -7071,8 +7344,7 @@ async def _send_message(
             level = super_agent.stage_effort(
                 stage_rules, stage, reasoning_mode,
                 stage_models.rows[model_id].get("strictLocal") is True)
-            if level == "default" and "deepseek" in model_id and model_id.startswith(
-                    ("local/", "strict-local/")):
+            if level == "default" and "deepseek" in model_id and model_id.startswith("local/"):
                 # a self-hosted DeepSeek thinks by default, at a length that eats a stage's
                 # short answer budget: its stages are sent the lowest level unless the row says
                 level = "low"
@@ -7085,7 +7357,7 @@ async def _send_message(
             primary=model["id"], fallback=writer_fallback["id"] if writer_fallback else None,
             surface="chat" if kind is SessionKind.chat else "document",
             korean=agent_service._writes_korean(content, []),
-            queued=str(model["id"]).startswith(("local/", "strict-local/"))))
+            queued=str(model["id"]).startswith("local/")))
     else:
         complex_turn.PLAN.set(None)
     if reasoning_note != {"mode": super_agent.AUTO, "effort": "default"}:
@@ -7119,8 +7391,10 @@ async def _send_message(
         context_steps = [*context_steps, shape]
 
     for stored in rows:
-        stored.session_id = session.id
-        db.add(stored)
+        # a file of another conversation stays that one's; this one reads it by its attachment
+        if stored.session_id is None:
+            stored.session_id = session.id
+            db.add(stored)
 
     #: answers the rerun replaces, carried on the new answer
     earlier_answers: list[dict[str, Any]] = []
@@ -7175,6 +7449,9 @@ async def _send_message(
         # substitute is turn-only; a Super Agent pick is the turn's, not the session's
         if revoked_model is None:
             session.model = requested_model["id"]
+    if published is None and _internal_data_present(
+            session, workspace.blocks, internal_files, history):
+        session.internal_data = True
     session.updated_at = utcnow()
     if kind in _STANDING_KINDS and payload.activated_skill_ids:
         # picked for this turn, kept for later
@@ -7257,54 +7534,13 @@ async def _send_message(
     render_template = design_templates.get(session.render_template_id)
     #: 「좋아, PDF로 줘」 = file hand-over, not an edit; 「견적 고치고 PDF로」 revises first
     asked_files = revise.export_request(typed_content) if revising else None
-    # `route` stage: page, file hand-over, revision, report, deck or chat
+    # `route` stage: file hand-over, revision, report, deck or chat
     route, route_record = await _route_turn({
         "kind": kind.value,
-        # document/deck templates use the report/deck writers; others the block writer
-        "page_template": bool(
-            render_template is not None and render_template.kind not in ("document", "deck")),
         "revising": revising,
         "files_only": asked_files is not None and not asked_files[1],
     })
     _ROUTE.set(route_record)
-    if route == "page":
-        return StreamingResponse(
-            _survive_disconnect(
-                _run_page(
-                    may_ask=not (proceed_as_is or asked_once) and not _brings_material(content),
-                    user_id=user.id,
-                    api_key=api_key,
-                    session_id=session.id,
-                    # `None` plans and offers again
-                    approved_plan=approved_plan,
-                    attachments=list(payload.attachments or []),
-                    answers=dict(pending.get("answers") or {}),
-                    model=model,
-                    request=content,
-                    project_id=session.project_id,
-                    routing=document_routing,
-                    template=render_template,
-                    trusted_context=trusted_context,
-                    untrusted_context=untrusted_context,
-                    design_tokens=workspace.design_tokens,
-                    skills_event=skills_event,
-                    context_steps=context_steps,
-                    outline_model=outline_model,
-                    project_sources=[
-                        _project_source(item) for item in workspace.knowledge
-                    ],
-                    # no network on strict-local
-                    web_search=effective_web_search and not strict_local,
-                )
-            ),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-                "X-Accel-Buffering": "no",
-            },
-        )
-
     if route == "handover":
         return StreamingResponse(
             _survive_disconnect(
@@ -7334,6 +7570,8 @@ async def _send_message(
             headers={"Cache-Control": "no-cache", "Connection": "keep-alive",
                      "X-Accel-Buffering": "no"},
         )
+    #: the stop button's signal for this report or deck (`_stoppable`)
+    stopping = asyncio.Event()
     if route == "revise":
         # local planner judges the instruction, not the external writer
         planner = outline_model or _local_planner(
@@ -7359,8 +7597,9 @@ async def _send_message(
             route_record.summary = "구조 변경 → 다시 계획"
         else:
             return StreamingResponse(
-                _survive_disconnect(
+                _survive_disconnect(_stoppable(session.id, stopping,
                     _revise_document(
+                        stopping=stopping,
                         user_id=user.id,
                         api_key=api_key,
                         session_id=session.id,
@@ -7371,7 +7610,7 @@ async def _send_message(
                         planner=planner,
                         export_after=asked_files[0] if asked_files else None,
                     )
-                ),
+                )),
                 media_type="text/event-stream",
                 headers={
                     "Cache-Control": "no-cache",
@@ -7385,13 +7624,21 @@ async def _send_message(
 
     if user_pipe is not None and route in ("report", "chat"):
         # person's own pipeline runs or resumes the turn (`user_pipelines`)
-        outbound = content
-        if privacy_resolution is not None and privacy_resolution.mask_outbound:
-            outbound = _mask_list([content], legacy=policy.pii_masking)[0]
-        elif policy.pii_masking and not inside_boundary:
-            outbound = _mask_text_tree([content], governance.mask_legacy)[0]
+        #: the masker of what this turn sends outside; None: it stays inside, or the person
+        #: sent it as given
+        sent_through: Callable[[str], tuple[str, int]] | None = None
+        if policy.pii_masking and not inside_boundary:
+            sent_through = governance.mask_legacy
+        elif policy.external_data_guard and not inside_boundary and (
+                privacy_resolution is None
+                or privacy_resolution.routing.get("action") != "send_raw_external"):
+            sent_through = governance.mask
+        outbound = _mask_text_tree([content], sent_through)[0] if sent_through else content
         return await user_pipelines.turn_response(
-            db, user, session, user_pipe, pending=pending, approved_plan=approved_plan,
+            db, user, session, user_pipe, pending=pending,
+            approved_plan=_mask_text_tree(approved_plan, sent_through) if sent_through
+            else approved_plan,
+            masker=sent_through, policy=policy,
             proceed_as_is=proceed_as_is, request=outbound, model=model,
             outline_model=outline_model, api_key=api_key,
             routing=(privacy_resolution.routing if privacy_resolution else document_routing),
@@ -7464,8 +7711,6 @@ async def _send_message(
         research_service.ALLOWED.set(research_service.Allowed(allowed))
         document_web = bool(allowed)
 
-    #: the stop button's signal for this report or deck (`_stoppable`)
-    stopping = asyncio.Event()
     if kind is SessionKind.report:
         # screen pick, else the outline's decision, else 「한글 문서로」 in the request
         # (`report_office`); an existing document is kept
@@ -7568,10 +7813,8 @@ async def _send_message(
                     skills_event=skills_event,
                     context_steps=context_steps,
                     outline_model=outline_model,
-                    # a PowerPoint file unless the web deck is asked by name; an existing
-                    # document is kept (`_deck_office_target`)
-                    office="" if session.artifact_id else _deck_output(
-                        payload.output_format or str(pending.get("output") or "")),
+                    # a PowerPoint file; an existing document is kept (`_deck_office_target`)
+                    office="" if session.artifact_id else "pptx",
                     # strict-local: only the searches the person allowed; on 「auto」 a talk
                     # built from the person's own material looks nothing up
                     web_search=document_web if strict_local else effective_web_search and not (
@@ -7914,9 +8157,12 @@ async def _send_message(
                 # writes it once more
                 rescue=super_rescue or await _rescue_model(
                     user=user, catalogue=catalogue_models, writer=model,
-                    strict_local=strict_local, outline=outline_model),
-                # a strict-local writer that fails mid-turn: Qwen3.8 Flash carries it on
+                    strict_local=strict_local or pictures_inside, outline=outline_model),
+                # a strict-local writer that fails mid-turn: the strict fallback carries it on
                 writer_fallback=writer_fallback,
+                # a saturated `local/` writer of a turn that may leave: its OpenRouter twin
+                twin_writer=None if pictures_inside else _twin_writer(
+                    user, model, catalogue_models),
                 calculation_expression=(
                     calculation_policy.direct_calculation_expression(content)
                     if calculation_required and preflight_tool == "calculate" else None
@@ -7988,6 +8234,27 @@ async def _routed(record: StepRecord, events: AsyncIterator[str]) -> AsyncIterat
 
 #: Per-process stop signals; `stop_turn` also broadcasts (`services.stop_signal`).
 _STOPPING: dict[str, set[asyncio.Event]] = {}
+
+
+#: signals registered by the turn a pump runs (`_detached`), dropped however it ends
+_TURN_SIGNALS: ContextVar[list[tuple[str, asyncio.Event]] | None] = ContextVar(
+    "turn_signals", default=None)
+
+
+def _watch_stop(session_id: str, stopping: asyncio.Event) -> None:
+    """Registers a turn's stop signal."""
+    _STOPPING.setdefault(session_id, set()).add(stopping)
+    if (mine := _TURN_SIGNALS.get()) is not None:
+        mine.append((session_id, stopping))
+
+
+def _unwatch_stop(session_id: str, stopping: asyncio.Event) -> None:
+    """Drops only this turn's signal; a newer turn may own the set."""
+    live = _STOPPING.get(session_id)
+    if live is not None:
+        live.discard(stopping)
+        if not live:
+            del _STOPPING[session_id]
 
 
 def turn_running_here(session_id: str) -> bool:
@@ -8070,17 +8337,35 @@ async def _until_stopped(
 async def _stoppable(session_id: str, stopping: asyncio.Event,
                      events: AsyncIterator[str]) -> AsyncIterator[str]:
     """A report or deck turn the stop button reaches, here or on another replica (`_STOPPING`)."""
-    _STOPPING.setdefault(session_id, set()).add(stopping)
+    _watch_stop(session_id, stopping)
     try:
         async for chunk in events:
             yield chunk
     finally:
-        # only this turn's signal; a newer turn may own the set
-        live = _STOPPING.get(session_id)
-        if live is not None:
-            live.discard(stopping)
-            if not live:
-                del _STOPPING[session_id]
+        _unwatch_stop(session_id, stopping)
+
+
+async def _settle_plan_tokens(session_id: str, user_id: str, model: dict,
+                              outline_model: dict | None, usage: dict, *, surface: str) -> None:
+    """Charges a planning pass whose outline is written straight away (no card, no message of
+    its own); a twin's tokens and the stages' own stay in the turn's
+    ledgers for the writing pass to bill."""
+    spent = [(model, usage.get("inputTokens", 0), usage.get("outputTokens", 0)),
+             (outline_model or model, usage.get("outlineInputTokens", 0),
+              usage.get("outlineOutputTokens", 0))]
+    try:
+        async with SessionLocal() as db:
+            user = await db.get(User, user_id)
+            if user is None:
+                return
+            for row, tokens_in, tokens_out in spent:
+                if tokens_in or tokens_out:
+                    settle(db, user, charge_for_tokens(row, tokens_in, tokens_out),
+                           reason="document.plan", session_id=session_id, model=row["id"],
+                           surface=surface)
+            await db.commit()
+    except Exception:  # noqa: BLE001 — the document is still written
+        log.exception("planning tokens of session %s not settled", session_id)
 
 
 async def _settle_stopped_document(*, session_id: str, user_id: str, model: dict,
@@ -8096,6 +8381,7 @@ async def _settle_stopped_document(*, session_id: str, user_id: str, model: dict
     credits = sum(charge_for_tokens(row, i, o) for row, i, o in spent if i or o)
     if (stages := doc_stages.CURRENT.get()) is not None:
         credits += doc_stages.credits(usage, stages.rows, charge_for_tokens)
+    twin_bill = await saturation.charges(usage, charge_for_tokens)
     try:
         async with SessionLocal() as db:
             user = await db.get(User, user_id)
@@ -8109,9 +8395,13 @@ async def _settle_stopped_document(*, session_id: str, user_id: str, model: dict
             if user is not None:
                 settle(db, user, credits, reason=reason, session_id=session_id,
                        model=model["id"])
+                for row, paid in twin_bill:
+                    settle(db, user, paid, reason=reason, session_id=session_id,
+                           model=row["id"])
             await db.commit()
     except Exception:  # noqa: BLE001 — the stream has already ended for the person
         log.exception("stopped document turn in session %s not settled", session_id)
+    credits += sum(paid for _, paid in twin_bill)
     yield chat_service.sse({"type": "usage", **usage, "credits": credits})
     yield chat_service.sse({"type": "done"})
 
@@ -8152,7 +8442,8 @@ def _survive_disconnect(events: AsyncIterator[str]) -> AsyncIterator[str]:
     owns the request's turn claim from here (kept fresh, released at the end)."""
     if (plan := complex_turn.PLAN.get()) is not None and plan.queued and complex_turn.capped():
         # a complex document turn on the self-hosted server takes one of its few slots first
-        events = _with_slot(plan, events)
+        claimed = _TURN_CLAIM.get()
+        events = _with_slot(plan, events, claimed[0] if claimed else None)
     if (record := _ROUTE.get()) is not None:
         _ROUTE.set(None)
         events = _routed(record, events)
@@ -8166,24 +8457,38 @@ _DOCUMENT_OUTPUT = frozenset({"section", "slide", "delta", "artifact", "report",
                               "error"})
 
 
-async def _with_slot(plan: complex_turn.Plan, events: AsyncIterator[str]) -> AsyncIterator[str]:
+async def _with_slot(plan: complex_turn.Plan, events: AsyncIterator[str],
+                     session_id: str | None = None) -> AsyncIterator[str]:
     """Holds a complex document turn until it has a slot (「대기 중 · n번째」), runs it, and gives
     the slot back however it ends. A report or deck pipeline then shows 「깊이 생각하는 중」
     until its first output (a chat turn's own loop shows it)."""
     thinking_open = False
+    # the stop button reaches a turn still in line; the turn registers its own once it runs
+    stopping = asyncio.Event()
+    if session_id:
+        _watch_stop(session_id, stopping)
     try:
-        async for step in complex_turn.wait_for_slot(plan):
+        async for step in _until_stopped(complex_turn.wait_for_slot(plan), stopping):
             yield chat_service.sse(step)
+        if session_id:
+            _unwatch_stop(session_id, stopping)
+        if stopping.is_set():
+            await events.aclose()
+            async for chunk in _settle_stopped_document(
+                    session_id=session_id or "", user_id="", model={"id": ""},
+                    outline_model=None, usage={}, reason="document.plan"):
+                yield chunk
+            return
         if plan.surface == "document" and not plan.use_fallback and plan.fallback:
             thinking_open = True
             yield chat_service.sse({
                 "type": "step", "category": "thinking", "id": "writer-thinking",
                 "label": "깊이 생각하는 중", "status": "running",
                 "detail": (
-                    f"{plan.primary} 모델은 문서를 쓰기 전에 오래 생각합니다(보통 1~3분). "
-                    f"응답하지 않으면 {plan.fallback} 모델이 이어 씁니다" if plan.korean else
-                    f"{plan.primary} thinks at length before it writes (usually 1-3 minutes). "
-                    f"If it does not respond, {plan.fallback} carries on")})
+                    f"{plan.primary} 모델은 문서를 작성하기 전에 오래 생각합니다(보통 1~3분). "
+                    f"응답하지 않으면 {plan.fallback} 모델이 이어서 작성합니다" if plan.korean else
+                    f"{plan.primary} thinks at length before it writes (usually 1–3 minutes). "
+                    f"If it doesn't respond, {plan.fallback} takes over")})
         async for event in events:
             if thinking_open:
                 try:
@@ -8207,12 +8512,17 @@ async def _detached(events: AsyncIterator[str],
 
     async def pump() -> None:
         keeper = asyncio.create_task(_keep_claim(*claim)) if claim else None
+        signals: list[tuple[str, asyncio.Event]] = []
+        _TURN_SIGNALS.set(signals)
         try:
             async for event in events:
                 await queue.put(event)
         except Exception:  # noqa: BLE001 — nobody is left to receive a raise
             log.exception("detached turn failed")
         finally:
+            # a turn that raised past its own cleanup must not keep the conversation busy
+            for signal in signals:
+                _unwatch_stop(*signal)
             try:
                 if keeper is not None:
                     keeper.cancel()
@@ -8468,6 +8778,8 @@ async def _answer_turn(
     rescue: dict | None = None,
     #: strict-local model that carries the turn on when the writer fails (`agent.run_turn`)
     writer_fallback: dict | None = None,
+    #: OpenRouter twin of a `local/` writer, answering when KloudLLM refuses it as saturated
+    twin_writer: dict | None = None,
     calculation_expression: str | None = None,
     #: server's own first call (`agent.run_turn`)
     preset_call: tuple[str, dict[str, Any]] | None = None,
@@ -8566,16 +8878,15 @@ async def _answer_turn(
             {
                 "type": "error",
                 "code": "session_busy",
-                "message": "앞선 답변이 아직 쓰이고 있습니다.",
+                "message": "아직 이전 답변을 작성하고 있습니다. 답변이 끝난 뒤 다시 보내세요.",
             }
         )
         yield chat_service.sse({"type": "done"})
-        await _release_turn(session_id)
         return
     # supersede any earlier turn, wherever it runs
     fire_stop_locally(session_id)
     await stop_signal.broadcast(session_id)
-    _STOPPING.setdefault(session_id, set()).add(stopping)
+    _watch_stop(session_id, stopping)
 
     ctx = ToolContext(
         user_id=user_id,
@@ -8603,20 +8914,21 @@ async def _answer_turn(
     strict_local = _strict_model(model)
     ctx.strict_local = strict_local
     cost_routing = dict((routing or {}).get("costRouting") or {}) or None
+    if strict_local or disable_fallbacks:
+        twin_writer = None
 
-    def classify_tool_output(value: str) -> list[dict[str, Any]]:
+    def classify_tool_output(value: str, tool: str = "") -> list[dict[str, Any]]:
         return [
             row.wire()
             for row in governance.findings(
                 {"tool_output": value},
                 legacy=legacy_masking,
-                scope="tool",
+                scope=governance.tool_scope(tool),
             )
         ]
 
-    def mask_tool_output(value: str) -> tuple[str, int]:
-        # public web page: switchboard/press contacts aren't leaks; only secrets removed
-        return masker(value, scope="tool")
+    def mask_tool_output(value: str, tool: str = "") -> tuple[str, int]:
+        return governance.mask_tool_output(value, tool, legacy=legacy_masking)
 
     if routing:
         # first event: model badge updates before any token
@@ -8630,12 +8942,12 @@ async def _answer_turn(
     if plan_messages is not None:
         # slow model server shows as a running step, not an unstarted request
         yield chat_service.sse(
-            {"type": "step", "category": "thinking", "id": "answer_plan", "label": "답 구성 중",
+            {"type": "step", "category": "thinking", "id": "answer_plan", "label": "답변 구성 중",
              "status": "running"}
         )
         messages = await plan_messages(messages)
         yield chat_service.sse(
-            {"type": "step", "category": "thinking", "id": "answer_plan", "label": "답 구성",
+            {"type": "step", "category": "thinking", "id": "answer_plan", "label": "답변 구성",
              "status": "done"}
         )
     try:
@@ -8666,6 +8978,7 @@ async def _answer_turn(
                 **({"rescue_model": rescue["id"]} if rescue is not None else {}),
                 **({"fallback_model": writer_fallback["id"]}
                    if writer_fallback is not None else {}),
+                **({"twin_model": twin_writer["id"]} if twin_writer is not None else {}),
                 **(
                     {"calculation_expression": calculation_expression}
                     if calculation_expression is not None else {}
@@ -8733,6 +9046,20 @@ async def _answer_turn(
                     # don't leak the agent loop's partial provider-route shape
                     yield chat_service.sse({"type": "model_route", **cost_routing})
                 continue
+            elif event["type"] == "writer_fallback" and twin_writer is not None \
+                    and event.get("to") == twin_writer["id"]:
+                # KloudLLM refused the `local/` writer (saturated) or it failed: its OpenRouter
+                # twin writes the rest at its own price, recorded as an answer from outside
+                failed_writer, model = model, twin_writer
+                actual_model = model["id"]
+                try:
+                    listed = (await model_service.list_models())["models"]
+                except Exception:  # noqa: BLE001 — unlisted answering model reads as unknown
+                    listed = []
+                fallback = fallback_watch.record(failed_writer, model["id"], listed, 1)
+                routing = {**(routing or {}), "fallback": fallback}
+                yield chat_service.sse({"type": "privacy_route", **routing})
+                continue
             elif event["type"] == "writer_fallback" and writer_fallback is not None:
                 # the strict-local writer failed: the fallback writes the rest; tokens either
                 # spent stay on its own ledger line (`model:<id>:` counters)
@@ -8799,25 +9126,33 @@ async def _answer_turn(
     except chat_service.ChatStreamError as exc:
         log.warning("chat stream failed for session %s: %s", session_id, exc)
         failed = str(exc)
-        if failed.startswith("upstream_429"):
+        if failed.startswith(f"upstream_429: {saturation.SATURATED}"):
             yield chat_service.sse(
-                _error_event("모델 사용량 한도에 닿았습니다. 잠시 후 다시 시도해 주세요.", exc)
+                _error_event("이용량이 많아 답변하지 못했습니다. 잠시 뒤 다시 시도하세요.", exc)
+            )
+        elif failed.startswith("upstream_429"):
+            yield chat_service.sse(
+                _error_event("모델 사용량 한도에 도달했습니다. 잠시 뒤 다시 시도하세요.", exc)
             )
         elif _context_overflow(failed):
             yield chat_service.sse(
                 _error_event(
-                    "대화가 모델의 문맥 길이를 넘었습니다. 첨부를 줄이거나 문맥이 더 큰 "
-                    "모델을 고르거나 새 대화에서 이어 가세요.",
+                    "대화가 모델이 처리할 수 있는 길이를 넘었습니다. 첨부 파일을 줄이거나, 더 긴 "
+                    "대화를 지원하는 모델을 선택하거나, 새 대화를 시작하세요.",
                     exc,
                     code="context_length_exceeded",
                 )
             )
         else:
-            yield chat_service.sse(_error_event("모델 응답을 받지 못했습니다.", exc))
+            yield chat_service.sse(
+                _error_event("모델 응답을 받지 못했습니다. 잠시 뒤 다시 시도하세요.", exc)
+            )
     except Exception as exc:  # noqa: BLE001 — turn still has to settle and close
         log.exception("chat stream crashed for session %s", session_id)
         failed = "internal_error"
-        yield chat_service.sse(_error_event("요청 처리 중 오류가 발생했습니다.", exc))
+        yield chat_service.sse(
+            _error_event("요청을 처리하지 못했습니다. 잠시 뒤 다시 시도하세요.", exc)
+        )
 
     # answer-generation scope; earlier classifier/search work keeps its audit
     skip_completion_work = server_abstention or tool_result_answer
@@ -8869,8 +9204,8 @@ async def _answer_turn(
             yield chat_service.sse({"type": "delta", "text": said})
     if bare_deck and content.strip() and not failed and not office_claims.saved_by(ctx):
         # a deck that is still only its cover: said plainly, not left to a promise to retry
-        said = ("\n\n(확인: 슬라이드가 하나도 쓰이지 않아 문서는 표지 한 장뿐입니다. "
-                "같은 요청을 다시 보내면 처음부터 다시 씁니다.)")
+        said = ("\n\n(확인: 작성된 슬라이드가 없어 문서에 표지만 있습니다. "
+                "같은 요청을 다시 보내면 처음부터 다시 작성합니다.)")
         content += said
         yield chat_service.sse({"type": "delta", "text": said})
     if consent is not None:
@@ -8887,7 +9222,7 @@ async def _answer_turn(
         # no answer, from the agent or once the finish stages cleaned it: said, not silent
         log.warning("chat turn in session %s ended without an answer", session_id)
         yield chat_service.sse(_error_event(
-            "답을 완성하지 못했습니다. 다시 시도하거나 다른 모델을 골라 보세요.",
+            "답변을 완성하지 못했습니다. 다시 시도하거나 다른 모델을 선택하세요.",
             code="no_answer"))
     stopped_here = failed in ("stopped", "interrupted")
     if stopped_here and not any(usage.values()) and not skip_completion_work:
@@ -8930,7 +9265,10 @@ async def _answer_turn(
     def at_rest(value: str) -> tuple[str, int]:
         return masker(value, scope="answer", protected=set(protected_values))
 
-    stored_steps = _mask_text_tree(steps, at_rest) if protect_persistence else steps
+    # printed output may hold NULs, which Postgres refuses for the whole row
+    stored_content = file_service.storable(stored_content)
+    stored_steps = file_service.storable_tree(
+        _mask_text_tree(steps, at_rest) if protect_persistence else steps)
     stored_actual_model = (
         at_rest(actual_model)[0] if protect_persistence and actual_model else actual_model
     )
@@ -8945,8 +9283,16 @@ async def _answer_turn(
     partners = [p for k, p in enumerate(partners)
                 if all(p[0]["id"] != q[0]["id"] for q in partners[:k])]
     partner_credits: list[tuple[dict, str, int]] = []
+    #: helper calls a twin answered (`saturation` ledger), each at the twin's price
+    twin_bill = await saturation.charges(usage, charge_for_tokens)
     if content and not skip_completion_work:
+        partner_credits.extend(
+            (row, "chat.completion", spent) for row, spent in twin_bill if spent)
+        # a twin's `model:<id>:` counters are billed once, above
+        billed = {row["id"] for row, _ in twin_bill}
         for row, reason in partners:
+            if row["id"] in billed:
+                continue
             prefix = f"model:{row['id']}:"
             spent = charge_for_tokens(
                 row,
@@ -9035,6 +9381,14 @@ async def _answer_turn(
             enrichment, title_usage["inputTokens"], title_usage["outputTokens"]
         )
         title_model = enrichment["id"]
+        # the title a twin wrote, after the turn's own bill
+        late_usage: dict[str, int] = {}
+        late = [(row, "chat.completion", spent)
+                for row, spent in await saturation.charges(late_usage, charge_for_tokens) if spent]
+        for counter, value in late_usage.items():
+            usage[counter] = int(usage.get(counter) or 0) + value
+        partner_credits.extend(late)
+        partner_total += sum(spent for *_, spent in late)
 
     # one transaction: assistant message, deduction, title
     async with SessionLocal() as db:
@@ -9043,6 +9397,14 @@ async def _answer_turn(
         if session is not None and published is None:
             # every write failed: no blank deck stands in for the one not made
             await _drop_unwritten_blank(db, session, ctx)
+        if session is None and user is not None and content and not skip_completion_work:
+            # the conversation was deleted while it was being answered: still used, still billed
+            for spent, reason, row_id in [
+                    (credits, "chat.completion", stored_actual_model),
+                    *((paid, why, row["id"]) for row, why, paid in partner_credits)]:
+                settle(db, user, spent, reason=reason, session_id=session_id, model=row_id,
+                       publication_id=published.publication_id if published else None)
+            await db.commit()
         if session is not None and user is not None:
             if content:
                 answer = Message(
@@ -9270,13 +9632,8 @@ async def _answer_turn(
     # stored id with `done`; browser's streaming id provisional
     yield chat_service.sse({"type": "done", **({"messageId": answer_id} if answer_id else {})})
 
-    # only this turn's signal; a newer turn may own the set
-    live = _STOPPING.get(session_id)
-    if live is not None:
-        live.discard(stopping)
-        if not live:
-            del _STOPPING[session_id]
-    await _release_turn(session_id)
+    # the claim is `_detached`'s to release, by its own token
+    _unwatch_stop(session_id, stopping)
 
 
 @router.post("/{session_id}/stop", status_code=status.HTTP_204_NO_CONTENT)
@@ -9394,6 +9751,9 @@ async def _enrich_memory(
                 session_id=session_id,
                 model=enrichment["id"],
             )
+            for row, cost in await saturation.charges({}, charge_for_tokens):
+                settle(db, user, cost, reason="chat.memory", session_id=session_id,
+                       model=row["id"])
         except Exception:  # noqa: BLE001
             log.exception("auto-memory failed for session %s", session_id)
             return None
@@ -9431,226 +9791,6 @@ async def _audit_policy(
             )
         )
         await db.commit()
-
-
-async def _run_page(
-    *,
-    outline_model: dict | None = None,
-    #: `None` plans and offers; otherwise written as approved
-    approved_plan: dict | None = None,
-    #: False after "있는 자료로 진행": writer won't ask again
-    may_ask: bool = True,
-    #: so a stored proposal is written against the same files
-    attachments: list[str] | None = None,
-    answers: dict[str, str] | None = None,
-    user_id: str,
-    api_key: str,
-    session_id: str,
-    model: dict,
-    request: str,
-    project_id: str | None,
-    routing: dict[str, Any] | None = None,
-    template: design_templates.DesignTemplate,
-    trusted_context: list[str] | None = None,
-    untrusted_context: list[str] | None = None,
-    design_tokens: dict[str, str] | None = None,
-    skills_event: dict | None = None,
-    context_steps: list[dict] | None = None,
-    #: composer search toggle; off on strict-local
-    web_search: bool = True,
-    project_sources: list[dict[str, Any]] | None = None,
-) -> AsyncIterator[str]:
-    """Drives one HTML artifact (`page` pipeline); partial pages stored."""
-    if routing:
-        # first: model badge updates
-        yield chat_service.sse({"type": "privacy_route", **routing})
-    if skills_event:
-        yield chat_service.sse(skills_event)
-    for step in context_steps or ():
-        yield chat_service.sse(_step_event(step))
-    turn = {
-        "user_id": user_id, "model": model, "outline_model": outline_model,
-        "project_id": project_id, "routing": routing, "skills_event": skills_event,
-        "context_steps": list(context_steps or []),
-        # the document as this turn found it (`_store_document`)
-        "base": await _document_base(session_id),
-        "writer": {
-            "web_search": web_search, "request": request, "approved_plan": approved_plan,
-            "may_ask": may_ask, "model": model["id"],
-            "outline_model": (outline_model or {}).get("id", ""),
-            "tokens": design_tokens, "trusted_context": trusted_context,
-            "untrusted_context": untrusted_context, "project_sources": project_sources,
-        },
-    }
-    work = PipelineBundle(request=PipelineRequest(
-        text=request, model=model["id"], api_key=api_key, approved_plan=approved_plan,
-        template_id=template.id, design_tokens=design_tokens, session_id=session_id,
-        turn=turn))
-    work.usage = {"inputTokens": 0, "outputTokens": 0}
-    async for chunk in _make_pass(work, pipeline_registry.pipeline("page"),
-                                  crashed="문서를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.",
-                                  attachments=attachments, answers=answers):
-        yield chunk
-
-
-async def _page_save(work: PipelineBundle) -> AsyncIterator[dict]:
-    """Stores the page (report sections, else a billed html artifact) and the message."""
-    from app.pipeline.save_stages import rerun_note
-
-    turn, request, usage = work.request.turn, work.request.text, work.usage
-    model, outline_model = turn["model"], turn.get("outline_model")
-    user_id, session_id = turn["user_id"], work.request.session_id
-    template = design_templates.get(work.request.template_id)
-    design_tokens = work.request.design_tokens
-    html = str(work.document.data.get("html") or "")
-    blocks = list(work.document.data.get("blocks") or [])
-    doc_title = str((work.wire.get("title") or {}).get("title") or "").strip()
-    sources = list((work.wire.get("sources") or {}).get("sources") or [])
-    research_log = (work.wire.get("research") or {}).get("research")
-    research_log = dict(research_log) if research_log is not None else None
-    written = page_service.filled(blocks)
-    credits = (
-        0
-        if not written
-        else charge_for_tokens(model, usage["inputTokens"], usage["outputTokens"])
-        # planner tokens at planner price, if one ran
-        + charge_for_tokens(
-            outline_model or model,
-            usage.get("outlineInputTokens", 0),
-            usage.get("outlineOutputTokens", 0),
-        )
-    )
-    saved: dict[str, Any] = {"artifactId": None, "credits": credits, "messageId": None}
-    artifact_id: str | None = None
-    #: a hand save landed while this turn wrote: the result kept apart (`_store_document`)
-    drafted: list[str] = []
-    async with SessionLocal() as db:
-        session = await db.get(ChatSession, session_id)
-        user = await db.get(User, user_id)
-        if session is not None and user is not None and template is not None:
-            title = (doc_title or session.title or request.strip()[:60] or template.name)[:200]
-            summary = (rerun_note(turn) or _regeneration_summary(request))[:80]
-            if written and html and session.kind is SessionKind.report:
-                # report blocks as Markdown sections; decks keep html
-                artifact_id = await _store_document(
-                    db,
-                    session,
-                    user_id=user_id,
-                    project_id=turn.get("project_id"),
-                    kind=ArtifactKind.report,
-                    title=title,
-                    summary=summary,
-                    base=turn.get("base"),
-                    drafted=drafted,
-                    data={
-                        "kind": "report",
-                        "templateId": template.id,
-                        # stored as Markdown, like every report section
-                        "sections": [
-                            richtext.markdown_section(
-                                {
-                                    "id": f"s{index}_{uuid4().hex[:6]}",
-                                    "heading": block["title"],
-                                    "level": 1,
-                                    "status": "done",
-                                    "content": block["html"],
-                                    "format": "html",
-                                }
-                            )
-                            for index, block in enumerate(blocks)
-                            if block.get("layout") != "cover"
-                        ],
-                        "sources": sources,
-                        **({"research": research_log} if research_log is not None else {}),
-                        "citationStyle": "APA",
-                        "lint": lint.wire(
-                            lint.check(
-                                lint.from_blocks(blocks),
-                                slides=False,
-                                limits=template.limits,
-                            )
-                        ),
-                        "wordCount": sum(
-                            len(re.sub(r"<[^>]{1,2000}>", " ", b.get("html") or "").split())
-                            for b in blocks
-                        ),
-                        **({"design": design_tokens} if design_tokens else {}),
-                    },
-                )
-                if not drafted:
-                    session.artifact_id = artifact_id
-                session.pending = None
-            elif written and html:
-                artifact_id = await _store_document(
-                    db,
-                    session,
-                    user_id=user_id,
-                    project_id=turn.get("project_id"),
-                    kind=ArtifactKind.html,
-                    title=title,
-                    summary=summary,
-                    base=turn.get("base"),
-                    drafted=drafted,
-                    data={
-                        "kind": "html",
-                        "language": "html",
-                        "content": html,
-                        "templateId": template.id,
-                        # blocks = source, `content` = render; both kept for per-block rewrites
-                        "blocks": [
-                            {"title": b["title"], "layout": b["layout"], "html": b["html"]}
-                            for b in blocks
-                        ],
-                        "lint": lint.wire(
-                            lint.check(
-                                lint.from_blocks(blocks),
-                                slides=template.kind == "deck",
-                                limits=template.limits,
-                            )
-                        ),
-                        **({"design": design_tokens} if design_tokens else {}),
-                    },
-                )
-                if not drafted:
-                    session.artifact_id = artifact_id
-                # proposal became the document
-                session.pending = None
-
-                settle(
-                    db,
-                    user,
-                    credits,
-                    reason="page.generate",
-                    session_id=session_id,
-                    model=model["id"],
-                )
-                record_searches(
-                    db,
-                    user,
-                    _searches_in(research_log),
-                    session_id=session_id,
-                    surface=session.kind.value,
-                )
-            if artifact_id:
-                message = Message(
-                    session_id=session_id,
-                    role=Role.assistant,
-                    content=" ".join([*drafted, rerun_note(turn) or (
-                        f"{template.name}으로 {len(written)}개 부분을 작성했습니다.")]),
-                    usage={**usage, "credits": credits},
-                    model=model["id"],
-                    steps=_prelude_steps(turn.get("skills_event"),
-                                         turn.get("context_steps")) or None,
-                    routing=turn.get("routing"),
-                )
-                db.add(message)
-                saved.update(artifactId=artifact_id, messageId=message.id)
-            session.updated_at = utcnow()
-            db.add(session)
-            await db.commit()
-    work.document.saved = saved
-    return
-    yield  # an async generator
 
 
 async def _run_deck(
@@ -9765,6 +9905,8 @@ async def _run_deck(
             and straight(work.plan.proposal):
         # nothing to decide in the outline: written as planned (pictures declined: none offered)
         planned = {k: v for k, v in work.plan.proposal.items() if k != "figures"}
+        await _settle_plan_tokens(session_id, user_id, model, outline_model, work.usage,
+                                  surface="slides")
         async for chunk in _run_deck(**{**given, "approved_plan": planned, "figures_plan": [],
                                         "routing": None, "skills_event": None,
                                         "context_steps": None}):
@@ -9779,10 +9921,7 @@ async def _make_pass(work: PipelineBundle, pipe: Any, *, crashed: str,
                      straight: Callable[[dict], bool] | None = None,
                      stopping: asyncio.Event | None = None) -> AsyncIterator[str]:
     """One-pass writer's `make` flow (deck, page): plan turn, or write the approved outline and
-    save.
-
-    A plan `straight` accepts is neither shown nor stored.
-    """
+    save; a plan `straight` accepts is neither shown nor stored."""
     turn, user_id, session_id = work.request.turn, work.request.turn["user_id"], \
         work.request.session_id
     model, outline_model = turn["model"], turn.get("outline_model")
@@ -9828,7 +9967,7 @@ async def _make_pass(work: PipelineBundle, pipe: Any, *, crashed: str,
     # planned or asked: stored on session, no artifact
     if proposal is not None or questions is not None:
         drawn = (proposal or {}).pop("figures", None)
-        await _settle_plan_turn(
+        charged = await _settle_plan_turn(
             session_id=session_id,
             user_id=user_id,
             request=work.request.text,
@@ -9844,7 +9983,7 @@ async def _make_pass(work: PipelineBundle, pipe: Any, *, crashed: str,
             carry_note=str(turn.get("carry_note") or ""),
             run=_run_summary(work, pipe.name, "make"),
         )
-        yield chat_service.sse({"type": "usage", **usage, "credits": 0})
+        yield chat_service.sse({"type": "usage", **usage, "credits": charged or 0})
         yield chat_service.sse({"type": "done"})
         return
     if work.document.saved is None and turn.get("user_id"):
@@ -9860,7 +9999,7 @@ async def _make_pass(work: PipelineBundle, pipe: Any, *, crashed: str,
     if saved.get("artifactId"):
         yield chat_service.sse({"type": "artifact", "artifactId": saved["artifactId"]})
     await push_service.notify_session_job(
-        session_id, "page" if pipe.name == "page" else "deck",
+        session_id, "deck",
         ok=bool(saved.get("artifactId")), artifact_id=saved.get("artifactId"))
     yield chat_service.sse({"type": "usage", **usage, "credits": int(saved.get("credits") or 0)})
     yield chat_service.sse({"type": "done"})
@@ -9869,9 +10008,10 @@ async def _make_pass(work: PipelineBundle, pipe: Any, *, crashed: str,
 async def _document_write(work: PipelineBundle, service: Any, payload: str
                           ) -> AsyncIterator[dict]:
     """One-pass writer stream: proposal/question kept, document onto the bundle."""
+    # a stop bills the calls made so far
+    work.usage = {"inputTokens": 0, "outputTokens": 0}
     stream = service.write(**work.request.turn["writer"], api_key=work.request.api_key,
-                           **({"template": design_templates.get(work.request.template_id)}
-                              if payload == "page" else {}))
+                           spent=work.usage)
     async for event in stream:
         if event["type"] in ("proposal", "needs"):
             # stopped on purpose: settled by the caller, no artifact
@@ -9904,10 +10044,6 @@ async def _document_write(work: PipelineBundle, service: Any, payload: str
 
 def _deck_write(work: PipelineBundle) -> AsyncIterator[dict]:
     return _document_write(work, deck_service, "deck")
-
-
-def _page_write(work: PipelineBundle) -> AsyncIterator[dict]:
-    return _document_write(work, page_service, "page")
 
 
 async def _deck_carry(work: PipelineBundle) -> AsyncIterator[dict]:
@@ -9949,27 +10085,26 @@ async def _deck_carry(work: PipelineBundle) -> AsyncIterator[dict]:
     # what the old deck showed that the new one shows nowhere: read at save, said in the reply
     work.document.before = old_slides
     if carried:
-        yield {"type": "step", "id": "carry", "label": f"그대로 둔 장 {carried}개",
+        yield {"type": "step", "id": "carry", "label": f"그대로 유지한 장 {carried}개",
                "status": "done"}
         for slide in slides:
             yield {"type": "slide", "slide": slide, "done": True}
 
 
 def _restructured_said(before: list[dict], slides: list[dict], *, english: bool) -> str:
-    """Reply 「6장짜리 슬라이드를 만들었습니다. 고치면서 … 빠졌습니다. …」: the deck made and what
-    of
-    the old deck its slides no longer show (notes excluded), in the deck's or request's language."""
+    """Reply naming the deck made and what of the old deck its slides no longer show (notes
+    excluded), in the deck's or request's language."""
     count = len(deck_service.filled(slides))
     plotted = deck_service.charted_only(before, slides)
     lost = [f for f in deck_service.lost_across(before, slides, plotted) if f not in plotted]
     blocks = deck_service.lost_blocks(before, slides, english=english) if before else []
     if english:
-        made = f"Made a {count}-slide deck."
+        made = f"Created a {count}-slide deck."
         if not lost and not blocks:
             return made
         what = "; ".join(x for x in (", ".join(lost), ", ".join(blocks)) if x)
-        return (f"{made} No slide shows these any more: {what}. Ask again to put them back "
-                "if they belong there.")
+        return (f"{made} These no longer appear on any slide: {what}. If you need them, "
+                "ask to add them back.")
     made = f"{count}장짜리 슬라이드를 만들었습니다."
     if not lost and not blocks:
         return made
@@ -9977,8 +10112,8 @@ def _restructured_said(before: list[dict], slides: list[dict], *, english: bool)
     if blocks:
         what = f"{what}{revise._particle(what, '과', '와')} " if what else ""
         what += ", ".join(blocks)
-    return (f"{made} 고치면서 {what}{revise._particle(what, '이', '가')} 슬라이드에서 "
-            "빠졌습니다. 필요하면 다시 넣어 달라고 해 주세요.")
+    return (f"{made} 수정하면서 {what}{revise._particle(what, '이', '가')} 슬라이드에서 "
+            "빠졌습니다. 필요하면 다시 추가하도록 요청하세요.")
 
 
 async def _deck_save(work: PipelineBundle) -> AsyncIterator[dict]:
@@ -10000,7 +10135,11 @@ async def _deck_save(work: PipelineBundle) -> AsyncIterator[dict]:
     research_log = dict(research_log) if research_log is not None else None
     written = deck_service.filled(slides)
     doc_stages.whole_turn(usage)
-    credits = (
+    #: helper calls a twin answered (`saturation` ledger), each at the twin's price
+    twin_bill = [(row, spent) for row, spent in await saturation.charges(usage, charge_for_tokens)
+                 if spent] if written else []
+    twin_credits = sum(spent for _, spent in twin_bill)
+    credits = twin_credits + (
         0
         if not written
         else charge_for_tokens(model, usage["inputTokens"], usage["outputTokens"])
@@ -10111,11 +10250,14 @@ async def _deck_save(work: PipelineBundle) -> AsyncIterator[dict]:
                 settle(
                     db,
                     user,
-                    credits,
+                    credits - twin_credits,
                     reason="deck.generate",
                     session_id=session_id,
                     model=model["id"],
                 )
+                for row, spent in twin_bill:
+                    settle(db, user, spent, reason="deck.generate", session_id=session_id,
+                           model=row["id"])
                 record_searches(
                     db,
                     user,
@@ -10274,6 +10416,8 @@ async def _revise_document(
     planner: dict | None = None,
     #: formats asked in the same turn (「견적 고치고 PDF로」), handed over after the edit
     export_after: list[str] | None = None,
+    #: set by the stop button (`_stoppable`)
+    stopping: asyncio.Event | None = None,
 ) -> AsyncIterator[str]:
     """Applies one instruction to the document via its `revise` pipeline; no regeneration."""
     usage = {"inputTokens": 0, "outputTokens": 0}
@@ -10292,7 +10436,7 @@ async def _revise_document(
         yield chat_service.sse(event)
     loaded = loading.document.loaded or {}
     if loaded.get("missing") or not loaded:
-        yield chat_service.sse({"type": "error", "message": "고칠 문서를 찾지 못했습니다."})
+        yield chat_service.sse({"type": "error", "message": "수정할 문서를 찾지 못했습니다."})
         yield chat_service.sse({"type": "done"})
         return
     is_deck = loaded["kind"] == ArtifactKind.deck.value
@@ -10309,7 +10453,7 @@ async def _revise_document(
     data = dict(loaded["data"])
     parts = list(data.get("slides") if is_deck else data.get("sections") or [])
     if not parts:
-        yield chat_service.sse({"type": "error", "message": "고칠 내용이 없습니다."})
+        yield chat_service.sse({"type": "error", "message": "수정할 내용이 없습니다."})
         yield chat_service.sse({"type": "done"})
         return
 
@@ -10334,7 +10478,7 @@ async def _revise_document(
             record.run_id = recorder.run_id
             yield chat_service.sse(record.wire())
     async for chunk in _revise_pass(work, pipe, recorder, session_id=session_id,
-                                    user_id=user_id):
+                                    user_id=user_id, stopping=stopping):
         yield chunk
 
 
@@ -10346,16 +10490,19 @@ def _revise_stages(pipe: Any) -> list:
 async def _revise_pass(work: PipelineBundle, pipe: Any, recorder: pipeline_runs.Recorder, *,
                        session_id: str, user_id: str, start: str | None = None,
                        carried: dict | None = None, attempts: dict | None = None,
-                       parent: Any = None) -> AsyncIterator[str]:
+                       parent: Any = None,
+                       stopping: asyncio.Event | None = None) -> AsyncIterator[str]:
     """Revise flow over `work` (from `start` on rerun), then the stored revision's events."""
     runner = PipelineRunner(_revise_stages(pipe), name=f"{pipe.name}.revise", recorder=recorder)
     runner.attempts = dict(attempts or {})
     recorder.begin(work, carried=carried)
     said, errors = [], []
+    events = runner.run(work, PipelineContext(options=dict(pipe.options),
+                                              run_id=recorder.run_id), start=start)
+    if stopping is not None:
+        events = _until_stopped(events, stopping)
     try:
-        async for event in runner.run(work, PipelineContext(options=dict(pipe.options),
-                                                            run_id=recorder.run_id),
-                                      start=start):
+        async for event in events:
             if event.get("type") == "delta":
                 said.append(str(event.get("text") or ""))
             elif event.get("type") == "error":
@@ -10365,6 +10512,13 @@ async def _revise_pass(work: PipelineBundle, pipe: Any, recorder: pipeline_runs.
         if parent is not None:
             _carry_records(work, parent, start)
     saved = work.document.saved or {}
+    if stopping is not None and stopping.is_set() and not saved.get("messageId"):
+        # stopped before the save: the document stays as it was
+        async for chunk in _settle_stopped_document(
+                session_id=session_id, user_id=user_id, model=work.request.turn["model"],
+                outline_model=None, usage=work.usage, reason="document.revise"):
+            yield chunk
+        return
     if not saved.get("messageId"):
         # a turn that ended before the save (nothing to change, a failed rewrite) still
         # leaves its reply, so a reload shows it and the composer is free
@@ -10471,7 +10625,7 @@ async def _hand_over_document(
             artifact, formats, user_id=user_id, session_id=session_id
         )
         if step is None:
-            said = said or "파일을 만들지 못했습니다. 파일 탭 → 내보내기에서 받아 주세요."
+            said = said or "파일을 만들지 못했습니다. 파일 탭 → 내보내기에서 내려받으세요."
         db.add(
             Message(
                 session_id=session_id,
@@ -10520,16 +10674,17 @@ async def _undo_document(
             body = (await artifact_versions.body_at(db, artifact, want)
                     if 1 <= want < current else None)
             if body is None:
-                said = (f"되돌릴 판이 없습니다. 지금 v{current}이고, v1~v{current - 1} 중에서 "
-                        "고를 수 있습니다." if current > 1 else "되돌릴 이전 판이 없습니다.")
+                said = (f"되돌릴 버전이 없습니다. 현재 버전은 v{current}이며, v1~v{current - 1} "
+                        "중에서 선택할 수 있습니다." if current > 1 else
+                        "되돌릴 이전 버전이 없습니다.")
             elif not await artifact_versions.advance(db, artifact, current, f"v{want}로 되돌림"):
                 await db.rollback()
-                said = "그사이 문서가 저장되어 되돌리지 않았습니다. 다시 요청해 주세요."
+                said = "그사이 문서가 저장되어 되돌리지 않았습니다. 다시 요청하세요."
             else:
                 artifact.data, artifact.updated_at = body, utcnow()
                 db.add(artifact)
                 artifact_id = artifact.id
-                said = (f"v{want}의 내용으로 되돌려 v{current + 1}로 저장했습니다. 그 사이의 판은 "
+                said = (f"v{want}의 내용으로 되돌려 v{current + 1}로 저장했습니다. 그사이의 버전은 "
                         "버전 기록에 남아 있습니다.")
         if session is not None:
             db.add(Message(session_id=session_id, role=Role.assistant, content=said,
@@ -10607,6 +10762,8 @@ async def _run_report(
     given = dict(locals())
     proposal: dict | None = None
     questions: list[dict] | None = None
+    #: a planning pass whose outline is written straight away
+    plan_usage: dict[str, Any] = {}
     usage = {"inputTokens": 0, "outputTokens": 0}
     writing = approved_plan is not None
     #: a one-part plan (공문 「본문」) with nothing to choose is written, not offered
@@ -10697,6 +10854,7 @@ async def _run_report(
                 yield chat_service.sse(event)
                 continue
             if straight and event["type"] == "usage":
+                plan_usage = {k: v for k, v in event.items() if k != "type"}
                 continue
             if event["type"] in ("report", "titleBlock", "sources", "research", "title"):
                 told[event["type"]] = event
@@ -10725,6 +10883,8 @@ async def _run_report(
     if straight and proposal is not None and questions is None:
         # nothing to decide in the outline (one part, or a specific request): written as planned
         planned = {k: v for k, v in proposal.items() if k != "figures"}
+        await _settle_plan_tokens(session_id, user_id, model, outline_model, plan_usage,
+                                  surface="report")
         async for chunk in _run_report(**{**given, "approved_plan": planned, "figures_plan": [],
                                           "routing": None, "skills_event": None,
                                           "context_steps": None}):
@@ -10734,7 +10894,7 @@ async def _run_report(
     if proposal is not None or questions is not None:
         # figure question held until outline approval
         drawn = (proposal or {}).pop("figures", None)
-        await _settle_plan_turn(
+        charged = await _settle_plan_turn(
             session_id=session_id,
             user_id=user_id,
             request=request,
@@ -10750,9 +10910,9 @@ async def _run_report(
             carry_note=carry_note,
             run=_run_summary(work, built[0][1], built[0][2]) if work is not None else None,
             run_parent=parent_run_id,
-            output=office or "web",
+            output=office,
         )
-        yield chat_service.sse({"type": "usage", **usage, "credits": 0})
+        yield chat_service.sse({"type": "usage", **usage, "credits": charged or 0})
         yield chat_service.sse({"type": "done"})
         return
 
@@ -10936,7 +11096,7 @@ async def _report_tail(work: PipelineBundle | None, *, recorder: pipeline_runs.R
         # empty body (thinking-only, empty answer): said, never a blank page that looks finished
         log.warning("report for session %s came back with no section text", session_id)
         yield chat_service.sse(_error_event(
-            "보고서 본문을 쓰지 못했습니다. 다시 시도하거나 다른 모델을 골라 주세요.",
+            "보고서 본문을 작성하지 못했습니다. 다시 시도하거나 다른 모델을 선택하세요.",
             code="empty_report",
         ))
         await _mark_unanswered(session_id)

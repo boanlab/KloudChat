@@ -1,8 +1,7 @@
-"""Super Agent as a model on the /llm proxy: `kloudchat/super-agent` and its strict-local twin.
+"""Super Agent as a model on the /llm proxy: `kloudchat/super-agent` and its strict-local variant.
 
-One chat turn per request, routed like a Super Agent turn in the app (`super_agent`) and sent
-to the gateway under the caller's own key, so budget, allowlist and credits apply. Reports and
-slides are not offered: they are long jobs, not one request and answer.
+One chat turn per request, sent under the caller's own key so budget, allowlist and credits apply.
+No reports or slides (long jobs).
 """
 
 from __future__ import annotations
@@ -19,7 +18,15 @@ from sqlmodel import select
 
 from app.core.db import SessionLocal
 from app.models.user import AuditEvent, User, UserStatus
-from app.services import adaptive_routing, governance, model_health, settings_store, super_agent
+from app.services import (
+    adaptive_routing,
+    credits,
+    governance,
+    model_health,
+    saturation,
+    settings_store,
+    super_agent,
+)
 from app.services import models as model_service
 
 log = logging.getLogger(__name__)
@@ -31,7 +38,7 @@ MODE_OF = {SUPER_ID: super_agent.SUPER, STRICT_ID: super_agent.SUPER_STRICT}
 
 #: seconds a key's owner is remembered; a revoked key stops working within this
 _CALLER_TTL = 60.0
-_callers: dict[str, tuple[float, str]] = {}
+_callers: dict[str, tuple[float, str, bool]] = {}
 _MAX_CALLERS = 4096
 
 
@@ -56,6 +63,8 @@ class Resolved:
     #: the request carries personal data that must be masked on its way out
     mask: bool
     strict: bool
+    #: carries pictures, which the detector cannot read
+    pictures: bool = False
 
 
 def bearer_of(header: str) -> str:
@@ -77,20 +86,17 @@ async def _user_of(user_id: str) -> User | None:
         ).first()
 
 
-async def caller_of(secret: str, *, fresh: bool = False) -> User | None:
-    """The account a gateway key belongs to, or None for an unknown or unusable key.
+async def _owner_of(secret: str, *, fresh: bool = False) -> tuple[str, bool] | None:
+    """(owner id, minted by KloudChat) of a gateway key; None for an unknown or blocked key.
 
-    The gateway's `/key/info` is the authority (owner in the key's metadata, else its user id);
-    the answer is cached for `_CALLER_TTL` under the key's hash. `fresh` asks the gateway every
-    time: for a route the app answers under the account's own key, where the gateway never sees
-    the caller's key and so cannot refuse it the moment it is revoked."""
+    Authority: the gateway's `/key/info`, cached for `_CALLER_TTL` by key hash."""
     if not secret:
         return None
     hashed = _digest(secret)
     now = time.monotonic()
     hit = None if fresh else _callers.get(hashed)
     if hit is not None and hit[0] > now:
-        return await _user_of(hit[1])
+        return hit[1], hit[2]
     base, master = await settings_store.litellm_config()
     if not base or not master:
         return None
@@ -109,14 +115,63 @@ async def caller_of(secret: str, *, fresh: bool = False) -> User | None:
     if info.get("blocked"):
         return None
     meta = info.get("metadata") if isinstance(info.get("metadata"), dict) else {}
+    ours = bool(meta.get("kchat_user_id"))
     owner = str(meta.get("kchat_user_id") or info.get("user_id") or "")
-    user = await _user_of(owner) if owner else None
-    if user is None or user.status is not UserStatus.active:
+    if not owner:
         return None
     if len(_callers) >= _MAX_CALLERS:
         _callers.clear()
-    _callers[hashed] = (now + _CALLER_TTL, user.id)
-    return user
+    _callers[hashed] = (now + _CALLER_TTL, owner, ours)
+    return owner, ours
+
+
+async def caller_of(secret: str, *, fresh: bool = False) -> User | None:
+    """The active account a gateway key belongs to, or None for an unknown or unusable key.
+
+    `fresh` skips the cache, for routes the gateway never sees the caller's key on (so it cannot
+    refuse a revoked one)."""
+    owner = await _owner_of(secret, fresh=fresh)
+    user = await _user_of(owner[0]) if owner else None
+    return user if user is not None and user.status is UserStatus.active else None
+
+
+async def affordable(secret: str, model_id: object) -> bool:
+    """Whether the key's owner has credits for one call of the model; the gateway judges keys
+    and models KloudChat does not know."""
+    owner = await caller_of(secret)
+    if owner is None or not isinstance(model_id, str):
+        return True
+    try:
+        listed = (await model_service.list_models()).get("models") or []
+    except Exception:  # noqa: BLE001 — no catalogue, no price
+        return True
+    row = model_service.find(listed, model_id)
+    if row is None or credits.has_headroom(owner, row):
+        return True
+    # a cycle ends without a sign-in too
+    async with SessionLocal() as db:
+        fresh = await db.get(User, owner.id)
+        if fresh is None or not credits.refill_if_due(db, fresh):
+            return False
+        db.add(fresh)
+        await db.commit()
+        return credits.has_headroom(fresh, row)
+
+
+async def twin_affordable(secret: str, model_id: object) -> bool:
+    """`affordable` for the OpenRouter twin a saturated `local/` model hands over to."""
+    twin = await saturation.twin_of(model_id)
+    return twin is None or await affordable(secret, twin)
+
+
+async def owner_inactive(secret: str) -> bool:
+    """The key's account is suspended, pending or deleted. The gateway judges keys it does not
+    know or that KloudChat did not mint."""
+    owner = await _owner_of(secret)
+    if owner is None:
+        return False
+    user = await _user_of(owner[0])
+    return owner[1] if user is None else user.status is not UserStatus.active
 
 
 def forget_callers() -> None:
@@ -125,7 +180,9 @@ def forget_callers() -> None:
 
 
 async def _catalogue_for(user: User) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """`(usable chat models for this account, whole catalogue)`."""
+    """`(usable chat models for this account, whole catalogue)`, rows as listed: a hybrid
+    `local/` row may hand over to its twin when saturated; the strict column (`super_agent.pick`
+    with `strict`) reads every `local/` row as strict-local."""
     catalogue = await model_service.list_models_for_egress()
     allowed = set(user.allowed_models or [])
     usable = [
@@ -180,6 +237,53 @@ def _has_pictures(messages: list[dict[str, Any]]) -> bool:
     )
 
 
+def _call_arguments(message: dict[str, Any]) -> str:
+    """Arguments of the tool calls a message carries."""
+    return "\n".join(
+        str((call.get("function") or {}).get("arguments") or "")
+        for call in message.get("tool_calls") or [] if isinstance(call, dict)
+    )
+
+
+#: parts whose content the detector cannot read
+_UNREADABLE = {"image_url", "input_image", "image", "file", "input_file", "document"}
+
+
+def _readable(payload: Any) -> tuple[list[str], bool]:
+    """(every text in a request body, whether it carries a picture or file)."""
+    texts: list[str] = []
+    opaque = False
+    stack = [payload]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            if item[:5].lower() == "data:":
+                opaque = True
+            else:
+                texts.append(item)
+        elif isinstance(item, list):
+            stack.extend(item)
+        elif isinstance(item, dict):
+            opaque = opaque or item.get("type") in _UNREADABLE
+            stack.extend(item.values())
+    return texts, opaque
+
+
+async def body_may_leave(payload: Any) -> bool:
+    """Whether a request naming a `local/` model may be answered by its outside twin: no
+    personal data the policy guards, no picture or file the detector cannot read."""
+    texts, opaque = _readable(payload)
+    if opaque:
+        return False
+    try:
+        policy = await governance.current_for_egress()
+    except governance.GovernanceUnavailable:
+        return False
+    if not (policy.pii_masking or policy.external_data_guard):
+        return True
+    return not governance.findings({"request": texts}, legacy=policy.pii_masking)
+
+
 def _masked(messages: list[dict[str, Any]], *, legacy: bool) -> list[dict[str, Any]]:
     """`messages` with personal data masked in every text the model would read."""
     masker = governance.mask_legacy if legacy else governance.mask
@@ -199,6 +303,14 @@ def _masked(messages: list[dict[str, Any]], *, legacy: bool) -> list[dict[str, A
                 if isinstance(part, dict) and isinstance(part.get("text"), str)
                 else part
                 for part in content
+            ]
+        if message.get("tool_calls"):
+            message["tool_calls"] = [
+                {**call, "function": {
+                    **call["function"],
+                    "arguments": clean(str(call["function"].get("arguments") or ""))}}
+                if isinstance(call, dict) and isinstance(call.get("function"), dict) else call
+                for call in message["tool_calls"]
             ]
         out.append(message)
     return out
@@ -269,7 +381,12 @@ async def resolve(
     )
     decision = super_agent.classify(turn)
     personal = governance.findings(
-        {"current_input": content, "conversation_history": texts[:last_user]},
+        {
+            "current_input": content,
+            "conversation_history": texts[:last_user],
+            # results and calls of the tools the caller ran since the question
+            "tool_output": [*texts[last_user + 1:], *(_call_arguments(m) for m in messages)],
+        },
         legacy=policy.pii_masking,
     )
     strict_variant = mode == super_agent.SUPER_STRICT
@@ -342,7 +459,13 @@ async def resolve(
         "strictLocal": chosen_strict,
         "fallback": how != "rule",
     }
-    return Resolved(chosen, route, fields, mask, strict)
+    return Resolved(chosen, route, fields, mask, strict, pictures)
+
+
+def may_leave(resolved: Resolved) -> bool:
+    """Whether a saturated pick may hand over to its OpenRouter twin: not for the strict entry,
+    personal data kept inside, pictures, or a strict-local pick."""
+    return not (resolved.strict or resolved.pictures or resolved.route["strictLocal"])
 
 
 def apply(payload: dict[str, Any], resolved: Resolved, *, legacy: bool) -> dict[str, Any]:
@@ -356,7 +479,7 @@ def apply(payload: dict[str, Any], resolved: Resolved, *, legacy: bool) -> dict[
             body[key] = value
     if resolved.mask:
         body["messages"] = _masked(list(body.get("messages") or []), legacy=legacy)
-    if resolved.strict or resolved.route["strictLocal"]:
+    if not may_leave(resolved):
         body["disable_fallbacks"] = True
     return body
 
@@ -367,10 +490,15 @@ __all__ = [
     "SUPER_ID",
     "ApiRouteError",
     "Resolved",
+    "affordable",
     "apply",
     "bearer_of",
+    "body_may_leave",
     "caller_of",
     "forget_callers",
     "listed",
+    "may_leave",
+    "owner_inactive",
     "resolve",
+    "twin_affordable",
 ]

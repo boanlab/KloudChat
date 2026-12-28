@@ -271,7 +271,7 @@ async def test_a_strict_local_conversation_is_searched_without_leaving_the_serve
 ):
     client, engine, _ = env
     session, messages = _conversation(
-        ME, "내부 감사", "내부 자료: 서버 접근 기록 3건 누락", model="strict-local/qwen3.8-27b"
+        ME, "내부 감사", "내부 자료: 서버 접근 기록 3건 누락", model="local/qwen3.8-27b"
     )
     await _add(engine, session, *messages)
 

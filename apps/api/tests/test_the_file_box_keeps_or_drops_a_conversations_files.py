@@ -9,10 +9,13 @@ import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from sqlalchemy import JSON, MetaData
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.models.chat import ChatSession, Message, Role, SessionKind
 from app.models.workspace import StoredFile
 from app.routers import sessions
 from app.routers import workspace as ws
@@ -26,9 +29,14 @@ from app.services import index_client, sandbox
 async def db(tmp_path, monkeypatch):
     monkeypatch.setattr(file_service.settings, "file_storage_dir", str(tmp_path))
     engine = create_async_engine("sqlite+aiosqlite://")
+    metadata = MetaData()
+    for source in SQLModel.metadata.sorted_tables:
+        for column in source.to_metadata(metadata).columns:
+            if isinstance(column.type, JSONB):
+                column.type, column.server_default = JSON(), None
     async with engine.begin() as connection:
-        await connection.run_sync(lambda c: SQLModel.metadata.create_all(
-            c, tables=[StoredFile.__table__]))
+        await connection.run_sync(metadata.create_all, tables=[
+            metadata.tables[name] for name in ("files", "messages", "sessions")])
 
     def session():
         return AsyncSession(engine, expire_on_commit=False)
@@ -86,7 +94,7 @@ async def test_deleting_a_conversations_files_leaves_a_projects_and_an_agents(db
 def test_the_audit_note_says_whether_the_files_stayed():
     assert sessions._files_note(0, 0) == ""
     assert sessions._files_note(3, 0) == "첨부 파일은 삭제하지 않음"
-    assert sessions._files_note(3, 3) == "파일 3개도 지움"
+    assert sessions._files_note(3, 3) == "파일 3개 함께 삭제"
     # kept by default: the person is asked first
     assert SessionBulkDelete().files is False
 
@@ -107,3 +115,19 @@ def test_the_migration_adds_and_drops_the_origin_on_sqlite():
         with Operations.context(MigrationContext.configure(conn)):
             module.downgrade()
         assert "origin" not in {c["name"] for c in sa.inspect(conn).get_columns("files")}
+
+
+async def test_a_file_another_conversation_attached_moves_there_instead_of_going(db):
+    shared = await _file(db, "공유.pdf", session_id="s1")
+    alone = await _file(db, "혼자.pdf", session_id="s1")
+    async with db() as s:
+        s.add(ChatSession(id="s2", user_id="me", kind=SessionKind.chat))
+        s.add(Message(session_id="s2", role=Role.user, content="",
+                      attachments=[{"id": shared.id, "name": shared.name}]))
+        await s.commit()
+    async with db() as s:
+        assert await ws.delete_session_files(s, ["s1"]) == 1
+        await s.commit()
+    async with db() as s:
+        assert await s.get(StoredFile, alone.id) is None
+        assert (await s.get(StoredFile, shared.id)).session_id == "s2"

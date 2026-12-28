@@ -63,7 +63,7 @@ layouts = ["chart-donut", "bullets"]
 [[questions]]
 id = "ask_amount"
 label = "투자 요청"
-question = "이번에 받으려는 투자 규모와 단계(라운드)는요?"
+question = "이번에 유치하려는 투자 규모와 단계(라운드)는 무엇인가요?"
 why = "요청 장에 들어갑니다."
 placeholder = "[투자 규모·라운드]"
 detector = { type = "regex", pattern = '''(?:\d[\d,.]{0,12}\s{0,2}(?:억|만|원|달러|USD|\$)|시리즈|시드|프리\s{0,2}A|round)''' }

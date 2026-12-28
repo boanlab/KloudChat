@@ -10,13 +10,18 @@ from dataclasses import dataclass
 import httpx
 
 from app.core.config import settings
-from app.services import settings_store, thinking, tools_gateway
+from app.services import saturation, settings_store, thinking, tools_gateway
 
 log = logging.getLogger(__name__)
 
 
 class ChartError(RuntimeError):
     """Drawing failure; user-facing message."""
+
+    def __init__(self, message: str, tokens: dict[str, int] | None = None) -> None:
+        super().__init__(message)
+        #: what the failed attempt's model calls spent
+        self.tokens = dict(tokens or {})
 
 
 @dataclass(slots=True)
@@ -67,17 +72,17 @@ _SIZES = {
 }
 
 
-async def draw(
+async def _draw(
     request: str,
     *,
     aspect: str,
     model: str,
     api_key: str,
-    code: str | None = None,
+    code: str | None,
+    tokens: dict[str, int],
 ) -> Chart:
     """Chart for `request`, or `ChartError`; model writes `code` if absent, one retry."""
     width, height = _SIZES.get(aspect, _SIZES["16:9"])
-    tokens = {"in": 0, "out": 0}
     if code is None:
         code = await _write(
             _PROMPT.format(width=width, height=height, request=request.strip()[:3000]),
@@ -88,8 +93,8 @@ async def draw(
         if code.startswith("NO_DATA"):
             need = code.split(":", 1)[1].strip() if ":" in code else ""
             raise ChartError(
-                "차트로 그릴 수치가 요청에 없습니다."
-                + (f" 필요한 것: {need}" if need else " 값과 항목 이름을 적어 주세요.")
+                "요청에 차트로 나타낼 수치가 없습니다."
+                + (f" 필요한 것: {need}" if need else " 값과 항목 이름을 입력하세요.")
             )
     png, error = await _run(code)
     if png is None and error:
@@ -97,22 +102,35 @@ async def draw(
         code = await _write(_RETRY.format(error=error[:1500], code=code), model, api_key, tokens)
         png, error = await _run(code)
     if png is None:
-        raise ChartError("차트 코드가 실행되지 않았습니다. " + (error or "")[:300])
+        raise ChartError("차트 코드를 실행하지 못했습니다. " + (error or "")[:300])
     return Chart(png=png, code=code, input_tokens=tokens["in"], output_tokens=tokens["out"])
+
+
+async def draw(
+    request: str, *, aspect: str, model: str, api_key: str, code: str | None = None,
+) -> Chart:
+    """Chart for `request`, or `ChartError` carrying what its model calls spent."""
+    tokens = {"in": 0, "out": 0}
+    try:
+        return await _draw(request, aspect=aspect, model=model, api_key=api_key, code=code,
+                           tokens=tokens)
+    except ChartError as exc:
+        exc.tokens = {"inputTokens": tokens["in"], "outputTokens": tokens["out"]}
+        raise
 
 
 async def render(code: str) -> bytes:
     """PNG of ready-made `code` run in the sandbox (no model call, no retry), or `ChartError`."""
     png, error = await _run(code)
     if png is None:
-        raise ChartError("차트 코드가 실행되지 않았습니다. " + (error or "")[:300])
+        raise ChartError("차트 코드를 실행하지 못했습니다. " + (error or "")[:300])
     return png
 
 
 async def _write(prompt: str, model: str, api_key: str, tokens: dict[str, int]) -> str:
     base, _ = await settings_store.litellm_config()
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(120.0, connect=10.0),
@@ -136,7 +154,8 @@ async def _write(prompt: str, model: str, api_key: str, tokens: dict[str, int]) 
             response.raise_for_status()
             payload = response.json()
     except (httpx.HTTPError, ValueError, KeyError) as exc:
-        raise ChartError("차트 코드를 쓰는 모델에 닿지 못했습니다.") from exc
+        raise ChartError(
+            "차트 코드를 작성하는 모델에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.") from exc
     usage = payload.get("usage") or {}
     tokens["in"] += int(usage.get("prompt_tokens") or 0)
     tokens["out"] += int(usage.get("completion_tokens") or 0)
@@ -154,7 +173,8 @@ async def _run(code: str) -> tuple[bytes | None, str]:
     """`(png, "")` on success, else `(None, error)`."""
     backends = await settings_store.tools_config()
     if not backends.exec:
-        raise ChartError("코드 실행이 설정되지 않아 차트를 그릴 수 없습니다.")
+        raise ChartError(
+            "코드 실행이 설정되지 않아 차트를 만들 수 없습니다. 관리자에게 문의하세요.")
     root = backends.exec.rstrip("/")
     headers = {"x-api-key": settings.code_interpreter_api_key}
     try:
@@ -169,7 +189,7 @@ async def _run(code: str) -> tuple[bytes | None, str]:
                 f for f in (payload.get("files") or []) if str(f.get("name") or "").endswith(".png")
             ]
             if not files:
-                return None, stderr or "chart.png 이 저장되지 않았습니다."
+                return None, stderr or "chart.png 파일이 저장되지 않았습니다."
             picked = next((f for f in files if f.get("name") == "chart.png"), files[0])
             session_id = picked.get("session_id") or payload.get("session_id")
             blob = await client.get(f"{root}/download/{session_id}/{picked['id']}", headers=headers)

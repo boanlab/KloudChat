@@ -1,6 +1,5 @@
 """A new document is written in the language the person asked in, not the material's: an
-English memo sent alone is English, a Korean ask over an English memo Korean. Shapes from the
-round 17 checks (audit-x2 H2: GLM and 27B wrote an English memo's minutes in Korean)."""
+English memo sent alone is English, a Korean ask over an English memo Korean."""
 
 from __future__ import annotations
 
@@ -45,7 +44,7 @@ def test_a_fresh_english_deck_is_answered_in_english():
     slides = [{"layout": "title", "title": "Can small on-premise models replace cloud APIs"},
               {"layout": "bullets", "title": "Cost and latency benchmark results",
                "bullets": ["Cost per 1,000 docs is $4 against $38 for the cloud model"]}]
-    assert sessions._restructured_said([], slides, english=True).startswith("Made a 2-slide")
+    assert sessions._restructured_said([], slides, english=True).startswith("Created a 2-slide")
 
 
 def test_the_asked_language_reads_linearly_on_long_spaces(linear_scan):

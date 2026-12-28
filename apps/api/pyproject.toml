@@ -1,7 +1,7 @@
 [project]
 name = "kchat-api"
 version = "0.1.0"
-description = "kchat backend — auth, sessions, jobs, artifacts, and the only process that holds the LiteLLM master key"
+description = "kchat backend — auth, sessions, jobs, artifacts, and the only process that holds the KloudLLM application key"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",

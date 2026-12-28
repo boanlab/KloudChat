@@ -39,7 +39,7 @@ export function ShareDialog({
       setError(
         // Sharing re-runs the upload scan: secrets or hidden directions stop it.
         err instanceof ApiError && err.detail.startsWith('skill_share_blocked')
-          ? t('공유하기 전에 고칠 곳이 있습니다. 키·토큰처럼 보이는 문자열이나 보이지 않는 방향 제어 문자를 지워 주세요.')
+          ? t('공유하기 전에 수정할 내용이 있습니다. 키나 토큰처럼 보이는 문자열과 눈에 보이지 않는 방향 제어 문자를 삭제하세요.')
           : errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')),
       )
     } finally {
@@ -70,8 +70,8 @@ export function ShareDialog({
           <div className="flex gap-2">
             {(
               [
-                { id: 'private', label: t('나만 쓰기'), icon: Lock },
-                { id: 'org', label: t('모두에게 공개'), icon: Globe },
+                { id: 'private', label: t('나만 사용'), icon: Lock },
+                { id: 'org', label: t('우리 조직'), icon: Globe },
               ] as const
             ).map((o) => {
               const Icon = o.icon
@@ -93,7 +93,7 @@ export function ShareDialog({
             })}
           </div>
           <p className="text-sm text-faint">
-            {t('공유하면 스토어에 올라가 다른 사용자가 사본을 가져갑니다. 이미 가져간 사본은 바뀌지 않습니다.')}
+            {t('공유하면 스토어에 등록되어 다른 사용자가 복사할 수 있습니다. 이미 복사한 사본은 바뀌지 않습니다.')}
           </p>
         </div>
       )}

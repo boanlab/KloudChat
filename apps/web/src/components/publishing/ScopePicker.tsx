@@ -77,7 +77,7 @@ export function CreditsField({
       <Field
         label={t('하루 최대 크레딧')}
         hint={
-          t('방문자가 쓰는 크레딧은 내 크레딧에서 빠집니다. 다 쓰면 다음 날까지 멈춥니다. 나중에 바꿀 수 있습니다.') +
+          t('방문자가 사용한 크레딧은 내 크레딧에서 차감됩니다. 하루 한도를 모두 사용하면 다음 날까지 챗봇이 일시 중지됩니다. 한도는 나중에 변경할 수 있습니다.') +
           (creditsRemaining !== undefined ? ` ${t('남은 크레딧: {n}').replace('{n}', creditsRemaining.toLocaleString())}` : '')
         }
       >
@@ -97,7 +97,7 @@ export function CreditsField({
       </Field>
       {creditsCap(credits) === undefined && (
         <p role="alert" className="text-sm text-danger" data-testid="scope-credits-error">
-          {t('1부터 {max}까지의 정수로 적어 주세요.').replace('{max}', CREDITS_PER_DAY_MAX.toLocaleString())}
+          {t('1부터 {max}까지의 정수를 입력하세요.').replace('{max}', CREDITS_PER_DAY_MAX.toLocaleString())}
         </p>
       )}
     </div>

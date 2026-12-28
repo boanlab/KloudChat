@@ -113,7 +113,7 @@ export function PhoneSort<F extends string>({
       <Button
         variant="secondary"
         size="icon"
-        aria-label={up ? t('오름차순 정렬됨, 내림차순으로 바꾸기') : t('내림차순 정렬됨, 오름차순으로 바꾸기')}
+        aria-label={up ? t('오름차순 정렬됨, 내림차순으로 변경') : t('내림차순 정렬됨, 오름차순으로 변경')}
         title={up ? t('오름차순') : t('내림차순')}
         onClick={() => onSort({ field: sort.field, dir: up ? 'desc' : 'asc' })}
       >

@@ -65,11 +65,11 @@ function headline(
 ): string {
   if (phase === 'live') return t(doingPhrase(kind, run))
   if (phase === 'waiting') return t(waitingPhrase(kind, awaiting ? { stage: awaiting } : null))
-  if (phase === 'stopped') return t('멈췄습니다')
+  if (phase === 'stopped') return t('중단되었습니다')
   if (phase === 'failed') {
     const where = run?.stages.find((s) => s.status === 'failed')
     const said = t(failedPhrase(kind))
-    return where ? `${said} · ${t('「{stage}」에서 멈춤').replace('{stage}', t(stageLabel(where)))}` : said
+    return where ? `${said} · ${t('「{stage}」 단계에서 중단됨').replace('{stage}', t(stageLabel(where)))}` : said
   }
   const done = t(donePhrase(kind, run))
   const seconds = run ? runSeconds(run) : null
@@ -178,7 +178,7 @@ export function OutputFiles({ files }: { files: NonNullable<Step['outputs']> }) 
         <button
           key={file.id}
           type="button"
-          title={t('만든 파일을 내려받습니다')}
+          title={t('생성된 파일을 내려받습니다.')}
           onClick={() => void take(file.id, file.name)}
           className="flex max-w-full items-center gap-1.5 rounded-control border border-line bg-panel px-2 py-1 text-sm transition-colors hover:border-strong hover:bg-elevated"
         >
@@ -222,7 +222,7 @@ export function StepTimeline({
   sessionId?: string
   /** The pipeline run's stage records, listed apart from the tool steps. */
   run?: PipelineRun
-  /** Report and slides: the rows offer 「이 단계부터 다시」 and show in full. */
+  /** Report and slides: the rows offer 「이 단계부터 다시 실행」 and show in full. */
   rerunnable?: boolean
   /** The question card, in the waiting stage's place. */
   waitingSlot?: ReactNode
@@ -320,7 +320,7 @@ function Flagged({ run }: { run: PipelineRun }) {
   const flagged = run.stages.filter((s) => s.status !== 'stopped' &&
     (stageTone(s) === 'findings' || stageTone(s) === 'failed')).length
   if (flagged === 0) return null
-  return <span className="text-warn">{t('확인할 것 {n}개').replace('{n}', String(flagged))}</span>
+  return <span className="text-warn">{t('확인할 항목 {n}개').replace('{n}', String(flagged))}</span>
 }
 
 /** A turn whose only visible work is its stages: the stage list under its own header. */

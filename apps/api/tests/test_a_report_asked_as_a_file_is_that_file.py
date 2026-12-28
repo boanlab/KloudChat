@@ -215,13 +215,12 @@ async def test_the_save_stores_the_file_and_a_rerun_makes_its_next_version(maker
         made = (await db.exec(select(Artifact).where(Artifact.session_id == "s1"))).all()
         assert [(a.kind, a.version) for a in made] == [(ArtifactKind.hwp, 2)]
 
-    # nothing named: the HTML report as before, and its turns stay the report's
+    # nothing named (an API or pipeline turn): a 한글 file, never a new HTML report
     await _save(maker, "s2", "")
     async with maker() as db:
         session = await db.get(ChatSession, "s2")
         made = (await db.exec(select(Artifact).where(Artifact.session_id == "s2"))).all()
-        assert [a.kind for a in made] == [ArtifactKind.report]
-        assert await sessions._office_report(db, session) is None
+        assert [a.kind for a in made] == [ArtifactKind.hwp]
 
 
 def test_its_follow_ups_run_as_chat_turns_with_the_office_tools_and_the_pre_read():
@@ -241,8 +240,8 @@ def test_a_pick_on_the_screen_wins_over_the_words():
     asks_hwp = "한글 문서로 2027 사업계획 보고서 써 줘"
     assert sessions._report_output("", asks_hwp) == "hwp"
     assert sessions._report_output("docx", asks_hwp) == "docx"
-    # 웹 보고서 picked: the HTML report, though the words name a file
-    assert sessions._report_output("web", asks_hwp) == ""
+    # an older plan's 「web」 is no file pick: the words, else a 한글 file
+    assert sessions._report_output("web", asks_hwp) == "hwp"
     # nothing named: a 한글 file; Word only when named or picked
     assert sessions._report_output("", "2027 사업계획 보고서 써 줘") == "hwp"
     assert sessions._report_output("", "Word로 2027 사업계획 보고서 써 줘") == "docx"

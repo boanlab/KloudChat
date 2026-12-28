@@ -112,7 +112,7 @@ async def test_lookup_failure_continues_once_with_honest_context_and_masked_resu
         [_tool("web_search", ran, result)],
         preset_call=("web_search", {"query": "synthetic topic"}),
         freshness_request="Who is the current president?",
-        sanitize_tool_output=lambda text: (
+        sanitize_tool_output=lambda text, _tool="": (
             text.replace("SYNTHETIC_SECRET", "[MASKED]"),
             text.count("SYNTHETIC_SECRET"),
         ),

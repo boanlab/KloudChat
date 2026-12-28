@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, GripVertical, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Card, Input, Select, Switch } from '@/components/ui'
 import { useStore } from '@/store/useStore'
+import { localOnlyView, selfHosted } from '@/lib/localOnly'
 import { useT } from '@/lib/useT'
 import { cn } from '@/lib/utils'
 import type { ModelInfo, SearchConsentMode } from '@/types'
@@ -51,12 +52,12 @@ function SafeModelPriority({
 
   return (
     <div className="border-t border-line pt-3">
-      <p className="text-base font-medium">{t('strict-local 안전 모델')}</p>
+      <p className="text-base font-medium">{t('개인정보 보호용 내부 모델')}</p>
       <p className="text-sm text-muted">
-        {t('고른 모델에 strict-local 판이 없으면 이 목록의 첫 모델을 씁니다. 개인정보 확인 창에서는 체크한 모델 중에서 고릅니다.')}
+        {t('선택한 모델을 내부에서 사용할 수 없으면 이 목록의 첫 번째 모델로 전환합니다. 개인정보 확인 창에는 여기서 선택한 모델만 표시됩니다.')}
       </p>
       <p className="mt-0.5 text-xs text-faint">
-        {t('자체 호스팅이고 외부 대체가 없는 모델만 고를 수 있습니다. 끌어서 순서를 바꿉니다.')}
+        {t('내부 모델만 선택할 수 있습니다. 끌어서 순서를 바꿀 수 있습니다.')}
       </p>
       <p className="sr-only" role="status" aria-live="polite">
         {said}
@@ -124,7 +125,7 @@ function SafeModelPriority({
                   size="icon"
                   data-move="up"
                   disabled={i === 0}
-                  aria-label={t('{name} 위로').replace('{name}', model.label)}
+                  aria-label={t('{name} 위로 옮기기').replace('{name}', model.label)}
                   title={i === 0 ? t('이미 첫 번째입니다') : t('위로')}
                   onClick={() => move(id, i - 1, true)}
                 >
@@ -135,7 +136,7 @@ function SafeModelPriority({
                   size="icon"
                   data-move="down"
                   disabled={i === ordered.length - 1}
-                  aria-label={t('{name} 아래로').replace('{name}', model.label)}
+                  aria-label={t('{name} 아래로 옮기기').replace('{name}', model.label)}
                   title={i === ordered.length - 1 ? t('이미 마지막입니다') : t('아래로')}
                   onClick={() => move(id, i + 1, true)}
                 >
@@ -159,7 +160,7 @@ function SafeModelPriority({
         ))}
         {models.length === 0 && (
           <p className="rounded-control border border-warn/30 bg-warn/5 px-3 py-2 text-sm text-warn">
-            {t('현재 프록시가 strict-local로 선언한 모델이 없습니다. 사용자는 마스킹 또는 편집만 선택할 수 있습니다.')}
+            {t('사용할 수 있는 내부 모델이 없습니다. 사용자는 개인정보를 가리거나 내용을 수정하는 방법만 선택할 수 있습니다.')}
           </p>
         )}
       </div>
@@ -185,22 +186,22 @@ export function SecuritySection() {
     if (cleared > 0) setSwept(cleared)
   }
 
-  const strictModels = models.filter(
-    (model) =>
-      model.dataBoundary === 'self_hosted' && model.strictLocal && model.kinds.includes('chat'),
-  )
+  // every `local/` chat model, as a strict turn sees it (`models.strict_choices`)
+  const strictModels = models
+    .filter((model) => selfHosted(model) && model.kinds.includes('chat'))
+    .map(localOnlyView)
 
   return (
     <div className="space-y-3">
     {!governance ? (
-      <Card className="p-10 text-center text-base text-muted">{t('불러오는 중입니다…')}</Card>
+      <Card className="p-10 text-center text-base text-muted">{t('불러오는 중…')}</Card>
     ) : (
       <>
         <Card className="flex items-start gap-3 p-4">
           <div className="min-w-0 flex-1">
             <p className="text-base font-medium">{t('개인정보 마스킹')}</p>
             <p className="text-base text-muted">
-              {t('주민등록번호·카드번호·전화번호·이메일을 모델로 보내기 전에 가립니다. 가려진 상태로 저장되므로 원문은 서버에도 남지 않습니다.')}
+              {t('외부로 전송될 수 있는 모델에 보내기 전에 주민등록번호, 카드번호, 전화번호, 이메일을 가리고, 가려진 상태로 저장합니다. 내부 모델로만 처리하는 요청은 가리지 않습니다.')}
             </p>
           </div>
           <Switch
@@ -220,7 +221,7 @@ export function SecuritySection() {
             <div className="min-w-0 flex-1">
               <p className="text-base font-medium">{t('외부 모델 개인정보 보호')}</p>
               <p className="text-base text-muted">
-                {t('개인정보가 있으면 모델 전환·마스킹·편집 중 하나를 고르게 합니다.')}
+                {t('개인정보가 있으면 모델 전환, 마스킹, 편집 중 하나를 선택하도록 안내합니다.')}
               </p>
             </div>
             <Switch
@@ -232,34 +233,34 @@ export function SecuritySection() {
 
           <div className="flex items-start gap-3 border-t border-line pt-3">
             <div className="min-w-0 flex-1">
-              <p className="text-base font-medium">{t('내부 자료는 strict-local로만')}</p>
+              <p className="text-base font-medium">{t('내부 자료는 내부 모델로만 처리')}</p>
               <p className="text-base text-muted">
                 {t(
-                  '첨부·프로젝트 파일·메모리가 든 턴은 strict-local 모델로 답하고, 그 대화는 외부 모델로 돌아가지 않습니다.',
+                  '첨부 파일, 프로젝트 파일, 메모리가 포함된 요청은 내부 모델로 처리합니다. 이후 그 대화에서는 외부 모델을 사용하지 않습니다.',
                 )}
               </p>
             </div>
             <Switch
               checked={governance.internalDataStrictLocal}
               onChange={(value) => void apply({ internalDataStrictLocal: value })}
-              label={t('내부 자료는 strict-local로만')}
+              label={t('내부 자료는 내부 모델로만 처리')}
             />
           </div>
 
           <div className="flex flex-wrap items-start gap-3 border-t border-line pt-3">
             <div className="min-w-0 flex-1 basis-64">
-              <p className="text-base font-medium">{t('strict-local 대화의 외부 검색')}</p>
+              <p className="text-base font-medium">{t('내부 전용 대화의 웹 검색')}</p>
               <p className="text-sm text-muted">
-                {t('밖으로 나갈 검색어를 보여 주고 묻습니다. 자료 내용은 보내지 않습니다.')}
+                {t('외부로 전송할 검색어를 보여 주고 확인을 요청합니다. 자료 내용은 전송하지 않습니다.')}
               </p>
             </div>
             <Select
-              aria-label={t('strict-local 대화의 외부 검색')}
+              aria-label={t('내부 전용 대화의 웹 검색')}
               value={governance.strictLocalWebSearch ?? 'ask'}
               onChange={(e) => void apply({ strictLocalWebSearch: e.target.value as SearchConsentMode })}
               className="w-full sm:w-56"
             >
-              <option value="ask">{t('매번 묻기 (기본)')}</option>
+              <option value="ask">{t('매번 확인 (기본)')}</option>
               <option value="allow">{t('항상 허용(검색어만)')}</option>
               <option value="off">{t('사용 안 함')}</option>
             </Select>
@@ -275,7 +276,7 @@ export function SecuritySection() {
             <div className="min-w-0 flex-1">
               <p className="text-base font-medium">{t('원문 외부 전송 허용')}</p>
               <p className="text-sm text-muted">
-                {t('사용자가 경고 후 원문 전송을 선택할 수 있게 합니다. 개인정보 마스킹 정책이 켜져 있으면 항상 금지됩니다.')}
+                {t('사용자가 경고를 확인한 뒤 원문을 전송할 수 있도록 허용합니다. 개인정보 마스킹을 사용 중이면 항상 금지됩니다.')}
               </p>
             </div>
             <Switch
@@ -292,7 +293,7 @@ export function SecuritySection() {
             <div className="min-w-0 flex-1">
               <p className="text-base font-medium">{t('의도 기반 필터')}</p>
               <p className="text-base text-muted">
-                {t('아래 범주의 요청을 모델에 보내기 전에 거절합니다.')}
+                {t('아래 주제에 해당하는 요청은 모델로 보내지 않고 거절합니다.')}
               </p>
             </div>
             <Switch
@@ -319,7 +320,7 @@ export function SecuritySection() {
               </Badge>
             ))}
             {governance.blockedCategories.length === 0 && (
-              <span className="text-sm text-faint">{t('범주가 없어 아무것도 걸리지 않습니다')}</span>
+              <span className="text-sm text-faint">{t('차단할 주제가 없어 필터가 적용되지 않습니다')}</span>
             )}
           </div>
           <div className="mt-2 flex gap-2">
@@ -355,18 +356,23 @@ export function SecuritySection() {
         <Card className="p-4">
           <p className="text-base font-medium">{t('유휴 자동 로그아웃')}</p>
           <p className="text-base text-muted">
-            {t('이 시간 동안 조작이 없으면 로그아웃합니다. 0은 끄기.')}
+            {t('설정한 시간 동안 활동이 없으면 자동으로 로그아웃합니다. 0으로 설정하면 사용하지 않습니다.')}
           </p>
           <div className="mt-2 flex items-center gap-2">
             <Input
               type="number"
               min={0}
               max={1440}
+              key={governance.idleTimeoutMinutes}
               defaultValue={governance.idleTimeoutMinutes}
               aria-label={t('유휴 시간(분)')}
               className="max-w-28"
               onBlur={(e) => {
-                const mins = Math.min(1440, Math.max(0, Number(e.target.value) || 0))
+                // blank: no change (off is an explicit 0)
+                const mins = e.target.value.trim()
+                  ? Math.min(1440, Math.max(0, Math.round(Number(e.target.value)) || 0))
+                  : governance.idleTimeoutMinutes
+                e.target.value = String(mins)
                 if (mins !== governance.idleTimeoutMinutes) {
                   void apply({ idleTimeoutMinutes: mins })
                 }
@@ -376,20 +382,53 @@ export function SecuritySection() {
           </div>
         </Card>
 
+        {governance.publishedConcurrencyMax !== undefined && (
+          <Card className="p-4">
+            <p className="text-base font-medium">{t('공유 챗봇 동시 답변 수')}</p>
+            <p className="text-base text-muted">
+              {t('모든 공유 챗봇이 동시에 처리할 수 있는 최대 답변 수입니다. 한도를 넘은 요청은 잠시 대기하며, 계속 처리할 수 없으면 거절됩니다.')}
+            </p>
+            <div className="mt-2 flex items-center gap-2">
+              <Input
+                type="number"
+                min={1}
+                max={1000}
+                key={governance.publishedConcurrencyMax}
+                defaultValue={governance.publishedConcurrencyMax}
+                aria-label={t('동시 답변 수')}
+                className="max-w-28"
+                onBlur={(e) => {
+                  const saved = governance.publishedConcurrencyMax ?? 1
+                  const typed = Math.round(Number(e.target.value))
+                  // blank or not a number: no change, never a limit of 1
+                  const most = e.target.value.trim() && Number.isFinite(typed) ? Math.min(1000, Math.max(1, typed)) : saved
+                  e.target.value = String(most)
+                  if (most !== saved) void apply({ publishedConcurrencyMax: most })
+                }}
+              />
+            </div>
+          </Card>
+        )}
+
         <Card className="p-4">
-          <p className="text-base font-medium">{t('대화 보존 기간')}</p>
+          <p className="text-base font-medium">{t('대화 보관 기간')}</p>
           <p className="text-base text-muted">
-            {t('이 일수가 지난 대화 내용을 삭제합니다. 사용 기록과 감사 로그는 남습니다. 0은 계속 보관.')}
+            {t('설정한 일수가 지난 대화 내용을 삭제합니다. 사용 기록과 감사 로그는 유지됩니다. 0으로 설정하면 계속 보관합니다.')}
           </p>
           <div className="mt-2 flex items-center gap-2">
             <Input
               type="number"
               min={0}
+              key={governance.retentionDays}
               defaultValue={governance.retentionDays}
               aria-label={t('보관 기간(일)')}
               className="max-w-28"
               onBlur={(e) => {
-                const days = Math.max(0, Number(e.target.value) || 0)
+                // blank: no change (keeping forever is an explicit 0)
+                const days = e.target.value.trim()
+                  ? Math.max(0, Math.round(Number(e.target.value)) || 0)
+                  : governance.retentionDays
+                e.target.value = String(days)
                 if (days !== governance.retentionDays) void apply({ retentionDays: days })
               }}
             />
@@ -397,7 +436,7 @@ export function SecuritySection() {
           </div>
           {swept !== null && (
             <p className="mt-2 text-base text-warn">
-              {t.n('기간이 지난 본문 {n}건을 지웠습니다.', swept)}
+              {t.n('보관 기간이 지난 메시지 {n}건의 내용을 삭제했습니다.', swept)}
             </p>
           )}
         </Card>

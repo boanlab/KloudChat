@@ -44,7 +44,7 @@ const sectionOf = (artifact: Artifact) => SECTIONS.find((s) => s.id === artifact
 const SORT_FIELDS: SortField<GallerySort>[] = [
   { id: 'title', label: '제목', first: 'asc' },
   { id: 'section', label: '종류', first: 'asc' },
-  { id: 'version', label: '판 수', first: 'desc' },
+  { id: 'version', label: '버전 수', first: 'desc' },
   { id: 'updated', label: '마지막 수정', first: 'desc' },
 ]
 
@@ -64,7 +64,7 @@ function detailOf(artifact: Artifact): string {
   return language && language !== 'text' ? language : ''
 }
 
-/** 「아티팩트」: HTML pages, code files, charts and diagrams; old `?open=<id>` links to documents or media redirect. */
+/** 「아티팩트」: HTML pages, code files, charts and diagrams; `?open=<id>` of a document or media redirects. */
 export function ArtifactsPage() {
   const t = useT()
   const navigate = useNavigate()
@@ -97,7 +97,7 @@ export function ArtifactsPage() {
     )
   }
 
-  // `?open=<id>`: a link from search or an older card. What is listed here opens here; a
+  // `?open=<id>`: a link from search or a card. What is listed here opens here; a
   // document opens in its editor (or 작업 문서), a picture, a sound or a video in 만든 파일.
   const openId = params.get('open')
   useEffect(() => {
@@ -173,7 +173,7 @@ export function ArtifactsPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label={t('아티팩트 검색')}
-            placeholder={t('제목으로 찾기')}
+            placeholder={t('제목으로 검색')}
           />
         </div>
 
@@ -196,8 +196,8 @@ export function ArtifactsPage() {
           ) : gallery.failed ? null : shown.length === 0 ? (
             <EmptyState
               icon={<Layers size={18} />}
-              title={filtered ? t('찾는 아티팩트가 없습니다') : t('아직 아티팩트가 없습니다')}
-              description={filtered ? t('다른 제목이나 종류로 찾아보세요.') : t('대화에서 웹 페이지나 차트를 만들어 달라고 하면 여기에 모입니다.')}
+              title={filtered ? t('일치하는 아티팩트가 없습니다') : t('아직 아티팩트가 없습니다')}
+              description={filtered ? t('다른 제목이나 종류로 검색하세요.') : t('대화에서 웹 페이지나 차트를 요청하면 여기에 표시됩니다.')}
               action={
                 filtered ? undefined : (
                   <Button variant="primary" onClick={() => navigate('/')}>
@@ -214,7 +214,7 @@ export function ArtifactsPage() {
                 onToggleAll={pick.toggleAll}
                 onClear={pick.clear}
                 title={t('아티팩트')}
-                note={t('아티팩트를 만든 대화는 그대로 남습니다.')}
+                note={t('아티팩트를 만든 대화는 삭제되지 않습니다.')}
                 onDelete={async () => {
                   await remove(pick.ids)
                   pick.clear()
@@ -290,8 +290,8 @@ export function ArtifactsPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            aria-label={t('{name} 원래 대화로').replace('{name}', a.title)}
-                            title={t('원래 대화로')}
+                            aria-label={t('{name}: 원래 대화 열기').replace('{name}', a.title)}
+                            title={t('원래 대화 열기')}
                             onClick={() => navigate(`/s/${a.sessionId}?artifact=${a.id}`)}
                           >
                             <MessageSquare size={14} />
@@ -313,7 +313,7 @@ export function ArtifactsPage() {
                           variant="ghost"
                           size="icon"
                           aria-label={t('{name} 삭제').replace('{name}', a.title)}
-                          title={t('이 아티팩트를 삭제합니다')}
+                          title={t('이 아티팩트 삭제')}
                           onClick={() => setConfirming(a)}
                         >
                           <Trash2 size={14} />
@@ -334,7 +334,7 @@ export function ArtifactsPage() {
         onClose={() => setConfirming(null)}
         onConfirm={() => confirming && void remove([confirming.id])}
         title={t('{name} 삭제').replace('{name}', confirming?.title ?? '')}
-        description={t('되돌릴 수 없습니다. 버전 기록도 함께 사라집니다.')}
+        description={t('되돌릴 수 없습니다. 버전 기록도 함께 삭제됩니다.')}
       />
 
       <ArtifactModal

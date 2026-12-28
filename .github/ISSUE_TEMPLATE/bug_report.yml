@@ -5,10 +5,11 @@ body:
   - type: markdown
     attributes:
       value: |
-        Model calls and tools live in a separate service (`KloudChat-LLM`).
-        If the symptom is "not connected" or an empty model list, check
-        **System › Features › Integrations** (account menu) first — a missing gateway URL
-        disables those features by design.
+        Models live in a separate service (`KloudLLM`); the tools run from this
+        repository's `docker-compose.tools.yml`. If the symptom is "not connected" or an
+        empty model list, check **System › Proxy** (KloudLLM gateway address and app key)
+        and **System › Features › Integrations** (tools gateway) first — a missing address
+        or key disables those features by design.
 
   - type: textarea
     id: what-happened
@@ -37,8 +38,9 @@ body:
         - Chat
         - Report
         - Slides
+        - Sheet
         - Image
-        - Audio / Video
+        - Audio
         - Workspace (projects, skills, memory, agents)
         - Connectors (MCP)
         - Admin
@@ -61,5 +63,5 @@ body:
       label: Relevant logs
       description: |
         `docker compose logs api --tail=100`, or the browser console.
-        Redact tokens — the master key and any `sk-` value are credentials.
+        Redact tokens — app keys and any `sk-` value are credentials.
       render: shell

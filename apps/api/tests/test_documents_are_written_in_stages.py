@@ -10,15 +10,16 @@ from test_complex_documents_think_harder_on_flash import (
 )
 from test_complex_documents_think_harder_on_flash import (
     LOCAL_27B,
-    STRICT_27B,
+    STRICT_FLASH,
     _route,
 )
-from test_super_agent_turns import FLASH, STRICT_FLASH, _model
+from test_super_agent_turns import FLASH, _model
 
 from app.models.chat import RoutingMode, SessionKind
 from app.models.governance import Governance
 from app.services import deck, doc_stages, model_health, thinking
 from app.services import super_agent as sa
+from app.services.models import local_only_models, local_only_view
 
 GLM = _model("z-ai/glm-5.3", boundary="external", cost=2)
 GLM_FLASH = {**_model("z-ai/glm-5.3-flash", boundary="external", cost=1), "reasoning": {
@@ -26,6 +27,8 @@ GLM_FLASH = {**_model("z-ai/glm-5.3-flash", boundary="external", cost=1), "reaso
 KIMI = _model("moonshotai/kimi-k3.1-pro", boundary="external", cost=8)
 CATALOGUE = [*BASE_CATALOGUE, GLM, GLM_FLASH, KIMI]
 RULES = sa.normalise_rules(None)
+#: the 27B as a strict (local-only) turn sees it
+STRICT_27B = local_only_view(LOCAL_27B)
 
 
 @pytest.fixture(autouse=True)
@@ -39,7 +42,9 @@ def _clean():
 
 def _pick(stage, *, strict=False, allowed=frozenset(), writer=LOCAL_27B, rules=RULES,
           catalogue=CATALOGUE, skip=frozenset()):
-    return sa.stage_pick(rules, stage, catalogue, kind="report", strict=strict,
+    # a strict turn reads the catalogue as it sees it (`doc_stages.from_ids`)
+    seen = local_only_models(catalogue) if strict else catalogue
+    return sa.stage_pick(rules, stage, seen, kind="report", strict=strict,
                          allowed=set(allowed), writer=writer, skip=skip)
 
 
@@ -53,7 +58,7 @@ def test_the_table_has_three_stage_rows_with_the_owners_defaults() -> None:
         assert row in sa.CLASSES and row in sa.OVERRIDE_ROWS
         assert sa.DEFAULT_RULES[row]["model"] == (
             "z-ai/glm-5.3-flash" if row == "document_plan" else "z-ai/glm-5.3")
-        assert sa.DEFAULT_RULES[row]["strictModel"] == "strict-local/qwen3.8-flash"
+        assert sa.DEFAULT_RULES[row]["strictModel"] == "local/qwen3.8-flash"
         assert sa.DEFAULT_RULES[row]["strictEffort"] == "low"
     assert sa.DEFAULT_RULES["document_hard"]["effort"] == "default"
     assert sa.DEFAULT_RULES["document"]["model"] == "local/qwen3.8-flash"
@@ -77,7 +82,7 @@ def test_an_admin_changes_one_row_without_touching_the_others() -> None:
 def test_the_outline_runs_on_glm_flash_with_explicit_low_effort_never_enabled_false() -> None:
     row = sa.DEFAULT_RULES["document_plan"]
     assert row["model"] == "z-ai/glm-5.3-flash" and row["effort"] == "low"
-    assert (row["strictModel"], row["strictEffort"]) == ("strict-local/qwen3.8-flash", "low")
+    assert (row["strictModel"], row["strictEffort"]) == ("local/qwen3.8-flash", "low")
     picked = _pick("plan")
     level = sa.stage_effort(RULES, "plan", sa.AUTO)
     assert level == "low"

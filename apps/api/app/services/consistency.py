@@ -343,7 +343,7 @@ async def align(parts: list[dict], *, changed: set[int], instruction: str, reque
     usage = dict(spent)
     if not first:
         return parts, {"type": "step", "id": "consistency", "status": "done",
-                       "label": "앞뒤 맞춤 검사: 어긋남 없음"}, usage
+                       "label": "일관성 점검: 문제 없음"}, usage
     fixed, left, spent = await verify.verify_and_repair(
         doc, run, complete=report._complete, model=model, api_key=api_key,
         normalize=lambda secs: [
@@ -353,11 +353,11 @@ async def align(parts: list[dict], *, changed: set[int], instruction: str, reque
         usage[key] = usage.get(key, 0) + int(spent.get(key, 0))
     before = [f.code for f in first]
     after = [f.code for f in left]
-    labels = {**report_checks.LABELS, "cross_section": "절끼리 어긋난 값·권고"}
+    labels = {**report_checks.LABELS, "cross_section": "절마다 다른 값·권고"}
     detail = ", ".join(f"{labels.get(k, k)} {before.count(k)} → {after.count(k)}"
                        for k in dict.fromkeys(before + after))
     step = {"type": "step", "id": "consistency", "status": "error" if left else "done",
-            "label": f"앞뒤 맞춤 검사: {len(before)}건 → {len(left)}건", "detail": detail[:600]}
+            "label": f"일관성 점검: {len(before)}건 → {len(left)}건", "detail": detail[:600]}
     return fixed, step, usage
 
 

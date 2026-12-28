@@ -1,6 +1,5 @@
 """Minutes tell the memo in their own sentences: memo lines and a phrase said over and over
-left by the writer go when the rest holds their facts, and a marker left alone goes. Shapes from
-the round 16 re-verify (reverify-y tc, tc2)."""
+left by the writer go when the rest holds their facts, and a marker left alone goes."""
 
 from __future__ import annotations
 

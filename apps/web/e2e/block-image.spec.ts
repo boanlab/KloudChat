@@ -134,13 +134,13 @@ test('이미지 화면에서 만든 그림을 문서 한 자리에 넣는다', a
   await card.click()
 
   // The block is chosen from the plan, since the preview is sandboxed.
-  await page.getByRole('button', { name: '그림 넣기' }).click()
+  await page.getByRole('button', { name: '이미지 추가' }).click()
   await page.getByRole('menuitem', { name: '현황' }).click()
 
   // Exact: the gallery behind the dialog has "{name} 열기" and "{name} 삭제" buttons.
   await page.getByRole('button', { name: pictureTitle, exact: true }).click()
   await page.getByLabel('설명').fill('그림 1. 시험용')
-  await page.getByRole('button', { name: '넣기', exact: true }).click()
+  await page.getByRole('button', { name: '삽입', exact: true }).click()
 
   // The version bump, read off the open dialog, shows the panel holds the server's copy.
   const dialog = page.getByRole('dialog')
@@ -195,10 +195,10 @@ test('그림이 없어도 넣을 자리는 보이고, 왜 없는지 말한다', 
   await expect(card).toBeVisible({ timeout: 20_000 })
   await card.click()
 
-  await page.getByRole('button', { name: '그림 넣기' }).click()
+  await page.getByRole('button', { name: '이미지 추가' }).click()
   await page.getByRole('menuitem', { name: /표지/ }).click()
 
-  await expect(page.getByText(/그림이 없습니다|그림을 만들 수 없습니다|이미지 기능이 꺼져 있습니다/)).toBeVisible({
+  await expect(page.getByText(/이미지가 없습니다|이미지를 만들 수 없습니다|이미지 기능이 꺼져 있습니다/)).toBeVisible({
     timeout: 10_000,
   })
 })

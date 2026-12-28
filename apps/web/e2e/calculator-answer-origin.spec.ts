@@ -6,7 +6,7 @@ const now = '2026-09-12T00:00:00.000Z'
 const prompt = '12/0'
 const answer = '0으로 나누는 계산은 정의되지 않으므로 값을 구할 수 없습니다.'
 const badgeText = '계산 도구 결과 · 0으로 나눌 수 없음'
-const footerText = '답변 모델 생성 없음 · 0 in · 0 out · 답변 0 크레딧'
+const footerText = '답변 모델 사용 안 함 · 0 in · 0 out · 답변 0 크레딧'
 const origin = {
   answerOrigin: 'tool_result', toolName: 'calculate', reasonCode: 'division_by_zero',
   actualModel: null,
@@ -134,10 +134,10 @@ async function assertToolAnswer(page: Page) {
   }
   await expect(page.getByText(/검증 품질 모델 · \d+ in/)).toHaveCount(0)
   await expect(badge.locator('..').getByText(/Auto ·/)).toHaveCount(0)
-  await expect(page.getByText(/서비스 정책 안내|최신 정보 검증 불가|모델 실행 없음|확인 중…/)).toHaveCount(0)
+  await expect(page.getByText(/서비스 정책 안내|최신 정보 확인 불가|^모델 사용 안 함|확인 중…/)).toHaveCount(0)
   const details = page.getByRole('button', { name: /처리 내역 \d+건/ })
   if (await details.isVisible()) await details.click()
-  await expect(page.getByText('참고자료를 가려 전송함', { exact: true })).toBeVisible()
+  await expect(page.getByText('참고자료의 개인정보를 가려 전송함', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   const fitsParent = await badge.evaluate((node) => {
     const box = node.getBoundingClientRect()
@@ -174,8 +174,8 @@ for (const viewport of [
       await page.reload()
       await assertToolAnswer(page)
       await page.getByRole('button', { name: '언어 전환 · EN', exact: true }).click()
-      await expect(page.getByText('Calculator result · Cannot divide by zero', { exact: true })).toBeVisible()
-      await expect(page.getByText('No answer-model generation · 0 in · 0 out · Answer: 0 credits', { exact: true })).toBeVisible()
+      await expect(page.getByText('Calculator result · Can\'t divide by zero', { exact: true })).toBeVisible()
+      await expect(page.getByText('No answer model used · 0 in · 0 out · Answer: 0 credits', { exact: true })).toBeVisible()
       expect(state.requests.map((request) => request.content)).toEqual(mode === 'saved' ? [] : [prompt])
       expect(state.unexpected).toEqual([])
     })
@@ -188,7 +188,7 @@ test('동일한 오류 문구도 모델이 작성했다면 도구 출처를 추�
   await expect(page.getByText(answer, { exact: true })).toBeVisible()
   await expect(page.getByText(/검증 품질 모델 · 8 in · 4 out/)).toBeVisible()
   await expect(page.getByText(badgeText, { exact: true })).toHaveCount(0)
-  await expect(page.getByText(/답변 모델 생성 없음/)).toHaveCount(0)
+  await expect(page.getByText(/답변 모델 사용 안 함/)).toHaveCount(0)
   expect(state.unexpected).toEqual([])
 })
 
@@ -278,7 +278,7 @@ for (const viewport of [
       await expect(hold).toBeVisible()
       await expect(hold).toBeInViewport()
       await expect(page.getByText(badgeText, { exact: true })).toHaveCount(0)
-      await expect(page.getByText('답변 모델 생성 없음', { exact: false })).toHaveCount(0)
+      await expect(page.getByText('답변 모델 사용 안 함', { exact: false })).toHaveCount(0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
       if (process.env.CALCULATION_HOLD_SCREENSHOT_DIR) {
         await page.evaluate(() => document.fonts.ready)

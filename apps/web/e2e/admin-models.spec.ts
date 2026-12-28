@@ -16,11 +16,11 @@ const external = { id: 'openai/gpt-x', label: 'OpenAI · GPT', strictLocal: fals
 
 function roles(extra: Record<string, unknown>) {
   return {
-    chat: 'local/qwen3.8-27b', report: '', slides: 'local/qwen3.8-27b', sheet: '', image: 'google/img', audio: '', video: '',
+    chat: 'local/qwen3.8-27b', report: '', slides: 'local/qwen3.8-27b', sheet: '', image: 'google/img', audio: '',
     selfHostedThinking: false, externalThinking: false, defaultMonthlyCredits: 500000,
     choices: {
       chat: [local27, flash, external], report: [local27, flash, external], slides: [local27, flash, external],
-      sheet: [local27, flash, external], image: [{ id: 'google/img', label: 'Google · Image', strictLocal: false }], audio: [], video: [],
+      sheet: [local27, flash, external], image: [{ id: 'google/img', label: 'Google · Image', strictLocal: false }], audio: [],
     },
     ...extra,
   }
@@ -28,14 +28,14 @@ function roles(extra: Record<string, unknown>) {
 
 function settings(modelRoles: Record<string, unknown>) {
   return {
-    litellm: { baseUrl: 'http://litellm', baseUrlSource: 'environment', masterKeySet: true, masterKeyPreview: '…abcd',
-      masterKeySource: 'environment' },
+    litellm: { baseUrl: 'http://litellm', baseUrlSource: 'environment', kloudllmBaseUrl: '', kloudllmBaseUrlEffective: 'http://kloudllm:8080', appKeySet: true, appKeyPreview: '…abcd',
+      appKeySource: 'environment' },
     smtp: { host: '', port: '', security: 'starttls', username: '', from: '', appBaseUrl: '', passwordSet: false,
       passwordPreview: '', hostSource: 'environment', passwordResetEnabled: false },
     status: 'ok', brand: { name: 'KloudChat', logo: '' }, contact: { email: 'admin@example.test', source: 'admin' },
     signup: { mode: 'approval', modeSource: 'database', domains: [], verifyEmail: false, verificationActive: false },
     enabledKinds: ['report', 'slides'],
-    tools: { backendBaseUrl: 'http://gateway:8080', features: [] },
+    tools: { toolsBaseUrl: 'http://gateway:8080', features: [] },
     ocr: { enabled: true, mode: 'both', visionModel: '', maxPages: 300, modeInForce: 'both',
       visionModelInForce: '', engineConfigured: true, visionChoices: [] },
     modelRoles: roles(modelRoles),
@@ -72,7 +72,7 @@ async function adminFixture(page: Page, info: TestInfo) {
       current = settings({
         ...(body.modelChat !== undefined ? {
           chat: body.modelChat, report: body.modelReport, slides: body.modelSlides, sheet: body.modelSheet, image: body.modelImage,
-          audio: body.modelAudio, video: body.modelVideo, selfHostedThinking: body.thinkingSelfHosted === '1',
+          audio: body.modelAudio, selfHostedThinking: body.thinkingSelfHosted === '1',
           externalThinking: body.thinkingExternal === '1',
         } : {}),
         defaultMonthlyCredits: Number(body.defaultMonthlyCredits ?? next.defaultMonthlyCredits),
@@ -110,11 +110,11 @@ test('the administrator decides which model does which job', { tag: '@phone' }, 
   await expect(report).toHaveValue('')
   // Chat, report, slides and sheet list the two Super Agent entries first; report and slides may follow chat.
   await expect(report.locator('option')).toHaveText([
-    'Super Agent', 'Super Agent (strict-local)', '챗 기본 모델을 따름', 'Qwen · 27B', 'Qwen · Flash', 'OpenAI · GPT',
+    'Super Agent', 'Super Agent (내부 전용)', '챗 기본 모델 사용', 'Qwen · 27B', 'Qwen · Flash', 'OpenAI · GPT',
   ])
   const chat = card.getByRole('combobox', { name: /^챗 기본 모델/ })
   await expect(chat.locator('option')).toHaveText([
-    'Super Agent', 'Super Agent (strict-local)', 'Qwen · 27B', 'Qwen · Flash', 'OpenAI · GPT',
+    'Super Agent', 'Super Agent (내부 전용)', 'Qwen · 27B', 'Qwen · Flash', 'OpenAI · GPT',
   ])
   await expect(card.getByRole('combobox', { name: /^슬라이드 기본 모델/ }).locator('option').first())
     .toHaveText('Super Agent')
@@ -129,15 +129,15 @@ test('the administrator decides which model does which job', { tag: '@phone' }, 
 
   await report.selectOption('local/qwen3.8-flash')
   await chat.selectOption('super_strict')
-  await card.getByRole('switch', { name: '자체 호스팅 모델이 답하기 전에 생각' }).click()
+  await card.getByRole('switch', { name: '내부 모델 추론 사용' }).click()
   await card.getByRole('button', { name: '저장' }).click()
   await expect(card.getByText('저장했습니다')).toBeVisible()
   expect(puts.at(-1)).toEqual({
     modelChat: 'super_strict', modelReport: 'local/qwen3.8-flash', modelSlides: 'local/qwen3.8-27b', modelSheet: '',
-    modelImage: 'google/img', modelAudio: '', modelVideo: '',
+    modelImage: 'google/img', modelAudio: '',
     thinkingSelfHosted: '1', thinkingExternal: '0',
   })
-  await expect(card.getByRole('switch', { name: '자체 호스팅 모델이 답하기 전에 생각' }))
+  await expect(card.getByRole('switch', { name: '내부 모델 추론 사용' }))
     .toHaveAttribute('aria-checked', 'true')
   await expect(chat).toHaveValue('super_strict')
 
@@ -177,7 +177,7 @@ test('a refused model is named in words', async ({ page }, info) => {
   })
   await image.selectOption('openai/gpt-x')
   await card.getByRole('button', { name: '저장' }).click()
-  await expect(card.getByRole('alert')).toHaveText('이 작업에 쓸 수 없는 모델입니다. 목록에서 다시 고르세요.')
+  await expect(card.getByRole('alert')).toHaveText('이 작업에 사용할 수 없는 모델입니다. 목록에서 다른 모델을 선택하세요.')
   expect(unexpected).toEqual([])
 })
 
@@ -186,7 +186,7 @@ test('a new account’s monthly credits are set with signup', async ({ page }, i
   await page.goto('/admin/system/signup')
   const credits = page.getByRole('spinbutton', { name: /^새 계정의 월 크레딧/ })
   await expect(credits).toHaveValue('500000', { timeout: 15_000 })
-  await expect(page.getByText(/월 크레딧\(약 5달러\)/)).toBeVisible()
+  await expect(page.getByText(/크레딧\(약 5달러\)/)).toBeVisible()
   await credits.fill('1000000')
   await page.getByRole('button', { name: '저장' }).click()
   await expect.poll(() => puts.at(-1)?.defaultMonthlyCredits).toBe('1000000')
@@ -204,15 +204,15 @@ test('a settings fetch that fails says so on every tab, and 다시 시도 reads 
   await page.goto('/admin/system')
   // Our API unreached: neither 「확인하는 중」 forever nor a LiteLLM verdict.
   const status = page.getByTestId('proxy-status')
-  await expect(status).toHaveText('설정을 불러오지 못해 LiteLLM 연결 상태를 알 수 없습니다', { timeout: 15_000 })
-  await expect(page.getByText('설정을 불러오지 못했습니다. 잠시 후 다시 시도하세요.')).toBeVisible()
+  await expect(status).toHaveText('설정을 불러오지 못해 LiteLLM 연결 상태를 확인할 수 없습니다', { timeout: 15_000 })
+  await expect(page.getByText('설정을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')).toBeVisible()
   await expect(page.getByTestId('proxy-checked-at')).toHaveCount(0)
 
   // Another tab: the same notice, no endless loader.
   const menu = page.getByRole('navigation', { name: '시스템 메뉴' })
   await menu.getByRole('link', { name: '모델', exact: true }).click()
   const notice = page.getByTestId('settings-fetch-failed')
-  await expect(notice).toContainText('설정을 불러오지 못해 이 화면을 채울 수 없습니다.')
+  await expect(notice).toContainText('설정을 불러오지 못해 이 화면을 표시할 수 없습니다.')
   await expect(page.getByText('불러오는 중…')).toHaveCount(0)
 
   fail = false
@@ -233,7 +233,7 @@ test('a refused settings retry on the proxy tab keeps the error and the retry', 
   const retry = page.getByRole('button', { name: '다시 시도' })
   await expect(retry).toBeVisible({ timeout: 15_000 })
   await retry.click()
-  await expect(page.getByTestId('proxy-status')).toHaveText('설정을 불러오지 못해 LiteLLM 연결 상태를 알 수 없습니다')
+  await expect(page.getByTestId('proxy-status')).toHaveText('설정을 불러오지 못해 LiteLLM 연결 상태를 확인할 수 없습니다')
   await expect(retry).toBeEnabled()
   // Fits a phone width.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
@@ -248,21 +248,23 @@ test('a failed connection test and a failed revert are said, not dropped', async
   await expect(page.getByTestId('proxy-checked-at')).toContainText('마지막 확인')
 
   await page.getByRole('button', { name: '연결 테스트' }).click()
-  await expect(page.getByText('연결을 확인하지 못했습니다. 잠시 후 다시 시도하세요.')).toBeVisible()
+  await expect(page.getByText('연결을 확인하지 못했습니다. 잠시 뒤 다시 시도하세요.')).toBeVisible()
   await expect(page.getByRole('button', { name: '연결 테스트' })).toBeEnabled()
 
   await page.route('**/api/admin/settings', (route) =>
     route.request().method() === 'PUT' ? route.fulfill({ status: 500, json: { detail: 'boom' } }) : route.fallback())
-  await page.getByRole('button', { name: '환경변수로 되돌리기' }).click()
-  await expect(page.getByText('환경변수로 되돌리지 못했습니다. 잠시 뒤 다시 시도하세요.')).toBeVisible()
+  await page.getByRole('button', { name: '환경 변수 값으로 되돌리기' }).click()
+  await expect(page.getByText('환경 변수 값으로 되돌리지 못했습니다. 잠시 뒤 다시 시도하세요.')).toBeVisible()
   expect(unexpected).toEqual([])
 })
 
-test('an unsaved proxy address asks before a link leaves it: 머물기 keeps it, 버리고 옮기기 leaves', async ({ page }, info) => {
+test('an unsaved proxy address asks before a link leaves it: 머물기 keeps it, 버리고 이동 leaves', async ({ page }, info) => {
   const { unexpected } = await adminFixture(page, info)
   await page.goto('/admin/system')
   const address = page.getByRole('textbox', { name: /^LiteLLM 주소/ })
-  await expect(address).toHaveValue('http://litellm', { timeout: 15_000 })
+  // the address in force is a placeholder: only a saved override fills the box
+  await expect(address).toHaveAttribute('placeholder', 'http://litellm', { timeout: 15_000 })
+  await expect(address).toHaveValue('')
   await address.fill('http://elsewhere:4000')
 
   const menu = page.getByRole('navigation', { name: '시스템 메뉴' })
@@ -270,18 +272,18 @@ test('an unsaved proxy address asks before a link leaves it: 머물기 keeps it,
   await menu.getByRole('link', { name: '메일', exact: true }).click()
   // One question, not the tab's and the app's both.
   await expect(confirm).toHaveCount(1)
-  await confirm.getByRole('button', { name: '머물기' }).click()
+  await confirm.getByRole('button', { name: '계속 편집' }).click()
   await expect(page).toHaveURL(/\/admin\/system$/)
   await expect(address).toHaveValue('http://elsewhere:4000')
 
   await menu.getByRole('link', { name: '메일', exact: true }).click()
-  await confirm.getByRole('button', { name: '버리고 옮기기' }).click()
+  await confirm.getByRole('button', { name: '버리고 이동' }).click()
   await expect(page).toHaveURL(/\/admin\/system\/mail$/)
   await expect(confirm).toHaveCount(0)
 
   // Back with nothing typed: a link leaves without asking.
   await menu.getByRole('link', { name: '프록시', exact: true }).click()
-  await expect(address).toHaveValue('http://litellm')
+  await expect(address).toHaveValue('')
   await menu.getByRole('link', { name: '메일', exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/system\/mail$/)
   await expect(confirm).toHaveCount(0)

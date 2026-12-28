@@ -11,23 +11,18 @@ words it matches, a label it emits — followed by an English gloss.
 ## 1. What this is
 
 A generative AI workspace with **its own authentication, credits and
-workspace**, sitting in front of LiteLLM. The browser talks only to the KloudChat
-API, and the LiteLLM master key never leaves this container.
+workspace**, in front of the KloudLLM model gateway. The browser talks only to the
+KloudChat API, and its KloudLLM app key never leaves the API container.
 
-Six things get produced:
+Five things get produced, each inside its request:
 
 | Surface | Output | Execution |
 |---|---|---|
 | Chat | Conversation, plus artifacts a tool produced (code, HTML, charts) | Synchronous SSE |
-| Report | Document artifact + docx, PDF, HWPX, Markdown | Synchronous SSE, per section |
-| Slides | Deck artifact + pptx, PDF, Markdown | Synchronous SSE, per slide |
+| Report | HWP (default) or Word file | Synchronous SSE, per section |
+| Slides | PowerPoint file | Synchronous SSE, per slide |
 | Image | Picture artifact | Synchronous (one image = one completion call) |
 | Audio | Speech or music artifact | Synchronous, collected from a stream |
-| Video | Video artifact | **Asynchronous job** — the only one that outlives its request |
-
-Video is a job because it is the only kind that cannot finish inside its
-request. Queueing the others would add a polling loop for someone already
-waiting.
 
 **Image edits are the same call with the picture attached.** `POST /sessions/{id}/images` with
 `sourceArtifactId` (an image artifact) or `sourceFileId` (an attachment or file-box picture)
@@ -36,11 +31,12 @@ instruction (`imagegen.generate(source=…)`), without `image_config` so the pic
 shape.
 
 - **Which models edit.** Only catalogue models with `editsImages` draw an edit: the gateway's
-  `model_info.kchat_edits_images` when declared, else `imagegen.EDITING_MODELS`. A model that only
-  edits (`drawsImages` false: `kchat_draws_images`, else `imagegen.EDIT_ONLY_MODELS`) has no
-  `image` in its catalogue `kinds`, so no picker or default asks it for a new picture. The
-  self-hosted Qwen-Image-Edit shim takes the picture from the last user message's `image_url`
-  part (a data URL), refuses a request without one, and calls vLLM-Omni `/v1/images/edits`.
+  `model_info.kloudllm_edits_images` when declared, else `imagegen.EDITING_MODELS`. A model that only
+  edits (`drawsImages` false: `kloudllm_draws_images`, else `imagegen.EDIT_ONLY_MODELS`) has no
+  `image` in its catalogue `kinds`, so no picker or default asks it for a new picture. A
+  self-hosted (`local/`) picture model is called on KloudLLM's `/images/generations`, or for an
+  edit `/images/edits` with the picture as a multipart `image` (`imagegen._generate_local`); the
+  answer's `data[0].b64_json` is the picture and costs nothing.
 - **Egress.** The source picture counts as egress like an attachment. In a strict-local
   conversation (a Super Agent `super_strict` one too), for a picture a strict-local model drew,
   or for an uploaded picture (or one made from it) under `internal_data_strict_local`, the edit
@@ -57,15 +53,14 @@ shape.
 ## 2. System composition
 
 ```
-browser ──── KloudChat API ──┬── backend gateway ───┬── /litellm   LiteLLM ── vLLM (local GPU)
-  coding agent ── /llm ──┘                      │                     └ OpenRouter (commercial, media)
-   │           │         │                      ├── /tools/search    web search
-   │           │         │                      ├── /tools/fetch     document fetch
-   │           │         │                      ├── /tools/exec      code execution
-   │           │         │                      ├── /tools/research  deep research (MCP)
-   │           │         │                      ├── /tools/stt       speech-to-text
-   │           │         │                      ├── /tools/index     retrieval index (§8)
-   │           │         │                      └── /tools/ocr       text from scanned pages
+browser ──── KloudChat API ──┬── KloudLLM gateway ───── /litellm   LiteLLM ── vLLM (local GPU, local/…)
+  coding agent ── /llm ──┘     │                                            └ OpenRouter (commercial, media)
+   │           │         │     └── tools gateway ─────┬── /tools/search    web search
+   │           │         │       (tools profile)      ├── /tools/fetch     document fetch
+   │           │         │                            ├── /tools/exec      code execution
+   │           │         │                            ├── /tools/research  deep research (MCP)
+   │           │         │                            ├── /tools/index     retrieval index (§8)
+   │           │         │                            └── /tools/ocr       text from scanned pages
    │           ├── Postgres
    │           ├── file store (local disk)
    │           ├── media worker (stock ffmpeg, internal network only)
@@ -73,16 +68,18 @@ browser ──── KloudChat API ──┬── backend gateway ───┬�
    └── /api/files/…?t=… ← media is fetched by the element itself (§3)
 ```
 
-**The browser does not know the backend exists.** The master key is held only
+**The browser does not know the backend exists.** The KloudLLM app key
+(`manage.sh app create --name kloudchat --admin`; never KloudLLM's master key) is held only
 by the API container, which issues a virtual key per user and calls upstream
 with it. Credits are enforced by KloudChat, with the LiteLLM budget ceiling as a
 backstop.
 
 The browser reaches the API only through the web container, whose nginx
 serves the bundle and proxies `/api` and `/llm` to the `api` service (one or
-more replicas, no published port). The backend address is stored through the
-admin screen (System › Features › Integrations). One address derives the LiteLLM
-address and the seven tool endpoints by appending paths; hosting one feature
+more replicas, no published port). The KloudLLM gateway address and app key are
+stored through the admin screen (System › Proxy); LiteLLM is `<address>/litellm`.
+The tools gateway address (System › Features ›
+Integrations › Tools gateway) derives the six tool endpoints by appending paths; hosting one feature
 elsewhere means overriding that one field. A feature left blank drops out of the tool
 list and everything else keeps working.
 
@@ -106,7 +103,7 @@ request's `Host` header**.
 `GET /files/{id}/content` also accepts `?t=<token>`. `<img>`, `<audio>` and
 `<video>` cannot attach an `Authorization` header, and the token lives in
 memory rather than in a cookie — without this exception, **none of the images,
-audio or video this instance produces could be displayed inside it.**
+audio or uploaded video this instance holds could be played inside it.**
 
 The cost is that the token appears in access logs. That is why the exception is
 attached to this one route rather than to the default dependency
@@ -159,10 +156,6 @@ price a fraction of the real one.
 | Chat, report, slides | 1k tokens | `creditCost` / `inputCreditCost` |
 | Image | per image | `creditPerImage` (measured tokens per model family × token price) |
 | Audio | per call | `creditPerCall` (`output_cost_per_request`) |
-| Video | **second × (resolution, audio)** | `creditPerSecond` |
-
-Video rates exist in one place, `services/videogen.py:_RATES`, and the
-catalogue re-exports them verbatim, so a quote and a charge cannot diverge.
 
 **Cached prompt tokens are recorded, not discounted.** Providers report the part of a
 prompt they served from their prefix cache under different names
@@ -221,7 +214,7 @@ Migrations live under `alembic/versions/`. The principal tables:
   visit names the reader when they were signed in and records their address
   and browser when they were not; repeat opens inside an hour are one visit
 - `messages.artifact_ids` — what a turn produced, for the turns whose answer is
-  a thing rather than a sentence. The image and audio/video surfaces store the
+  a thing rather than a sentence. The image and audio surfaces store the
   prompt as a user message and an assistant message with an empty body and
   these ids; the transcript renders the picture or the player where the answer
   goes. A chat turn that writes a file records it here too
@@ -237,10 +230,8 @@ Migrations live under `alembic/versions/`. The principal tables:
 - `messages.failure` — how a turn ended when it did not end in an answer.
   `no_answer` sits on the question, `interrupted` on a partial reply, and
   `stopped` on either when **Stop** was pressed
-- `jobs` — video only. Without `provider_job_id`, a restart orphans a
-  half-generated clip
-- `system_settings` — LiteLLM address and master key, backend and tool
-  addresses, model roles, enabled surfaces, OCR, branding, SMTP, signup policy.
+- `system_settings` — KloudLLM gateway address, LiteLLM address and app key, tools gateway
+  and per-tool addresses, model roles, enabled surfaces, OCR, branding, SMTP, signup policy.
   Database values override environment variables
 - `governance` — the one instance-wide policy row: privacy guard and masking,
   internal-material routing, Super Agent, outline model, intent filter,
@@ -354,8 +345,8 @@ sends the error back once, then gives the next self-hosted model one try. What a
 as the user's files in the chat and listed on the step as `outputs` (download chips).
 One sandbox session serves a turn, kept on `ToolContext.sandbox`. The sandbox sits in
 the self-hosted stack with networking off, so with `SANDBOX_IN_BOUNDARY` (on) both tools
-are offered to strict-local turns, and `run_code` then writes on the `strict-local/`
-twin of the code model.
+are offered to strict-local turns, and `run_code` then writes on the strict view of the
+code model (the same `local/` id with its twin fallback off).
 
 **A person's skill opts in the same way.** What the server runs for a skill —
 `stage`/`entry`, `post_check`, `post_judge`, `copy_check`/`copy_kinds`, `tables`,
@@ -528,116 +519,62 @@ back once, and one still over the top loses its dividers and agenda first
 
 ### Revising a finished report or deck
 
-A revision is planned by a model, then carried out by the narrowest edit that does what
-was asked. The rules below are code in `services/revise.py` and `services/deck.py`, so a
-model's retyping cannot move what the person did not name.
+A revision is planned by a model, then carried out by the narrowest edit that does what was
+asked. The rules are code in `services/revise.py` and `services/deck.py`, so a model's retyping
+cannot move what the person did not name.
 
-**Which part is the target.**
+**Which part is the target.** A part the words name exactly (「다음 단계 장을 연표로」) is the
+target whatever the planner guessed (`revise.named_target`, `revise.numbered_target`). A stated
+count against a different current count (「전체를 6장으로 줄여 줘」) is a restructure
+(`revise.count_change`). When every ask names its part, only those parts are rewritten, each told
+its own asks (`revise.section_asks`). 「위험 장을 하나 추가해 줘」 is an `insert`: a blank part is
+slotted in (`place_insert`) and only it is written. A question typed while a question card is
+open is not the card's answer (`sessions._sets_card_aside`).
 
-- When the words name exactly one existing part (「다음 단계 장을 연표로」, "next-steps slide as
-  a timeline"), that part is the target whatever the planner guessed (`revise.named_target`).
-  A shorter name inside a longer part's name counts as a mention of the longer one; a name
-  whose every word sits in one part's name is that part; a part the deck truly lacks is made
-  before the closing slide. Structural asks (add, remove, merge, reorder, a new count) are left
-  to the planner.
-- A stated count against a different current count (「전체를 6장으로 줄여 줘」) is a restructure
-  whatever the planner read it as (`revise.count_change`). The original request's counts are
-  stripped (`revise.without_counts`) and the planner's note loses totals it states
-  (`revise.note_without_totals`) so the note's count is the only one.
-- When every ask of a report edit names its part (by number, name, or wording only some parts
-  state), only those parts are rewritten, each told its own asks (`revise.section_asks`).
-- 「위험 장을 하나 추가해 줘」 ("add a risk slide") is an `insert`: a blank part is slotted in and
-  only it is written (`place_insert` for 「요청 사항 장 앞에」 "before the requests slide";
-  `into_existing_part` when the ask is aimed into an existing part). Other parts stay byte for byte.
-- A question or numbered edit typed while a question card is open is not the card's answer
-  (`sessions._sets_card_aside`).
+**Done by code, not by the model.** A term swap is an exact replacement across every text field
+(`revise.term_swap`); an ask for another shape only (「4장을 번호 목록으로 바꿔줘」,
+`deck.form_only`) is done from the slide's own content (`deck.reshaped`); joining or splitting
+one slide's items is that slide's edit (`deck.joined_items`); a requested summary, a quoted
+rename and a notes-only rewrite are handled by `revise.summary_block`, `revise.requested_title`
+and `revise.notes_only`; a wrong product the model wrote is recomputed (`report.fix_products`);
+a section returned as a one-key JSON object is unwrapped (`report.unwrap_json_prose`).
 
-**Done by code, not by the model.**
+**A restructure keeps what it did not change.** When the skeleton is re-planned, the source
+artifact rides in the pending proposal (`carryFrom`), and every new part whose name survived and
+which the instruction never named gets its words back (`revise.carry_parts`). An outline still
+over the count is fitted by code: dividers and agenda go first, then adjacent content slides
+merge (`deck.fit_count`, `deck.merge_to_count`).
 
-- A term swap (「문서 전체에서 「A」를 「B」로 통일해 줘」) is an exact string replacement across
-  every text field (`revise.term_swap`, `replace_term`).
-- An ask for another shape and nothing else (「4장을 번호 목록으로 바꿔줘」, "make slide 3 a
-  table", `deck.form_only`) is done from the slide's own content (`deck.reshaped`), so no item
-  is rewritten or invented; a shape that does not come leaves the slide as it was and says so.
-  Other layout asks (`deck.requested_layout`: 연표 timeline, 단계 steps, 차트 chart, 큰 숫자
-  big numbers, 표 table) are written with that layout's prompt.
-- Joining or splitting one slide's items (「2장 항목을 하나로 합쳐줘」, 「6장 단계를 두 개로
-  나눠줘」) is that slide's edit (`deck.joined_items`), never a new deck; a slide with nothing
-  to join keeps its version and the reply says so.
-- A requested summary is written as the first part's 「핵심」 callout (`revise.summary_block`);
-  a quoted rename sets the heading as well as the words (`revise.requested_title`); a speaker-
-  notes ask for every slide is a whole-deck pass (`revise.notes_everywhere`) and a notes-only
-  rewrite changes nothing but notes (`revise.notes_only`).
-- A product the model wrote (「470만 원 × 36개월 = 169,200만 원」) is recomputed and a wrong
-  result replaced wherever repeated (`report.fix_products`; plain products with the same scale
-  on both sides only).
-- A section that came back as a one-key JSON object is unwrapped (`report.unwrap_json_prose`);
-  one whose table is a frame of 「(미정)」 ("TBD") cells while the material carries numbers is
-  asked again with the data (`placeholder_heavy`, `_FILL_PROMPT`); a cell the data cannot
-  fill is 「—」, never an invented value.
+**A shortened part is checked against what it had.** A section cut to a sentence count is
+checked for that count and for its figures and names (`revise.shortening_faults`), sent back to
+the writer once, and what still misses is said in the reply. Figures are compared as numbers with
+their unit (`deck.figures_in`, `deck.amounts_in`); a figure or date neither the section nor the
+material states is a fault (`revise.added_facts`); facts and caveats a cut dropped are named and
+restored once (`revise.lost_facts`, `revise._with_caveats`); after a cut to fewer slides, the
+figures, charts and tables shown nowhere any more are said (`deck.lost_across`,
+`deck.lost_blocks`). A result that drifts into another section is sent back once, then kept as it
+was (`revise.drift_faults`).
 
-**A restructure keeps what it did not change.** When the skeleton is re-planned (「6장으로
-줄여」), the source artifact's id rides in the pending proposal (`carryFrom`) and, after the
-rewrite, every new part whose name survived and which the instruction never named gets its
-words back from the old part (`revise.carry_parts`): same position, new id and accent, old
-content. "Named" is judged against the restructure instruction (`carryNote`), not the merged
-request. A restructure asks no questions and shows no outline card (the open document is the
-material). An outline still over the count after its size retry is fitted by code: dividers
-and agenda go, then adjacent content slides merge into one 「A · B」 slide
-(`deck.merge_to_count`). A table slide that repeats an earlier slide's rows is written as
-points (`deck.repeats_table`).
+**A figure plan on request.** When the request asked for a structure or flow diagram and the
+figure planner proposed nothing, it is asked once more (`diagrams.asks_for_diagrams`).
 
-**A shortened part is checked against what it had.** A section cut to a sentence count
-(「2절을 두 문장으로 줄여줘」) is checked for that count and for the section's figures and
-names (`revise.shortening_faults`), sent back to the writer once with the reason, and
-what still misses is said in the reply. Related rules:
+### Web reports and web slides
 
-- The writer sees the section's own current text; a line to the person about the rewrite is
-  dropped (`revise.without_preamble`); a result that reads as another section or points at a
-  table or figure it lacks is sent back once, then kept as it was (`revise.drift_faults`).
-- Only prose sentences are counted (not tables, captions or list rows), and a sentence
-  restating the ask is dropped first (`revise.without_ask_echo`). A count still off after the
-  retry is met by code at clause joints (`revise.fit_count`); a retry that misses a count the
-  first version met does not replace it (`revise.better_shortening`).
-- Figures are compared as numbers with their unit or counter (`deck.figures_in`: 「3분기」 not
-  「3분」; money as won via `deck.amounts_in`, 「38.5억」 = 「3,850,000,000원」; a number written
-  another way still counts as shown, `deck.figure_kept`). A figure or date neither the section
-  nor the material states is a fault (`revise.added_facts`, `revise.without_added_dates`).
-- Facts a cut dropped are named and sent back once: figures, names, days named without a date,
-  things said to be done (`revise.lost_facts`), and the caveat on a figure or name
-  (「확정 아님」, 「추정」, 「(확인 필요)」, `revise._with_caveats`), which is restored where the
-  figure survives without it. After a cut to fewer slides, the figures, charts and tables shown
-  nowhere any more are said (`deck.lost_across`, `deck.lost_blocks`), the deck's ask
-  (승인, 결재, approval) is kept (`revise.keep_ask`), summary order is kept
-  (`revise.keep_order`), marks on figures carry over (`revise.carry_marks`), and inline pictures
-  and a mermaid figure the writer was not shown are put back (`revise.keep_pictures`,
-  `revise.keep_figure`, unless the person asked for it to go).
-- A figure the request states that the deck left out goes beside the metric or item it belongs
-  to, and one given in parentheses is restated with the term it qualifies
-  (`deck.restate_missing_facts`).
-
-**A figure plan on request.** When the request itself asked for a structure or flow diagram
-(구조도, 흐름도) and the figure planner proposed nothing, it is asked once more
-(`diagrams.asks_for_diagrams`); an empty plan on a request that never mentioned diagrams
-stands.
-### Web reports and web slides made earlier
-
-Documents are files now: there is no web report or web slides editor. A web report or deck
-made before opens as its file (`POST /artifacts/{id}/as-file`, `WebDocumentAsFile`): the report
-through `report_office.write` as an HWP file, the deck through the `.pptx` export as a
-PowerPoint file, a new artifact in the same conversation and project that becomes the
-conversation's document; the web document records it (`convertedTo`) and is answered with the
-same file again. The read-only slide drawing (`components/slides/SlideView.tsx`: `SlideView`,
-`PresentStage`) stays for gallery thumbnails, shared decks and HTML slide presentations.
+Documents are files; a web report or deck has no editor of its own. It opens as its file
+(`POST /artifacts/{id}/as-file`, `WebDocumentAsFile`): the report through `report_office.write`
+as an HWP file, the deck through the `.pptx` export as a PowerPoint file. The file is a new
+artifact in the same conversation and project and becomes the conversation's document; the web
+document records it (`convertedTo`) and is answered with the same file on later calls. The
+read-only slide drawing (`components/slides/SlideView.tsx`: `SlideView`, `PresentStage`) serves
+gallery thumbnails, shared decks and HTML slide presentations.
 
 ### Templates
 
-A template is a document or deck structure the model writes into; a theme (below) is
-its look. New conversations, agents and projects take no template: structure comes
-from the request (§ Structural patterns) and the look from a form file or design
-brief (§ Form files, § Design briefs). Templates remain for artifacts and conversations that
-already hold one, which keep rendering and exporting in it. A person's own templates
-can be read, deleted and turned into agents (`POST /user-templates/{id}/to-agent`);
+A template is a document or deck structure the model writes into. New conversations,
+agents and projects pick none: structure comes from the request (§ Structural patterns) and
+the look from a form file or design brief (§ Form files, § Design briefs). Artifacts and
+conversations that hold a template keep rendering and exporting in it. A person's own
+templates can be read, deleted and turned into agents (`POST /user-templates/{id}/to-agent`);
 creating or changing one answers 410 (`templates_retired`).
 
 Shipped templates live in the API image under `app/design_templates/<id>/`: a
@@ -706,7 +643,7 @@ Image-model pictures are proposed on the outline card only for illustration or r
 objects, never for structure or numbers, and a deck's structure slide is moved off
 layouts the figure planner cannot draw on (`deck.structure_as_drawable`). When an
 image model inside the data boundary is open to the account (`dataBoundary:
-self_hosted`, such as `strict-local/z-image-turbo`), the outline card proposes no
+self_hosted`, such as `local/z-image-turbo`), the outline card proposes no
 pictures. Instead, when the request asks for pictures (「삽화를 곁들여」, 「사진도 넣어」;
 `illustrations.wanted`), the document plans up to two on its written parts after its
 diagrams (`services/illustrations.py`; none is a fine answer) and draws them with
@@ -756,7 +693,7 @@ every style block, which carries it into the document editor's shadow root.
 editorial's. `test_a_template_has_a_face.py` checks that every `var(--x)` a seed uses
 is declared, since an undeclared custom property fails silently.
 
-Stored documents and conversations may name an id the catalogue no longer offers.
+Stored documents and conversations may name an id the catalogue does not offer.
 `design_templates.RETIRED` lists document ids drawn in `_document` alone with its
 `template.docx` (`design_templates.rendering`), so they keep opening, taking pictures
 and exporting; `RETIRED_KEPT` lists ids drawn in their own design but not choosable;
@@ -881,7 +818,7 @@ check that overrides the writer pays only when the writer is weaker than the che
 Each mechanism therefore decides its behaviour by the **model group** of the model
 that actually wrote (`model_tier.group`, `Request.group`):
 
-- **self-hosted**: `local/…` and `strict-local/…` (27B, flash). The evaluation switch
+- **self-hosted**: `local/…` (27B, flash). The evaluation switch
   `KCHAT_LIGHT_WRITERS` (comma-separated model names treated as strong) changes their
   prompt, not their group.
 - **strong external**: `model_tier.STRONG_MODELS` (`model_tier.strong`), which also
@@ -922,7 +859,7 @@ writer. "Same" means the same as the column to its left.
 | Work notes and check reports (`internal_words.strip_work_notes`) | stripped, including untagged English plan paragraphs and check-report sentences | same | same |
 | Mixed script in a chat answer (`hangul.repair_mixed_script`) | on (Cyrillic and kana inside Korean words; runs of other scripts the material does not use taken out) | on | on |
 | Chinese or another script in a Korean report section (`report_stages._korean_again`, `hangul.chinese_slips`, `hangul.foreign_slips`) | each prose paragraph with ideographs or a foreign-script run the request, files and pages lack goes back to the writer once as that paragraph alone; the answer stands only with no slip left, else the Hanja are read in Hangul (`hangul.read_back`) and the run is taken out (`hangul.drop_foreign_runs`) | same | same |
-| Odd Korean words in a report section or deck draft (`word_fix`) | the judge model (its `strict-local/` twin on a strict-local turn) lists `{from, to}` pairs for wrong words, misspellings and English or Chinese fused into Korean; code swaps a pair only where it stands verbatim outside code, links and figure markers, and refuses one touching a digit, citation, Markdown mark, acronym, name, negation or a word of the request or material; any failure keeps the text | off | off |
+| Odd Korean words in a report section or deck draft (`word_fix`) | the judge model (its strict view on a strict-local turn) lists `{from, to}` pairs for wrong words, misspellings and English or Chinese fused into Korean; code swaps a pair only where it stands verbatim outside code, links and figure markers, and refuses one touching a digit, citation, Markdown mark, acronym, name, negation or a word of the request or material; any failure keeps the text | off | off |
 | Calculation time limit (`calc.DEADLINE`, `Calc.run`) | 240 s; a finished run is handed over unchecked; after any run short of a checked one, code gives 「(추정)」 to each worked amount that is neither the material's nor code's (`report_stages._figures_marked`, `units.label_estimates`) | same | same |
 | Written sums and chains (`units.fix_written_sums`, `fix_table_totals`, `fix_written_arithmetic`) | recomputed from the answer's own figures: 「A + B = C」, a sum after its listed amounts, a table's total row over plain rows of one unit, a wrong step of a chain and the steps after it; marked 「(확인 필요)」 not rewritten: a result a tool printed, a total over subtotals, a sum off by 1000× or more | same | same |
 | Figures code finds off but cannot settle (`units.mark_slipped_formulas`, `mark_scaled_restatements`, `mark_profit_contradictions`) | marked where they stand, never rewritten | same | same |
@@ -1000,7 +937,7 @@ such as `search`, `fixed_outline` and `draws`. Every name is from a closed list 
 code ships, so a person who sets the same values as a shipped template gets the same
 run. `tests/test_pipelines.py` holds every shipped format to its expected pre-pass
 steps, check families, stages and options. Runs stored under a pipeline name without a
-file of its own still open (`registry.LEGACY`).
+file of their own open through `registry.LEGACY`.
 
 **The bundle** (`Bundle`) has narrow, typed parts: `request` (what the turn was asked,
 never written), `spec` (format and genre), `material` (each `Part` with its origin:
@@ -1045,7 +982,7 @@ the restart.
 
 **The gap card is a stage.** `pre` ends with `gap-card`, which raises `Wait`: the run
 is kept as `waiting`, the card's questions (fact, label, why, placeholder) ride on the
-pending turn with its run id, and the answer (or **Go with what arrived**, which leaves
+pending turn with its run id, and the answer (or **Continue with what I have**, which leaves
 each fact its bracket blank) closes it; the writing pass that follows names it as its
 parent.
 
@@ -1084,14 +1021,14 @@ an acceptance run against a scripted model; rebuild only when a change in behavi
 meant, and say so.
 
 **Composed pipelines** (`app/pipeline/compose.py`, `app/routers/user_pipelines.py`).
-The shipped files stay locked. An agent's process › **Set it up yourself (advanced)**
+The shipped files stay locked. An agent's process › **Custom (advanced)**
 edits a `user_pipelines` row: a list of at most twelve coarse **steps** `{id, kind,
 ref, settings}`:
 
 | kind | ref / settings | needs | leaves |
 |---|---|---|---|
 | `agent` | an agent the person may run (own or organisation's), `instruction` | none | a document (report agent) or an answer (chat agent) |
-| `skill` | a calculation run by code (`date-calc`, `quote-calc`: the pre-pass steps; `quote-calc` is the server's own module `services/quote_engine.py`, no longer a catalogue skill) | none | material |
+| `skill` | a calculation run by code (`date-calc`; `quote-calc`, the server's `services/quote_engine.py`) | none | material |
 | `check` | `grounding-check` (document or answer), `copy-check` (answer) | a product | findings, repaired once |
 | `review` | `model` (one the person may use), `repair`, `focus` | a product | findings in the grounding check's shape |
 | `human` | `gaps` (the question card) · `outline` (approval; just before a document agent) | a later agent | answers · an approved plan |
@@ -1114,7 +1051,7 @@ takes `no`, an AI reply naming no branch the last branch, and the record says so
 
 `compose.validate` holds the order to these contracts before every save and on
 `POST /user-pipelines/validate` (the editor's live messages), one Korean line per
-problem (「1번 검사(근거 대조): 앞 단계에서 만든 문서나 답이 있어야 합니다.」), plus
+problem (「1번 검사(근거 대조): 앞 단계에서 만든 문서나 답변이 필요합니다. …」), plus
 warnings (a card before an agent with no facts to ask is skipped). The **recursion
 guard** refuses an agent step whose agent is bound to this pipeline, directly or
 through the pipelines its agents are bound to. The last agent decides the surface:
@@ -1153,7 +1090,7 @@ built from the records' labels only, never the text a step read.
 **Canvas.** The web edits an agent's custom order as a graph at
 `/customize/agents/{id}/chain` (`pages/customize/ChainPage.tsx`, `@xyflow/react`): tabs
 편집 (the canvas), 실행 기록 (the two run reads above, read once per run and again on
-새로 고침) and 목록으로 보기 (the list editor, read-only once there are branches).
+새로 고침) and 목록 보기 (the list editor, read-only once there are branches).
 `lib/pipelineGraph.ts` turns canvas lines into `stages` + `edges`: the step the start
 node leads to is stored first, the rest in reading order (branches in their order), and
 `edges` is `null` when the lines only repeat that order; a step (or a condition branch)
@@ -1398,7 +1335,7 @@ References, Review, View); `DocxPanel` mounts it with `mountDocxEditor` and is
 loaded with `React.lazy`, so the editor and its stylesheet are a chunk of their
 own fetched when a Word document opens. Its PDF exporter is not used: it embeds
 only fonts the document carries or the computer lends through Local Font Access,
-so Korean text came out as 「?」; File > Export and Print open the print dialog
+so Korean text would print as 「?」; File > Export and Print open the print dialog
 instead, and since the app tree is not printed (`index.css`), `DocxPanel` copies
 the pages the editor laid out for print into `body > [data-print-docx]` on
 `beforeprint` and drops them on `afterprint`. It runs under the app's CSP as it
@@ -1409,67 +1346,26 @@ header's 저장. `open-docx-editor/fonts.css` gives the metric stand-ins for
 Calibri, Cambria, Arial, Times New Roman and Courier New (latin and latin-ext
 woff2, fetched by `unicode-range` only when used).
 
-**The editor patch.** open-docx-editor ships with a patch of our own,
-`apps/web/patches/open-docx-editor+0.7.6.patch` (the package's
-MIT notice stays in `node_modules/open-docx-editor/LICENSE`). `npm ci` applies it
-through patch-package (the `postinstall` script, `--error-on-fail`), so it is in
-place for local development, the web image (`Dockerfile` copies `patches/` before
-`npm ci`) and CI; `src/components/docx/odxKorean.test.ts` fails when the patched
-source lacks its `kloudchat-odx-patch` marker. The app imports the package's
-`src/` (its `dist/` bundle is not used and is not patched). A new
-version needs the patch re-made: edit `node_modules/open-docx-editor`, then
-`npx patch-package open-docx-editor`. What it changes:
+**The editor patch.** `apps/web/patches/open-docx-editor+0.7.6.patch` is applied by
+patch-package on `npm ci` (`postinstall`, `--error-on-fail`), so local development, the web
+image and CI all run it; `src/components/docx/odxKorean.test.ts` fails when the patched source
+lacks its `kloudchat-odx-patch` marker. The app imports the package's `src/`, not its `dist/`.
+A new version needs the patch re-made (edit `node_modules/open-docx-editor`, then
+`npx patch-package open-docx-editor`). The patch adds:
 
-- **East Asian fonts.** A run's `w:eastAsia` font (or `w:eastAsiaTheme`, the
-  theme's `a:ea` or, when that is empty, its `a:font` for the script of the
-  document's East Asian language: `w:themeFontLang`, else the defaults'
-  `w:lang`) is read in runs, styles and document defaults. It is drawn first,
-  under the alias `odx-ea:<name>`, a FontFace limited to Hangul, kana and Han
-  (`EA_RANGE`), so Hangul takes the East Asian font and Latin text skips it to
-  the run's ascii font, as in Word. The CSS is two custom properties,
-  `--odx-fea` (East Asian list) and `--odx-fa` (the run's own), so each level
-  of styles can set either. The alias is the installed font (`local()`) unless
-  the app adds faces for it; `odx-ea-sans` / `odx-ea-serif` follow it.
-- **Home > Font** merges the choice into the run's `w:rFonts`
-  (`mergeRFonts`): a Korean font sets ascii, hAnsi and eastAsia with
-  `w:hint="eastAsia"`, as Korean Word does; a Latin font sets ascii, hAnsi and
-  cs and keeps the East Asian font; an `rFonts` kept raw (a theme font, an
-  East-Asian-only one) is folded in, theme references dropped where a font is
-  now named (they outrank it in Word and LibreOffice). A run is written with
-  one `w:rFonts`. The font list starts with 맑은 고딕, 나눔고딕, 나눔명조, 바탕,
-  돋움, 굴림, 궁서, 함초롬바탕, 함초롬돋움 and Pretendard; at Hangul the box shows
-  the East Asian font.
-- **Korean documents** (Hangul text in a document whose East Asian language
-  is ko-KR, or text that is mostly Hangul; `DocxSession.korean`) get the class
-  `odx-ko`: lines break between words (`word-break: keep-all`, a word longer
-  than the line still breaks), `w:wordWrap="0"` breaks anywhere, and Hangul
-  beside Latin letters or digits gets Word's extra space (`text-autospace`,
-  turned off by `w:autoSpaceDE` / `w:autoSpaceDN`). A line is as tall as the
-  taller of the run's font and its East Asian font. The editor measures the
-  laid-out text, so pages and print follow. Other documents lay out as before.
-- **Line heights** of Korean fonts: 맑은 고딕 1.3301 em (its hhea ascent and
-  descent, 2229 + 495 of 2048, the value published with Word layout
-  measurements), Nanum Gothic, Nanum Myeongjo and Nanum Barun Gothic 1.15 and
-  Noto Sans KR 1.448 (read from the font files). 굴림, 돋움, 바탕 and 궁서 are
-  measured in the browser (the installed font or its stand-in): we have no
-  published values for them.
-- **Whole-word find**, Format Painter's word and a comment's word use Unicode
-  letters (`\p{L}`), so 어절 count as words.
-- **Words of the UI.** `mountDocxEditor(el, { locale, labels })`: the ribbon,
-  menus, find bar, dialogs, margin comments and screen-reader messages go
-  through `t()` (`editor/i18n.js`, built-in Korean in `editor/locales/ko.js`,
-  in Korean Word's terms). `DocxPanel` passes the app's language when the
-  editor mounts.
+- **East Asian fonts.** A run's `w:eastAsia` font (or theme font) is drawn first under the
+  alias `odx-ea:<name>`, a FontFace limited to Hangul, kana and Han, so Hangul takes the East
+  Asian font and Latin text the run's ascii font, as in Word. **Home > Font** merges the choice
+  into one `w:rFonts` as Korean Word does.
+- **Korean layout** (`DocxSession.korean`, class `odx-ko`): word-level line breaks, Word's
+  Hangul–Latin autospacing, and line heights from the Korean fonts' metrics.
+- **Unicode words** for whole-word find, Format Painter and comments (`\p{L}`).
+- **Korean UI words** through `mountDocxEditor(el, { locale, labels })`
+  (`editor/locales/ko.js`).
 
-`components/docx/koreanFonts.ts` gives Korean font names their stand-ins: serif
-names (바탕, 궁서, 함초롬바탕, 나눔명조, 본명조…) the app's Nanum Myeongjo, sans
-names (맑은 고딕, 굴림, 돋움, 함초롬돋움, 나눔고딕…) Nanum Gothic
-(`@fontsource/nanum-gothic`, OFL, imported by `DocxPanel`). Each name gets
-copies of the stand-in's `@font-face` rules with the installed font first
-(`local()` by its Korean and English names), so a computer with 바탕 or 맑은 고딕
-uses the real font, and an `odx-ea:<name>` copy limited to Hangul, kana and
-Han. A name's faces are added the first time the editor draws it
-(`setFontProvider`); each name has some 180 faces and a document uses a few.
+`components/docx/koreanFonts.ts` maps Korean font names to stand-ins (serif names to Nanum
+Myeongjo, sans names to Nanum Gothic), with the installed font tried first through `local()`;
+a name's faces are added the first time the editor draws it (`setFontProvider`).
 The HWP and Word panels are `components/office/OfficePanel.tsx` (`useOfficeDocument` holds the
 load, save, 409, reload-on-new-version and ask-before-send logic) around their
 editor, in the chrome every document panel shares (`components/document/DocumentChrome.tsx`); on a phone the Word editor is read only, without its ribbon.
@@ -1477,9 +1373,8 @@ editor, in the chrome every document panel shares (`components/document/Document
 ### Reports written as HWP or Word files
 
 Documents are files: a report is an HWP file unless Word is picked or named, and a deck is
-a PowerPoint file. The web report and web deck are kept only for conversations that already
-have one and for callers that ask for `web` by name (`sessions._report_output`,
-`sessions._deck_output`). A deck is written by the deck pipeline as before and stored at save
+a PowerPoint file (`sessions._report_output`; `web` by name gives the
+web document, § Web reports and web slides). A deck is written by the deck pipeline and stored at save
 as a `.pptx` (`sessions._store_office_deck`: `deck_export.to_pptx` on the slides template, or
 `pptx_doc.on_form` on the conversation's PowerPoint form); its later turns run as the office
 chat with the PowerPoint tools, as a report's do with the HWP and Word tools.
@@ -1500,18 +1395,14 @@ chat that already has an office document open stay with the editor beside the ch
 its `hwp_write`/`docx_write`. On the report screen any request naming a file is written as
 that file.
 
-Picking the file. The formats belong to the surfaces. With 보고서 chosen, a 형식 chip in the prompt box (beside where the
-picture options sit for 이미지) offers 웹 보고서 (the default), 한글 and Word; with 슬라이드,
-웹 슬라이드 and PowerPoint (`Composer` `OutputOptions`). The chip shows the file the typed
-request names (`Composer` reports `reportFileKind`, or
-`NAMES_PPTX` for a deck) until one is picked, and a pick wins: the report request carries
-it as `outputFormat` (`SendMessage.output_format`: `web`, `hwp`, `docx`), and
-`sessions._report_output` prefers it to the request's words. The decided file is kept on the
-waiting card (`pending.output`), so the approval that writes the outline writes that file
-and the browser opens no HTML draft for it. PowerPoint on the slides screen is the PowerPoint
-tool path, not the deck pipeline: the request goes to a chat that opens with a blank
-deck in the editor (`createDocument`), where the `pptx_*` tools write it. With a file picked, a
-「빈 문서로 시작」 chip beside it opens it blank in its editor beside a chat without a prompt.
+Picking the file. With 보고서 chosen, a 형식 chip in the prompt box offers 한글 (the default)
+and Word; with 슬라이드 it shows PowerPoint (`Composer` `OutputOptions`). The chip shows the
+file the typed request names (`reportFileKind`) until one is picked, and a pick wins: the
+request carries it as `outputFormat` (`SendMessage.output_format`), which
+`sessions._report_output` prefers to the request's words. The decided file is kept on the
+waiting card (`pending.output`), so the approval that writes the outline writes that file. A
+「빈 문서로 시작」 chip beside it opens a blank file in its editor beside a chat without a
+prompt (`createDocument`).
 
 Nothing new is stored on the session row: `_send_message` passes the format
 (`office`) into `_run_report` and the pass's `Request.turn`, and `report-save`
@@ -1567,10 +1458,9 @@ A `pptx` artifact is a third office kind on the same layer (`office_doc`,
 `office_docs` routes, `tools/office.py`), for a deck that has to stay a
 PowerPoint file: an uploaded `.pptx`, a company template, or a request that
 names PowerPoint (「PowerPoint로」, 「pptx 파일」, 「파워포인트」, 「PPT 파일로」).
-A bare 「PPT 만들어 줘」 or 「발표 자료」 is any deck and still goes to the
-slides surface (the `deck` kind, whose own export is `.pptx` too): the web
-composer keeps a request on the chat only when `NAMES_PPTX`
-(`lib/documentRequest.ts`) matches, mirroring the server's `_ASKS_PPTX`.
+A bare 「PPT 만들어 줘」 or 「발표 자료」 goes to the slides surface; the chat
+keeps a request only when `NAMES_PPTX` (`lib/documentRequest.ts`) matches,
+mirroring the server's `_ASKS_PPTX`.
 
 `services/pptx_edit.py` reads and edits the file with python-pptx (MIT) and
 lxml. Ids are slides `s1…` and, per slide, the shapes worth naming in drawing
@@ -1603,17 +1493,17 @@ whose `add_slide` keeps its look. A blank deck (`pptx_edit.blank_deck`) is
 python-pptx's default template stretched from 4:3 to 16:9 (masters and layouts
 too) with 맑은 고딕 as the theme's East Asian font. A legacy `.ppt` is refused.
 
-Written decks (`deck_export.to_pptx`, for `pptx_write` and the web slides' download)
+Written decks (`deck_export.to_pptx`: decks stored as files, `pptx_write`, a web deck's download)
 use real bullets: `a:buChar` in the accent (`a:buClr`) with a hanging indent
 (`marL` and a negative `indent`, `pptx_edit.set_bullet`), the item's own run in
 the body colour; a line break inside an item is `a:br`, never a raw newline in a
 run (the editor would split it into a paragraph that borrows the bullet's
 style); the corner page number is a `slidenum` field, renumbered on every save.
 Text a pattern layout cannot fit is written whole and shrunk (`a:normAutofit`);
-only the PDF draws an ellipsis. Older decks are healed as they are read (`pptx_edit.healed`: on load for the agent's
+only the PDF draws an ellipsis. Decks are healed as they are read (`pptx_edit.healed`: on load for the agent's
 edits and when the editor fetches the file): a lone marker run with `buNone` becomes a real
 bullet, newlines in runs become breaks, a static corner number becomes the field.
-`pptx_doc.deck` takes design tokens and an optional slides template like the web slides' export
+`pptx_doc.deck` takes design tokens and an optional slides template
 (`pptx_doc.project_look` finds them from the conversation's agent or project).
 
 The editor is pptx-react-viewer (crv, Apache-2.0, pinned to 4.74.0, with
@@ -1631,26 +1521,13 @@ element already there; a new table's header row is 「항목 1…」 in Korean.
 `PptxPanel` is loaded with `React.lazy`: crv and its dependencies are a chunk of
 several MB fetched when a deck opens, never part of the main bundle.
 
-The `kchat-crv-patches` Vite plugin changes crv at build time, node_modules
-untouched: `useViewerBuildingBlocks()` hands out neither the notes writer its own
-viewer uses nor a way to clear its unsaved flag after a save, so both are added
-to its result (`updateNotes`, `markClean`); and crv's stylesheet sets its theme
-variables (`--font-sans`, `--color-accent`, …) on `:root`, where they would
-replace the app's own once a deck opens, so they are set on the editor's own
-elements instead. A new crv version that moves either spot fails the build
-(`tests/vite-config.test.mjs`). `mtx-decompressor` (MPL-2.0; unpacks fonts
-embedded as MTX/EOT in old decks) is aliased to a stub that returns nothing, so
-no MPL code ships; such a font falls back to the deck's other fonts. crv's
-inline editor shows text that was typed and then formatted twice (「수정됨
-수정됨」): when its DOM text differs from the model's at a format change, the
-chrome mounts the canvas anew in the same render and puts the selection back; a
-format pressed while a Korean syllable is being composed waits for the
-composition to end and applies to the composed syllables; a caret formats the
-word it stands in. It runs under the app's CSP as it is (no eval, no WebAssembly,
-no outside requests: Google Fonts and linked content are off). Korean labels are
-the app's i18n; crv's own few canvas words get Korean through
-`PptxI18nProvider`. On a phone the deck is read only, its thumbnails a row under
-the slide.
+The `kchat-crv-patches` Vite plugin changes crv at build time, node_modules untouched: it
+adds `updateNotes` and `markClean` to `useViewerBuildingBlocks()`, and moves crv's theme
+variables off `:root` onto the editor's own elements so they do not replace the app's. A crv
+version that moves either spot fails the build (`tests/vite-config.test.mjs`).
+`mtx-decompressor` (MPL-2.0) is aliased to a stub, so no MPL code ships; a font embedded as
+MTX/EOT falls back to the deck's other fonts. It runs under the app's CSP as it is (no eval,
+no WebAssembly, no outside requests). On a phone the deck is read only.
 
 ### Form files (양식)
 
@@ -1710,7 +1587,7 @@ material that is read. It decides the look of PowerPoint, Word and HWPX output.
   with the way to HWPX without a model call (`form_files.hwp_refusal`).
 - **The mark.** `services/form_marks.py` writes what was followed (form, source, layouts used,
   stand-ins) into the file's custom properties (an HWPX: the entry `KloudChat/form.json`); `pptx_doc.describe` puts it on the artifact,
-  and the answer's card shows 「양식을 따름」 from it.
+  and the answer's card shows 「양식 적용됨」 from it.
 
 ### Structural patterns
 
@@ -1733,7 +1610,6 @@ Structure comes from the request, not from a picked template (`services/patterns
   (`patterns.step`, 「구조: … 패턴」) and the deck's `data.pattern` name both. With no template
   picked, the purpose's note reaches the deck planner (and the office chat writing a PowerPoint
   deck); its questions join the pre-writing card. A form file still decides the look.
-
 
 ### Office files in the file box
 
@@ -1766,8 +1642,8 @@ and names `POST /artifacts/hwp` with `fileId`.
 
 ### Chat edits of the document open beside the chat
 
-All five document formats (웹 보고서, 한글, Word, 웹 슬라이드, PowerPoint) take chat edits
-the same way.
+Every document kind (한글, Word, PowerPoint, and existing web reports and web decks) takes
+chat edits the same way.
 
 **Which document.** Every turn carries the document open in the panel,
 `SendMessage.openArtifact` `{id, version}` (`useStore.openTarget`; a local draft is not
@@ -1816,32 +1692,14 @@ done (charts, text boxes, footnotes, a table of contents). After the turn
 `office_claims.note` holds the reply to what the tools saved: a claimed change with no
 saved version, or a claimed failure with one, gets a sentence saying what is so.
 
-**Web report and web deck edits** work like the office files. A report or slides
-conversation with a finished document runs an edit turn as its chat
-(`_web_edit_target`) with `report_read`/`report_edit` or `deck_read`/`deck_edit`
-(`tools/web_doc.py`, ops in `web_doc_edit.py`): the outline numbers sections and slides in
-order, and the ops change only what they name. A report takes span replacement, blank
-filling, one section rewritten, sections renamed, added, deleted or moved, Markdown table
-cells, rows and columns, the title, the head fields and the theme. A deck takes the same plus a
-slide's title, subtitle, body or speaker notes alone (a notes request changes only
-`slides[i].notes`), its list items, a real table, slide duplication and its design
-(`design.visualStyle`, `accent`, `font`, the slides surface's own fields). The tool saves
-from the version it read, as a hand save does. The writers keep what is not an edit in
-place: a new document, a new structure or a whole rewrite asked in so many words, an undo,
-a file hand-over, an answer to a waiting card. A shortening (「절반으로」, 「줄여」) that would
-drop a part's table or list whole, or cut far more than the share asked, is refused in both
-paths (`revise.shortening_loss`). Counts asked are held: 「5장 정도」 aims at 5, and a reply
-says when the slides or sections written differ from the count asked
-(`deck.count_note`, `save_stages.section_count_note`).
-
-**Web report and web deck revisions by the writers** run the `revise` flow on the loaded
-parts. By hand, with no model: a part moved (「위험 요인 장을 3번 장 뒤로」, `revise.part_move`;
-numbers name parts as titles do), two swapped, a theme colour (`revise.theme_accent`
-→ `design.accent`), the head fields 작성일·작성 부서·작성자 (`revise.title_block_fields`
-→ `titleBlock`). A question about the document or the conversation is answered from
-them (`revise_stages.answer_about`), not refused. A part the edit was not asked to
-touch that a rewrite left without figures it stated is put back as it was
-(`save_stages.keep_untouched`), unless the new figures are the ones the person typed.
+**Web report and web deck edits** work like the office files: an edit turn in a conversation
+with a finished web document runs as chat (`_web_edit_target`) with `report_read`/`report_edit`
+or `deck_read`/`deck_edit` (`tools/web_doc.py`, ops in `web_doc_edit.py`), saving from the
+version it read. A new document, a new structure or whole rewrite asked in so many words, an
+undo, a file hand-over and an answer to a waiting card go to the writers' `revise` flow instead,
+which also moves parts, swaps a theme colour and sets head fields by code
+(`revise.part_move`, `revise.theme_accent`, `revise.title_block_fields`). A shortening that would
+drop a part's table or list whole is refused in both paths (`revise.shortening_loss`).
 
 **What the person set holds.** Standing rules from the conversation
 (`context.standing_rules`: 「앞으로 …」 directives over every user turn, and the running
@@ -1868,7 +1726,7 @@ document's guard (its unsaved state, a fresh read of it, the question, a plain
 save). Closing the panel or opening another artifact (`openArtifact`), a new
 conversation from the chat (`newSession`), another page (`UnsavedLinkGuard`,
 a `useBlocker` on a data router whose one catch-all route renders `<Routes>`; it covers links, router moves and browser Back, and after the office
-question asks 머물기 / 버리고 옮기기 for any other unsaved form, so one move asks
+question asks 계속 편집 / 버리고 이동 for any other unsaved form, so one move asks
 each once), the new-version bar's reload and the automatic reload after
 a deploy's missing chunk (`vite:preloadError` in `main.tsx`) all ask first:
 저장, 버리기 or 취소, and the move waits for the answer. A tab close or reload
@@ -1980,7 +1838,7 @@ sign-in screen.
 
 ### Publishing agents
 
-An agent can be published as a chatbot (**Published chatbots**: `routers/publications.py`,
+An agent can be published as a chatbot (**Shared chatbots**: `routers/publications.py`,
 `services/publishing.py`, the owner's screen at `/customize/publications/:id`, the
 members' list at `/bots`). A bot opens to the members of this instance as soon as it is
 published. Opening it to people without an account — by link (`link`) or listed on the
@@ -1991,9 +1849,13 @@ waits for the same review while the approved one keeps answering.
 **A bot answers as its owner.** A visitor's conversation is a `sessions` row owned by the
 publisher and marked with the publication, and the ordinary turn runs it, so credits,
 policy, masking and retention are the owner's. The turn is constrained on the session
-rather than on the caller: the model is a strict-local one fixed with the version (refused
-when none exists); the agent is the version's hidden copy (`Agent.snapshot_of`) with its
-knowledge text; the tools are **Search knowledge** and **Calculate** only, and none of the owner's memories,
+rather than on the caller: the model is an own `local/` one fixed with the version (refused
+when none exists), and whether it may hand over to its twin when saturated is the ordinary
+privacy decision: the bot's knowledge counts as internal material (kept inside under
+`internal_data_strict_local`), a local-only conversation stays inside, and with nobody to
+ask, personal data in a question goes to the strict view of the same model, else is masked
+(`_resolve_privacy(unattended=True)`); the agent is the version's hidden copy (`Agent.snapshot_of`) with its
+knowledge text; the tools are **Search knowledge** and **Calculation** only, and none of the owner's memories,
 personalisation, projects, connectors, skills or other files reach the turn. Limits apply
 per visitor, per address, per bot and per day, plus the owner's daily credit cap and a
 concurrency cap per bot and across the instance, with a short queue before 429. A visitor
@@ -2094,8 +1956,8 @@ slug), so seeded copies count as installed.
 There are no built-in agents. Each piece of work a shipped agent file describes is an admin-owned
 shared skill (`app/skills/<key>/`, seeded and followed like every package), which a person
 switches on in a conversation or builds into an agent of their own. Five skill fields carry
-what an agent would — the same ones a person sets in the skill form (**Server checks**,
-서버가 돌리는 점검) or an uploaded SKILL.md, stored on `skills.server_fields` and validated in
+what an agent would — the same ones a person sets in the skill form (**Automatic checks and scripts**,
+자동 점검 및 스크립트) or an uploaded SKILL.md, stored on `skills.server_fields` and validated in
 `skill_specs`:
 
 | field | what it brings to a turn the skill is on | an agent's equivalent |
@@ -2158,21 +2020,12 @@ steps, and its pre-pass, checks and code calculation join the turn through `skil
 hand-picked tool skill without such a process is refused (`skill_tools_unavailable`), and the
 composer greys it out with the same rule (`lib/serverSkills.ts`).
 
-| withdrawn agent | skill (`app/skills/`) | template | checks | own questions / settings | to rebuild the agent |
-|---|---|---|---|---|---|
-| minutes `minutes` | meeting minutes `minutes-writing` (report) | `doc-minutes` | gap-check, grounding-check, generic-language-killer | — (the template's: meeting date, attendees, due dates; date pre-pass from the meeting date) | keep on `minutes-writing` · theme document serif · screen Report |
-| compare and decide `comparison-report` | compare-and-decide report `option-comparison` (report) | `doc-comparison` | same | — (the template's: prices, must-haves; cost and score pre-pass) | keep on `option-comparison` |
-| bullet-style briefing `gaejo-report` | bullet-style briefing `gaejo-briefing` (report) | `doc-gaejo-report` | same | — (the template's: addressee, reporter; fixed outline, one page) | keep on `gaejo-briefing` · theme document serif |
-| official letter and draft `document` (draft) | official document draft `document-drafting` (report) | none (format from the words) | same | `process`: no search, pictures only when asked | keep on `document-drafting` |
-| extract and tally `data-analysis` | extract and tally `data-tabulation` (chat, needs `run_code`) | — | gap-check, grounding-check; `tool_numbers` | deadline basis, period split, denominator | keep on `data-tabulation` · tools file work, chart, calculation |
-| regulations and procedures `regulation-guide` | — (withdrawn; its own prompt) | — | grounding-check | — | keep on `date-calc` · knowledge (the regulation files) · department and contact · the publish-check bundle (hold ungrounded answers, mask PII; the hold reads the shelf's hits and the files attached to the conversation) |
-| presentation `slides` (draft) | presentation deck `deck-writing` (slides) | — (deck flow) | — | — | keep on `deck-writing` · screen Slides |
-
-The skill's body is the agent file's prompt; the agent file's bundles compile to the checks
-above (the prepare bundle's date and amount pre-passes and the review bundle's format checks
-and repair run inside the report flow for every template that sets them). What a skill does
-not carry is the look — the theme stays a choice of the person or the agent — and the agent file's
-0.3 temperature (a turn without an agent writes at 0.4).
+The work the agent files under `app/agents/` describe ships as skills: `minutes-writing`
+(`minutes`), `option-comparison` (`comparison-report`), `gaejo-briefing` (`gaejo-report`),
+`document-drafting` (`document`), `data-tabulation` (`data-analysis`, chat with `run_code`) and
+`deck-writing` (`slides`); `regulation-guide` has no skill of its own. Each skill's body is the
+agent file's prompt and its checks are what the file's bundles compile to. A skill does not
+carry the look, which stays the person's or the agent's choice.
 
 Two skills tell the model when and how to use the default connectors: YouTube transcript and
 summary `youtube-summary` (needs `mcp__youtube__transcript`, which heads the transcript with the
@@ -2183,7 +2036,8 @@ minutes). The time connector joins `date-calc`: with no date in the material, to
 `mcp__time__get_current_time`. Connector tool panels show a Korean line per shipped tool
 (`tools/blurbs.py`), not the server's model-facing docstring, and a connector asks for
 credentials only for env values the person enters — `{{...}}` identity placeholders and
-`${VAR}` values the server fills (YouTube's `WHISPER_URL`) are not theirs. An administrator's
+`${VAR}` values the server fills (YouTube's `WHISPER_URL`, and a `WHISPER_API_KEY` the API
+mints from the app key, limited to the speech-to-text model) are not theirs. An administrator's
 shared skill reads **By: Official** in the hub, as their agents do; a copy reads **Original:
 Official**, and **Edited by me · Original: …** once changed.
 
@@ -2211,7 +2065,7 @@ LiteLLM decides whether it is valid. An issued key *is* a virtual key, so spend
 and the model allow-list follow it. The budget attaches to the account, so
 extra keys split one allowance rather than multiplying it.
 
-The master key never travels this path, and a call without credentials gets a
+The app key never travels this path, and a call without credentials gets a
 401 from upstream. Responses are relayed chunk by chunk, so streaming passes
 through intact.
 
@@ -2241,7 +2095,8 @@ an issued key (owner by `super_api.caller_of(fresh=True)`: the gateway's `/key/i
 time, not the 60-second owner cache, because these calls run under the account's own key and
 the gateway would never see a revoked one; none or an unknown one gets `401
 invalid_api_key`). Neither reaches a model outside the deployment, whatever the caller names.
-A transcript comes from the internal Whisper behind the tools gateway, the dictation path:
+A transcript comes from the internal Whisper on KloudLLM (`local/whisper-large-v3` at
+`/v1/audio/transcriptions`), the dictation path:
 any `model` with `whisper` in it is accepted (`whisper-1` as the SDK sends it), another one
 gets `404 model_not_found`; `response_format` is `json`, `text` or `verbose_json`, and
 silence is an empty `text`. Speech comes from a strict-local speech model the account may
@@ -2295,8 +2150,8 @@ a fresh install; deployment facts — addresses, secrets, which served models th
 told not to — stay in `.env` (see [configuration.md](configuration.md)). The defaults use
 the two self-hosted models: `local/qwen3.8-flash` writes chat answers, `local/qwen3.8-27b`
 writes reports, decks and `run_code` programs; Flash also plans outlines, judges and checks,
-classifies for Auto, writes titles, memories and summaries, and (as
-`strict-local/qwen3.8-flash`) reads scanned pages. See
+classifies for Auto, writes titles, memories and summaries, and (always strict local)
+reads scanned pages. See
 [Which model does what](configuration.md#which-model-does-what).
 
 **Branding** logos are served without authentication, because the sign-in
@@ -2313,11 +2168,11 @@ person's own reports (`cursor`, `limit`, `unread=true` for those the badge count
 `total` and the `unread` count; `/issues` stays the newest 200.
 
 **Performance monitoring** (`/admin/performance`, `services/perf/`) samples each replica,
-the host, the GPU nodes and LiteLLM's request log once a minute into `metric_samples`;
+the host and LiteLLM's request log once a minute into `metric_samples`;
 its settings are in [configuration.md](configuration.md#performance-monitoring).
-The screen is a one-screen dashboard (verdicts, key figures, sortable GPU node and model
-server tables) over the same overview; trends and tables sit on detail screens
-(`/admin/performance/host`, `/models`, `/gpu?node=`, `/vllm?target=`, `apps/web/src/pages/perf/`).
+The screen is a one-screen dashboard (verdicts, key figures, calls and latency per model) over
+the same overview; trends and tables sit on detail screens (`/admin/performance/host`, `/models`,
+`apps/web/src/pages/perf/`). GPU nodes and model servers are KloudLLM's to monitor.
 
 ### Reading scanned pages (OCR)
 
@@ -2329,11 +2184,12 @@ time, so a replica that stops mid-file leaves a stale claim the next one resumes
 the last committed page.
 
 Two readers, both inside the deployment (`services/ocr.py`): the engine (ocr-shim behind
-`/tools/ocr`, CPU), which returns every line with a score and a box, and a vision model
-through LiteLLM that must be strict-local and declare vision — checked against an
+the tools gateway's `/tools/ocr`, CPU), which returns every line with a score and a box, and a vision model
+through LiteLLM that must be a served `local/` model and declare vision (it is always called
+with no twin fallback) — checked against an
 uncached catalogue right before each page is sent, or the page is not sent. The reading
 mode (`both` by default, `engine`, `vision`), the vision model (**Auto** takes
-`OCR_VISION_MODEL`, `strict-local/qwen3.8-flash`), on/off and a page limit are set under
+`OCR_VISION_MODEL`, `local/qwen3.8-flash`), on/off and a page limit are set under
 System › Features › Text from scans (OCR). With both, the engine reads every page and a page it scored
 low or that holds a ruled table is read again by the vision model, whose text is kept;
 when the two readings differ in words or in any number the page is marked for review.
@@ -2448,14 +2304,15 @@ and told not to guess (`ContextFile.state = "watching"`).
 Both are contained within this instance.
 
 **Transcription** records in the browser and sends the audio to the internal
-Whisper, and nowhere else: there is no outside-model fallback, so without a
-Whisper address dictation and audio files are unavailable, and a Whisper failure
+Whisper (`STT_MODEL`, `local/whisper-large-v3`, on KloudLLM's `/v1/audio/transcriptions`
+under the app key), and nowhere else: there is no outside-model fallback, so without
+KloudLLM dictation and audio files are unavailable, and a Whisper failure
 is reported rather than retried elsewhere.
 Whisper writes words for silence and steady noise ("감사합니다.", "you") and this server gives
 no no-speech probability; its confidence is no help either (a real "네." scores lower than
 those). So a 16-bit PCM WAV, what the app's recorder sends, is measured first
 (`speech_presence`): 30 ms frames against the recording's own quiet floor. With nothing
-speech-like over a quiet floor, Whisper is not asked (`422`, "들린 말이 없습니다."); otherwise it
+speech-like over a quiet floor, Whisper is not asked (`422`, "음성이 인식되지 않았습니다."); otherwise it
 gets the recording cut to its active part, and segments it places where nothing sounded are
 dropped. A floor louder than -45 dBFS is a noisy room, where loudness cannot tell a word from
 the noise, so such a recording (and any other format) goes to Whisper whole.
@@ -2480,21 +2337,20 @@ quoted saying something it never said. A request that produced nothing marks
 the prompt `no_answer` and leaves no reply.
 
 **One picture per request.** The composer sends one; the style picks the path.
-The **Picture** group (자동, 사진, 일러스트, 인포그래픽, 수채화) goes to the
+The **Image** group (자동, 사진, 일러스트, 인포그래픽, 수채화) goes to the
 picture model: a chat model in the same boundary first rewrites the request as
 one structured English prompt (`imagegen.plan`), then a single upstream call
-draws it. The **Exact figure** group draws without a picture model: 구조도,
+draws it. The **Diagrams and charts** group draws without a picture model: 구조도,
 흐름도 and 개념도 through `POST /sessions/{id}/diagrams` (§6 Templates,
 "Figures a document draws for itself"), 차트 as a chart from code
-(`chart_code`). 없음 (**Prompt as written**) sends the words unplanned.
+(`chart_code`). 없음 (**Use prompt as is**) sends the words unplanned.
 `imagegen.STYLE_CHOICES` and the web's `STYLE_GROUPS` mirror each other.
 Image generation never goes through `assemble`; it resolves the project's
 theme on its own (`workspace_context.design_for`).
 
 **Picture models come from the gateway.** External ones are OpenRouter models
-LiteLLM lists with `mode: image_generation`; self-hosted ones are served by the
-gateway's image backend and listed only as `strict-local/<name>`, with no
-external twin. Image-only models are asked for `modalities: ["image"]`, models
+LiteLLM lists with `mode: image_generation`; self-hosted ones are served by
+KloudLLM's image backend as `local/<name>`, with no external twin. Image-only models are asked for `modalities: ["image"]`, models
 that also write text (Gemini, GPT Image, self-hosted) for `["image", "text"]`
 (`imagegen.modalities_for`). A model that honours `image_config.aspect_ratio`
 offers 16:9, 9:16, 4:3 and 1:1; any other is offered square only
@@ -2515,27 +2371,12 @@ account's allowlist is refused (`model_not_allowed`). Pictures inside reports
 and decks follow the same rule (`_document_image_model`). Keeping a call inside
 or refusing it is audited as `privacy.*`, like a chat turn.
 
-Audio calls OpenRouter through LiteLLM via `chat/completions`. It **requires
+An external audio model is called through LiteLLM's `chat/completions`. It **requires
 `stream: true`**, and streaming yields only `pcm16`, which a 44-byte RIFF header
 turns into a WAV. Without `stream_options.include_usage` the stream carries no
-usage block and the turn bills as one credit.
+usage block and the turn bills as one credit. A self-hosted speech model is called at
+`/audio/speech` and answers a WAV (`audiogen.read_aloud` splits long text).
 
-### Video
-
-OpenRouter serves video from a separate endpoint (`/api/v1/videos`), so these
-models do not appear in `/model/info` and are **declared in
-`services/adapters.py:ADAPTER_MODELS`**. Only models `videogen.submit` can
-actually call belong there.
-
-A clip lands in its conversation the same way, written by the worker as it
-delivers rather than by the tab that asked — so a reload or another machine
-sees it. Until then the job card stands in the answer's place.
-
-**Submission uses the user's virtual key**, so the charge lands on that person.
-**Polling and download use the instance master key**, because LiteLLM
-classifies job routes as administrative and answers a virtual key with 401. A
-401 or 403 while polling ends the job as failed; read as "still running", it
-would sit at 1% forever.
 
 The accepted request fields are `duration`, `resolution`, `generate_audio` and
 `aspect_ratio`. **`duration_seconds` is silently ignored**, producing a
@@ -2656,11 +2497,15 @@ models and a hash of the complete envelope, so editing context cannot replay an
 old decision. Only value-free category, count and source aggregates are sent to
 the browser or audit log.
 
-`model_info.kchat_data_boundary`, `kchat_strict_local` and
-`kchat_privacy_only` are the authority for a model's boundary. IDs such as
-`local/*`, providers and API-base addresses are not evidence: a local-looking
-alias may have an external fallback. Missing or invalid metadata is `unknown`
-and can never be selected as a privacy-safe route. Egress decisions bypass the
+**Boundaries come from the name and the twin.** KloudLLM serves only `local/<id>`
+models and never forwards one outside; each OpenRouter twin is a visible model of its
+own, named in the local row's `model_info.kloudllm_openrouter_twin`
+(`models.openrouter_twin`). A `local/` row with a twin is `hybrid` — KloudChat itself
+may hand a chat turn to the twin — and one without is `self_hosted` and `strictLocal`;
+any other model is `external`. `models.local_only_view` turns a hybrid row into its
+strict view (same id, `self_hosted`, `strictLocal`, no twin), which every strict
+column, a local-only conversation, a turn kept inside by the policy, a `strict-local/` name
+on `/llm/v1`, and shelf, OCR, speech and image calls use. Egress decisions bypass the
 30-second display catalogue cache and refresh LiteLLM metadata on every send;
 if that refresh fails, no cached strict alias is trusted.
 
@@ -2671,6 +2516,42 @@ model discovery, transcript writes, billing, virtual-key issuance or upstream
 calls. This also blocks a strict-local request: without the row the server does
 not know whether organisation-wide masking, intent filtering or blocked categories apply.
 
+**A conversation can be internal only.** `sessions.local_only` (the model picker's
+「내부 전용」 switch, `PATCH /sessions/{id}` `localOnly`) gives every model of the
+conversation its strict view and sets `models.TURN_LOCAL_ONLY` for the helpers of a turn
+(word fixes, tie-breaks). It can be turned on at any time and off only before the first
+turn (`409 local_only_locked`).
+
+**Internal material is remembered.** `sessions.internal_data` turns on with the first turn
+that handled some (a project, an attachment, a memory) and stays on after the conversation
+leaves the project or the project is deleted, so a later turn is still judged as carrying it
+(`sessions._internal_data_present`). A document whose stored text holds personal data is
+edited by an internal model only (`409 document_personal_requires_internal` without one):
+placeholders cannot be saved into it.
+
+**Saturation and the twin.** When a local model is full KloudLLM answers `429` with
+`X-KloudLLM-Error: local_saturated`, `Retry-After: 3` and `error.type`
+`local_saturated` (`agent.saturated` reads the type or the header, never `error.code`).
+A chat writer whose row has a twin and whose turn is neither strict nor has fallbacks
+off switches to the twin before any text is written, as a `writer_fallback` event
+recorded in `routing.fallback` and billed at the twin's price; a pipeline step's writer
+(`compose._twin`) does the same. Direct helper calls (titles, summaries, research, figures,
+deck and page writes, Super Agent stages) go through `saturation.client`, whose transport
+resends a saturated chat completion once to the twin, marked `x-kloudchat-twin`, only when
+the turn was resolved as one that may leave (`models.TURN_MAY_LEAVE`, set with
+`TURN_LOCAL_ONLY`) and the call does not ask `disable_fallbacks`; a refusing twin leaves the
+429; a helper call that may not leave waits `Retry-After` instead, `saturation.WAIT_BUDGET`
+(60 s) in all. A chat turn with attached pictures read by a `local/` writer is not one that
+may leave (`pictures_inside`), and neither is a report or deck kept on its writer's strict
+view for personal data under the guard. Calls made before routing decides (the Super Agent
+classifier), shelf, OCR, speech and image calls stay inside. `/llm/v1` chat completions,
+`/v1/messages` and `/responses` do the same for a `local/` name and keep a `strict-local/`
+name inside (its 429 returned at once); `kloudchat/super-agent` hands over unless its route
+is strict (`super_api.may_leave`; the route then names `twinOf` with `fallback: true`), and
+`kloudchat/super-agent-strict-local` never does. A strict turn's writer waits `Retry-After`, up to 20
+times (`_SATURATED_WAITS`), and then fails as `upstream_429: local_saturated`;
+`model_health.busy_refusal` counts it as busy, not broken.
+
 **A fallback answer is recorded.** LiteLLM marks a response its fallback served with
 `x-litellm-attempted-fallbacks` (> 0) and names the answering group in
 `x-litellm-model-group`; the body's `model` is then left as the fallback's own. The chat
@@ -2678,7 +2559,7 @@ stream reader keeps those headers per hop (`agent._stream_once`), and `run_turn`
 `fallback_route` event (`fallback_watch.served_by`: the group header when it names another
 group, else the body's model). The turn stores `routing.fallback` (asked and answering model,
 the answering model's catalogue boundary, `external` unless it is `self_hosted`), the answer
-shows 「외부 대체로 답함」 (or 「대체 모델로 답함」 for a self-hosted fallback), and the
+shows 「외부 모델로 전환됨」 (or 「다른 모델로 전환됨」 for a self-hosted fallback), and the
 answer's transaction writes a `model.fallback` audit event (`warn` when external) for the
 administrator. Report and slides writers call the proxy through their own clients and are
 not covered.
@@ -2699,7 +2580,7 @@ person knows when a question was answered from their own material alone. Nothing
 - *Chat.* The turn is offered a local tool, `request_web_search(queries)` (1–5 short keyword
   queries, no sentences or figures from the material). A question the server would search
   anyway (`search_plan`, the current-fact rules) forces that tool instead of `web_search`. In
-  「매번 묻기」 the tool ends the turn: the answer row is the card (`routing.searchConsent`,
+  「매번 확인」 the tool ends the turn: the answer row is the card (`routing.searchConsent`,
   `status: pending`, the proposed queries) and the transcript keeps it until it is answered,
   across reloads. The browser answers by rerunning the question (`retry_of`) with
   `searchConsent: {messageId, decision, queries?, remember?}`. The server checks the card is
@@ -2722,7 +2603,7 @@ person knows when a question was answered from their own material alone. Nothing
   the card says why. Edited queries pass the same check.
 - *Saying it.* Declined, withheld, turned off, or simply not asked although the question
   plainly reaches outside the material (`search_consent.needs_outside`, the server's search
-  rules): the answer ends with 「외부 검색 없이 자료만으로 답했습니다.」 (a server note,
+  rules): the answer ends with 「외부 검색 없이 자료만으로 답변했습니다.」 (a server note,
   stripped before the answer is sent back as history).
 - *Settings.* `governance.strict_local_web_search`: `ask` (default), `allow` (queries only,
   no card) or `off`. A project's `strict_local_web_search` may only tighten it (the PATCH is
@@ -2735,7 +2616,7 @@ person knows when a question was answered from their own material alone. Nothing
   `auto`, `declined`, `blocked`, `unavailable`, `none`), the queries sent, the withheld ones
   and why, `decidedBy`, `decidedAt` and `remember`; the same goes to the audit log as
   `search.consent_*` with the paused card's id. The answer's badge reads from that record —
-  「strict-local로 보호됨 · 외부 검색 2회(허용)」, 「… · 외부 검색 안 함」, 「… · 외부 검색 확인
+  「내부 모델로만 처리됨 · 외부 검색 2회(허용)」, 「… · 외부 검색 안 함」, 「… · 외부 검색 확인
   대기」 — and every strict-local action (`internal_strict_local` included) reads as
   strict-local; a request-side 「외부 전송」 label appears only for `send_raw_external`.
 
@@ -2770,7 +2651,7 @@ masks secrets only and never turns an address the person gave into 「[이메일
 Reports and decks count as inside when `_document_stays_inside` says so: a
 strict-local model the person picked outside Super Agent, a `super_strict`
 conversation, or internal material the admin keeps strict-local. A plain Super
-Agent document's writer is the table's pick, so it is masked as before. The
+Agent document's writer is the table's pick, so it is masked. The
 `kloudchat/super-agent*` API masks only when its pick is not strict-local.
 What still leaves a strict-local turn — web search queries (`search_consent.vet`),
 media calls outside the boundary — is masked on its way out.
@@ -2819,8 +2700,8 @@ it gets no source number and adds no number sources.
 Super Agent is two picker entries, `routing_mode` `super` and `super_strict`, that choose a
 model, a reasoning effort and a tool budget for every turn (`services/super_agent.py`). `super`
 may use any model the account is allowed, under the usual privacy rules; `super_strict` only
-self-hosted strict-local models. The older Auto routing (`adaptive_routing`) still serves
-sessions set to it through the API.
+self-hosted strict-local models. Auto routing (`adaptive_routing`, below) serves sessions set
+to it through the API.
 
 **Always there, and the default.** There is no switch: the picker lists both entries first on
 chat, report, slides and sheet, each with its credit range, or as unavailable while a conversation is
@@ -2933,7 +2814,7 @@ decides (`super_turn` ignores `payload.model` there; a model picked by hand alre
 conversation `manual`), and the turn is classified as a document turn (`Turn.kind` is the
 conversation's), so only the `document` and `complex_document` rows apply, never the hard-class
 rows. The route note carries `row: complex_document`, `complexReason` and `complexSignals`; the
-answer's processing row reads 「이번 답: Qwen3.8 Flash · 복잡한 문서 · 양식을 따름」. A model picked
+answer's processing row reads 「이번 답변: Qwen3.8 Flash · 복잡한 문서 · 양식 적용됨」. A model picked
 by hand is never moved. Revisions keep the first version's writer and row
 (`_first_document_route`): a complex document stays complex whatever its revision brings, and a
 simple document is not moved by a later form. The reasoning chip steers the row's effort only:
@@ -2984,7 +2865,7 @@ OpenRouter (400 "Reasoning is mandatory"), and GLM-5.3 Flash with no reasoning f
 tens of thousands of thinking tokens on an outline, so the plan row sends `low` explicitly
 (`reasoning: {effort: "low"}`, never `enabled: false`). The `-flash` suffix puts it in the
 small-external group of "Mechanisms by model group". The strict column is
-`strict-local/qwen3.8-flash` with `strictEffort` `low` for all three (a 500-token thinking
+`local/qwen3.8-flash` (strict view) with `strictEffort` `low` for all three (a 500-token thinking
 budget; the strict writer is Flash too, so these stages run only because they ask it to think).
 To use another upper model change only a row, for example `moonshotai/kimi-k3.1-pro` in the three
 `super` cells; nothing else needs a code change. An empty column switches the stage off: the
@@ -3027,12 +2908,12 @@ are kept apart in the usage (`usage.stageUsage`, never in the writer's own count
 that model's own price, and the stored message's `routing.runInfo` lists each stage's model,
 calls, fallbacks and tokens with what sent work up (`triggers`) and `selfHostedShare` (the share
 of the turn's tokens, input and output, that stayed on the house's servers) and
-`selfHostedOutputShare`. 「이번 답」 details show them. Revisions of an existing document are not
+`selfHostedOutputShare`. 「이번 답변」 details show them. Revisions of an existing document are not
 staged.
 
 **Failure inside a strict turn.** A strict-local model other than Flash (an admin's pick; the
-built-in table names none) may be served by fewer nodes, and the gateway refuses strict aliases
-outright (503 `strict_local_unavailable`) while vLLM has requests waiting. A strict Super Agent
+built-in table names none) may be served by fewer nodes, and KloudLLM answers `429
+local_saturated` while it is full; a strict turn never moves to the twin. A strict Super Agent
 turn whose writer is not Qwen3.8 Flash therefore carries a same-turn fallback
 (`_super_fallback`, `agent.run_turn(fallback_model=…)`): when the writer's call is refused,
 cannot connect, breaks mid-stream, or shows neither answer text nor a finished call within
@@ -3056,7 +2937,7 @@ or internal material (attachments, a project, `internal_data_strict_local`) pick
 strict-local column instead of asking, and the privacy resolution still runs on the pick as
 for a manual choice. The user's `allowed_models` bound every pick.
 
-**What the person sees.** The answer's processing row reads 「이번 답: Qwen3.8 Flash · 간단한
+**What the person sees.** The answer's processing row reads 「이번 답변: Qwen3.8 Flash · 간단한
 질문」 plus the reason when there is one (same model as before, retried stronger, personal data
 kept inside); its title names rules or classifier, the effort, tools and the classifier's
 tokens and time. The picker shows each entry with a typical answer's credits (10k tokens in,
@@ -3115,8 +2996,8 @@ response or uncertain state keeps the chosen model. Report and deck turns are cl
 the request text; a turn moved to strict-local for its internal material stays there.
 
 Economy candidates are administrator-ordered and revalidated against the live catalogue,
-caller allowlist, context window, data boundary and both token prices. `unknown` and
-`privacyOnly` models are excluded, and none may have a wider boundary than the chosen model.
+caller allowlist, context window, data boundary and both token prices. `unknown` models
+are excluded, and none may have a wider boundary than the chosen model.
 The economy answer call receives no tools and disables fallback, so an unbounded tool result
 cannot invalidate the checked context fit and a failed economy route cannot cause a second,
 hidden premium charge. Message routing stores the quality, selected and actual models plus
@@ -3199,17 +3080,11 @@ neither the stream nor the stored message shows it twice.
   theme read from a file — picks its model inside the boundary of the
   conversation that made the document (`workspace._edit_model`): internal
   material or a strict-local conversation keeps it on strict-local models (a
-  `local/x` conversation model becomes `strict-local/x`), refused with
+  hybrid `local/x` conversation model takes its strict view), refused with
   `internal_data_requires_strict_local` when there is none. Personal data in
   the document also keeps it strict-local rather than masked, because the mask
   would be written back into the document. A web fact-check inside the
   boundary is refused (`factcheck_needs_web`). The account's allowlist holds.
-- A video job passes the media gate pictures use (`sessions._media_gate`): the
-  intent filter the chat turn applies, the account's model allowlist (a named
-  model is refused, never swapped), then the conversation's boundary — inside
-  it the job is refused (`409 internal_data_requires_strict_local`) unless a
-  strict-local video model exists, outside it personal data in the prompt is
-  masked before it leaves.
 - An index delete that fails (the index down, a timeout) is kept in
   `index_deletions` — the document and collection, or a whole collection — and
   retried every ten minutes by a background loop (`services/index_cleanup.py`)
@@ -3219,9 +3094,6 @@ neither the stream nor the stored message shows it twice.
   behind never becomes evidence, though a living file shares its name.
 - Credit settlement is an atomic SQL increment; two turns of one account
   settling at once both land.
-- A finished video is claimed once across replicas by flipping its stage with
-  a conditional update; a cancel that landed first wins, and nothing is stored
-  or charged after it.
 - A chat turn is claimed on the session row (`running_turn`, `running_since`)
   in the same transaction as its question, released when the
   answer settles or stop is pressed, renewed every minute while it runs, and
@@ -3295,36 +3167,23 @@ into the new home's collection (`reindex_session_files`); deleting the
 conversation, singly or in bulk, forgets its uploads' entries while the rows
 stay in the file box (`forget_session_files`), unless the person ticked 「대화의 파일도 함께
 삭제」 (`?files=true`, bulk `files: true`): then the files attached or made in it go too,
-a project's or an agent's excepted (`delete_session_files`). Each file records how it came
-(`files.origin`: `upload`, or `generated` for a code run's output, an image, a chart, a
-figure, audio, video, an export) and, when it only copies an artifact listed elsewhere (a
-document's export, the picture of a chart or a diagram), which one (`files.copy_of`). The file
-box (`/files`) lists 「올린 파일」 and 「만든 파일」 (`?tab=made`) apart, copies left out, a page
-at a time (`GET /files/page?box=true`: agents' knowledge left out; `origin`, a name search `q`,
-`sort` `created`/`name`/`size` with `dir`, a keyset `cursor` tied to the sort; `total`,
-per-origin `counts` and `working` in the reply), and a composer's 「파일함에서 고르기」
-attaches one again by id. A third tab, 「작업 문서」 (`/files?tab=working`), lists the documents
-worked on as a whole (HWP, Word and PowerPoint artifacts, web reports and web slides), one row
-per artifact (`GET /artifacts/working`: `kind` one kind or a comma list, a title search `q`,
-`sort` `updated`/`title`/`kind`/`version` with `dir`, a keyset `cursor`; `total`, per-kind
-`counts`, each row's conversation and project names; someone else's or a deleted conversation's
-left out). The rows are the artifacts themselves, not copies: they open in the editor they
-have in chat (`/s/{session}?artifact={id}`; an office document with no conversation joins a new
-chat, a web document with none opens over the file box, `/files?tab=working&doc={id}`),
-download in their own format (the office file, Markdown, `.pptx`), and rename and delete
-through `PATCH`/`DELETE /artifacts/{id}`. Deleting an office document, or the conversation
-that holds it (singly or in bulk), also removes the file it keeps per version, after the
-commit (`office_doc.kept_files`, `drop_files`); deleting an account with its files takes them
-with its directory, and one deleted with `purgeFiles=false` leaves them to the storage sweep.
-Uploaded office files stay in 올린 파일 as files; a copy opened from one for editing is the
-working document. Every file-box tab sorts on the server by its column headings
-(`components/files/ListSort.tsx`: `SortHeader` cells, the sorted one carrying `aria-sort`),
-the order kept in the address (`?sort=…&dir=…`); a phone picks column and direction instead
-(`PhoneSort`). Deleting
-the project drops the collection; `POST /projects/{id}/knowledge/reindex`
+a project's or an agent's excepted (`delete_session_files`).
+
+Deleting the project drops the collection; `POST /projects/{id}/knowledge/reindex`
 backfills files uploaded before the index existed. The lexical shelf the tool
 also reads includes the project's files, so a passage the budget could not
 carry whole is still reachable by lookup.
+
+The file box (`/files`) has three tabs. 「올린 파일」 and 「만든 파일」 (`?tab=made`) list files by
+`files.origin` (`upload`, or `generated` for a code run's output, an image, a chart, a figure,
+audio, video, an export), leaving out files that only copy an artifact listed elsewhere
+(`files.copy_of`): `GET /files/page?box=true` with `origin`, `q`, `sort`/`dir` and a keyset
+`cursor`. 「작업 문서」 (`?tab=working`) lists HWP, Word and PowerPoint artifacts and existing web
+reports and decks, one row per artifact (`GET /artifacts/working`), opened in the editor they
+have in chat (`/s/{session}?artifact={id}`; an office document with no conversation joins a new
+chat). Deleting an office document, or the conversation that holds it, also removes the file it
+keeps per version after the commit (`office_doc.kept_files`, `drop_files`). Every tab sorts on
+the server, the order kept in the address (`?sort=…&dir=…`).
 
 Project knowledge is also injected: it shares the turn's file budget and goes whole
 while it fits (§7). Once it does not, the turn still sees **every file**:
@@ -3336,8 +3195,8 @@ while it fits (§7). Once it does not, the turn still sees **every file**:
   taken over). A file is queued when its text arrives (upload, URL snapshot, finished OCR),
   lazily when a turn finds it without a current digest, or by the administrator's backfill
   (`POST /admin/knowledge/digests`, `?project_id=`, `?force=true`). The digest is written
-  only by a strict-local model the catalogue lists as such (`KNOWLEDGE_DIGEST_MODEL`,
-  default `strict-local/qwen3.8-flash`; an outside model configured there is never used), so a
+  only by a served `local/` model, called with no twin fallback (`KNOWLEDGE_DIGEST_MODEL`,
+  default `local/qwen3.8-flash`; an outside model configured there is never used), so a
   file's text never leaves the deployment whatever model the conversation uses. The file
   text is sent as delimited data the prompt tells the model never to follow. The call is
   billed as a side call (`knowledge.digest`): a priced model at its full rate, a self-hosted
@@ -3381,16 +3240,16 @@ Three tiers, chosen by size and by what is available:
 bigrams, which is what carries Korean, where whitespace tokens include
 particles. It matches words, so it cannot find 접근 통제 (Korean for "access control") from "access control".
 
-`services/index_client.py` is the other half, calling `/tools/index` in
-KloudChat-LLM — pgvector beside the embedding model. Nothing there raises: a
+`services/index_client.py` is the other half, calling `/tools/index` on
+the tools gateway — pgvector, embedding with KloudLLM's `local/bge-m3`. Nothing there raises: a
 failed write is a boolean and a failed search is no passages, because the
 lexical path still answers. The index is derived and rebuildable from
 `files.text`; `indexed_at` records what it covers, and
 `POST /agents/{id}/knowledge/reindex` fills the gaps (`?force=true` re-sends
 everything, which an embedding-model change needs).
 
-**A collection name is the authorisation.** `agents.index_key` holds 32 bytes of
-urlsafe randomness, minted on first use and never derived from `agent_id`,
+**A collection name is the authorisation.** `agents.index_key` holds 24 random bytes
+(32 urlsafe characters), minted on first use and never derived from `agent_id`,
 which travels in URLs and API responses. Deleting an agent drops its collection.
 
 ### Knowledge shelf (지식 서가)
@@ -3506,8 +3365,8 @@ cd apps/web && npx playwright test   # full E2E against a running stack — pinn
 pick "the most recent X". Running in parallel produces failures that have
 nothing to do with the app.
 
-Some specs **spend real money**: roughly 4,400 credits for an image, 1,000 for
-audio, 12,000 for a video. Each creates exactly one.
+Some specs **spend real money**: roughly 4,400 credits for an image and 1,000 for
+audio. Each creates exactly one.
 
 One principle above the rest: **watch it fail before you fix it.** A spec that
 passes identically before and after a change is guarding nothing.
@@ -3516,13 +3375,11 @@ passes identically before and after a change is guarding nothing.
 
 ## 11. Known limitations
 
-- **The video playback spec generates a new clip on every run** (12,000
-  credits). Exclude it with `--grep-invert` when iterating.
 - **Fact-checking** costs one search and one model call per claim, capped at
   four claims per slide or section.
 - **The first-signup bootstrap test** needs an empty database and is skipped by
   default.
-- **Speech-to-text needs the internal Whisper backend.** Without it the
+- **Speech-to-text needs KloudLLM's Whisper** (`local/whisper-large-v3`). Without it the
   composer's microphone is not rendered and audio files are not read. The `youtube` connector handles
   only videos that have captions.
 - **Runtime settings are cached per replica** for 15 seconds, so with several

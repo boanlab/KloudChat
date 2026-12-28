@@ -1,0 +1,48 @@
+"""Widen local-deep-research's MCP `iterations` / `questions_per_iteration` params to accept strings.
+
+Models send "2" as well as 2, and MCP clients validate against the inputSchema;
+upstream's ``Optional[int]`` rejects the string. Types become
+``Optional[Union[int, str]]`` with numeric strings coerced in the validators.
+Applied at image build; each replacement is asserted.
+"""
+import pathlib
+
+import local_deep_research.mcp.server as _m
+
+p = pathlib.Path(_m.__file__)
+s = p.read_text()
+
+orig = s
+s = s.replace(
+    "from typing import Any, Dict, Optional\n",
+    "from typing import Any, Dict, Optional, Union\n",
+)
+s = s.replace(
+    "iterations: Optional[int]",
+    "iterations: Optional[Union[int, str]]",
+)
+s = s.replace(
+    "questions_per_iteration: Optional[int]",
+    "questions_per_iteration: Optional[Union[int, str]]",
+)
+s = s.replace(
+    "    if not isinstance(iterations, int) or iterations < 1:",
+    "    if isinstance(iterations, str) and iterations.strip().lstrip('+-').isdigit():\n"
+    "        iterations = int(iterations)\n"
+    "    if not isinstance(iterations, int) or iterations < 1:",
+)
+s = s.replace(
+    "    if not isinstance(qpi, int) or qpi < 1:",
+    "    if isinstance(qpi, str) and qpi.strip().lstrip('+-').isdigit():\n"
+    "        qpi = int(qpi)\n"
+    "    if not isinstance(qpi, int) or qpi < 1:",
+)
+
+assert "from typing import Any, Dict, Optional, Union" in s, "Union import failed"
+assert "Optional[Union[int, str]]" in s, "type-hint widen failed"
+assert "iterations = int(iterations)" in s, "iterations coercion failed"
+assert "qpi = int(qpi)" in s, "qpi coercion failed"
+assert s != orig, "patch made no changes"
+
+p.write_text(s)
+print("[patch_ldr_mcp_iterations] applied to", p)

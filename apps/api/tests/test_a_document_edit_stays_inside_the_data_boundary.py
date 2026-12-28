@@ -15,14 +15,16 @@ EXTERNAL = {"id": "vendor/big", "kinds": ["chat", "report"], "dataBoundary": "ex
             "creditCost": 5}
 CHEAP = {"id": "vendor/cheap", "kinds": ["chat", "report"], "dataBoundary": "external",
          "creditCost": 1}
+#: a local model with an OpenRouter twin: it may leave when saturated, unless the turn is strict
 LOCAL = {"id": "local/qwen", "kinds": ["chat", "report"], "dataBoundary": "hybrid",
-         "creditCost": 0}
-STRICT = {"id": "strict-local/qwen", "kinds": ["chat", "report"],
+         "strictLocal": False, "openrouterTwin": "qwen/qwen", "creditCost": 0}
+#: local models without a twin: strict everywhere
+STRICT = {"id": "local/qwen-27b", "kinds": ["chat", "report"],
           "dataBoundary": "self_hosted", "strictLocal": True, "creditCost": 0}
-OTHER_STRICT = {"id": "strict-local/aaa", "kinds": ["chat", "report"],
+OTHER_STRICT = {"id": "local/aaa", "kinds": ["chat", "report"],
                 "dataBoundary": "self_hosted", "strictLocal": True, "creditCost": 0}
 EVERYTHING = [EXTERNAL, CHEAP, LOCAL, STRICT, OTHER_STRICT]
-OUTSIDE_ONLY = [EXTERNAL, CHEAP, LOCAL]
+OUTSIDE_ONLY = [EXTERNAL, CHEAP]
 
 
 class _Db:
@@ -64,6 +66,7 @@ def boundary(monkeypatch):
 
     monkeypatch.setattr(sessions, "_require_egress_policy", policy)
     monkeypatch.setattr(sessions, "_history", no_history)
+    monkeypatch.setattr(sessions, "_opened_files", no_history)
     monkeypatch.setattr(sessions, "_audit_policy", audit)
     holder["audits"] = audits
     return holder
@@ -78,8 +81,10 @@ async def _pick(db, catalogue, *, user=None, text="본문", **kwargs):
 @pytest.mark.asyncio
 async def test_internal_material_is_edited_on_strict_local_only(boundary) -> None:
     db = _Db(_session(LOCAL["id"], project="p1"))
-    # the conversation's local/ model: its own strict-local entry
-    assert await _pick(db, EVERYTHING) is STRICT
+    # the conversation's local/ model, used strictly (never moved to its twin)
+    picked = await _pick(db, EVERYTHING)
+    assert picked["id"] == LOCAL["id"] and picked["strictLocal"] is True
+    assert picked["dataBoundary"] == "self_hosted"
     assert boundary["audits"][-1] == "privacy.internal_strict_local"
     with pytest.raises(HTTPException) as refused:
         await _pick(db, OUTSIDE_ONLY)
@@ -110,7 +115,7 @@ async def test_personal_data_goes_to_strict_local_not_masked(boundary) -> None:
     with pytest.raises(HTTPException) as refused:
         await _pick(db, OUTSIDE_ONLY, text=said)
     assert refused.value.detail == "internal_data_requires_strict_local"
-    # protection off: the conversation's model as before
+    # protection off: the conversation's model
     boundary["policy"] = Governance(internal_data_strict_local=True,
                                     external_data_guard=False, pii_masking=False)
     assert await _pick(db, EVERYTHING, text=said) is EXTERNAL

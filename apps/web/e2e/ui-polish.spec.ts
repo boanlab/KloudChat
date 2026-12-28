@@ -21,7 +21,7 @@ const strict = (id: string, label: string) => ({
   dataBoundary: 'self_hosted', strictLocal: true, privacyOnly: false, creditCost: 0, inputCreditCost: 0,
   supportsTools: true, supportsVision: false, contextWindow: 32000,
 })
-const MODELS = [strict('strict-local/a', '로컬 A'), strict('strict-local/b', '로컬 B'), strict('strict-local/c', '로컬 C')]
+const MODELS = [strict('local/a', '로컬 A'), strict('local/b', '로컬 B'), strict('local/c', '로컬 C')]
 
 const COMPONENTS = [
   // memory: 2.2 GB, 499 MB, 1.5 GB, none; network: 1.9 MB/s, 3.1 KB/s, 640 KB/s
@@ -40,9 +40,9 @@ function overview() {
     collector: { enabled: true, lastSampleAt: at, hostAvailable: true, modelLogAt: null, targets: [] },
     host: { cpuPercent: 10, cpus: 8, memPercent: 40, memUsed: 1, memTotal: 2, load1: 0.5, netRx: 1, netTx: 1,
       cpuPeak: 20, memPeak: 41, disks: [], devices: [] },
-    components: COMPONENTS, models: [], vllm: [], gpus: [], replicas: [], pipeline: [], charts: [],
-    thresholds: { waitingMax: 4, kvCacheMax: 90, ttftP95MaxSec: 5, apiCpuMax: 0.8, memMax: 90, diskWarn: 80,
-      diskCritical: 90, errorRateMax: 5, gpuTempMax: 85, gpuNodeMemMax: 90, sustainMin: 5, apiCpuSustainMin: 10 },
+    components: COMPONENTS, models: [], replicas: [], pipeline: [], charts: [],
+    thresholds: { apiCpuMax: 0.8, memMax: 90, diskWarn: 80,
+      diskCritical: 90, errorRateMax: 5, sustainMin: 5, apiCpuSustainMin: 10 },
   }
 }
 
@@ -50,7 +50,7 @@ const USAGE = {
   days: 7, since: at,
   totals: { credits: 900, requests: 30, searches: 3, activeUsers: 3, allocatedCredits: 3000, otherCredits: 0 },
   daily: [{ date: '2026-11-01', credits: 900, requests: 30, searches: 3 }],
-  byModel: [{ model: 'strict-local/a', credits: 900, requests: 30, users: 3 }],
+  byModel: [{ model: 'local/a', credits: 900, requests: 30, users: 3 }],
   bySurface: [{ kind: 'chat', credits: 900, requests: 30 }],
   topUsers: [
     { id: 'u1', name: '김하나', email: 'one@example.test', credits: 500, requests: 10, searches: 1, allowance: 1000 },
@@ -93,7 +93,7 @@ async function adminFixture(page: Page, info: TestInfo): Promise<Fixture> {
     unexpected: [], puts: [], auditAsks: [], exports: [], decided: [], state: { expired: false },
     governance: {
       piiMasking: false, externalDataGuard: true, internalDataStrictLocal: true, allowUserRawExternal: false,
-      privacySafeModelIds: ['strict-local/c', 'strict-local/a'], intentFilter: false, blockedCategories: [],
+      privacySafeModelIds: ['local/c', 'local/a'], intentFilter: false, blockedCategories: [],
       retentionDays: 0, idleTimeoutMinutes: 0, adaptiveRoutingEnabled: false, adaptiveClassifierModelId: null,
       adaptiveEconomyModelIds: [], adaptiveQualityEnabled: false, adaptiveQualityModelIds: [],
     },
@@ -118,7 +118,7 @@ async function adminFixture(page: Page, info: TestInfo): Promise<Fixture> {
     if (fx.state.expired && path !== '/auth/config') return json({ detail: 'token_expired' }, 401)
     if (method === 'GET' && path === '/auth/config') return json({ brand: { name: 'KloudChat', logo: '' },
       enabledKinds: ['chat'], privacy: { externalDataGuard: true }, passwordResetEnabled: false, dictationEnabled: false })
-    if (method === 'GET' && path === '/models') return json({ litellmAvailable: true, defaultChatModel: 'strict-local/a',
+    if (method === 'GET' && path === '/models') return json({ litellmAvailable: true, defaultChatModel: 'local/a',
       models: MODELS, autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] } })
     if (method === 'GET' && path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (method === 'GET' && path === '/admin/perf/overview') return json(overview())
@@ -267,20 +267,20 @@ test('strict-local safe models are an ordered priority list the admin moves', as
   await page.goto('/admin/system/policy')
   const order = page.getByTestId('safe-model-order')
   await expect(order.getByRole('listitem')).toHaveText([/로컬 C/, /로컬 A/], { timeout: 15_000 })
-  await expect(page.getByText('이 목록의 첫 모델을 씁니다', { exact: false })).toBeVisible()
+  await expect(page.getByText('이 목록의 첫 번째 모델로 전환합니다', { exact: false })).toBeVisible()
   // Move A up: the stored order follows.
-  await page.getByRole('button', { name: '로컬 A 위로' }).click()
-  await expect.poll(() => fx.puts.at(-1)?.privacySafeModelIds).toEqual(['strict-local/a', 'strict-local/c'])
+  await page.getByRole('button', { name: '로컬 A 위로 옮기기' }).click()
+  await expect.poll(() => fx.puts.at(-1)?.privacySafeModelIds).toEqual(['local/a', 'local/c'])
   await expect(order.getByRole('listitem')).toHaveText([/로컬 A/, /로컬 C/])
-  await expect(page.getByRole('button', { name: '로컬 A 위로' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '로컬 A 위로 옮기기' })).toBeDisabled()
   // Checking B adds it last; dragging it to the top puts it first.
   await page.getByRole('checkbox', { name: '로컬 B' }).check()
-  await expect.poll(() => fx.puts.at(-1)?.privacySafeModelIds).toEqual(['strict-local/a', 'strict-local/c', 'strict-local/b'])
+  await expect.poll(() => fx.puts.at(-1)?.privacySafeModelIds).toEqual(['local/a', 'local/c', 'local/b'])
   await order.getByRole('listitem').nth(2).locator('[data-drag-handle]').dragTo(order.getByRole('listitem').nth(0))
-  await expect.poll(() => fx.puts.at(-1)?.privacySafeModelIds).toEqual(['strict-local/b', 'strict-local/a', 'strict-local/c'])
+  await expect.poll(() => fx.puts.at(-1)?.privacySafeModelIds).toEqual(['local/b', 'local/a', 'local/c'])
   // Unchecking takes it out of the order.
   await page.getByRole('checkbox', { name: '로컬 A' }).uncheck()
-  await expect.poll(() => fx.puts.at(-1)?.privacySafeModelIds).toEqual(['strict-local/b', 'strict-local/c'])
+  await expect.poll(() => fx.puts.at(-1)?.privacySafeModelIds).toEqual(['local/b', 'local/c'])
   await expect(order.getByRole('listitem')).toHaveText([/로컬 B/, /로컬 C/])
   expect(fx.unexpected).toEqual([])
 })
@@ -289,7 +289,7 @@ test('an unknown address is a 404 page with a way home, and the tab names the sc
   const fx = await adminFixture(page, info)
   await page.goto('/no-such-screen')
   await expect(page.getByTestId('not-found')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByRole('heading', { name: '이 주소에는 화면이 없습니다.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '요청한 페이지가 존재하지 않습니다.' })).toBeVisible()
   await expect(page).toHaveTitle('페이지를 찾을 수 없음 · KloudChat')
   await page.getByRole('button', { name: '홈으로' }).click()
   await expect(page).toHaveURL(/\/$/)
@@ -303,7 +303,7 @@ test('a sign-in that expires mid-session says so on the sign-in screen', async (
   await expect(page.getByRole('table', { name: '사용자별' })).toBeVisible({ timeout: 15_000 })
   fx.state.expired = true
   await page.getByRole('button', { name: '30일' }).click()
-  await expect(page.getByText('로그인이 만료되었습니다. 다시 로그인하면 하던 화면으로 돌아갑니다.')).toBeVisible()
+  await expect(page.getByText('로그인이 만료되었습니다. 다시 로그인하면 이전 화면으로 돌아갑니다.')).toBeVisible()
   // The address is kept, so signing in again returns here.
   await expect(page).toHaveURL(/\/admin\/usage$/)
 })
@@ -319,7 +319,7 @@ test('the privacy card lets the person pick which strict-local model takes the t
       return route.fulfill({ status: 409, json: {
         code: 'privacy_decision_required', findings: [{ category: 'email', source: 'current_input', count: 1 }],
         requestedModels: ['fixture/model'],
-        safeModels: [{ id: 'strict-local/c', label: '로컬 C' }, { id: 'strict-local/a', label: '로컬 A' }],
+        safeModels: [{ id: 'local/c', label: '로컬 C' }, { id: 'local/a', label: '로컬 A' }],
         allowedActions: ['route_strict_local', 'mask_external', 'edit', 'cancel'], decisionToken: 'token-1',
         detectorVersion: 'v1', policyVersion: 'v1',
       } })
@@ -334,12 +334,12 @@ test('the privacy card lets the person pick which strict-local model takes the t
   await composer.fill('contact person@example.com')
   await composer.press('Enter')
   const card = page.getByRole('dialog', { name: '개인정보가 포함된 요청입니다' })
-  const pick = card.getByRole('combobox', { name: '전환할 로컬 모델' })
+  const pick = card.getByRole('combobox', { name: '전환할 내부 모델' })
   // The admin's first is preselected; the person picks the second.
-  await expect(pick).toHaveValue('strict-local/c')
-  await pick.selectOption('strict-local/a')
-  await card.getByRole('button', { name: '안전한 로컬 모델로 전환' }).click()
-  await expect.poll(() => sent.at(-1)?.privacyModelId).toBe('strict-local/a')
+  await expect(pick).toHaveValue('local/c')
+  await pick.selectOption('local/a')
+  await card.getByRole('button', { name: '내부 모델로 전환' }).click()
+  await expect.poll(() => sent.at(-1)?.privacyModelId).toBe('local/a')
   expect(sent.at(-1)?.privacyAction).toBe('route_strict_local')
   expect(unexpected).toEqual([])
 })
@@ -350,7 +350,7 @@ test('pending sign-ups are approved together from a selection', async ({ page },
   await expect(page.getByTestId('users-range')).toBeVisible({ timeout: 15_000 })
   await page.getByRole('checkbox', { name: '이 페이지 모두 선택' }).check()
   const bar = page.getByTestId('users-bulk')
-  await expect(bar).toContainText('3명 선택')
+  await expect(bar).toContainText('3명 선택됨')
   await expect(bar).toContainText('승인 대기 2명')
   await bar.getByRole('button', { name: '선택 승인' }).click()
   const dialog = page.getByRole('dialog', { name: '2명을 승인할까요?' })
@@ -402,7 +402,7 @@ test('a report started from a project shows the home screen chips and sends the 
   })
   await page.goto(`/s/${id}`)
   // The new subtitle and the same 형식 chip as the home screen; no template picker.
-  await expect(page.getByText('한글·Word 파일로 씁니다', { exact: false })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('한글·Word 파일로 작성합니다', { exact: false })).toBeVisible({ timeout: 15_000 })
   const format = page.getByRole('button', { name: /^형식/ })
   await expect(format).toContainText('한글')
   await expect(page.getByTestId('template-chip')).toHaveCount(0)
@@ -522,7 +522,7 @@ test('the artifacts page has tabs for pages, code files, charts and diagrams onl
   await expect(page).toHaveURL(/kind=chart/)
   await page.getByRole('tab', { name: /^도식/ }).click()
   await expect.poll(() => asked.at(-1)).toBe('diagram')
-  await expect(page.getByText('찾는 아티팩트가 없습니다')).toBeVisible()
+  await expect(page.getByText('일치하는 아티팩트가 없습니다')).toBeVisible()
   expect(unexpected).toEqual([])
 })
 
@@ -557,7 +557,7 @@ test('the safe model list reorders by dragging its handle on a touch screen @pho
   await handle.dispatchEvent('pointerdown', at(from.y + from.height / 2))
   await handle.dispatchEvent('pointermove', at(to.y + to.height / 2))
   await handle.dispatchEvent('pointerup', at(to.y + to.height / 2))
-  await expect.poll(() => fx.puts.at(-1)?.privacySafeModelIds).toEqual(['strict-local/a', 'strict-local/c'])
+  await expect.poll(() => fx.puts.at(-1)?.privacySafeModelIds).toEqual(['local/a', 'local/c'])
   expect(fx.unexpected).toEqual([])
 })
 

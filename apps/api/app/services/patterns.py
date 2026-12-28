@@ -121,7 +121,7 @@ def step(request: str, kind: str, report_format: str | None = None) -> dict | No
         found = deck_purposes(request)
         if not found:
             return None
-        detail = f"함께 맞은 패턴: {', '.join(p.name for p in found[1:])} — 앞의 것을 따름" \
+        detail = f"함께 해당하는 패턴: {', '.join(p.name for p in found[1:])} (첫 번째 패턴 적용)" \
             if len(found) > 1 else ""
         return {"id": "pattern", "type": "thinking", "status": "done",
                 "label": f"구조: {found[0].name} 패턴", **({"detail": detail} if detail else {})}

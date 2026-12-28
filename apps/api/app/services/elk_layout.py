@@ -33,8 +33,7 @@ TEXT_PT, EDGE_PT, TITLE_PT = 12.0, 9.0, 10.0
 #: a label's widest line before it wraps, a box's least size, and its padding around the text
 LINE_W = 132.0
 MIN_W, MIN_H = 84.0, 32.0
-#: each layout is also tried compact (narrower labels wrapped, gaps closed in): a narrow box,
-#: the document column, keeps larger text so
+#: compact variant (narrower labels, tighter gaps): keeps text larger in a narrow box
 COMPACT = (60.0, 0.5)
 PAD_X, PAD_Y = 10.0, 7.0
 #: a group's frame: sides, and the title strip on top

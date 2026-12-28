@@ -8,7 +8,6 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 import sqlalchemy as sa
@@ -216,10 +215,6 @@ async def test_the_store_hides_unlisted_skills_from_members_and_marks_them_for_a
 
 
 # ── connectors ─────────────────────────────────────────────────────────
-
-
-def _request():
-    return SimpleNamespace(headers={}, client=SimpleNamespace(host="127.0.0.1"))
 
 
 @pytest.mark.asyncio

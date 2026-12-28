@@ -7,7 +7,7 @@ test.use({ serviceWorkers: 'block' })
 
 const reportOnly = { ...mySkills[1], id: 'k7777777777777777777777777777777', name: '개조식 보고', kinds: ['report'] }
 
-/** 「+ 스킬 추가」: a skill added under 「기본값 따르기」 applies on every turn. */
+/** 「+ 스킬 추가」: a skill added under 「기본값 사용」 applies on every turn. */
 const pickSkill = async (page: import('@playwright/test').Page, name: RegExp, button = '추가') => {
   await page.getByTestId('agent-skill-list').getByRole('button', { name: '+ 스킬 추가 (스토어 포함)' }).click()
   await page.getByRole('dialog', { name: '스킬 추가' }).getByRole('listitem').filter({ hasText: name })
@@ -34,14 +34,14 @@ test('a kept-on skill outside the agent surfaces is named with why, and clears w
   // a new agent runs on chat only: the report-only skill would never apply
   const warning = page.getByTestId('skill-surface-warning')
   await expect(warning).toHaveText(
-    '「개조식 보고」 스킬은 보고서 화면 전용이라 이 에이전트(챗)에서는 쓰이지 않습니다. 고급 › 사용할 화면에 보고서 화면을 더하거나 스킬을 빼세요.',
+    '「개조식 보고」 스킬은 보고서 화면 전용이므로 이 에이전트(챗)에서는 사용되지 않습니다. 고급 › 사용할 화면에서 보고서 화면을 추가하거나 스킬을 제거하세요.',
   )
 
   await form.getByRole('button', { name: '보고서', exact: true }).click()
   await expect(warning).toHaveCount(0)
   // Still opening on chat: said, with the way out.
   await expect(page.getByTestId('skill-start-note')).toHaveText(
-    '「개조식 보고」 스킬은 보고서 화면에서만 작동해, 챗 화면에서 시작하는 새 대화에서는 쓰이지 않습니다. 고급 › 처음 여는 화면을 보고서로 바꾸세요.',
+    '「개조식 보고」 스킬은 보고서 화면에서만 작동하므로, 챗 화면에서 시작하는 새 대화에서는 사용되지 않습니다. 고급 › 처음 여는 화면을 보고서로 변경하세요.',
   )
   expect(state.problems).toEqual([])
 })
@@ -70,7 +70,7 @@ test('a report-only skill makes the agent open on the report screen', async ({ p
   await report.click()
   await expect(report).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('screen-held')).toHaveText(
-    '「개조식 보고」 스킬이 보고서 화면에서 작동해 보고서 화면은 켜 둡니다. 빼려면 스킬을 먼저 빼세요.',
+    '「개조식 보고」 스킬이 보고서 화면에서 작동하므로 보고서 화면은 끌 수 없습니다. 끄려면 스킬을 먼저 제거하세요.',
   )
   await expect(form.getByRole('combobox', { name: '처음 여는 화면' })).toHaveValue('report')
 

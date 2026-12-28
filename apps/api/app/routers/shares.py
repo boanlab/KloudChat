@@ -26,6 +26,7 @@ from app.models.workspace import (
     ShareView,
     StoredFile,
 )
+from app.schemas.chat import SharedMessageOut
 from app.schemas.workspace import ShareIn, ShareOut, ShareViewOut
 from app.services import (
     design_templates,
@@ -277,7 +278,7 @@ async def read_shared(token: str, request: Request, db: DbSession):
                 {"name": shape.name, "nameEn": shape.name_en} if shape is not None else None
             ),
         },
-        "messages": [message_links.linked(m, links) for m in messages],
+        "messages": [SharedMessageOut.of(message_links.linked(m, links)) for m in messages],
         "artifact": (
             {
                 "title": artifact.title,
@@ -293,8 +294,7 @@ async def read_shared(token: str, request: Request, db: DbSession):
 
 
 async def _shared_artifact(token: str, request: Request, db: DbSession) -> Artifact | None:
-    """The artifact a live share shows (its own, or its conversation's), for the share's
-    readers only; not counted as a visit."""
+    """Artifact a live share shows (its own or its conversation's); not counted as a visit."""
     share = (await db.exec(select(Share).where(Share.token == token))).first()
     if share is None or share.revoked_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")
@@ -321,10 +321,8 @@ async def _shared_artifact(token: str, request: Request, db: DbSession) -> Artif
 
 @router.get("/shared/{token}/document")
 async def read_shared_document(token: str, request: Request, db: DbSession):
-    """A shared office document's current file (HWP, Word, PowerPoint), to draw read only or
-    download; same reach as the share, not counted. This is the owner's file as it is (formulas,
-    hidden sheets and comments included): a shared document is one a reader may keep. The sheet
-    page (`/sheet`) shows values only."""
+    """Shared office document's current file as stored (formulas, comments included); same reach
+    as the share, not counted. `/sheet` serves values only."""
     artifact = await _shared_artifact(token, request, db)
     if artifact is None or artifact.kind not in _OFFICE:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")
@@ -375,8 +373,7 @@ def _shaped_sheet(data: bytes) -> dict:
 
 @router.get("/shared/{token}/sheet")
 async def read_shared_sheet(token: str, request: Request, db: DbSession):
-    """A shared sheet's cells (values, number formats, merges, widths), to draw read only as a
-    table; same reach as the share, not counted. The file itself is `/document`."""
+    """Shared sheet's values, formats, merges and widths; same reach as the share, not counted."""
     artifact = await _shared_artifact(token, request, db)
     if artifact is None or artifact.kind is not ArtifactKind.xlsx:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")

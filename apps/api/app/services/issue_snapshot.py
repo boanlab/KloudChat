@@ -14,6 +14,7 @@ from app.models.chat import ChatSession, Message, PipelineRun
 from app.models.workspace import Agent, Artifact, ArtifactVersion, Project, StoredFile, UserPipeline
 from app.schemas.chat import MessageOut
 from app.services import files as file_service
+from app.services import sandbox
 
 log = logging.getLogger(__name__)
 
@@ -86,7 +87,8 @@ async def load(db, session: ChatSession) -> Loaded:
             versions.setdefault(row.artifact_id, []).append(row)
     files = list((await db.exec(
         select(StoredFile)
-        .where(StoredFile.session_id == session.id, StoredFile.user_id == session.user_id)
+        .where(await sandbox.in_conversation(db, session.id),
+               StoredFile.user_id == session.user_id)
         .order_by(col(StoredFile.created_at)).limit(MAX_FILES)
     )).all())
     # names only: agent prompts and project instructions never leave
@@ -109,9 +111,12 @@ def strict_local(loaded: Loaded) -> bool:
         routing = message.routing if isinstance(message.routing, dict) else {}
         if {routing.get("action"), routing.get("initialAction")} & STRICT_ACTIONS:
             return True
-        if (message.model or "").startswith("strict-local/"):
+        if routing.get("localOnly") is True:
+            # per-turn local-only flag on older message rows
             return True
-    return (loaded.session.model or "").startswith("strict-local/")
+    # internal material a model inside already answered has no routing record of its own
+    return bool(loaded.session.local_only or (loaded.session.internal_data and all(
+        str(m.model).startswith("local/") for m in loaded.messages if m.model)))
 
 
 def _models(loaded: Loaded) -> list[str]:

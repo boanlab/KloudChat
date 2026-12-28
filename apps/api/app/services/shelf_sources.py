@@ -1,11 +1,5 @@
-"""지식 서가 sources: what each project file is, the numbered source text a studio or guide call
-reads, and the passage a citation points at.
-
-A project source is a `StoredFile` with a `project_id`: an upload, web page snapshot, pasted text,
-a note made into a source, or a video/recording (transcript time-coded 「[HH:MM:SS]」). Calls read
-sources as 「[n] name」 blocks so citations (「[n]」) name the file; `locate` finds the passage a
-cited sentence came from.
-"""
+"""지식 서가 sources: kind of each project file (`StoredFile` with a `project_id`), numbered
+「[n] name」 source text for studio and guide calls, and the passage a citation points at."""
 
 from __future__ import annotations
 
@@ -23,9 +17,7 @@ _PAGE = re.compile(r"\[페이지\s{0,2}(\d{1,5})\]")
 
 def kind_of(stored: Any, notes: set[str] | frozenset[str] = frozenset()) -> str:
     """file | web | text | note | video | audio; `notes`: ids of sources made from notes.
-
-    Pasted text and notes are stored as uploads (the person gave them), so the file box
-    lists them; plain text is 「text」 whether pasted or uploaded as `.txt`."""
+    Plain text is 「text」 whether pasted or uploaded as `.txt`."""
     mime = str(getattr(stored, "mime", "") or "")
     if mime.startswith("video/"):
         return "video"
@@ -41,8 +33,8 @@ def kind_of(stored: Any, notes: set[str] | frozenset[str] = frozenset()) -> str:
 
 
 def digest_of(stored: Any) -> dict[str, Any] | None:
-    """The file's per-file digest (`file_digest`, fix/project-coverage) when one is current:
-    `{label, title, summary, outline, terms}`; None before that branch, or without one."""
+    """The file's current digest (`file_digest`): `{label, title, summary, outline, terms}`;
+    None when missing or stale."""
     data = getattr(stored, "digest", None)
     if not isinstance(data, dict) or not (data.get("summary") or data.get("title")):
         return None

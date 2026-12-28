@@ -80,7 +80,7 @@ test('a file over the limit is refused before it is sent, naming the limit', asy
   await page.getByLabel('파일 선택').setInputFiles({
     name: 'big.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1024 * 1024 + 1, 97),
   })
-  await expect(page.getByRole('alert')).toContainText('big.txt — 파일이 너무 큽니다. 한 파일에 1MB까지 올릴 수 있습니다.')
+  await expect(page.getByRole('alert')).toContainText('big.txt — 파일이 너무 큽니다. 파일당 1MB까지 올릴 수 있습니다.')
   expect(uploads).toBe(0)
   expect(unexpected).toEqual([])
 })
@@ -94,7 +94,7 @@ test('a proxy refusing the body with 413 reads as the same limit, not a code', a
   await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
   await page.getByLabel('파일 선택').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('메모') })
   const alert = page.getByRole('alert')
-  await expect(alert).toContainText('notes.txt — 파일이 너무 큽니다. 한 파일에 200MB까지 올릴 수 있습니다.')
+  await expect(alert).toContainText('notes.txt — 파일이 너무 큽니다. 파일당 200MB까지 올릴 수 있습니다.')
   await expect(alert).not.toContainText('http_413')
   expect(unexpected).toEqual([])
 })

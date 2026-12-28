@@ -48,7 +48,7 @@ async def test_speech_goes_to_audio_speech_and_comes_back_as_wav(monkeypatch):
     clip = await audiogen.generate(
         base_url="http://litellm:4000/v1/",
         api_key="sk-user",
-        model="strict-local/qwen3-tts",
+        model="local/qwen3-tts",
         prompt="안녕하세요. 연구실 안내를 시작합니다.",
         speech=True,
         voice="sohee",
@@ -58,7 +58,7 @@ async def test_speech_goes_to_audio_speech_and_comes_back_as_wav(monkeypatch):
     assert seen["url"] == "http://litellm:4000/v1/audio/speech"
     assert seen["auth"] == "Bearer sk-user"
     assert seen["body"] == {
-        "model": "strict-local/qwen3-tts",
+        "model": "local/qwen3-tts",
         # read as written: no length sentence appended
         "input": "안녕하세요. 연구실 안내를 시작합니다.",
         "voice": "sohee",
@@ -75,7 +75,7 @@ async def test_speech_goes_to_audio_speech_and_comes_back_as_wav(monkeypatch):
 async def test_duration_follows_the_sample_rate_in_the_header(monkeypatch):
     _serve(monkeypatch, lambda r: httpx.Response(200, content=_wav(3.0, rate=16_000)))
     clip = await audiogen.generate(
-        base_url="http://x/v1", api_key="k", model="strict-local/qwen3-tts", prompt="hello",
+        base_url="http://x/v1", api_key="k", model="local/qwen3-tts", prompt="hello",
         speech=True, voice="ryan", speech_endpoint=True,
     )
     assert audiogen.duration_seconds(clip) == 3
@@ -90,7 +90,7 @@ async def test_a_failed_speech_call_is_an_audio_error(monkeypatch, response):
     _serve(monkeypatch, lambda r: response)
     with pytest.raises(audiogen.AudioError):
         await audiogen.generate(
-            base_url="http://x/v1", api_key="k", model="strict-local/qwen3-tts", prompt="hi",
+            base_url="http://x/v1", api_key="k", model="local/qwen3-tts", prompt="hi",
             speech=True, voice="sohee", speech_endpoint=True,
         )
 
@@ -105,10 +105,10 @@ def test_qwen_voices_and_default():
     assert set(audiogen.QWEN_VOICES) == {
         "vivian", "ryan", "aiden", "dylan", "eric", "ono_anna", "serena", "sohee", "uncle_fu",
     }
-    assert audiogen.voices_for("strict-local/qwen3-tts", speech_endpoint=True) == (
+    assert audiogen.voices_for("local/qwen3-tts", speech_endpoint=True) == (
         audiogen.QWEN_VOICES
     )
-    assert audiogen.default_voice("strict-local/qwen3-tts") == "sohee"
+    assert audiogen.default_voice("local/qwen3-tts") == "sohee"
     assert audiogen.default_voice("openai/gpt-audio-mini") == "alloy"
     assert audiogen.voices_for("openai/gpt-audio-mini") == audiogen.VOICES
     assert audiogen.voices_for("google/lyria-3") == ()
@@ -116,14 +116,12 @@ def test_qwen_voices_and_default():
 
 def _entry(**info):
     return {
-        "model_name": "strict-local/qwen3-tts",
+        "model_name": "local/qwen3-tts",
         "litellm_params": {"model": "openai/local/qwen3-tts", "api_base": "http://10.0.0.7:8094/v1"},
         "model_info": {
             "mode": "audio_speech",
             "input_cost_per_token": 0,
             "output_cost_per_token": 0,
-            "kchat_data_boundary": "self_hosted",
-            "kchat_strict_local": True,
             **info,
         },
     }

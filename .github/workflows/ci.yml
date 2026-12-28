@@ -27,6 +27,7 @@ jobs:
       api: ${{ steps.pick.outputs.api }}
       web: ${{ steps.pick.outputs.web }}
       site: ${{ steps.pick.outputs.site }}
+      tools: ${{ steps.pick.outputs.tools }}
       images: ${{ steps.pick.outputs.images }}
       images_any: ${{ steps.pick.outputs.images_any }}
     steps:
@@ -219,9 +220,9 @@ jobs:
         with:
           context: ${{ matrix.context }}
           push: false
-          # the media worker is tested inside its own image (stock ffmpeg, generated clip)
-          load: ${{ matrix.name == 'media' || matrix.name == 'print' }}
-          tags: ${{ (matrix.name == 'media' || matrix.name == 'print') && format('kloudchat-{0}:ci', matrix.name) || '' }}
+          # these are tested inside their own image (ffmpeg, Chromium, OCR models)
+          load: ${{ contains(fromJSON('["media","print","crawl4ai-shim","ocr-shim"]'), matrix.name) }}
+          tags: ${{ contains(fromJSON('["media","print","crawl4ai-shim","ocr-shim"]'), matrix.name) && format('kloudchat-{0}:ci', matrix.name) || '' }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,scope=${{ matrix.name }},mode=max
 
@@ -236,6 +237,45 @@ jobs:
         run: >-
           docker run --rm -v "$PWD/apps/print:/t:ro" -w /t kloudchat-print:ci
           python -m unittest discover -s tests -v
+
+      # The `tools` job skips the suites that need the image's packages
+      - name: Test the tool service in its image
+        if: matrix.name == 'crawl4ai-shim' || matrix.name == 'ocr-shim'
+        env:
+          NAME: ${{ matrix.name }}
+        # The images carry no pip: pytest comes from the runner, after the image's own packages
+        run: |
+          python3 -m pip install -q --target "$RUNNER_TEMP/deps" pytest httpx httpx2
+          docker run --rm --user root --entrypoint python3 \
+            -v "$PWD/tools/$NAME:/src:ro" -v "$RUNNER_TEMP/deps:/deps:ro" -w /src \
+            "kloudchat-$NAME:ci" -c \
+            'import sys; sys.path.append("/deps"); import pytest; sys.exit(pytest.main(["-q", "-p", "no:cacheprovider", "tests"]))'
+
+  # The tool services' own unit tests (tools/*/tests), and the gateway's static checks
+  # against tools/gateway/Caddyfile and docker-compose.tools.yml.
+  tools:
+    name: Tools · unit tests
+    needs: changes
+    if: needs.changes.outputs.tools == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install test dependencies
+        run: pip install pytest pyyaml httpx fastapi
+
+      - name: Unit tests
+        run: |
+          set -e
+          for dir in tools/*/tests; do
+            echo "::group::${dir%/tests}"
+            (cd "${dir%/tests}" && python -m pytest -q tests)
+            echo "::endgroup::"
+          done
 
   compose:
     name: Compose · validate
@@ -252,6 +292,19 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.build.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.build.yml \
                          -f docker-compose.dev.yml config -q
+
+      # The tools profile, alone and merged with the stack; its keys are required (`:?`).
+      - name: Validate the tools compose file
+        env:
+          KCHAT_JWT_SECRET: ci-placeholder-not-a-secret
+          TOOLS_GATEWAY_KEY: ci-placeholder-not-a-secret-ci-placeholder
+          SCRAPER_API_KEY: ci-placeholder
+          CODE_INTERPRETER_API_KEY: ci-placeholder
+          CODE_INTERPRETER_MINIO_PASSWORD: ci-placeholder
+          INDEX_DB_PASSWORD: ci-placeholder
+        run: |
+          docker compose -f docker-compose.tools.yml --profile tools config -q
+          docker compose -f docker-compose.yml -f docker-compose.tools.yml --profile tools config -q
 
   # The user guide, built as docs.yml builds it for Pages (that workflow publishes on main).
   site:
@@ -281,7 +334,7 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [changes, web, web-e2e, web-hwp, api, scripts, images, compose, site]
+    needs: [changes, web, web-e2e, web-hwp, api, scripts, tools, images, compose, site]
     runs-on: ubuntu-latest
     steps:
       - name: Check every needed job passed
@@ -298,6 +351,7 @@ jobs:
               "web": out.get("web") == "true", "web-e2e": out.get("web") == "true",
               "web-hwp": out.get("web") == "true", "api": out.get("api") != "none",
               "images": out.get("images_any") == "true", "site": out.get("site") == "true",
+              "tools": out.get("tools") == "true",
               "scripts": True, "compose": True,
           }
           bad = []

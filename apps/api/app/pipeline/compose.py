@@ -28,10 +28,10 @@ KIND_WORDS = {"agent": "에이전트", "skill": "스킬", "check": "검사", "re
 
 #: Script skills runnable as code steps.
 SKILLS: dict[str, str] = {
-    "date-calc": "상대 날짜를 기준일로 풀고 기간을 셉니다.",
-    "quote-calc": "견적 항목을 원 단위로 합치고 부가세·합계를 계산합니다.",
+    "date-calc": "상대 날짜를 기준일에 맞춰 실제 날짜로 바꾸고 기간을 계산합니다.",
+    "quote-calc": "견적 항목의 금액을 원 단위로 합산하고 부가세와 합계를 계산합니다.",
 }
-#: Names of code-run calculations that are no longer a catalogue skill.
+#: Code-run calculations outside the skill catalogue.
 SKILL_NAMES = {"quote-calc": "견적 계산"}
 #: Check skills and what each needs.
 CHECKS: dict[str, tuple[str, ...]] = {
@@ -54,21 +54,21 @@ REQUEST = "@request"
 CONDITION_VALUES: tuple[dict[str, str], ...] = (
     {"step_kind": "request", "key": "attachments", "label": "첨부 수", "type": "number"},
     {"step_kind": "request", "key": "attachment_types", "label": "첨부 형식", "type": "text"},
-    {"step_kind": "request", "key": "text", "label": "요청 글", "type": "text"},
-    {"step_kind": "agent", "key": "kind", "label": "결과 종류(문서·답)", "type": "text"},
-    {"step_kind": "agent", "key": "sections", "label": "쓴 장 수", "type": "number"},
+    {"step_kind": "request", "key": "text", "label": "요청 내용", "type": "text"},
+    {"step_kind": "agent", "key": "kind", "label": "결과 종류(문서·답변)", "type": "text"},
+    {"step_kind": "agent", "key": "sections", "label": "작성한 절 수", "type": "number"},
     {"step_kind": "agent", "key": "chars", "label": "결과 글자 수", "type": "number"},
-    {"step_kind": "agent", "key": "text", "label": "결과 글", "type": "text"},
+    {"step_kind": "agent", "key": "text", "label": "결과 내용", "type": "text"},
     {"step_kind": "skill", "key": "computed", "label": "계산 결과", "type": "text"},
-    {"step_kind": "check", "key": "found", "label": "찾은 곳 수", "type": "number"},
-    {"step_kind": "check", "key": "left", "label": "고치지 못하고 남은 곳 수", "type": "number"},
+    {"step_kind": "check", "key": "found", "label": "발견한 항목 수", "type": "number"},
+    {"step_kind": "check", "key": "left", "label": "수정하지 못한 항목 수", "type": "number"},
     {"step_kind": "review", "key": "found", "label": "지적 수", "type": "number"},
-    {"step_kind": "review", "key": "fixed", "label": "고친 수", "type": "number"},
+    {"step_kind": "review", "key": "fixed", "label": "수정한 항목 수", "type": "number"},
     {"step_kind": "review", "key": "left", "label": "남은 지적 수", "type": "number"},
     {"step_kind": "human", "ref": "gaps", "key": "gaps", "label": "빈칸 수", "type": "number"},
-    {"step_kind": "human", "ref": "gaps", "key": "answers", "label": "받은 답 수",
+    {"step_kind": "human", "ref": "gaps", "key": "answers", "label": "받은 답변 수",
      "type": "number"},
-    {"step_kind": "human", "ref": "outline", "key": "sections", "label": "개요 장 수",
+    {"step_kind": "human", "ref": "outline", "key": "sections", "label": "개요 절 수",
      "type": "number"},
 )
 
@@ -424,10 +424,10 @@ class Verdict:
 
 
 #: Product a step needs, with subject particle, and how to give it one.
-_PRODUCT_WORDS = {"document": "문서가", "answer": "답이", "text": "문서나 답이"}
-_PRODUCT_FIX = {"문서가": "이 단계 앞에 보고서(문서)를 쓰는 에이전트를 두세요.",
-                "답이": "이 단계 앞에 대화(답)를 하는 에이전트를 두세요.",
-                "문서나 답이": "이 단계 앞에 에이전트 단계를 두세요."}
+_PRODUCT_WORDS = {"document": "문서가", "answer": "답변이", "text": "문서나 답변이"}
+_PRODUCT_FIX = {"문서가": "이 단계 앞에 문서를 작성하는 에이전트를 추가하세요.",
+                "답변이": "이 단계 앞에 대화로 답변하는 에이전트를 추가하세요.",
+                "문서나 답변이": "이 단계 앞에 에이전트 단계를 추가하세요."}
 
 
 def _reaches(start: str, target: str, graph: dict[str, set[str]]) -> bool:
@@ -446,41 +446,41 @@ def _reaches(start: str, target: str, graph: dict[str, set[str]]) -> bool:
 
 #: Korean problem messages; `{at}` = 「6번 검사(근거 대조)」.
 MESSAGES = {
-    "empty": "단계가 하나도 없습니다. 에이전트 단계부터 넣어 주세요.",
-    "too_many": "단계는 {max}개까지 둘 수 있습니다.",
+    "empty": "단계가 없습니다. 에이전트 단계부터 추가하세요.",
+    "too_many": "단계는 {max}개까지 추가할 수 있습니다.",
     "unknown_kind": "{n}번 단계의 종류를 알 수 없습니다.",
-    "after_export": "{at}: 내보내기 뒤에는 내보내기만 둘 수 있습니다.",
-    "agent_missing": "{n}번 에이전트를 찾을 수 없거나 쓸 수 없습니다.",
-    "agent_surface": "{at}: 문서나 대화 에이전트만 넣을 수 있습니다.",
-    "agent_disabled": "{at}: 꺼져 있는 에이전트입니다.",
-    "recursion": ("{at}: 이 진행 과정을 쓰는 에이전트라 넣을 수 없습니다. "
-                  "자기 자신을 다시 부르게 됩니다."),
+    "after_export": "{at}: 내보내기 뒤에는 내보내기 단계만 추가할 수 있습니다.",
+    "agent_missing": "{n}번 에이전트를 찾을 수 없거나 사용할 수 없습니다.",
+    "agent_surface": "{at}: 문서 또는 대화 에이전트만 추가할 수 있습니다.",
+    "agent_disabled": "{at}: 사용이 중지된 에이전트입니다.",
+    "recursion": ("{at}: 이 진행 과정을 사용하는 에이전트라 추가할 수 없습니다. "
+                  "같은 과정이 끝없이 반복됩니다."),
     "agent_private": "{at}: 공유하려면 이 에이전트도 조직에 공유되어 있어야 합니다.",
-    "skill_unknown": "{n}번 스킬({ref})은 진행 과정에 넣을 수 없는 스킬입니다.",
-    "check_unknown": "{n}번 검사({ref})는 진행 과정에 넣을 수 없는 검사입니다.",
-    "needs_product": "{at}: 앞 단계에서 만든 {word} 있어야 합니다. {fix}",
-    "model_not_allowed": "{at}: 검토 모델 {model}은 쓸 수 없는 모델입니다.",
+    "skill_unknown": "{n}번 스킬({ref})은 진행 과정에 추가할 수 없습니다.",
+    "check_unknown": "{n}번 검사({ref})는 진행 과정에 추가할 수 없습니다.",
+    "needs_product": "{at}: 앞 단계에서 만든 {word} 필요합니다. {fix}",
+    "model_not_allowed": "{at}: 검토 모델을 사용할 수 없습니다: {model}",
     "human_unknown": "{n}번 사람 확인의 종류를 알 수 없습니다.",
-    "needs_agent_after": ("{at}: 뒤에 에이전트 단계가 있어야 합니다. 받은 답으로 쓸 에이전트를 "
-                          "이 단계 뒤에 이으세요."),
-    "nothing_to_ask": ("{at}: 뒤 에이전트({name})는 물을 항목이 정해져 있지 않아 "
-                       "이 단계는 건너뜁니다."),
-    "outline_needs_writer": "{at}: 바로 뒤에 문서를 쓰는 에이전트가 와야 합니다.",
-    "no_formats": "{at}: 파일 형식을 하나 이상 골라 주세요.",
-    "no_agent": "진행 과정에 에이전트 단계가 하나는 있어야 합니다.",
-    "export_needs_document": ("{n}번 내보내기: 마지막 에이전트가 문서를 써야 "
+    "needs_agent_after": ("{at}: 뒤에 에이전트 단계가 필요합니다. 답변을 사용할 에이전트를 "
+                          "이 단계 다음에 연결하세요."),
+    "nothing_to_ask": ("{at}: 다음 에이전트({name})에 질문할 항목이 없어 "
+                       "이 단계를 건너뜁니다."),
+    "outline_needs_writer": "{at}: 바로 다음에 문서를 작성하는 에이전트가 있어야 합니다.",
+    "no_formats": "{at}: 파일 형식을 하나 이상 선택하세요.",
+    "no_agent": "진행 과정에는 에이전트 단계가 하나 이상 있어야 합니다.",
+    "export_needs_document": ("{n}번 내보내기: 마지막 에이전트가 문서를 작성해야 "
                               "파일로 내보낼 수 있습니다."),
-    "cycle": "{at}: 앞 단계로 되돌아가는 선이 있습니다. 반복은 둘 수 없습니다.",
-    "unreachable_step": "{at}: 첫 단계에서 이어지지 않아 실행되지 않는 단계입니다.",
-    "branch_dead_end": "{at}: 「{label}」 갈래 뒤에 이어질 단계가 없습니다.",
+    "cycle": "{at}: 이전 단계로 되돌아가는 연결이 있습니다. 반복은 사용할 수 없습니다.",
+    "unreachable_step": "{at}: 첫 단계와 연결되지 않아 실행되지 않는 단계입니다.",
+    "branch_dead_end": "{at}: 「{label}」 분기 뒤에 연결된 단계가 없습니다.",
     "condition_incomplete": "{at}: {what}",
-    "parallel_next": "{at}: 조건 단계가 아니면 다음 단계는 하나만 이을 수 있습니다.",
-    "card_before_branch": ("{at}: 확인 질문과 그 뒤 에이전트 사이에는 조건 단계를 둘 수 "
-                           "없습니다. 묻는 항목이 갈래마다 달라집니다."),
-    "branch_surface": ("갈래마다 마지막 에이전트가 만드는 것이 다릅니다. 모든 갈래가 문서를 "
-                       "쓰거나 모두 답을 해야 합니다."),
-    "answer_unchecked": ("{at}: 뒤에 검사나 검토 단계가 없습니다. 답의 수치를 다음 단계가 그대로 "
-                         "믿지 않도록 근거 대조나 검토를 넣는 것이 좋습니다."),
+    "parallel_next": "{at}: 조건 단계가 아니면 다음 단계를 하나만 연결할 수 있습니다.",
+    "card_before_branch": ("{at}: 확인 질문과 다음 에이전트 사이에는 조건 단계를 추가할 수 "
+                           "없습니다. 분기마다 질문 항목이 달라집니다."),
+    "branch_surface": ("분기마다 마지막 에이전트의 출력 형식이 다릅니다. 모든 분기를 문서 작성 "
+                       "또는 답변 중 하나로 통일하세요."),
+    "answer_unchecked": ("{at}: 뒤에 검사나 검토 단계가 없습니다. 답변의 수치가 확인 없이 다음 "
+                         "단계로 넘어가지 않도록 근거 대조나 검토 단계를 추가하세요."),
 }
 
 
@@ -571,7 +571,7 @@ def _check_condition(step: dict[str, Any], flow: Flow | None, by_id: dict[str, d
 
     mode, branches = step.get("mode"), step.get("branches") or []
     if mode not in CONDITION_MODES:
-        incomplete("판단 방식(규칙·AI 판단)을 골라 주세요.")
+        incomplete("판단 방식(규칙·AI 판단)을 선택하세요.")
     elif mode == "rule":
         rule = step.get("rule") or {}
         source = rule.get("step") or ""
@@ -581,29 +581,29 @@ def _check_condition(step: dict[str, Any], flow: Flow | None, by_id: dict[str, d
         value = rule_value(row, rule.get("value") or "") \
             if source == REQUEST or row is not None else None
         if source != REQUEST and (row is None or source not in before):
-            incomplete("규칙이 읽을 값을 이 조건 앞 단계에서 골라 주세요.")
+            incomplete("규칙에 사용할 값을 이 조건의 앞 단계에서 선택하세요.")
         elif value is None:
-            incomplete("그 단계가 남기지 않는 값입니다. 다른 값을 골라 주세요.")
+            incomplete("선택한 단계에서 제공하지 않는 값입니다. 다른 값을 선택하세요.")
         elif not rule.get("op") or (rule["op"] != "empty" and not rule.get("target")):
-            incomplete("비교 방법과 기준을 채워 주세요.")
+            incomplete("비교 방법과 기준을 입력하세요.")
         elif rule["op"] == "gt" and (value["type"] != "number"
                                      or not _number(rule.get("target"))[0]):
-            incomplete("「보다 크면」은 숫자 값과 숫자 기준에만 쓸 수 있습니다.")
+            incomplete("「보다 크면」은 숫자 값과 숫자 기준에만 사용할 수 있습니다.")
         elif rule["op"] == "contains" and value["type"] != "text":
-            incomplete("「들어 있으면」은 글 값에만 쓸 수 있습니다.")
+            incomplete("「포함하면」은 텍스트 값에만 사용할 수 있습니다.")
     else:
         if not str(step.get("question") or "").strip():
-            incomplete("판단 모델에게 물을 질문을 적어 주세요.")
+            incomplete("판단 모델에 보낼 질문을 입력하세요.")
         elif not 2 <= len(branches) <= MAX_BRANCHES:
-            incomplete(f"갈래는 2개에서 {MAX_BRANCHES}개까지 둘 수 있습니다.")
+            incomplete(f"조건 분기는 2~{MAX_BRANCHES}개를 추가할 수 있습니다.")
     if flow is None:
-        incomplete("갈래마다 이어질 단계를 선으로 이어 주세요.")
+        incomplete("조건 분기마다 다음 단계를 연결하세요.")
         return
     keys = [b["key"] for b in branches]
     outs = flow.nexts.get(step["id"], [])
     if any(not branch or branch not in keys for _, branch in outs) or \
             len({b for _, b in outs}) != len(outs):
-        incomplete("선마다 갈래 하나를 정해 주세요. 한 갈래에 선은 하나입니다.")
+        incomplete("연결선마다 서로 다른 조건 분기를 하나씩 선택하세요.")
     for b in branches:
         if all(branch != b["key"] for _, branch in outs):
             say(n, "branch_dead_end", step=step, label=b["label"])
@@ -734,9 +734,9 @@ def catalogue() -> dict[str, Any]:
         "skills": [{**package(k), "summary": v} for k, v in SKILLS.items()],
         "checks": [{**package(k), "needs": list(v)} for k, v in CHECKS.items()],
         "human": [{"ref": "gaps", "name": HUMAN["gaps"],
-                   "description": "쓰기 전에 자료에 없는 필수 정보를 한 번에 묻습니다."},
+                   "description": "작성하기 전에 자료에 없는 필수 정보를 한 번에 질문합니다."},
                   {"ref": "outline", "name": HUMAN["outline"],
-                   "description": "뒤 에이전트가 잡은 개요를 확인받고 씁니다."}],
+                   "description": "다음 에이전트가 만든 개요를 확인받은 뒤 작성을 시작합니다."}],
         "exportFormats": list(EXPORT_FORMATS),
         "conditionModes": list(CONDITION_MODES),
         "ruleOps": list(RULE_OPS),
@@ -814,12 +814,29 @@ def usage_counts(usage: dict) -> dict[str, int]:
     return out
 
 
+def _as_other(spent: dict[str, int], model_id: str) -> dict[str, int]:
+    """`spent` with its own counters moved to `model:<model_id>:` ones (billed at that
+    model's price by `_bill_other_models`)."""
+    from app.services import usage_fields
+
+    out = dict(spent)
+    for key in ("inputTokens", "outputTokens", usage_fields.CACHED):
+        if value := out.pop(key, 0):
+            counter = f"model:{model_id}:{key}"
+            out[counter] = out.get(counter, 0) + value
+    out.setdefault("inputTokens", 0)
+    out.setdefault("outputTokens", 0)
+    return out
+
+
 def _usage_from(event: dict) -> dict[str, int]:
     return {k: v for k, v in event.items() if k != "type" and isinstance(v, int)}
 
 
 #: Skip reason of a step on a branch the run did not take.
-OTHER_BRANCH = "다른 갈래로 가서 건너뜀"
+OTHER_BRANCH = "다른 조건 분기여서 건너뜀"
+#: The same reason as stored by earlier runs.
+OTHER_BRANCH_STORED = "다른 갈래로 가서 건너뜀"
 
 
 class Step(Base):
@@ -905,7 +922,7 @@ class AgentStep(Step):
         else:
             async for event in self._answer(bundle, info):
                 yield event
-            said = f"답 {len(bundle.document.answer)}자"
+            said = f"답변 {len(bundle.document.answer)}자"
             yield {"type": "step", "id": f"compose:{self.name}", "label": said,
                    "status": "done"}
         bundle.wire["product"] = {"stage": self.name, "kind": self.output, "title": info.name,
@@ -923,17 +940,24 @@ class AgentStep(Step):
             approved = await plan_for(bundle, info, request=self._request(bundle))
         built: list = []
         stages: list[str] = []
-        async for event in write_pass(bundle, info, request=self._request(bundle),
-                                      approved=approved, built=built):
-            kind = event.get("type")
-            if kind == "usage":
-                _add(bundle.usage, _usage_from(event))
-            elif kind == "step" and event.get("category") == "pipeline":
-                stage = event.get("stage") or {}
-                if stage.get("status") == "done":
-                    stages.append(str(stage.get("label") or stage.get("name") or ""))
-            elif kind in ("section", "titleBlock", "title", "sources") and self.final:
-                yield event
+        told = False
+        try:
+            async for event in write_pass(bundle, info, request=self._request(bundle),
+                                          approved=approved, built=built):
+                kind = event.get("type")
+                if kind == "usage":
+                    _add(bundle.usage, _usage_from(event))
+                    told = True
+                elif kind == "step" and event.get("category") == "pipeline":
+                    stage = event.get("stage") or {}
+                    if stage.get("status") == "done":
+                        stages.append(str(stage.get("label") or stage.get("name") or ""))
+                elif kind in ("section", "titleBlock", "title", "sources") and self.final:
+                    yield event
+        finally:
+            if not told and built:
+                # stopped or failed before its closing count: the calls made are still used
+                _add(bundle.usage, _usage_from(built[0][0].usage))
         sub = built[0][0] if built else None
         if sub is None or not any((s.get("content") or "").strip()
                                   for s in sub.document.sections):
@@ -977,12 +1001,56 @@ class AgentStep(Step):
                 allowed=list(info.tools) if info.tools is not None else None,
                 include_connectors=own and not strict, strict_local=strict)
 
+    async def _twin(self, bundle: Bundle, model: dict) -> dict | None:
+        """OpenRouter twin a saturated `local/` writer hands over to, on a turn that may leave."""
+        from app.models.user import User
+        from app.services import models as model_service
+        from app.services import saturation
+
+        user_id = str(bundle.request.turn.get("user_id") or bundle.request.user_id or "")
+        if not user_id or not saturation.may_leave():
+            return None
+        catalogue = (await model_service.list_models()).get("models") or []
+        async with _host().SessionLocal() as db:
+            person = await db.get(User, user_id)
+        if person is None:
+            return None
+        row = model_service.find(catalogue, str(model.get("id") or "")) or model
+        return _host()._twin_writer(person, row, catalogue)
+
+    async def _fell_back(self, bundle: Bundle, model: dict, twin: dict) -> dict:
+        """The twin carries the step on: the answer marked as one from outside
+        (`routing.fallback`, audit `model.fallback`), as on the chat path."""
+        from app.models.user import AuditEvent
+        from app.services import fallback_watch
+        from app.services import models as model_service
+
+        req = bundle.request
+        try:
+            listed = (await model_service.list_models())["models"]
+        except Exception:  # noqa: BLE001 — unlisted answering model reads as unknown
+            listed = []
+        fallback = fallback_watch.record(model, str(twin["id"]), listed, 1)
+        routing = {**(req.turn.get("routing") or {}), "fallback": fallback}
+        req.turn["routing"] = routing
+        user_id = str(req.turn.get("user_id") or req.user_id or "")
+        if user_id:
+            async with _host().SessionLocal() as db:
+                db.add(AuditEvent(
+                    actor_id=user_id, action="model.fallback", target=req.session_id or "",
+                    detail=f"{fallback['requestedModel']} → {fallback['servedBy']}",
+                    event_metadata={**fallback, "surface": "pipeline", "step": self.name},
+                    severity="warn" if fallback["external"] else "info"))
+                await db.commit()
+        return {"type": "privacy_route", **routing}
+
     async def _answer(self, bundle: Bundle, info: AgentInfo) -> AsyncIterator[dict]:
         """Chat agent turn: tool loop then finish flow (grounding, copy, skill checks)."""
         from app.pipeline import chat_stages, registry
         from app.pipeline.runner import Runner
         from app.services import agent as agent_service
         from app.services import check_skills
+        from app.services import files as file_service
         from app.services.tools.base import ToolContext, to_openai
 
         req = bundle.request
@@ -1006,39 +1074,57 @@ class AgentStep(Step):
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         parts: list[str] = []
         spent: dict[str, int] = {"inputTokens": 0, "outputTokens": 0}
-        async for event in agent_service.run_turn(
-                model["id"], messages, tools, ctx,
-                tool_definitions=to_openai(tools) if tools else None,
-                temperature=info.temperature, strict_local=strict):
-            kind = event.get("type")
-            if kind == "delta":
-                parts.append(str(event.get("text") or ""))
-            elif kind == "retract":
-                parts[:] = ["".join(parts).replace(str(event.get("text") or ""), "", 1)]
-            elif kind == "usage":
-                spent = _usage_from(event)
-            elif kind == "step":
-                yield {**event, "id": f"compose:{self.name}:{event.get('id') or ''}"}
-        answer = "".join(parts).strip() or (ctx.outputs[-1].strip() if ctx.outputs else "")
-        if not answer:
-            raise RuntimeError(f"{info.name} gave no answer")
-        pipe = registry.for_chat(info.catalog_key or None)
-        finish = chat_stages.bundle_for(
-            answer=answer, request=request, model=model, actual_model=model["id"],
-            api_key=req.api_key, session_id=req.session_id, today=req.today,
-            first_message=request, messages=messages,
-            material="\n".join([request, *_sources(bundle)]),
-            check_keys=tuple(check_skills.of_stage(tuple(info.checks), "post",
-                                                   info.skill_specs())),
-            check_options=info.check_options, skill_specs=info.skill_specs(),
-            check_material="\n".join(req.untrusted),
-            tool_outputs=[*ctx.outputs, *_computed(bundle)], judge=req.judge, kept_steps=[],
-            usage=spent, evidence=list(ctx.searched))
-        runner = Runner(pipe.stages("finish"), name=f"{pipe.name}.finish", emit_records=False)
-        async for event in runner.run(finish, Context(options=dict(pipe.options))):
-            if event.get("type") == "step":
-                yield {**event, "id": f"compose:{self.name}:{event.get('id') or ''}"}
-        _add(bundle.usage, finish.usage)
+        twin = None if strict else await self._twin(bundle, model)
+        answered = model
+        finish: Bundle | None = None
+        try:
+            async for event in agent_service.run_turn(
+                    model["id"], messages, tools, ctx,
+                    tool_definitions=to_openai(tools) if tools else None,
+                    temperature=info.temperature, strict_local=strict,
+                    sanitize_tool_output=None if strict else await _tool_masker(),
+                    **({"twin_model": twin["id"]} if twin else {})):
+                kind = event.get("type")
+                if kind == "writer_fallback" and twin is not None and event.get("to") == twin["id"]:
+                    answered = twin
+                    yield await self._fell_back(bundle, model, twin)
+                elif kind == "delta":
+                    parts.append(str(event.get("text") or ""))
+                elif kind == "retract":
+                    parts[:] = ["".join(parts).replace(str(event.get("text") or ""), "", 1)]
+                elif kind == "usage":
+                    spent = _usage_from(event)
+                elif kind == "step":
+                    yield {**event, "id": f"compose:{self.name}:{event.get('id') or ''}"}
+            answer = "".join(parts).strip() or (ctx.outputs[-1].strip() if ctx.outputs else "")
+            if not answer:
+                raise RuntimeError(f"{info.name} gave no answer")
+            pipe = registry.for_chat(info.catalog_key or None)
+            finish = chat_stages.bundle_for(
+                answer=answer, request=request, model=answered, actual_model=answered["id"],
+                api_key=req.api_key, session_id=req.session_id, today=req.today,
+                first_message=request, messages=messages,
+                material="\n".join([request, *_sources(bundle)]),
+                check_keys=tuple(check_skills.of_stage(tuple(info.checks), "post",
+                                                       info.skill_specs())),
+                check_options=info.check_options, skill_specs=info.skill_specs(),
+                check_material="\n".join(req.untrusted),
+                tool_outputs=[*ctx.outputs, *_computed(bundle)], judge=req.judge, kept_steps=[],
+                usage=spent, evidence=list(ctx.searched))
+            runner = Runner(pipe.stages("finish"), name=f"{pipe.name}.finish", emit_records=False)
+            async for event in runner.run(finish, Context(options=dict(pipe.options))):
+                if event.get("type") == "step":
+                    yield {**event, "id": f"compose:{self.name}:{event.get('id') or ''}"}
+        finally:
+            used = finish.usage if finish is not None else spent
+            if finish is None and not spent.get("outputTokens") and parts:
+                # stopped mid-answer, before the provider's count: estimated, as a chat turn's is
+                used = {"inputTokens": file_service.estimate_tokens(system + user),
+                        "outputTokens": file_service.estimate_tokens("".join(parts))}
+            # the turn's own counters are the writer's price; what the twin wrote and mended goes on
+            # its own line
+            _add(bundle.usage, used if answered is model
+                 else _as_other(used, str(answered["id"])))
         bundle.document.answer = finish.document.answer.strip()
         outputs = [o for o in ctx.outputs if o.strip()]
         if outputs:
@@ -1046,6 +1132,27 @@ class AgentStep(Step):
             bundle.material.parts = [*bundle.material.parts, *(
                 Part(f"# 코드 실행 결과: {info.name}\n{o}", "computed", f"tool:{self.name}")
                 for o in outputs)]
+
+
+async def _tool_masker():
+    """Masking of tool results an outside model may read, where the policy guards them."""
+    from functools import partial
+
+    from app.services import governance
+
+    try:
+        policy = await governance.current_for_egress()
+    except governance.GovernanceUnavailable:
+        return _masked_result
+    if not (policy.pii_masking or policy.external_data_guard):
+        return None
+    return partial(_masked_result, legacy=policy.pii_masking)
+
+
+def _masked_result(value: str, tool: str = "", *, legacy: bool = False) -> tuple[str, int]:
+    from app.services import governance
+
+    return governance.mask_tool_output(value, tool, legacy=legacy)
 
 
 #: Prompt addition for a chat agent run as a pipeline step.
@@ -1092,12 +1199,19 @@ async def plan_for(bundle: Bundle, info: AgentInfo, *, request: str) -> dict[str
     from app.services import report
 
     plan: dict[str, Any] | None = None
-    async for event in report.write(**_sub_args(bundle, info, request), approved_plan=None,
-                                    may_ask=False, figures_plan=None):
-        if event.get("type") == "proposal":
-            plan = dict(event.get("plan") or {})
-        elif event.get("type") == "usage":
-            _add(bundle.usage, _usage_from(event))
+    built: list = []
+    told = False
+    try:
+        async for event in report.write(**_sub_args(bundle, info, request), approved_plan=None,
+                                        may_ask=False, figures_plan=None, bundle_out=built):
+            if event.get("type") == "proposal":
+                plan = dict(event.get("plan") or {})
+            elif event.get("type") == "usage":
+                _add(bundle.usage, _usage_from(event))
+                told = True
+    finally:
+        if not told and built:
+            _add(bundle.usage, _usage_from(built[0][0].usage))
     if not plan:
         raise RuntimeError(f"{info.name} offered no outline")
     plan.pop("figures", None)
@@ -1141,7 +1255,7 @@ class SkillStep(Step):
                                      Part("\n\n".join(pre.blocks), "prepass", ref)]
         _note(bundle, self, {"computed": "\n\n".join(pre.blocks)})
         yield {"type": "step", "id": f"compose:{self.name}",
-               "label": said or ("계산할 것 없음" if not pre.blocks else "계산함"),
+               "label": said or ("계산할 내용 없음" if not pre.blocks else "계산 완료"),
                "status": "done"}
 
 
@@ -1183,10 +1297,10 @@ class CheckStep(Step):
         _note(bundle, self, {"found": len(outcome.found), "left": len(outcome.left)})
         bundle.findings.before = [*bundle.findings.before, *[code] * len(outcome.found)]
         bundle.findings.after = [*bundle.findings.after, *[code] * len(outcome.left)]
-        said = (f"상투적인 표현 {len(outcome.found)}개 고침" if ref == "generic-language-killer"
-                else f"근거 없는 값 {outcome.marked}개 → 확인 필요")
+        said = (f"상투적인 표현 {len(outcome.found)}개 수정" if ref == "generic-language-killer"
+                else f"근거 없는 값 {outcome.marked}개를 확인 필요로 표시")
         yield {"type": "step", "id": f"compose:{self.name}",
-               "label": said if outcome.found else "고칠 것 없음",
+               "label": said if outcome.found else "수정할 내용 없음",
                "status": "error" if outcome.left else "done",
                **({"detail": outcome.summary[:1500]} if outcome.summary else {})}
 
@@ -1204,7 +1318,7 @@ class CheckStep(Step):
         _note(bundle, self, {"found": len(outcome.found), "left": len(outcome.left)})
         yield {"type": "step", "id": f"compose:{self.name}",
                "label": (f"근거 없는 표현 {len(outcome.found)}개" if outcome.found
-                         else "고칠 것 없음"),
+                         else "수정할 내용 없음"),
                "status": "done"}
 
 
@@ -1277,7 +1391,7 @@ class ReviewStep(Step):
 
         req, settings = bundle.request, self.settings
         kind = _product(bundle).get("kind")
-        model = settings.get("model") or req.judge
+        model = _review_model(bundle, settings.get("model") or req.judge)
         what = "document" if kind == "document" else "answer"
         prompt = _REVIEW_PROMPT.format(
             what=what, title=what.title(), limit=_MAX_REVIEW_FINDINGS,
@@ -1315,8 +1429,8 @@ class ReviewStep(Step):
                     continue
                 if new := sorted(_numbers(item["fix"]) - known - _numbers(item["text"])):
                     # unchecked reviewer figure stays out; finding kept for the person
-                    item["why"] = (f"{item['why']} (고침에 자료에 없는 수치({', '.join(new[:3])})"
-                                   "가 있어 적용하지 않음)").strip()[:300]
+                    item["why"] = (f"{item['why']} (수정안에 자료에 없는 수치가 있어 적용하지 "
+                                   f"않음: {', '.join(new[:3])})").strip()[:300]
                     continue
                 if item["section"] >= 0:
                     body = str(sections[item["section"]].get("content") or "")
@@ -1340,7 +1454,7 @@ class ReviewStep(Step):
             bundle.findings.still = [*bundle.findings.still, *(
                 verify.Finding(section=f["section"], sentence=f["text"], code="review",
                                why=f["why"]) for f in left)]
-        said = f"지적 {len(found)}개" + (f" · 고침 {fixed}개" if fixed else "") if found \
+        said = f"지적 {len(found)}개" + (f" · {fixed}개 수정" if fixed else "") if found \
             else "지적 없음"
         detail = "\n".join(f"- 「{f['text'][:80]}」 {f['why']}" for f in found)
         yield {"type": "step", "id": f"compose:{self.name}", "label": said,
@@ -1399,7 +1513,7 @@ class GapsStep(Step):
             elif rule := check_skills.rule(keys, bundle.findings.gaps):
                 parts.append(Part(rule, "note", "gaps-rule"))
             bundle.material.parts = parts
-            said = (f"답 {len(lines)}개" if lines
+            said = (f"답변 {len(lines)}개" if lines
                     else f"있는 자료로 진행 · 빈칸 {len(bundle.findings.gaps)}개")
             _note(bundle, self, {"answers": len(lines),
                                  "gaps": max(0, len(bundle.findings.gaps) - len(lines))})
@@ -1407,7 +1521,7 @@ class GapsStep(Step):
             return
         if not bundle.findings.gaps:
             _note(bundle, self, {"answers": 0, "gaps": 0})
-            yield {"type": "step", "id": f"compose:{self.name}", "label": "물을 것 없음",
+            yield {"type": "step", "id": f"compose:{self.name}", "label": "질문할 내용 없음",
                    "status": "done"}
             return
         questions = card_questions(bundle)
@@ -1437,7 +1551,7 @@ class OutlineStep(Step):
             n = len(approved.get("sections") or approved.get("headings") or [])
             _note(bundle, self, {"sections": n})
             yield {"type": "step", "id": f"compose:{self.name}",
-                   "label": f"개요 승인 · {n}개 장" if n else "개요 승인", "status": "done"}
+                   "label": f"개요 승인 · {n}개 절" if n else "개요 승인", "status": "done"}
             return
         info = _info(bundle, self.writer)
         _handoff(bundle)
@@ -1446,7 +1560,7 @@ class OutlineStep(Step):
             text += f"\n\n이 단계에서 할 일:\n{self.instruction}"
         plan = await plan_for(bundle, info, request=text)
         n = len(plan.get("sections") or plan.get("headings") or [])
-        raise Wait("waiting for the outline", summary=f"개요 {n}개 장" if n else "개요",
+        raise Wait("waiting for the outline", summary=f"개요 {n}개 절" if n else "개요",
                    evidence={"plan": plan})
         yield {}  # async generator
 
@@ -1490,7 +1604,7 @@ class ConditionStep(Step):
             key, reason, missing = await self._rule(bundle)
         label = next((b["label"] for b in branches if b["key"] == key), key)
         bundle.wire["branches"] = {**(bundle.wire.get("branches") or {}), self.spec["id"]: key}
-        yield {"type": "step", "id": f"compose:{self.name}", "label": f"「{label}」 갈래로",
+        yield {"type": "step", "id": f"compose:{self.name}", "label": f"「{label}」 조건으로 진행",
                "status": "done", **({"detail": reason[:300]} if reason else {}),
                "branch": {"key": key, "label": label, "reason": reason[:300],
                           "missing": missing}}
@@ -1501,9 +1615,10 @@ class ConditionStep(Step):
         values = (await _request_values(bundle) if source == REQUEST
                   else dict((bundle.wire.get("values") or {}).get(source) or {}))
         if key not in values:
-            return "no", "읽을 값이 없어(그 단계가 돌지 않음) 「아니오」로 갑니다.", True
+            return ("no", "앞 단계가 실행되지 않아 확인할 값이 없습니다. "
+                          "「아니오」로 진행합니다.", True)
         hit = rule_holds(rule, values[key])
-        shown = values[key] if not isinstance(values[key], str) else f"{len(values[key])}자 글"
+        shown = values[key] if not isinstance(values[key], str) else f"{len(values[key])}자"
         if key == "kind":
             shown = _KIND_SAID.get(str(values[key]), shown)
         named = next((v["label"] for v in CONDITION_VALUES if v["key"] == key
@@ -1526,7 +1641,7 @@ class ConditionStep(Step):
                                                   req.api_key, 400)
         except Exception as exc:  # noqa: BLE001 — an unread question takes the last branch
             log.info("branch judge failed: %r", exc)
-            return last, "판단 모델을 부르지 못해 마지막 갈래로 갑니다.", True
+            return last, "판단 모델을 사용할 수 없어 마지막 조건으로 진행합니다.", True
         for k in ("inputTokens", "outputTokens"):
             bundle.usage[k] = bundle.usage.get(k, 0) + int((spent or {}).get(k, 0))
         data = _json_object(re.sub(r"<think>.*?</think>", "", reply or "", flags=re.S))
@@ -1535,17 +1650,18 @@ class ConditionStep(Step):
         key = next((b["key"] for i, b in enumerate(branches, 1)
                     if picked in (str(i), b["key"], b["label"])), "")
         if not key:
-            return last, "판단 모델이 갈래를 고르지 않아 마지막 갈래로 갑니다.", True
+            return last, "판단 모델이 조건을 선택하지 않아 마지막 조건으로 진행합니다.", True
         return key, str(data.get("reason") or "").strip()[:300], False
 
 
 #: A result kind as the canvas says it, and back.
-_KIND_SAID = {"document": "문서", "answer": "답"}
-_KIND_OF = {v: k for k, v in _KIND_SAID.items()}
+_KIND_SAID = {"document": "문서", "answer": "답변"}
+#: 「답」: saved rules still hold it
+_KIND_OF = {**{v: k for k, v in _KIND_SAID.items()}, "답": "answer"}
 
 
 def rule_holds(rule: dict[str, Any], value: Any) -> bool:
-    """Whether `value` passes the rule's comparison; 「문서」·「답」 stand for a result kind."""
+    """Whether `value` passes the rule's comparison; 「문서」·「답변」 stand for a result kind."""
     op, target = rule.get("op"), str(rule.get("target") or "").strip()
     if value in _KIND_SAID:
         target = _KIND_OF.get(target, target)
@@ -1595,6 +1711,29 @@ def _branch_model(bundle: Bundle) -> str:
     return req.judge
 
 
+def _review_model(bundle: Bundle, wanted: str) -> str:
+    """`wanted`, unless the turn is strict and it is not known to be strict-local: then the
+    strict judge or the writer (`_branch_model`), never a model outside."""
+    from app.services import models as model_service
+
+    req = bundle.request
+    writer = req.turn.get("model") or {}
+    strict = _host()._strict_model
+    if not ((isinstance(writer, dict) and strict(writer)) or model_service.turn_local_only()):
+        return wanted
+    if wanted == req.model:
+        return wanted
+    outline = req.turn.get("outline_model") or {}
+    entry = _model_entry(bundle, wanted) or (
+        outline if isinstance(outline, dict) and outline.get("id") == wanted else None)
+    if isinstance(entry, dict) and strict(entry):
+        return wanted
+    judge = _branch_model(bundle)
+    return judge if judge == req.model or (
+        isinstance(outline, dict) and outline.get("id") == judge and strict(outline)
+    ) else req.model
+
+
 def _host():
     from app.routers import sessions
 
@@ -1606,10 +1745,13 @@ def _model_entry(bundle: Bundle, model_id: str) -> dict | None:
 
 
 async def _bill_other_models(bundle: Bundle, saved: dict[str, Any]) -> None:
-    """Other-model review tokens billed at that model's price."""
+    """Other-model tokens (review, a saturated model's twin) billed at that model's price."""
     host = _host()
     from app.models.user import User
+    from app.services import models as model_service
+    from app.services import saturation
 
+    saturation.moved_into(bundle.usage)
     spent: dict[str, dict[str, int]] = {}
     for key, value in bundle.usage.items():
         if key.startswith("model:"):
@@ -1618,10 +1760,19 @@ async def _bill_other_models(bundle: Bundle, saved: dict[str, Any]) -> None:
     if not spent:
         return
     credits = 0
+    listed: list[dict] | None = None
     async with host.SessionLocal() as db:
         user = await db.get(User, bundle.request.turn.get("user_id"))
         for model_id, used in spent.items():
             entry = _model_entry(bundle, model_id)
+            if entry is None:
+                # a model the turn did not list (a saturated model's twin): the catalogue's row
+                if listed is None:
+                    try:
+                        listed = (await model_service.list_models()).get("models") or []
+                    except Exception:  # noqa: BLE001 — unlisted: not billed, as before
+                        listed = []
+                entry = model_service.find(listed, model_id)
             if entry is None or user is None:
                 continue
             cost = host.charge_for_tokens(entry, used.get("inputTokens", 0),
@@ -1651,7 +1802,9 @@ class ReportSaveStep(Base):
 
     async def run(self, bundle: Bundle, ctx: Context) -> AsyncIterator[dict]:
         from app.pipeline import registry
+        from app.services import saturation
 
+        saturation.moved_into(bundle.usage)
         async for event in registry.stage("report-save").run(bundle, ctx):
             yield event
         saved = dict(bundle.document.saved or {})
@@ -1694,8 +1847,11 @@ class AnswerSaveStep(Base):
         from app.models.chat import ChatSession, Message, Role
         from app.models.user import User, utcnow
         from app.pipeline.save_stages import rerun_note
+        from app.services import saturation
 
         turn, usage = bundle.request.turn, bundle.usage
+        # a saturated helper's twin tokens on their own `model:` line before they are stored
+        saturation.moved_into(usage)
         model = turn["model"]
         answer = _last_pass(bundle)
         if note := rerun_note(turn):

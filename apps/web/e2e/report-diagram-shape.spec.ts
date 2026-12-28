@@ -111,7 +111,7 @@ test('흐름도도 그림으로 저장되어 페이지뷰에 나온다', async (
     .toBeGreaterThan(0)
 
   // The page view shows that picture.
-  await page.getByRole('button', { name: '페이지뷰' }).click()
+  await page.getByRole('button', { name: '페이지 보기' }).click()
   await expect(page.locator('.page').first()).toBeVisible({ timeout: 30_000 })
   // Named by its source.
   await expect(

@@ -2,7 +2,7 @@
 /** Points per slide unit: the exporters' 960-point page over this 400-unit panel. */
 export const K = 2.4
 
-/** Sizes in points: titles 26, body 18 (22 on a sparse deck) stepping down `STEPS`; floor 12. */
+/** Sizes in points; the body ladder 22–18–16–14–12 lives in `deck_type.py`. */
 export const TYPE = {
   // Covers.
   cover: 36,
@@ -57,8 +57,6 @@ export const TYPE = {
   gutterNumber: 22,
 } as const
 
-/** The body ladder in points. */
-export const STEPS = [22, 18, 16, 14, 12] as const
 /** No text is drawn smaller than this, whatever the scale. */
 export const FLOOR_PT = 12
 
@@ -67,8 +65,8 @@ export function units(pt: number): number {
   return pt / K
 }
 
-/** Slide titles are 32pt; one that would wrap steps down to 30, then 28, and stays at 28. */
-export const TITLE_STEPS = [26] as const
+/** Title sizes in points; a wrapping title keeps the last. */
+const TITLE_STEPS = [26] as const
 
 /** How many lines `text` takes at `size` slide units in a column `width` units wide. */
 export function lines(text: string, size: number, width: number): number {
@@ -129,7 +127,7 @@ export function em(text: string): number {
 }
 
 /** Shortest value drawn once across its row; a shorter shared mark (✓, Yes, N/A, —) keeps its cells. `deck_type.SHARED_MIN`. */
-export const SHARED_MIN = 4
+const SHARED_MIN = 4
 
 /** A body row's one value under every value column (2+), drawn once across them; `deck_type.shared_value`. */
 export function sharedValue(row: string[], columns: number): string | null {

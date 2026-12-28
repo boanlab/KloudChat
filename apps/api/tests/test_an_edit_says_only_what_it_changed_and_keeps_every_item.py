@@ -11,7 +11,7 @@ from app.pipeline import revise_stages, save_stages
 from app.pipeline.stage import Context
 from app.services import deck, revise
 
-#: reverify-y t1 2절 before and after 「2절을 두 문장으로 줄여줘」
+#: 2절 before and after 「2절을 두 문장으로 줄여줘」
 SECTION = ("대성유통이 요청한 단가 인하율 5%는 현재 허용 가능한 4%를 초과하고 있습니다.\n\n"
            "5%를 수용할 경우 경쟁사 A사가 동일 품목으로 4% 낮은 단가를 제시한 것으로 "
            "파악되었으나, 이 정보는 아직 확정되지 않았습니다.\n\n"
@@ -43,12 +43,12 @@ def test_a_mark_left_off_is_said_in_its_own_clause():
                           counted=[], already=[], added=[], unlisted=[],
                           dropped=["2절 이번 주, SLA의 「확정 아님」 표시"])
     assert save_stages.revision_reply(doc, None, is_deck=False) == (
-        "2절을 고쳤습니다. 2절에서 이번 주가 빠졌고, SLA의 「확정 아님」 표시도 빠졌습니다. "
-        "필요하면 다시 넣어 달라고 해 주세요.")
+        "2절을 수정했습니다. 2절에서 이번 주가 빠졌고, SLA의 「확정 아님」 표시도 빠졌습니다. "
+        "필요하면 다시 추가하도록 요청하세요.")
     doc.dropped = ["2절 SLA의 「확정 아님」 표시"]
     assert save_stages.revision_reply(doc, None, is_deck=False) == (
-        "2절을 고쳤습니다. 2절에서 SLA의 「확정 아님」 표시가 빠졌습니다. "
-        "필요하면 다시 넣어 달라고 해 주세요.")
+        "2절을 수정했습니다. 2절에서 SLA의 「확정 아님」 표시가 빠졌습니다. "
+        "필요하면 다시 추가하도록 요청하세요.")
 
 
 def test_a_numbered_list_does_not_cut_a_label_inside_its_brackets():
@@ -60,7 +60,7 @@ def test_a_numbered_list_does_not_cut_a_label_inside_its_brackets():
         ["출고 지연", "4일"]]
 
 
-#: reverify-y kd2 7장
+#: a 7-slide deck
 STEPS = {"id": "s", "layout": "steps", "title": "4분기 핵심 실행 과제",
          "steps": [["정비", "영남 물류센터 시스템 안정화"], ["확보", "추가 거래처 발굴 및 계약"],
                    ["관리", "4분기 매출 140억 달성 모니터링"]]}
@@ -86,10 +86,10 @@ PIE = {"id": "p", "layout": "chart-pie", "title": "지역별 매출 구성 및 �
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("slide, ask, said", [
-    (PIE, "2장 항목을 하나로", "2장에는 합치거나 나눌 항목 목록이 없어 그대로 두었습니다."),
-    (STEPS, "2장 항목을 세 개로", "2장은 이미 항목이 3개여서 그대로 두었습니다."),
+    (PIE, "2장 항목을 하나로", "2장에는 합치거나 나눌 항목 목록이 없어 변경하지 않았습니다."),
+    (STEPS, "2장 항목을 세 개로", "2장은 이미 항목이 3개여서 변경하지 않았습니다."),
     (PIE, "Merge the items on slide 2 into one",
-     "Slide 2 has no list of items to join or split, so it was kept as it was."),
+     "Slide 2 has no list of items to join or split, so it was left unchanged."),
 ])
 async def test_a_join_with_nothing_to_join_is_said_and_changes_nothing(monkeypatch, slide, ask,
                                                                        said):

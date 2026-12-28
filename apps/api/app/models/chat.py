@@ -26,7 +26,7 @@ class SessionKind(StrEnum):
     report = "report"
     slides = "slides"
     image = "image"
-    # audio+video surface; mirrored in web types
+    # audio surface; mirrored in web types
     av = "av"
     #: spreadsheet surface; optional, off until an administrator enables it
     sheet = "sheet"
@@ -82,6 +82,15 @@ class ChatSession(SQLModel, table=True):
     project_id: str | None = Field(default=None)
     agent_id: str | None = Field(default=None)
     model: str = Field(default="")
+    #: self-hosted (`local/`) models only, no outside fallback, no masking
+    #: (`models.local_only_view`); fixed once a turn ran
+    local_only: bool = Field(default=False)
+    #: a turn handled internal material (project, attachment, memory); stays on after the
+    #: conversation leaves the project (`sessions._internal_data_present`)
+    internal_data: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, default=False,
+                                        server_default=false())
+    )
     #: separate mode so a virtual picker entry never reaches LiteLLM
     routing_mode: RoutingMode = Field(
         default=RoutingMode.manual,
@@ -156,7 +165,7 @@ class Message(SQLModel, table=True):
     #: ids only (artifacts versioned/deleted separately)
     artifact_ids: list | None = Field(default=None, sa_column=Column(JSONB, nullable=True))
 
-    #: Read-only; no longer written.
+    #: read-only; never set on new rows
     started_from: dict | None = Field(default=None, sa_column=Column(JSONB, nullable=True))
 
     model: str | None = Field(default=None)

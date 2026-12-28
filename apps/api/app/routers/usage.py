@@ -860,13 +860,11 @@ async def get_governance(admin: AdminUser, db: DbSession):
     policy = await db.get(Governance, "default")
     policy = policy or Governance()
     catalogue = await model_service.list_models()
-    # admin's priority order; models no longer strict-local drop out
+    # admin's priority order; models not self-hosted dropped
     strict_ids = {
         model["id"]
-        for model in catalogue["models"]
-        if model.get("dataBoundary") == "self_hosted"
-        and model.get("strictLocal") is True
-        and "chat" in model.get("kinds", [])
+        for model in model_service.strict_choices(catalogue["models"])
+        if "chat" in model.get("kinds", [])
     }
     ordered_safe_ids = [
         model_id
@@ -891,6 +889,7 @@ async def get_governance(admin: AdminUser, db: DbSession):
         "blockedCategories": list(policy.blocked_categories or []),
         "retentionDays": policy.retention_days,
         "idleTimeoutMinutes": policy.idle_timeout_minutes,
+        "publishedConcurrencyMax": policy.published_concurrency_max,
     }
 
 
@@ -927,7 +926,9 @@ async def _validated_super_rules(raw: dict | None) -> dict:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="super_agent_model_invalid",
             )
+        # a twinned `local/` model is strict-local on a strict turn (`local_only_view`)
         strict = catalogue.get(merged[name]["strictModel"]) if "strictModel" in rule else None
+        strict = model_service.local_only_view(strict) if strict else None
         if "strictModel" in rule and (
             not super_agent.strict_model(strict) or kind not in (strict or {}).get("kinds", [])
         ):
@@ -947,10 +948,8 @@ async def put_governance(payload: GovernanceIn, request: Request, admin: AdminUs
         catalogue = await model_service.list_models()
         strict_ids = {
             model["id"]
-            for model in catalogue["models"]
-            if model.get("dataBoundary") == "self_hosted"
-            and model.get("strictLocal") is True
-            and "chat" in model.get("kinds", [])
+            for model in model_service.strict_choices(catalogue["models"])
+            if "chat" in model.get("kinds", [])
         }
         # the list is a priority order: kept as sent, duplicates dropped
         requested = list(dict.fromkeys(patch["privacy_safe_model_ids"] or []))
@@ -1060,6 +1059,8 @@ async def put_governance(payload: GovernanceIn, request: Request, admin: AdminUs
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="adaptive_quality_models_invalid",
             )
+    if "published_concurrency_max" in patch and patch["published_concurrency_max"] is None:
+        del patch["published_concurrency_max"]
     if "strict_local_web_search" in patch and patch["strict_local_web_search"] is None:
         # null is no setting: unchanged
         del patch["strict_local_web_search"]

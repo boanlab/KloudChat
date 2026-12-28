@@ -46,7 +46,6 @@ export function useWorkingDocs(enabled: boolean, kind: WorkingKind | null, query
   /** Replace a renamed row in place. */
   const updateRow = (row: WorkingDocRow) => setRows((held) => held.map((h) => (h.id === row.id ? row : h)))
 
-  // every kind over the search: the tab's badge once this list has answered
   const all = counts ? Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0) : null
   return {
     rows,

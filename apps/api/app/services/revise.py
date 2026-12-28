@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from app.services import captions, settings_store, usage_fields
+from app.services import captions, saturation, settings_store, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -155,7 +155,7 @@ async def plan(
     outline = "\n".join(f"{i + 1}. {name}" for i, name in enumerate(parts))
     base, _ = await settings_store.litellm_config()
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(60.0, connect=10.0),
@@ -576,12 +576,13 @@ def shortening_loss(before: str, after: str, ask: str) -> str | None:
     tables_before, items_before = _blocks(before)
     tables_after, items_after = _blocks(after)
     if tables_before and not tables_after:
-        return ("줄이라는 요청인데 표가 통째로 빠졌습니다. 표는 남기고 줄 수나 글을 줄이세요 "
-                "(표를 빼라는 요청이면 사람에게 확인하세요).")
+        return ("분량을 줄이라는 요청인데 표가 모두 삭제되었습니다. 표는 유지하고 행 수나 글을 "
+                "줄이세요 "
+                "(표를 삭제하라는 요청이면 사용자에게 확인하세요).")
     if items_before >= 2 and not items_after:
-        return "줄이라는 요청인데 목록이 통째로 빠졌습니다. 항목 수나 문장을 줄이세요."
+        return "분량을 줄이라는 요청인데 목록이 모두 삭제되었습니다. 항목 수나 문장을 줄이세요."
     if kept < floor:
-        return (f"줄이라는 요청인데 글이 {round(kept * 100)}%만 남습니다. 요청한 만큼만 "
+        return (f"분량을 줄이라는 요청인데 글이 {round(kept * 100)}%만 남습니다. 요청한 만큼만 "
                 "줄이세요.")
     return None
 
@@ -1780,10 +1781,9 @@ def _figure_keys(text: str) -> set[tuple[str, str]]:
 
 
 def keep_ask(new: list[dict], old: list[dict], *, mentioned: str) -> list[dict]:
-    """The old deck's ask (「결재 요청: … 1.5억 승인」) put back when no slide of the new one asks
-    any
-    more: as the title of the slide holding its figures, else a point on that slide or the last;
-    left alone when the person spoke of it."""
+    """The old deck's ask (「결재 요청: … 1.5억 승인」) put back when the new deck asks nothing:
+    as the title of the slide holding its figures, else a point on that slide or the last; left
+    alone when the person spoke of it."""
     if _DECK_ASK.search(mentioned or "") or not new or any(
             _DECK_ASK.search(t.strip()) for s in new for t in _shown_texts(s)):
         return new
@@ -2449,11 +2449,11 @@ def summary_block(text: str, n: int, title: str, fields: list[str]) -> str | Non
 def label(plan: Plan, parts: list[str]) -> str:
     """On-screen step label."""
     if plan.scope == "insert":
-        return "추가하는 중: " + " · ".join(plan.names)
+        return "추가 중: " + " · ".join(plan.names)
     if plan.scope == "whole":
-        return "문서 전체 고치는 중"
+        return "문서 전체 수정 중"
     named = " · ".join(parts[i] for i in plan.targets if i < len(parts))
-    return f"고치는 중: {named}"[:120]
+    return f"수정 중: {named}"[:120]
 
 
 __all__ = [

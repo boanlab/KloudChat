@@ -17,13 +17,13 @@ def _user(**preferences) -> User:
 
 def test_a_pick_on_each_surface_is_kept_and_read_back_by_its_wire_name():
     prefs = Preferences.model_validate(
-        {"modelByKind": {"chat": "local/a", "report": "local/b"}, "avModelByMode": {"audio": "x"}}
+        {"modelByKind": {"chat": "local/a", "report": "local/b", "av": "x"}}
     )
-    assert prefs.model_by_kind == {"chat": "local/a", "report": "local/b"}
-    assert prefs.av_model_by_mode == {"audio": "x"}
+    assert prefs.model_by_kind == {"chat": "local/a", "report": "local/b", "av": "x"}
     assert prefs.model_dump(by_alias=True)["modelByKind"] == {
         "chat": "local/a",
         "report": "local/b",
+        "av": "x",
     }
 
 
@@ -41,8 +41,6 @@ def test_an_account_with_no_pick_reads_as_empty_not_missing():
 def test_a_surface_the_app_does_not_have_is_refused():
     with pytest.raises(ValidationError):
         Preferences.model_validate({"modelByKind": {"spreadsheet": "local/a"}})
-    with pytest.raises(ValidationError):
-        Preferences.model_validate({"avModelByMode": {"chat": "local/a"}})
 
 
 def test_the_sheet_surface_keeps_a_model_and_a_super_agent_pick():

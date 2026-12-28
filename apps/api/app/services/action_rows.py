@@ -1,9 +1,7 @@
-"""Align a document's action and plan rows (「다음 주 계획」, 「실행 항목」) with the source action
-items.
+"""Action and plan rows (「다음 주 계획」, 「실행 항목」) aligned with the sources' action items.
 
-Reads the sources' action items (pipe table, or a table flattened to one cell per line), matches
-each document row to the item it restates by task words, and sets the owner (「[담당자]」 if the
-source names none), the due day (「[기한]」 if none), and adds an owner column where missing.
+Rows match items by task words; owner and due day come from the item (「[담당자]」, 「[기한]」
+when the source has none).
 """
 
 from __future__ import annotations

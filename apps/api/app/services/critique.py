@@ -9,7 +9,7 @@ import re
 import httpx
 
 from app.core.config import settings
-from app.services import arithmetic, settings_store, usage_fields
+from app.services import arithmetic, saturation, settings_store, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +71,7 @@ class CritiqueError(RuntimeError):
 
 async def _complete(model: str, prompt: str, api_key: str) -> tuple[str, dict[str, int]]:
     base, _ = await settings_store.litellm_config()
-    async with httpx.AsyncClient(
+    async with saturation.client(
         base_url=base.rstrip("/"),
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -182,13 +182,13 @@ async def review(
             "critique unparseable (%d chars): %s … %s", len(reply), reply[:200], reply[-200:]
         )
         raise CritiqueError(
-            "검토 결과를 읽어내지 못했습니다 — 모델이 답을 끝맺지 못했습니다. 다시 요청해 보세요."
+            "모델의 답변이 중간에 끊겨 검토하지 못했습니다. 다시 시도하세요."
         )
 
     try:
         score = round(min(10.0, max(0.0, float(data.get("score")))), 1)
     except (TypeError, ValueError):
-        raise CritiqueError("검토 결과에 점수가 없습니다 — 다시 요청해 보세요.") from None
+        raise CritiqueError("검토 결과에 점수가 없습니다. 다시 시도하세요.") from None
 
     findings = []
     # arithmetic findings kept only if the checker agrees

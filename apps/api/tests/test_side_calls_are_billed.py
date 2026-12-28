@@ -172,7 +172,7 @@ class _ArtifactDb:
     async def commit(self) -> None:
         self.commits += 1
 
-    async def refresh(self, _value) -> None:
+    async def refresh(self, _value, **_kwargs) -> None:
         return None
 
     async def get(self, _model, _key):

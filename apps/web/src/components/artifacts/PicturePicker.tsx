@@ -114,7 +114,6 @@ export function PicturePicker({
         })
       }
       await loadArtifacts()
-      // Select it so insert is enabled.
       if (rows[0]) onPick(rows[0].id)
       setPrompt('')
     } catch (err) {
@@ -122,7 +121,7 @@ export function PicturePicker({
       setError(
         err instanceof Error && !(err instanceof ApiError) && err.message
           ? err.message
-          : mediaFailure(err, t('그림을 만들지 못했습니다. 잠시 뒤 다시 시도하세요.'), t),
+          : mediaFailure(err, t('이미지를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.'), t),
       )
     } finally {
       setMaking(false)
@@ -147,13 +146,13 @@ export function PicturePicker({
                 }
               }}
               disabled={making || suggesting}
-              aria-label={t('그림 설명')}
+              aria-label={t('이미지 설명')}
               placeholder={
                 suggesting
-                  ? t('넣을 만한 그림을 찾는 중…')
+                  ? t('어울리는 이미지를 찾는 중…')
                   : about
-                    ? t('{name}에 넣을 그림을 설명해 주세요').replace('{name}', about)
-                    : t('넣을 그림을 설명해 주세요')
+                    ? t('추가할 이미지를 설명하세요: {name}').replace('{name}', about)
+                    : t('추가할 이미지를 설명하세요')
               }
               className="min-w-0 flex-1"
             />
@@ -173,15 +172,15 @@ export function PicturePicker({
           <p className="mt-1.5 flex items-center gap-1 text-xs text-faint">
             {suggested && <Sparkles size={11} className="shrink-0 text-accent" />}
             {suggested && chosen?.figure
-              ? t('「{name}」로 그립니다. 고쳐 써도 되며, 만들기를 눌러야 크레딧이 듭니다.').replace(
+              ? t('만들 유형: {name}. 설명은 수정할 수 있으며, 「만들기」를 눌러야 크레딧이 사용됩니다.').replace(
                   '{name}',
                   t(FIGURE_NAMES[chosen.figure] ?? '도식'),
                 )
               : suggested
                 ? t(
-                    '이 장에 맞는 이미지를 제안했습니다. 만들기를 눌러야 크레딧이 듭니다.',
+                    '이 위치에 어울리는 이미지를 제안했습니다. 「만들기」를 눌러야 크레딧이 사용됩니다.',
                   )
-                : t('글자 없는 삽화로 만듭니다. 크레딧이 듭니다.')}
+                : t('글자가 없는 삽화로 만듭니다. 크레딧이 사용됩니다.')}
           </p>
           {error && <p className="mt-2 text-base text-danger">{error}</p>}
         </div>
@@ -189,7 +188,7 @@ export function PicturePicker({
         <div className="mb-3 rounded-control border border-dashed border-line px-4 py-3 text-center">
           <p className="text-base text-muted">
             {imageOn
-              ? t('이 문서는 대화에 매여 있지 않아 여기서 그림을 만들 수 없습니다.')
+              ? t('이 문서는 대화에 연결되어 있지 않아 여기서 이미지를 만들 수 없습니다.')
               : t('이미지 기능이 꺼져 있습니다. 관리자가 설정에서 켤 수 있습니다.')}
           </p>
         </div>
@@ -198,7 +197,7 @@ export function PicturePicker({
       {pictures.length === 0 ? (
         canMake && (
           <p className="rounded-control border border-dashed border-line px-4 py-6 text-center text-base text-muted">
-            {t('아직 그림이 없습니다. 위에 설명을 적어 만들어 보세요.')}
+            {t('아직 이미지가 없습니다. 위에 설명을 입력해 만들어 보세요.')}
           </p>
         )
       ) : (
@@ -226,7 +225,7 @@ export function PicturePicker({
             value={caption}
             onChange={(e) => onCaption(e.target.value)}
             aria-label={t('설명')}
-            placeholder={t('그림 아래에 붙일 설명 (선택)')}
+            placeholder={t('이미지 아래에 표시할 설명 (선택)')}
           />
         </div>
       )}

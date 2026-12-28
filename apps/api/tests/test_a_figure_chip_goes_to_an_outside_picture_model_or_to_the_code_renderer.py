@@ -19,7 +19,7 @@ OUTSIDE = {
     "creditCost": 3870,
 }
 INSIDE = {
-    "id": "strict-local/flux2-klein-4b",
+    "id": "local/flux2-klein-4b",
     "kinds": ["image"],
     "dataBoundary": "self_hosted",
     "strictLocal": True,
@@ -72,6 +72,7 @@ async def _route(monkeypatch, models, asked, *, style="구조도", raw=False, pl
     monkeypatch.setattr(sessions, "_owned", owned)
     monkeypatch.setattr(sessions, "_require_egress_policy", policy)
     monkeypatch.setattr(sessions, "_history", no_history)
+    monkeypatch.setattr(sessions, "_opened_files", no_history)
     monkeypatch.setattr(sessions.model_service, "list_models", catalogue)
     monkeypatch.setattr(sessions.litellm_service, "ensure_key", nothing)
     monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
@@ -81,7 +82,7 @@ async def _route(monkeypatch, models, asked, *, style="구조도", raw=False, pl
     monkeypatch.setattr(sessions, "_figure_by_code", by_code)
     monkeypatch.setattr(sessions.imagegen, "plan", plan)
     monkeypatch.setattr(sessions.imagegen, "generate", stop)
-    db = SimpleNamespace(is_modified=lambda user: False)
+    db = SimpleNamespace(is_modified=lambda user: False, add=lambda row: None)
     payload = ImageRequest(prompt="수집, 학습, 평가의 구조도", style=style, raw=raw, model=asked)
     try:
         await sessions.generate_images("s", payload, user, db, None)

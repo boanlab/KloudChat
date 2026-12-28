@@ -23,26 +23,37 @@ from app.models.workspace import Connector
 log = logging.getLogger(__name__)
 
 LITELLM_BASE_URL = "litellm.base_url"
-LITELLM_MASTER_KEY = "litellm.master_key"
+#: KloudChat's KloudLLM application key (`app create --admin`); the master key is the operator's
+LITELLM_APP_KEY = "litellm.app_key"
+#: a LiteLLM key limited to the transcription model, for the YouTube connector's process
+#: (`litellm.stt_key`); the application key never leaves this process
+LITELLM_STT_KEY = "litellm.stt_key"
+#: fingerprint of the gateway and application key the transcription key was minted under
+LITELLM_STT_KEY_FOR = "litellm.stt_key_for"
+#: the KloudLLM team per-person keys join (`app-<name>`'s id); unset → the application key's own
+LITELLM_TEAM_ID = "litellm.team_id"
 
-# one gateway for every feature path; per-feature URL overrides
-BACKEND_BASE_URL = "backend.base_url"
+#: "1" once every allowlisted key was re-pushed after the `strict-local/` → `local/` rename
+#: (`litellm.resync_allowlists_once`)
+LITELLM_ALLOWLISTS_RESYNCED = "litellm.allowlists_resynced"
+
+#: KloudLLM gateway: LiteLLM at `/litellm`, GPU metrics at `/metrics`
+KLOUDLLM_BASE_URL = "backend.base_url"
+#: tools gateway (`docker-compose.tools.yml`); per-feature URL overrides
+TOOLS_BASE_URL = "tools.base_url"
 TOOLS_SEARCH_URL = "tools.search_url"
 TOOLS_FETCH_URL = "tools.fetch_url"
 TOOLS_EXEC_URL = "tools.exec_url"
 TOOLS_RESEARCH_URL = "tools.research_url"
-TOOLS_STT_URL = "tools.stt_url"
 TOOLS_INDEX_URL = "tools.index_url"
 TOOLS_OCR_URL = "tools.ocr_url"
 
-#: per-feature paths on the backend address
+#: per-feature paths on the tools gateway address
 _TOOL_PATHS: dict[str, str] = {
-    "litellm": "/litellm",
     "search": "/tools/search",
     "fetch": "/tools/fetch",
     "exec": "/tools/exec",
     "research": "/tools/research",
-    "stt": "/tools/stt",
     "index": "/tools/index",
     "ocr": "/tools/ocr",
 }
@@ -58,7 +69,7 @@ CONTACT_EMAIL = "contact.email"
 #: enabled surfaces CSV; chat always on
 ENABLED_KINDS = "kinds.enabled"
 
-#: non-chat surfaces; image and video default off (credits per generation)
+#: non-chat surfaces; image and audio default off (credits per generation)
 OPTIONAL_KINDS = ("report", "sheet", "slides", "image", "av")
 DEFAULT_ENABLED_KINDS = ("report", "slides", "sheet")
 
@@ -74,20 +85,17 @@ OCR_VISION_MODEL = "ocr.vision_model"
 #: max pages per document
 OCR_MAX_PAGES = "ocr.max_pages"
 
-# model roles: env seeds a fresh install only (migration 0068); stored "" is a choice
+# model roles: env seeds a fresh install only; stored "" is a choice
 MODEL_CHAT = "models.chat"
 MODEL_REPORT = "models.report"
 MODEL_SLIDES = "models.slides"
 MODEL_SHEET = "models.sheet"
 MODEL_IMAGE = "models.image"
 MODEL_AUDIO = "models.audio"
-MODEL_VIDEO = "models.video"
-# helper work (titles, memory, `run_code` writer, tie-breaks) has no setting of its own: it runs
-# on the Super Agent's internal models (`super_agent.helper_models`). Rows left in
-# `system_settings` by earlier versions (`models.title`, `models.code`, `models.code_fallback`)
-# are ignored.
-#: How a new chat, report or slides conversation starts: `super`, `super_strict` or `manual`
-#: (the surface's model). Report and slides may store "" to follow chat. Unset: `super`.
+# helper work (titles, memory, `run_code` writer, tie-breaks): no setting, always the Super
+# Agent's internal models (`super_agent.helper_models`)
+#: how a new conversation starts: `super`, `super_strict` or `manual` (the surface's model);
+#: report, slides and sheet may store "" to follow chat; unset: `super`
 ROUTING_CHAT = "routing.chat"
 ROUTING_REPORT = "routing.report"
 ROUTING_SLIDES = "routing.slides"
@@ -114,7 +122,6 @@ MODEL_ROLE_ENV: dict[str, str] = {
     MODEL_SHEET: "default_sheet_model",
     MODEL_IMAGE: "default_image_model",
     MODEL_AUDIO: "default_audio_model",
-    MODEL_VIDEO: "default_video_model",
 }
 
 SMTP_HOST = "smtp.host"
@@ -136,7 +143,7 @@ SIGNUP_VERIFY_EMAIL = "signup.verify_email"
 PUSH_VAPID_PRIVATE = "push.vapid_private"
 
 #: encrypted at rest; API returns only set flag and last four chars
-SECRET_KEYS = {LITELLM_MASTER_KEY, SMTP_PASSWORD, PUSH_VAPID_PRIVATE}
+SECRET_KEYS = {LITELLM_APP_KEY, LITELLM_STT_KEY, SMTP_PASSWORD, PUSH_VAPID_PRIVATE}
 
 _TTL = 15.0
 _cache: dict[str, Any] = {"at": 0.0, "values": None}
@@ -198,7 +205,7 @@ def encrypt_env(env: dict[str, str] | None) -> dict[str, str] | None:
 
 
 def decrypt_env(env: dict[str, str] | None) -> dict[str, str]:
-    """Connector env in the clear; pre-sealing values pass through."""
+    """Connector env in the clear; unsealed values pass through."""
     return {
         key: decrypt_secret(str(value)) if is_sealed(str(value)) else str(value)
         for key, value in (env or {}).items()
@@ -289,19 +296,27 @@ def invalidate() -> None:
 
 
 async def litellm_config() -> tuple[str, str]:
-    """`(base_url, master_key)`: setting, env, then derived from backend."""
+    """`(base_url, app_key)`: setting, env, then derived from the KloudLLM gateway."""
     values = await all_values()
     base = (
         (values.get(LITELLM_BASE_URL) or "").strip()
         # env before derivation: derived public-domain guess must not outrank internal
         or env_settings.litellm_base_url
-        or derive_url(
-            (values.get(BACKEND_BASE_URL) or "").strip() or env_settings.backend_base_url,
-            "litellm",
-        )
+        or kloudllm_path(await kloudllm_base(), "/litellm")
     )
-    key = (values.get(LITELLM_MASTER_KEY) or "").strip() or env_settings.litellm_master_key
+    key = (values.get(LITELLM_APP_KEY) or "").strip() or env_settings.litellm_app_key
     return base, key
+
+
+async def kloudllm_base() -> str:
+    """The KloudLLM gateway's address: setting, then env; empty if unset."""
+    values = await all_values()
+    return (values.get(KLOUDLLM_BASE_URL) or "").strip() or env_settings.kloudllm_base_url
+
+
+def kloudllm_path(base: str, path: str) -> str:
+    base = (base or "").strip().rstrip("/")
+    return base + path if base else ""
 
 
 @dataclass(frozen=True)
@@ -312,7 +327,6 @@ class ToolBackends:
     fetch: str = ""
     exec: str = ""
     research: str = ""
-    stt: str = ""
     #: vector retrieval; empty → lexical index
     index: str = ""
     #: CPU OCR (ocr-shim); empty → vision model only
@@ -323,7 +337,7 @@ class ToolBackends:
 
 
 def derive_url(base: str, feature: str) -> str:
-    """Backend address plus feature path; empty if unset."""
+    """Tools gateway address plus feature path; empty if unset."""
     base = (base or "").strip().rstrip("/")
     if not base:
         return ""
@@ -331,9 +345,9 @@ def derive_url(base: str, feature: str) -> str:
 
 
 async def tools_config() -> ToolBackends:
-    """Per-feature addresses: setting, then derived, then env."""
+    """Per-feature addresses: setting, then derived from the tools gateway, then env."""
     values = await all_values()
-    base = (values.get(BACKEND_BASE_URL) or "").strip() or env_settings.backend_base_url
+    base = (values.get(TOOLS_BASE_URL) or "").strip() or env_settings.tools_base_url
 
     def resolve(key: str, feature: str, fallback: str) -> str:
         stored = (values.get(key) or "").strip()
@@ -344,7 +358,6 @@ async def tools_config() -> ToolBackends:
         fetch=resolve(TOOLS_FETCH_URL, "fetch", env_settings.scraper_url),
         exec=resolve(TOOLS_EXEC_URL, "exec", env_settings.code_interpreter_url),
         research=resolve(TOOLS_RESEARCH_URL, "research", env_settings.deep_research_url),
-        stt=resolve(TOOLS_STT_URL, "stt", env_settings.whisper_url),
         index=resolve(TOOLS_INDEX_URL, "index", env_settings.index_url),
         ocr=resolve(TOOLS_OCR_URL, "ocr", env_settings.ocr_url),
     )
@@ -405,16 +418,14 @@ class ModelRoles:
     sheet: str
     image: str
     audio: str
-    video: str
     self_hosted_thinking: bool
     external_thinking: bool
-    #: start mode per routed surface (`ROUTING_CHAT`), report and slides already resolved
-    #: through chat: `super`, `super_strict` or `manual`
+    #: start mode per surface (`ROUTING_CHAT`), a following surface resolved through chat
     chat_start: str = "super"
     report_start: str = "super"
     slides_start: str = "super"
     sheet_start: str = "super"
-    #: report and slides follow chat for both model and mode (stored "")
+    #: surface follows chat for both model and mode (stored "")
     report_follows_chat: bool = False
     slides_follows_chat: bool = False
     sheet_follows_chat: bool = False
@@ -429,8 +440,7 @@ class ModelRoles:
         }.get(kind, "manual")
 
     def surface_default(self, kind: str) -> str:
-        """The admin's default for `kind` as one value: a Super Agent mode, a model id, or ""
-        (report and slides following chat)."""
+        """Admin default for `kind`: a Super Agent mode, a model id, or "" (follows chat)."""
         if kind in ("report", "slides", "sheet") and getattr(self, f"{kind}_follows_chat"):
             return ""
         start = self.start(kind)
@@ -473,7 +483,6 @@ def model_roles_from(values: dict[str, str]) -> ModelRoles:
         sheet=pick(MODEL_SHEET),
         image=pick(MODEL_IMAGE),
         audio=pick(MODEL_AUDIO),
-        video=pick(MODEL_VIDEO),
         self_hosted_thinking=flag(THINKING_SELF_HOSTED, env_settings.self_hosted_chat_thinking),
         external_thinking=flag(THINKING_EXTERNAL, env_settings.external_chat_thinking),
     )
@@ -513,7 +522,7 @@ async def mail_enabled() -> bool:
 
 
 def parse_domains(raw: str) -> list[str]:
-    """`@dankook.ac.kr, example.com` → `["dankook.ac.kr", "example.com"]`."""
+    """`@example.ac.kr, example.com` → `["example.ac.kr", "example.com"]`."""
     seen: list[str] = []
     for part in re.split(r"[,\s;]+", raw or ""):
         domain = part.strip().lstrip("@").lower()

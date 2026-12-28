@@ -109,7 +109,7 @@ def test_the_step_names_the_parts_being_worked_on():
 
 
 def test_a_whole_document_pass_says_so():
-    assert revise.label(_plan('{"scope": "whole"}'), PARTS) == "문서 전체 고치는 중"
+    assert revise.label(_plan('{"scope": "whole"}'), PARTS) == "문서 전체 수정 중"
 
 
 # ── an edit inside named parts is not a new outline ────────────────────

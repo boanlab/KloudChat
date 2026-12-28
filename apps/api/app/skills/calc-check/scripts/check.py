@@ -92,10 +92,10 @@ def evaluate(expression: str):
 
 def convert(value, source: str, target: str):
     if source not in UNITS or target not in UNITS:
-        raise ValueError(f"모르는 단위입니다: {source if source not in UNITS else target}")
+        raise ValueError(f"지원하지 않는 단위입니다: {source if source not in UNITS else target}")
     (dim_a, factor_a), (dim_b, factor_b) = UNITS[source], UNITS[target]
     if dim_a != dim_b:
-        raise ValueError(f"{source} 와 {target} 는 서로 바꿀 수 없는 단위입니다")
+        raise ValueError(f"서로 변환할 수 없는 단위입니다: {source}, {target}")
     return number(value) * factor_a / factor_b
 
 
@@ -113,17 +113,17 @@ def compute(item: dict) -> tuple[object, str]:
         if item.get("as") == "pp":
             return new - old, f"{fmt(new)} - {fmt(old)} (%p)"
         if old == 0:
-            raise ZeroDivisionError("기준값이 0이라 증감률을 낼 수 없습니다")
+            raise ZeroDivisionError("기준값이 0이라 증감률을 계산할 수 없습니다")
         return (new - old) / old * 100, f"({fmt(new)} - {fmt(old)}) / {fmt(old)} × 100"
     if kind == "share":
         part, whole = number(item["part"]), number(item["whole"])
         if whole == 0:
-            raise ZeroDivisionError("전체가 0이라 비중을 낼 수 없습니다")
+            raise ZeroDivisionError("전체가 0이라 비중을 계산할 수 없습니다")
         return part / whole * 100, f"{fmt(part)} / {fmt(whole)} × 100"
     if kind == "convert":
         value = convert(item["value"], str(item["from"]), str(item["to"]))
         return value, f"{fmt(number(item['value']))}{item['from']} → {item['to']}"
-    raise ValueError("kind 는 expr, change, share, convert 중 하나여야 합니다")
+    raise ValueError("kind는 expr, change, share, convert 중 하나여야 합니다")
 
 
 def fmt(value) -> str:
@@ -158,7 +158,7 @@ def main(argv: list[str]) -> int:
     try:
         options = json.loads(argv[1]) if len(argv) > 1 else {}
     except json.JSONDecodeError as exc:
-        print(json.dumps({"ok": False, "error": f"인자 JSON 오류: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     items = options.get("items") if isinstance(options, dict) else None
     if not isinstance(items, list) or not items:
@@ -166,6 +166,9 @@ def main(argv: list[str]) -> int:
         return 1
     results = []
     for index, item in enumerate(items[:200], start=1):
+        if not isinstance(item, dict):
+            results.append({"label": f"항목 {index}", "status": "error", "note": "항목이 객체가 아닙니다"})
+            continue
         label = str(item.get("label") or f"항목 {index}")
         try:
             value, formula = compute(item)

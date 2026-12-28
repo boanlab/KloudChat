@@ -235,7 +235,7 @@ class Guard:
                 if not isinstance(item, dict) or not str(item.get("label") or "").strip() \
                         or not isinstance(item.get("text"), str):
                     raise hwpx_edit.HwpxError(
-                        "fill_fields: 값마다 {label, text}가 있어야 합니다.")
+                        "fill_fields: 각 값에 {label, text}가 필요합니다.")
                 try:
                     out.append(self._resolve(item))
                 except Skip as why:
@@ -253,11 +253,13 @@ class Guard:
             if any(wanted and wanted in _compact(ln) for ln in lines):
                 hits.append((table, int(r), int(c)))
         if not hits:
-            raise Skip(f"「{item['label']}」: 서식에서 그 이름의 칸을 찾지 못해 넣지 않았습니다.")
+            raise Skip(f"「{item['label']}」: 서식에서 이름이 같은 항목을 찾지 못해 입력하지 "
+                       "않았습니다.")
         if len(hits) > 1:
             where = ", ".join(f"{t} r{r}c{c}" for t, r, c in hits[:4])
-            raise Skip(f"「{item['label']}」: 이름이 같은 칸이 여럿({where})이라 넣지 않았습니다. "
-                       "table을 함께 주거나 set_cell로 칸을 가리키세요.")
+            raise Skip(f"「{item['label']}」: 이름이 같은 항목이 여러 개({where}) 있어 입력하지 "
+                       "않았습니다. "
+                       "table을 함께 지정하거나 set_cell로 셀을 지정하세요.")
         table, r, c = hits[0]
         target = self._value_cell(table, r, c)
         return {"op": "set_cell", "table": table, "row": target[0], "col": target[1],
@@ -289,8 +291,8 @@ class Guard:
             return text
         key = _key(table, row, col)
         if spacer(cell):
-            raise Skip(f"{key.replace(':', ' r', 1).replace(':', 'c', 1)}: 구분선 줄이라 "
-                       "넣지 않았습니다.")
+            raise Skip(f"{key.replace(':', ' r', 1).replace(':', 'c', 1)}: 구분선 행이라 "
+                       "입력하지 않았습니다.")
         fixed = self.cells.get(key)
         if not fixed:
             return text
@@ -313,12 +315,13 @@ class Guard:
             return "\n".join(kept)
         if len(fixed) > 1:
             raise Skip(
-                f"{table} r{row}c{col}: 이 칸은 서식의 줄이 여럿이라 그 줄을 그대로 두고 칸 전체를 "
+                f"{table} r{row}c{col}: 이 셀에는 서식의 줄이 여러 개 있어 그 줄을 유지한 채 셀 "
+                "전체를 "
                 "보내야 합니다(줄은 \\n으로 이음). 서식의 줄: "
-                + " \\n ".join(f"「{f}」" for f in fixed) + ". 넣지 않았습니다.")
+                + " \\n ".join(f"「{f}」" for f in fixed) + ". 입력하지 않았습니다.")
         extra = [ln for ln in mine if _compact(ln) != want[0]]
-        self.notes.append(f"{table} r{row}c{col}: 칸의 「{fixed[0][:14]}」 줄은 두고 그 아래에 "
-                          "넣었습니다.")
+        self.notes.append(f"{table} r{row}c{col}: 셀의 「{fixed[0][:14]}」 줄은 유지하고 그 아래에 "
+                          "입력했습니다.")
         return "\n".join([fixed[0], *extra])
 
     # ── replace_text / delete_paragraph ────────────────────────────────────
@@ -331,15 +334,16 @@ class Guard:
             return text
         it = iter(re.sub(r"\s+", "", text))
         if not all(ch in it for ch in re.sub(r"\s+", "", old)):
-            raise Skip(f"{pid}: 「{old[:20]}」는 서식이 정한 글이라 바꾸지 않았습니다. 내용은 "
-                       "그 아래 문단이나 빈칸에 쓰세요.")
+            raise Skip(f"{pid}: 「{old[:20]}」 문구는 서식에 고정되어 있어 변경하지 않았습니다. "
+                       "내용은 "
+                       "그 아래 문단이나 빈칸에 입력하세요.")
         lead = re.match(r"\s*", hwpx_edit._own_text(paragraph)).group(0)
         return lead + text.lstrip() if lead and not text[:1].isspace() else text
 
     def may_delete(self, pid: str, paragraph: etree._Element) -> None:
         old = hwpx_edit._own_text(paragraph).strip()
         if _compact(old) in self.paras:
-            raise Skip(f"{pid}: 「{old[:20]}」는 서식이 정한 글이라 삭제하지 않았습니다.")
+            raise Skip(f"{pid}: 「{old[:20]}」 문구는 서식에 고정되어 있어 삭제하지 않았습니다.")
 
     # ── after the edits ────────────────────────────────────────────────────
 
@@ -364,7 +368,8 @@ class Guard:
                     at += 1
             if at < len(want):
                 hwpx_edit._set_cell(cell, "\n".join(fixed), whole=True)
-                self.notes.append(f"{table} r{r}c{c}: 서식의 글이 바뀌어 원래대로 되돌렸습니다.")
+                self.notes.append(
+                    f"{table} r{r}c{c}: 서식의 문구가 변경되어 원래대로 복원했습니다.")
 
 
 def guard_for(data: bytes, doc: Any) -> Guard | None:
@@ -464,6 +469,6 @@ def nothing_saved(reply: str, refused: str) -> str:
         return ""
     why = f" 이유: {refused.strip().splitlines()[0][:200]}" if refused.strip() else ""
     return (
-        "이번에는 양식에 아무것도 채우지 못했고, 양식은 처음 그대로입니다." + why + "\n\n"
-        "채울 칸이나 값을 다시 알려 주시거나, 한글에서 이 양식을 「다른 이름으로 저장 › 한글 "
-        "표준 문서 (*.hwpx)」로 다시 저장해 올려 주세요. 같은 요청을 다시 보내도 됩니다.")
+        "양식에 내용을 입력하지 못했습니다. 양식은 변경되지 않았습니다." + why + "\n\n"
+        "입력할 항목과 값을 다시 알려 주거나, 한글에서 이 양식을 「다른 이름으로 저장 › 한글 "
+        "표준 문서 (*.hwpx)」로 저장한 뒤 다시 올리세요. 같은 요청을 다시 보낼 수도 있습니다.")

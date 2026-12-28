@@ -13,9 +13,9 @@ import { SharedArtifact } from '@/pages/SharedPage'
 import type { PipelineRun, SessionKind } from '@/types'
 
 const FAILURE_LABEL: Record<string, string> = {
-  no_answer: '답을 만들지 못함',
-  interrupted: '중간에 끊김',
-  stopped: '사용자가 멈춤',
+  no_answer: '답변 생성 실패',
+  interrupted: '중간에 중단됨',
+  stopped: '사용자가 중지함',
 }
 
 /** Saves a blob; token in a header, not the URL. */
@@ -46,7 +46,7 @@ export function SnapshotView({ reportId, snapshot }: { reportId: string; snapsho
     try {
       save(await issuesApi.adminFile(reportId, index, artifact), name)
     } catch {
-      setError(t('파일을 받지 못했습니다. 잠시 뒤 다시 시도하세요.'))
+      setError(t('파일을 내려받지 못했습니다. 잠시 뒤 다시 시도하세요.'))
     }
   }
 
@@ -55,7 +55,7 @@ export function SnapshotView({ reportId, snapshot }: { reportId: string; snapsho
       <div className="rounded-card border border-line bg-elevated/40 p-3 text-sm">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge>{t('읽기 전용')}</Badge>
-          <Badge>{t('신고 시점 사본')}</Badge>
+          <Badge>{t('신고 시점의 사본')}</Badge>
           {kindMeta[kind] && <Badge>{t(kindMeta[kind].label)}</Badge>}
         </div>
         <p className="mt-2 text-md font-semibold">{snapshot.session.title || t('제목 없는 대화')}</p>
@@ -69,7 +69,7 @@ export function SnapshotView({ reportId, snapshot }: { reportId: string; snapsho
             {snapshot.truncated.map((cut, i) => (
               <li key={i} className="flex items-start gap-1">
                 <TriangleAlert size={12} className="mt-0.5 shrink-0" />
-                {t('용량 한도로 {what}').replace('{what}', t(CUT_LABEL[cut.code] ?? cut.code).replace('{n}', String(cut.count ?? 0)))}
+                {t('용량 한도 초과: {what}').replace('{what}', t(CUT_LABEL[cut.code] ?? cut.code).replace('{n}', String(cut.count ?? 0)))}
               </li>
             ))}
           </ul>
@@ -118,13 +118,13 @@ export function SnapshotView({ reportId, snapshot }: { reportId: string; snapsho
                   {isPinned && <Badge tone="accent"><Pin size={11} />{t('신고한 아티팩트')}</Badge>}
                   {artifact.versions.length > 0 && (
                     <span className="text-faint">
-                      {t.n('판 기록 {n}개', artifact.versions.length)}
+                      {t.n('버전 {n}개', artifact.versions.length)}
                     </span>
                   )}
                   {artifact.blobCopied && (
                     <Button size="sm" variant="ghost" onClick={() => void download(index, artifact.title || 'artifact', true)}>
                       <Download size={13} />
-                      {t('원본 받기')}
+                      {t('원본 파일 내려받기')}
                     </Button>
                   )}
                 </div>
@@ -133,7 +133,7 @@ export function SnapshotView({ reportId, snapshot }: { reportId: string; snapsho
                     <SharedArtifact payload={{ data: artifact.data, title: artifact.title }} title={artifact.title} />
                   </div>
                 ) : (
-                  <p className="text-sm text-faint">{t('본문은 용량 한도로 빠졌습니다.')}</p>
+                  <p className="text-sm text-faint">{t('용량 한도를 초과하여 본문이 제외되었습니다.')}</p>
                 )}
               </div>
             )
@@ -150,11 +150,11 @@ export function SnapshotView({ reportId, snapshot }: { reportId: string; snapsho
                 <span className="min-w-0 flex-1 truncate">{file.name}</span>
                 <span className="shrink-0 text-faint">{fileSize(file.size)}</span>
                 {file.copied ? (
-                  <Button size="sm" variant="ghost" aria-label={t('{name} 받기').replace('{name}', file.name)} onClick={() => void download(index, file.name)}>
+                  <Button size="sm" variant="ghost" aria-label={t('{name} 내려받기').replace('{name}', file.name)} onClick={() => void download(index, file.name)}>
                     <Download size={13} />
                   </Button>
                 ) : (
-                  <span className="shrink-0 text-xs text-faint">{t('목록만 (용량 초과)')}</span>
+                  <span className="shrink-0 text-xs text-faint">{t('목록에만 포함 (용량 초과)')}</span>
                 )}
               </li>
             ))}

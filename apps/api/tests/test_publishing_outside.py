@@ -37,8 +37,10 @@ def _fresh_browser(w) -> None:
 
 async def _approve(w, pub_id: str, reason: str = "") -> dict:
     w.as_("admin")
+    read = (await w.client.get(f"/admin/publications/{pub_id}/review")).json()
     done = await w.client.post(f"/admin/publications/{pub_id}/review",
-                               json={"decision": "approve", "reason": reason})
+                               json={"decision": "approve", "reason": reason,
+                                     "versionId": read["version"]["id"]})
     assert done.status_code == 200, done.text
     return done.json()
 
@@ -102,6 +104,29 @@ async def test_a_link_waits_for_an_administrator_and_needs_a_daily_credit_cap(wo
     assert review["request"] == "visibility" and review["changes"] == []
 
 
+async def test_an_approval_covers_only_the_version_the_administrator_read(world):
+    pub = await _publish(world, visibility="link", **_CAP)
+    world.as_("admin")
+    url = f"/admin/publications/{pub['id']}/review"
+    read = (await world.client.get(url)).json()["version"]["id"]
+    async with world.local() as db:
+        agent = await db.get(Agent, "agent-1")
+        agent.system_prompt = "검토 뒤에 바뀐 지침"
+        db.add(agent)
+        await db.commit()
+    world.as_("owner")
+    made = await world.client.post(f"/publications/{pub['id']}/versions", json={"note": "v2"})
+    assert made.status_code == 201, made.text
+    world.as_("admin")
+    for body in ({"decision": "approve"}, {"decision": "approve", "versionId": read}):
+        refused = await world.client.post(url, json=body)
+        assert refused.status_code == 409
+        assert refused.json()["detail"] == "review_version_changed"
+    _fresh_browser(world)
+    assert (await world.client.get(f"/b/{pub['slug']}")).status_code == 404
+    await _approve(world, pub["id"])
+
+
 async def test_approval_opens_the_bot_to_people_without_an_account(world):
     pub = await _publish(world, visibility="link", **_CAP)
     assert pub["ownerName"] == "만든 사람" and pub["agentName"] == "학사 안내"
@@ -122,7 +147,7 @@ async def test_approval_opens_the_bot_to_people_without_an_account(world):
     sid, stream = await _visit(world, pub["slug"])
     assert "휴학은 학기 개시일 전까지" in stream
     (call,) = world.calls
-    assert call["model"] == "strict-local/m" and call["strict"] is True
+    assert call["model"] == "local/m"
     sent = str(call["messages"])
     for private in ("대표 급여", "김철수", "급여대장", "회계팀"):
         assert private not in sent

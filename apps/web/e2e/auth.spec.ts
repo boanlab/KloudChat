@@ -24,7 +24,7 @@ test.describe.configure({ mode: 'serial' })
 
 /** Signed-in marker at every width; sidebar links are absent below 1024px. */
 const shell = (page: import('@playwright/test').Page) =>
-  page.getByRole('button', { name: '사이드바 토글' })
+  page.getByRole('button', { name: '사이드바 열기·닫기' })
 
 async function fillAuthForm(
   page: import('@playwright/test').Page,
@@ -39,7 +39,7 @@ async function fillAuthForm(
     .click()
   if (mode === 'signup') await page.getByLabel('이름').fill(who.name ?? '')
   await page.getByLabel('이메일').fill(who.email)
-  await page.getByLabel('비밀번호').fill(who.password)
+  await page.getByRole('textbox', { name: /^비밀번호/ }).fill(who.password)
 
   // Wait for the response: navigating mid-POST drops the Set-Cookie.
   await Promise.all([
@@ -55,7 +55,7 @@ test('첫 가입 계정은 관리자로 바로 입장한다', async ({ page }) =
   await fillAuthForm(page, 'signup', BOOTSTRAP)
 
   // 409 or `pending` both mean the database is not fresh.
-  const pending = page.getByRole('heading', { name: '승인을 기다리는 중입니다' })
+  const pending = page.getByRole('heading', { name: '승인 대기 중입니다' })
   const taken = page.getByText('이미 사용 중인 이메일입니다.')
   const notFresh = await Promise.race([
     pending.waitFor({ timeout: 6_000 }).then(() => true),
@@ -88,7 +88,7 @@ test('잘못된 비밀번호는 폼에 사유를 보여 준다', async ({ page }
 test('두 번째 가입은 승인 대기 화면에 머문다', async ({ page }) => {
   await page.goto('/')
   await fillAuthForm(page, 'signup', USER)
-  await expect(page.getByRole('heading', { name: '승인을 기다리는 중입니다' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: '승인 대기 중입니다' })).toBeVisible({
     timeout: 15_000,
   })
   await expect(page.getByText(USER.email)).toBeVisible()
@@ -105,7 +105,7 @@ test('관리자가 승인하면 대기 화면이 스스로 넘어간다', async 
 
   await waitingPage.goto('/')
   await fillAuthForm(waitingPage, 'login', USER)
-  await expect(waitingPage.getByRole('heading', { name: '승인을 기다리는 중입니다' })).toBeVisible({
+  await expect(waitingPage.getByRole('heading', { name: '승인 대기 중입니다' })).toBeVisible({
     timeout: 15_000,
   })
 

@@ -22,7 +22,7 @@ const DIRTY_POLL_MS = 1500
 /** A key or click in the editor asks again this soon after, so the unsaved mark follows typing. */
 const DIRTY_AFTER_INPUT_MS = 200
 /** Longer than this, and the editor is taken as not starting (said so, with a retry). */
-export const START_TIMEOUT_MS = 60_000
+const START_TIMEOUT_MS = 60_000
 
 const ZIP = [0x50, 0x4b, 0x03, 0x04]
 
@@ -53,7 +53,7 @@ function startEditor(host: HTMLElement, ms: number, late: string): Promise<RhwpE
   })
 }
 
-/** Read-only pages for a phone; the editor stays mounted (loads, downloads, agent versions go through it). Pages draw lazily (`lazyPages`). */
+/** Read-only lazily drawn pages for a phone; the editor stays mounted for loads, downloads and agent versions. */
 function HwpPages({ editor, version }: { editor: RhwpEditor; version: number }) {
   const t = useT()
   const pages = useRef<HTMLDivElement>(null)
@@ -70,7 +70,7 @@ function HwpPages({ editor, version }: { editor: RhwpEditor; version: number }) 
         scroller.current,
         count,
         async (page) => safePage(await editor.getPageSvg(page, { profile: 'screen' })),
-        (n) => t('{n}쪽').replace('{n}', String(n)),
+        (n) => t('{n}페이지').replace('{n}', String(n)),
       )
     }
     draw().catch(() => undefined)
@@ -86,10 +86,10 @@ function HwpPages({ editor, version }: { editor: RhwpEditor; version: number }) 
   )
 }
 
-/** The seconds after which the note says a first start can take a while. */
+/** Seconds before the note says a first start can take a while. */
 const SLOW_START_S = 10
 
-/** Wait note under 「문서를 여는 중…」: a first start downloads the editor (tens of MB) and can take most of a minute. */
+/** Wait note: a first start downloads the editor (tens of MB). */
 function StartingNote({ attempt }: { attempt: number }) {
   const t = useT()
   const [waited, setWaited] = useState({ attempt, s: 0 })
@@ -111,16 +111,13 @@ function StartingNote({ attempt }: { attempt: number }) {
       {t('한글 편집기를 불러오는 중…')}
       {s >= 3 && ` ${t.n('{n}초', s)}`}
       {s >= SLOW_START_S && (
-        <span className="mt-1 block">{t('처음 열 때는 1분 가까이 걸릴 수 있습니다.')}</span>
+        <span className="mt-1 block">{t('처음 열 때는 최대 1분 정도 걸릴 수 있습니다.')}</span>
       )}
     </p>
   )
 }
 
-/**
- * HWP document in the rhwp editor beside the chat. The iframe is mounted once per document:
- * moving it in the DOM would reload it and lose state. Read only on a phone.
- */
+/** HWP document in the rhwp editor; the iframe mounts once per document (moving it would reload it). Read only on a phone. */
 export function HwpPanel({
   doc,
   onClose,
@@ -137,7 +134,6 @@ export function HwpPanel({
   const office = useRef<OfficeEditor | null>(null)
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState('')
-  /** Each start of the editor; a retry starts another. */
   const [attempt, setAttempt] = useState(0)
   const state = useOfficeDocument('hwp', doc, office, ready, t('HWPX로 변환'))
   const { busy, dirtyRef, markDirty, loaded, setError, dirty } = state
@@ -186,7 +182,7 @@ export function HwpPanel({
           inner?.removeEventListener('pointerdown', input, true)
           inner?.removeEventListener('wheel', noteActivity, true)
         } catch {
-          /* gone with its page */
+          /* page gone */
         }
         inner = null
       }
@@ -198,7 +194,7 @@ export function HwpPanel({
           inner?.addEventListener('pointerdown', input, true)
           inner?.addEventListener('wheel', noteActivity, { capture: true, passive: true })
         } catch {
-          inner = null // not this site's page: nothing to hear
+          inner = null // other origin
         }
       }
       attach()
@@ -224,7 +220,7 @@ export function HwpPanel({
         made = instance
         editor.current = instance
         office.current = {
-          // an `.hwp` is turned into HWPX by the editor, and saved back so
+          // an `.hwp` becomes HWPX in the editor and is saved back as HWPX
           load: async (bytes) => {
             const hwpx = isHwpx(bytes)
             await instance.loadFile(bytes, hwpx ? 'document.hwpx' : 'document.hwp', {

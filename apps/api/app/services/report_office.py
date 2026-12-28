@@ -1,10 +1,7 @@
-"""A report asked for as an HWP or Word file: the pipeline writes it and the file is the result
-(`office_doc`), not the HTML report.
+"""Report written as an HWP or Word file (`office_doc`), the format taken from the request.
 
-The format comes from the person's words. At save, finished sections become the file through
-the exporters (`report_export.to_hwpx` / `to_docx`), with charts and mermaid figures drawn first
-as pictures by the printer sidecar; a figure it cannot draw keeps the exporters' fallback.
-"""
+Charts and mermaid figures are drawn as pictures by the printer sidecar before export
+(`report_export.to_hwpx` / `to_docx`); a figure it cannot draw keeps the exporters' fallback."""
 
 from __future__ import annotations
 
@@ -41,7 +38,7 @@ _LANGUAGE = re.compile(
 
 #: what each office kind's file is called by the exporters
 FORMATS = {ArtifactKind.hwp: "hwpx", ArtifactKind.docx: "docx"}
-#: picture rendering through the printer: whole report, a few figures each
+#: printer picture rendering
 _TIMEOUT = httpx.Timeout(90.0, connect=5.0)
 
 

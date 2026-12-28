@@ -147,7 +147,7 @@ export function SearchDialog() {
         })
         .catch((err) => {
           if (controller.signal.aborted) return
-          setError(errorMessage(err, t('검색하지 못했습니다. 잠시 뒤 다시 해 보세요.')))
+          setError(errorMessage(err, t('검색하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false)
@@ -174,7 +174,7 @@ export function SearchDialog() {
             : prev,
         )
       } catch (err) {
-        setError(errorMessage(err, t('검색하지 못했습니다. 잠시 뒤 다시 해 보세요.')))
+        setError(errorMessage(err, t('검색하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
       } finally {
         setLoadingMore(null)
       }
@@ -376,7 +376,7 @@ export function SearchDialog() {
           )}
           {empty && !error && (
             <p className="px-3 py-6 text-center text-base text-faint">
-              {t('「{q}」와 맞는 결과가 없습니다').replace('{q}', results!.query)}
+              {t('「{q}」 검색 결과가 없습니다').replace('{q}', results!.query)}
             </p>
           )}
           {trimmed && sessionRows.length > 0 && (

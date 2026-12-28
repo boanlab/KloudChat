@@ -1,8 +1,9 @@
 import { CircleCheck, Plug, TriangleAlert } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Card, Field, Input } from '@/components/ui'
-import { adminApi, type SystemSettings } from '@/lib/api'
+import { adminApi, errorMessage, type SystemSettings } from '@/lib/api'
 import { useMarkUnsaved } from '@/lib/unsaved'
+import { followServer, useServerValue } from '@/lib/useServerValue'
 import { useT } from '@/lib/useT'
 
 type Feature = SystemSettings['tools']['features'][number]
@@ -13,14 +14,13 @@ const OVERRIDE_KEYS: Record<Feature['key'], string> = {
   fetch: 'toolsFetchUrl',
   exec: 'toolsExecUrl',
   research: 'toolsResearchUrl',
-  stt: 'toolsSttUrl',
   index: 'toolsIndexUrl',
   ocr: 'toolsOcrUrl',
 }
 
 const SOURCE_LABEL: Record<Feature['source'], string> = {
   database: '직접 지정',
-  backend: '서버 주소 사용',
+  backend: '도구 게이트웨이 주소 사용',
   environment: '기본값',
 }
 
@@ -35,25 +35,29 @@ export function ToolsSection({
   const [backendUrl, setBackendUrl] = useState('')
   const [overrides, setOverrides] = useState<Partial<Record<Feature['key'], string>>>({})
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [probes, setProbes] = useState<Partial<Record<Feature['key'], ProbeResult>>>({})
 
   // Derived values left empty: read as inherited, not typed.
+  useServerValue(settings?.tools.toolsBaseUrl, setBackendUrl)
+  const shownOverrides = useRef<Partial<Record<Feature['key'], string>> | null>(null)
   useEffect(() => {
     if (!settings) return
-    setBackendUrl(settings.tools.backendBaseUrl)
-    setOverrides(
-      Object.fromEntries(
-        settings.tools.features
-          .filter((f) => f.source === 'database')
-          .map((f) => [f.key, f.url]),
-      ),
-    )
+    const now = Object.fromEntries(settings.tools.features
+      .map((f) => [f.key, f.source === 'database' ? f.url : ''])) as Record<Feature['key'], string>
+    const before = shownOverrides.current
+    shownOverrides.current = now
+    // field by field: saving one address keeps the others being typed
+    setOverrides((typed) => Object.fromEntries(Object.entries(now).map(([key, url]) => {
+      const k = key as Feature['key']
+      return [k, before ? followServer(typed[k] ?? '', before[k] ?? '', url) : url]
+    })))
   }, [settings])
 
   useMarkUnsaved(
     'system.tools',
     !!settings &&
-      (backendUrl !== settings.tools.backendBaseUrl ||
+      (backendUrl !== settings.tools.toolsBaseUrl ||
         settings.tools.features.some(
           (f) => (overrides[f.key] ?? '') !== (f.source === 'database' ? f.url : ''),
         )),
@@ -63,10 +67,13 @@ export function ToolsSection({
 
   const save = async (patch: Record<string, string>) => {
     setBusy(true)
+    setError(null)
     setProbes({})
     try {
       await adminApi.updateSettings(patch)
       await onSaved()
+    } catch (err) {
+      setError(errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setBusy(false)
     }
@@ -80,7 +87,7 @@ export function ToolsSection({
     }))
     setProbes((p) => ({
       ...p,
-      [key]: { ok: result.ok, detail: result.detail ?? (result.ok ? t('연결됨') : t('실패')) },
+      [key]: { ok: result.ok, detail: result.detail ? t(result.detail) : (result.ok ? t('연결됨') : t('실패')) },
     }))
   }
 
@@ -98,29 +105,29 @@ export function ToolsSection({
       <Card className="flex flex-wrap items-center gap-3 p-4">
         <Plug size={18} className="text-muted" />
         <div className="min-w-0 flex-1 max-sm:basis-32">
-          <p className="text-base font-medium">{t('기능 서버')}</p>
+          <p className="text-base font-medium">{t('도구 게이트웨이')}</p>
           <p className="text-base text-muted">
-            {t('주소 하나만 입력하면 아래 기능이 모두 연결됩니다.')}
+            {t('아래 기능을 한 번에 연결하는 게이트웨이 주소입니다(docker-compose.tools.yml).')}
           </p>
         </div>
       </Card>
 
       <Field
         label={t('서버 주소')}
-        hint={t('기능마다 서버가 다르면 비워 두고 아래에서 지정하세요.')}
+        hint={t('기능마다 서버가 다르면 비워 두고 아래에서 각각 지정하세요.')}
       >
         <div className="flex items-center gap-2">
           <Input
             value={backendUrl}
             onChange={(e) => setBackendUrl(e.target.value)}
-            placeholder="http://backend-host:8080"
+            placeholder="http://tools-gateway:8080"
             aria-label={t('도구 백엔드 주소')}
             spellCheck={false}
           />
           <Button
             disabled={busy}
             title={busy ? t('설정을 불러오거나 저장하는 중입니다') : undefined}
-            onClick={() => save({ backendBaseUrl: backendUrl.trim() })}
+            onClick={() => save({ toolsBaseUrl: backendUrl.trim() })}
           >
             {t('저장')}
           </Button>
@@ -185,8 +192,9 @@ export function ToolsSection({
         })}
       </div>
 
+      {error && <p role="alert" className="text-base text-danger">{error}</p>}
       <p className="text-sm text-muted">
-        {t('비운 칸은 위 서버 주소를 씁니다.')}
+        {t('비워 둔 항목에는 위 서버 주소를 사용합니다.')}
       </p>
     </div>
   )

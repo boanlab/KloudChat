@@ -120,14 +120,14 @@ test('JSON 덱의 한 장에 그림을 넣고, 파일로 받으면 그림이 들
   await page.goto(`/files?tab=working&doc=${deckId}`)
 
   const dialog = page.getByRole('dialog')
-  // The picture goes into the slide being shown: 이미지 › 그림 넣기 on slide 2.
+  // The picture goes into the slide being shown: 이미지 › 이미지 추가 on slide 2.
   await deckThumbs(page).nth(1).click()
   await expect(deckThumbs(page).nth(1)).toHaveAttribute('aria-current', 'true')
   const pictures = await deckToolbarMenu(page, '이미지')
-  await pictures.getByRole('button', { name: '그림 넣기' }).click()
+  await pictures.getByRole('button', { name: '이미지 추가' }).click()
   await page.getByRole('button', { name: pictureTitle, exact: true }).click()
   await page.getByLabel('설명').fill('그림 1. 슬라이드')
-  await page.getByRole('button', { name: '넣기', exact: true }).click()
+  await page.getByRole('button', { name: '삽입', exact: true }).click()
 
   // Drawn on the stage and in that slide's thumbnail.
   const drawn = dialog.locator('img[src^="data:image/png;base64,"]')

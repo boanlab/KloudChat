@@ -210,8 +210,7 @@ def _items(doc: Doc) -> list[tuple[int, str]]:
         lines = content.split("\n")
         starts = report._question_lines(content)
         for k, start in enumerate(starts):
-            # an item is its question and what follows it, never the pages up to a far-off
-            # next question (the judge read two other lectures as the item's material)
+            # an item: its question and what follows, capped at `_ITEM_LINES`
             end = min(starts[k + 1] if k + 1 < len(starts) else len(lines), start + _ITEM_LINES)
             end = next((i for i in range(start + 1, end) if report.opens_piece(lines[i])), end)
             block = "\n".join(lines[start:end]).strip()

@@ -60,7 +60,6 @@ def test_each_option_s_total_is_the_product_of_the_pack_s_numbers():
     assert totals == {"구매": 197_900_000, "장기렌트": 282_000_000, "카셰어링": 296_250_000}
     assert costs["lowest"] == "구매" and costs["dropped"] == []
     far = {n: e["total"] for n, e in costs["scenarios"][0]["options"].items()}
-    # answers.py v5(25_000): 구매 207,900,000 · 장기렌트 307,000,000 · 카셰어링 343,750,000.
     assert far == {"구매": 207_900_000, "장기렌트": 307_000_000, "카셰어링": 343_750_000}
 
 
@@ -294,8 +293,15 @@ def test_the_tiebreak_stays_internal_and_on_the_turn_s_route(monkeypatch):
     from app.services import report, super_agent
 
     monkeypatch.setattr(super_agent, "cached_rules", lambda: super_agent.normalise_rules({
-        "document_hard": {"model": "z-ai/glm-5.3", "strictModel": "strict-local/qwen3.8-27b"}}))
-    assert report._tiebreak_model("strict-local/qwen3.8-flash") == "strict-local/qwen3.8-27b"
+        "document_hard": {"model": "z-ai/glm-5.3", "strictModel": "local/qwen3.8-27b"}}))
+    from app.services import models
+
+    # a local-only turn: the strict column's self-hosted model
+    token = models.TURN_LOCAL_ONLY.set(True)
+    try:
+        assert report._tiebreak_model("local/qwen3.8-flash") == "local/qwen3.8-27b"
+    finally:
+        models.TURN_LOCAL_ONLY.reset(token)
     assert report._tiebreak_model("local/qwen3.8-27b") == "local/qwen3.8-27b"
     # never an outside model, even when the writer is one
     assert report._tiebreak_model("openai/gpt-x") == "local/qwen3.8-27b"

@@ -57,14 +57,14 @@ def is_strict(model: dict | None) -> bool:
 
 
 def _allowed(user: User, models: list[dict]) -> list[dict]:
+    """Chat models this person may use; `local/` only, so every one is strict-local here."""
     allowed = set(user.allowed_models or [])
-    return [m for m in models if "chat" in (m.get("kinds") or [])
+    return [m for m in model_service.local_only_models(models) if "chat" in (m.get("kinds") or [])
             and (not allowed or m.get("id") in allowed)]
 
 
 def _strict_pick(usable: list[dict], wanted: str) -> dict | None:
-    strict = [m for m in usable
-              if is_strict(m) and str(m.get("id") or "").startswith("strict-local/")]
+    strict = [m for m in model_service.strict_choices(usable) if is_strict(m)]
     for model_id in (wanted, *shelf_models.STRICT_FALLBACKS):
         found = next((m for m in strict if m.get("id") == model_id), None)
         if found is not None:
@@ -138,7 +138,7 @@ def _fields(model_id: str, effort: str) -> dict[str, Any]:
     """Reasoning fields for `effort`: thinking on (the model's template switch, or the
     gateway's effort) or off."""
     if effort in ("low", "high"):
-        if model_id.startswith(("local/", "strict-local/")):
+        if model_id.startswith("local/"):
             return thinking.template_switch_on(model_id) or {
                 "chat_template_kwargs": {"enable_thinking": True}}
         return {"reasoning": {"effort": effort}}
@@ -181,7 +181,7 @@ async def _post(api_key: str, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 _THOUGHT = re.compile(r"<think>.*?</think>", re.S)
-#: thinking room on top of the answer: flash thinks 4-8k tokens over a ten-file project
+#: thinking room on top of the answer (tokens)
 THINK_ROOM = 14_000
 
 
@@ -207,7 +207,7 @@ async def complete(user: User, model: dict, system: str, prompt: str,
     spent = {"inputTokens": int(usage.get("prompt_tokens") or 0),
              "outputTokens": int(usage.get("completion_tokens") or 0)}
     if thinks and choice.get("finish_reason") == "length":
-        # thinking ran past its room (flash sometimes loops): answered once without it
+        # thinking past its room: one retry without it
         log.info("%s thought past its room; asked again without thinking", model_id)
         again, more = await complete(user, model, system, prompt, max_tokens, effort="none")
         return again, {key: spent[key] + more[key] for key in spent}

@@ -128,9 +128,9 @@ test('작업 문서 lists each document once, newest edit first, and filters, so
 
   const pager = page.getByRole('navigation', { name: '작업 문서 페이지' })
   await expect(pager).toContainText('1–15 / 전체 57건')
-  await pager.getByRole('button', { name: '4쪽' }).click()
+  await pager.getByRole('button', { name: '4페이지' }).click()
   await expect(rows(page)).toHaveCount(12)
-  await pager.getByRole('button', { name: '1쪽' }).click()
+  await pager.getByRole('button', { name: '1페이지' }).click()
   await expect(rows(page)).toHaveCount(15)
 
   // one format, then a title search over it; the format chips keep their counts
@@ -142,7 +142,7 @@ test('작업 문서 lists each document once, newest edit first, and filters, so
   await expect(rows(page)).toContainText('분기 성과 보고서')
   await page.getByRole('button', { name: /^모든 형식/ }).click()
   await page.getByLabel('파일 검색').fill('없는 제목')
-  await expect(page.getByText('찾는 문서가 없습니다')).toBeVisible()
+  await expect(page.getByText('일치하는 문서가 없습니다')).toBeVisible()
   await page.getByLabel('파일 검색').fill('')
 
   // the column headings sort the whole list on the server, and the address keeps it
@@ -159,11 +159,11 @@ test('작업 문서 lists each document once, newest edit first, and filters, so
   await page.keyboard.press('Enter')
   await expect(heading('제목')).toHaveAttribute('aria-sort', 'descending')
   await expect(rows(page).first()).toContainText('직원 연수 공문')
-  await heading('판 수').getByRole('button').click()
+  await heading('버전 수').getByRole('button').click()
   await expect(page).toHaveURL(/sort=version&dir=desc/)
   await expect(rows(page).first()).toContainText('2027 사업 계획')
   await page.reload()
-  await expect(heading('판 수')).toHaveAttribute('aria-sort', 'descending')
+  await expect(heading('버전 수')).toHaveAttribute('aria-sort', 'descending')
   await expect(rows(page).first()).toContainText('2027 사업 계획')
   await expect(page.getByTestId('phone-sort')).toBeHidden()
   expect(unexpected).toEqual([])
@@ -236,7 +236,7 @@ test('on a phone 작업 문서 keeps each title whole and its controls under it 
   await page.getByLabel('정렬 기준').selectOption('title')
   await expect(page).toHaveURL(/sort=title&dir=asc/)
   await expect(rows(page).first()).toContainText('2027 사업 계획')
-  await page.getByRole('button', { name: '오름차순 정렬됨, 내림차순으로 바꾸기' }).click()
+  await page.getByRole('button', { name: '오름차순 정렬됨, 내림차순으로 변경' }).click()
   await expect(page).toHaveURL(/sort=title&dir=desc/)
   await expect(rows(page).first()).toContainText('직원 연수 공문')
   expect(unexpected).toEqual([])

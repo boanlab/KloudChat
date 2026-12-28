@@ -3,7 +3,7 @@ import { shellRead } from './shell-mocks'
 import { viewport } from './project'
 
 /**
- * Pipeline screens against fixture data: stage lists, 「이 단계부터 다시」, the question card,
+ * Pipeline screens against fixture data: stage lists, 「이 단계부터 다시 실행」, the question card,
  * blanks and findings marked in the document, and an agent's pipeline in its 「워크플로」 tab.
  */
 
@@ -108,7 +108,7 @@ const agent = {
   installs: 0, catalogKey: 'minutes', originId: null, official: false, installed: false, runs: 4, hasKnowledge: false,
   updatedAt: at,
   process: { mode: 'base', base: 'minutes', bundles: [], review: '', needsReview: false,
-    chain: ['비교할 대안의 자료를 읽습니다', '빠진 정보가 있으면 먼저 물어봅니다', '회의록을 씁니다'] },
+    chain: ['비교할 대안의 자료를 읽습니다', '빠진 정보가 있으면 먼저 물어봅니다', '회의록을 작성합니다'] },
 }
 
 function sse(events: unknown[]) {
@@ -160,10 +160,10 @@ async function fixture(page: Page, testInfo: TestInfo) {
     message('c1', 'user', '이 자기소개서 답이 700자 안에 드는지 봐 주세요.'),
     message('c2', 'assistant', '[제출용 답안 1]\n저는 데이터로 문제를 푸는 사람입니다…\n\n공백 포함 684자로 700자 안에 듭니다.', {
       routing: { run: { id: 'rchat', pipeline: 'career-docs', flow: 'finish', status: 'done', parentId: null, fromStage: null, stages: [
-        { ...stage('answer-normalize', '답 다듬기', 'compute', 'done', { summary: '' }), rerunnable: false },
+        { ...stage('answer-normalize', '답변 다듬기', 'compute', 'done', { summary: '' }), rerunnable: false },
         { ...stage('check:answer-grounding', '근거 확인', 'check', 'done', { summary: '자료에 없는 수치 1개 지움' }), rerunnable: false },
         { ...stage('text-fit', '글자 수 맞추기', 'compute', 'done', { summary: '684/700자' }), rerunnable: false },
-        { ...stage('answer-replace', '답 바꾸기', 'io', 'skipped', { reason: 'nothing changed' }), rerunnable: false },
+        { ...stage('answer-replace', '답변 교체', 'io', 'skipped', { reason: 'nothing changed' }), rerunnable: false },
       ] } },
       steps: [{ id: 'skills-applied', type: 'thinking', label: '스킬 1개 적용', status: 'done', skills: [{ id: 'k1', name: '자기소개서', catalogKey: null, estimatedTokens: 900 }], estimatedTokens: 900 }] }),
   ])
@@ -274,7 +274,7 @@ test('chat: compact stage list beside tool steps', async ({ page }, testInfo) =>
   const shot = shooter(page, testInfo)
   await page.goto(`/s/${chatSession}`)
   await expect(page.getByText('공백 포함 684자로 700자 안에 듭니다.')).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: /답했습니다/ }).first().click()
+  await page.getByRole('button', { name: /답변했습니다/ }).first().click()
   await expect(page.locator('[data-category="pipeline"]')).toBeVisible()
   // Chat rows offer no rerun.
   await expect(page.getByRole('button', { name: /단계 메뉴/ })).toHaveCount(0)
@@ -287,7 +287,7 @@ test('agents: how it works, in one line, and no 워크플로 anywhere', async ({
   const shot = shooter(page, testInfo)
   await page.goto(`/customize/agents/${agent.id}`)
   const chain = page.getByTestId('process-chain')
-  await expect(chain).toContainText('이렇게 일합니다: 비교할 대안의 자료를 읽습니다 → 빠진 정보가 있으면 먼저 물어봅니다', { timeout: 15_000 })
+  await expect(chain).toContainText('진행 순서: 비교할 대안의 자료를 읽습니다 → 빠진 정보가 있으면 먼저 물어봅니다', { timeout: 15_000 })
   for (const internal of ['check:gaps', 'gap-check', 'grounding-check', '입출력', '워크플로', '작동 단계']) {
     await expect(page.getByText(internal, { exact: false })).toHaveCount(0)
   }

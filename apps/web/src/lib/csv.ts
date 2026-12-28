@@ -21,7 +21,7 @@ export function downloadCsv(name: string, rows: CsvCell[][]) {
   downloadBlob(name, new Blob([`﻿${toCsv(rows)}`], { type: 'text/csv;charset=utf-8' }))
 }
 
-export function downloadBlob(name: string, blob: Blob) {
+function downloadBlob(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

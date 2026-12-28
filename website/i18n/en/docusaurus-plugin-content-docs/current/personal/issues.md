@@ -4,20 +4,20 @@ title: Feedback and issues
 
 # Feedback and issues
 
-Report an error, request a feature or ask the administrators a question. Account menu → **Feedback & issues** lists what you sent, its status and the administrators' replies.
+Report a problem, request a feature or ask your administrators a question. Go to **Feedback & issues** in the account menu to see what you've sent, its status and the administrators' replies.
 
 ## Sending
 
-- On the **Feedback & issues** page, select **New report** (bug report) or **New question**. The type is one of **Bug report**, **Feature request** and **Question**.
-- After you press 👎 on an answer, a **Report** button appears beside it. It opens the form with that answer and the artifact it made filled in as the **Pinned item**.
-- You can add one screenshot (PNG, JPEG, GIF, WebP, 5 MB or smaller).
+- On the **Feedback & issues** screen, select **New report** (bug report) or **New question**. For the type, choose **Bug report**, **Feature request** and **Question**.
+- When you select 👎 on an answer, a **Report** button appears next to it. It opens the form with that answer and the artifact it created already added under **Related items**.
+- You can attach one screenshot (PNG, JPEG, GIF, WebP, 5 MB or smaller).
 
-## What is sent with it
+## What's included {#what-is-sent-with-it}
 
-- Always sent: app build, browser, screen size, language. When sent from a conversation, also the conversation type, the model used, the agent and process, stage status and failure reasons, and artifact version numbers.
-- Only when you tick **Share this session with the administrators** are the conversation, the versions of the artifacts it made, the stage records and its files copied as they are at that moment. Later edits or deletion of the conversation do not change the copy.
-- A conversation that ran on the internal-material route (strict-local) needs **I know this contains internal material and share it** ticked before the copy can be sent.
+- Always included: app build, browser, screen size and language. If you send it from a conversation, the conversation type, the model used, the agent and process, step status and failure reasons, and artifact version numbers are included too.
+- The conversation, the versions of its artifacts, its step records and its files are copied only if you select **Share this conversation with administrators**. They're copied as they are when you send the report. If you edit or delete the conversation later, the copy doesn't change.
+- If a conversation was processed only by internal models, you must select **I understand this includes internal material and agree to share it** before you can send a copy.
 
 ## Status
 
-The status moves through **Received · Checking · Resolved · On hold**. When an administrator replies, **Feedback & issues** in the account menu shows the number of **New reply** items. An administrator opening the session copy is recorded in the audit log.
+The status is **Received · Checking · Resolved · On hold**. When an administrator replies, **Feedback & issues** in the account menu shows the number of **New reply** items. If an administrator opens the copy of your conversation, it's recorded in the audit log.

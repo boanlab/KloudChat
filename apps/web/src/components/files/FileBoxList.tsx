@@ -54,7 +54,7 @@ export function FileBoxFilter<T extends FileBoxTab>({
           value={query}
           onChange={(e) => onQuery(e.target.value)}
           aria-label={t('파일 검색')}
-          placeholder={origin === 'working' ? t('문서 제목으로 찾기') : t('파일 이름으로 찾기')}
+          placeholder={origin === 'working' ? t('문서 제목으로 검색') : t('파일 이름으로 검색')}
           className="pl-8"
         />
       </div>
@@ -82,7 +82,7 @@ function FilePlace({ row }: { row: FileRow }) {
       </Link>
     )
   }
-  return <span className="truncate">{row.sessionId ? t('삭제한 대화') : t('대화 밖에서 올림')}</span>
+  return <span className="truncate">{row.sessionId ? t('삭제된 대화') : t('대화 밖에서 올림')}</span>
 }
 
 /** Read progress or result of a scan or video (「읽는 중」); nothing for other files. */
@@ -105,7 +105,7 @@ function FileReading({ row }: { row: FileRow }) {
 
 /** The file box's grid on a wide screen: pick, name, size, when, controls; its heading row
  *  (`FileColumns`) uses the same tracks. */
-export const FILE_GRID = 'sm:grid sm:grid-cols-[1.75rem_minmax(0,1fr)_6rem_8rem_7.5rem] sm:gap-x-3'
+const FILE_GRID = 'sm:grid sm:grid-cols-[1.75rem_minmax(0,1fr)_6rem_8rem_7.5rem] sm:gap-x-3'
 
 /** One file row: icon, name, size · when · where, and caller controls. `columns` lays it out as a grid row. */
 export function FileLine({
@@ -176,7 +176,7 @@ export function FileLine({
 export const FILE_SORT_FIELDS: SortField<FileSort>[] = [
   { id: 'name', label: '이름', first: 'asc' },
   { id: 'size', label: '크기', first: 'desc' },
-  { id: 'created', label: '올린 때', first: 'desc' },
+  { id: 'created', label: '올린 날짜', first: 'desc' },
 ]
 
 /** The heading row over `FileLine`s with `columns`; hidden on a phone, which sorts with `PhoneSort`. */
@@ -187,7 +187,7 @@ export function FileColumns({
 }: {
   sort: ListSortState<FileSort>
   onSort: (id: FileSort) => void
-  /** Files made in conversations: 「만든 때」 rather than 「올린 때」. */
+  /** Files made in conversations: 「만든 날짜」 rather than 「올린 날짜」. */
   made?: boolean
 }) {
   const t = useT()
@@ -197,7 +197,7 @@ export function FileColumns({
       <div role="columnheader"><span className="sr-only">{t('선택')}</span></div>
       <ColumnHeader field={name} sort={sort} onSort={onSort} />
       <ColumnHeader field={size} sort={sort} onSort={onSort} align="right" />
-      <ColumnHeader field={made ? { ...created, label: '만든 때' } : created} sort={sort} onSort={onSort} />
+      <ColumnHeader field={made ? { ...created, label: '만든 날짜' } : created} sort={sort} onSort={onSort} />
       <div role="columnheader"><span className="sr-only">{t('동작')}</span></div>
     </div>
   )

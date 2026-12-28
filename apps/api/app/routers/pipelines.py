@@ -23,8 +23,8 @@ _FLOWS = ("pre", "plan", "write", "finish", "revise", "make")
 #: display names for built-in/judged checks and pre-pass steps
 _CHECK_NAMES = {
     **process_settings.CHECKS, **process_settings.JUDGED,
-    "proposal-rfp": "제안요청서 조건 읽기",
-    "staffing": "투입 인력 읽기",
+    "proposal-rfp": "제안요청서 조건 추출",
+    "staffing": "투입 인력 추출",
     "compare-cost": "대안별 총비용 계산",
     "compare-check": "필수 조건·점수 계산",
     "career-periods": "경력 기간 계산",

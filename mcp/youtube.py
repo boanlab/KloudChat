@@ -15,9 +15,11 @@ One tool, `transcript(url, language=None)`: captions via youtube-transcript-api,
 yt-dlp transcribed at WHISPER_URL, under a header naming the video (from yt-dlp, or oEmbed when it fails).
 
 Environment:
-  WHISPER_URL  OpenAI-compatible `/v1/audio/transcriptions` base, set by the connector runtime.
-               Unset: only videos with captions work.
-  TOOLS_GATEWAY_KEY  Sent as `X-Tools-Key` to WHISPER_URL; set only when WHISPER_URL is a configured tool address.
+  WHISPER_URL  OpenAI-compatible `/v1/audio/transcriptions` base (KloudLLM's LiteLLM), set by the
+               connector runtime. Unset: only videos with captions work.
+  WHISPER_API_KEY  Bearer key for WHISPER_URL, good for the transcription model only; set by the
+                   runtime only when WHISPER_URL is KloudLLM's address.
+  WHISPER_MODEL  Model name sent (default `local/whisper-large-v3`).
 """
 from __future__ import annotations
 
@@ -38,7 +40,8 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
 LOG = logging.getLogger("youtube-mcp")
 
 WHISPER_URL = (os.getenv("WHISPER_URL") or "").rstrip("/")
-TOOLS_GATEWAY_KEY = (os.getenv("TOOLS_GATEWAY_KEY") or "").strip()
+WHISPER_API_KEY = (os.getenv("WHISPER_API_KEY") or "").strip()
+WHISPER_MODEL = (os.getenv("WHISPER_MODEL") or "").strip() or "local/whisper-large-v3"
 
 mcp = FastMCP("youtube")
 
@@ -65,7 +68,7 @@ def _try_captions(vid: str, language: str | None) -> str | None:
         return None
 
     def _join(fetched) -> str:
-        # ≥1.0 yields snippet objects (.text); <1.0 yielded dicts.
+        # Snippet objects (≥1.0) or dicts (<1.0)
         out = []
         for s in fetched:
             txt = getattr(s, "text", None) if not isinstance(s, dict) else s.get("text")
@@ -190,8 +193,8 @@ async def _post_audio(url: str, audio_path: str) -> str | None:
     """Multipart upload to an OpenAI-compatible /v1/audio/transcriptions."""
     with open(audio_path, "rb") as f:
         files = {"file": (os.path.basename(audio_path), f, "application/octet-stream")}
-        data = {"response_format": "json"}
-        headers = {"X-Tools-Key": TOOLS_GATEWAY_KEY} if TOOLS_GATEWAY_KEY else {}
+        data = {"model": WHISPER_MODEL, "response_format": "json"}
+        headers = {"Authorization": f"Bearer {WHISPER_API_KEY}"} if WHISPER_API_KEY else {}
         async with httpx.AsyncClient(timeout=600) as c:
             r = await c.post(
                 f"{url}/v1/audio/transcriptions", files=files, data=data, headers=headers
@@ -208,7 +211,7 @@ async def _post_audio(url: str, audio_path: str) -> str | None:
 async def _whisper(audio_path: str) -> str:
     """Audio → transcript via WHISPER_URL."""
     if not WHISPER_URL:
-        raise RuntimeError("Whisper backend unavailable: WHISPER_URL not set (GPU-only, no OR fallback).")
+        raise RuntimeError("Whisper backend unavailable: WHISPER_URL not set (self-hosted transcription only).")
     text = await _post_audio(WHISPER_URL, audio_path)
     if not text:
         raise RuntimeError("Whisper transcription failed or returned empty.")
@@ -238,15 +241,12 @@ async def transcript(url: str, language: str | None = None) -> str:
     if not vid:
         return f"Error: cannot extract video ID from {url!r}"
 
-    # The video's own facts, looked up while the captions are read.
     meta = asyncio.ensure_future(_metadata(vid))
 
-    # Captions first.
     txt = await asyncio.to_thread(_try_captions, vid, language)
     if txt:
         return _with_header(vid, await meta, txt)
 
-    # No captions: download audio and transcribe.
     with tempfile.TemporaryDirectory() as tmp:
         try:
             audio = await asyncio.to_thread(_download_audio, vid, tmp)

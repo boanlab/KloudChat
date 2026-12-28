@@ -65,8 +65,8 @@ async def test_taking_the_picture_away_removes_a_drawn_diagram_and_says_which(mo
     assert "image" not in slide and "diagram" not in slide and slide["bullets"] == ["가"]
     assert bundle.document.removed == ["7장의 흐름도"] and bundle.document.changed == 1
     assert bundle.document.unmet == []
-    assert save_stages.removed_said(bundle.document.removed) == "7장의 흐름도를 뺐습니다."
-    assert save_stages.removed_said(["3장의 그림"]) == "3장의 그림을 뺐습니다."
+    assert save_stages.removed_said(bundle.document.removed) == "7장의 흐름도를 제거했습니다."
+    assert save_stages.removed_said(["3장의 그림"]) == "3장의 그림을 제거했습니다."
 
 
 @pytest.mark.asyncio
@@ -74,15 +74,15 @@ async def test_a_deck_with_no_picture_is_told_so_not_told_it_was_changed(monkeyp
     monkeypatch.setattr(revise_stages.revise, "plan", _no_planner)
     plain = [{k: v for k, v in s.items() if k not in ("image", "diagram")}
              for s in _exec_slides()]
-    for typed, said in (("그림 빼줘.", "슬라이드에 뺄 그림이 없어"),
-                        ("3장 그림은 지워 줘", "3장에는 뺄 그림이 없어")):
+    for typed, said in (("그림 빼줘.", "슬라이드에 제거할 이미지가 없어"),
+                        ("3장 그림은 지워 줘", "3장에는 제거할 이미지가 없어")):
         bundle = _bundle(typed, [dict(s) for s in plain])
         events = []
         with pytest.raises(Stop):
             async for event in revise_stages.Route().run(bundle, Context()):
                 events.append(event)
         text = "".join(e.get("text", "") for e in events if e["type"] == "delta")
-        assert text.startswith(said) and "고쳤" not in text
+        assert text.startswith(said) and "수정했" not in text
     # a named slide with a picture: that one only
     bundle = _bundle("7장 그림은 빼줘", _exec_slides())
     _ = [e async for e in revise_stages.Route().run(bundle, Context())]
@@ -96,7 +96,7 @@ def test_a_subject_given_mid_sentence_is_a_subject_and_titles_the_chat():
     lecture = ("신입 개발자 대상 1시간 강의용 슬라이드를 만들어줘. 주제는 'Kubernetes 구조와 동작 "
                "원리'. 컨트롤 플레인/워커 노드 구조를 설명해줘.")
     assert chat_service.provisional_title(lecture) == "Kubernetes 구조와 동작 원리"
-    # no subject named: the prompt's start, as before
+    # no subject named: the prompt's start
     assert chat_service.provisional_title("학과 홍보 영상 4초") == "학과 홍보 영상 4초"
     assert grounding.subject_missing(json.dumps({"subject": ""}), "발표 슬라이드 만들어줘")
 

@@ -458,8 +458,7 @@ function Editor({
     }
   })
 
-  // Remount the canvas when its inline editor text differs from the model after a format change (it shows typed text twice);
-  // deferred while a Korean syllable is being composed
+  // Remount when inline editor text diverges from the model after a format change (else text shows twice); deferred during IME composition
   const [canvasKey, setCanvasKey] = useState(0)
   const restore = useRef<CharRange | null>(null)
   const composing = useRef(false)
@@ -548,8 +547,7 @@ function Editor({
     [tp, formatText, toggleBullets],
   )
 
-  // ── inserts: one undo step each, off the spot of an element already there; a table's
-  // header row in the person's language ──
+  // ── inserts: one undo step each, offset from existing elements ──
   const inserts = useMemo<Inserts>(() => {
     type Placed = { id: string; x: number; y: number; width: number; height: number }
     const add = (element: Element) => {
@@ -619,8 +617,7 @@ function Editor({
     }
   }, [])
 
-  // Empty title and body places show what goes there, as PowerPoint and Google Slides do; the
-  // editor itself draws an empty placeholder as nothing at all.
+  // Placeholder hints for empty title/body; the editor draws nothing for them.
   const prompts = useMemo(() => {
     if (!canEdit) return ''
     const said: Record<string, string> = {
@@ -653,8 +650,7 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, blocks.error])
 
-  // Each change to the deck after it opened: the editor tells only when its unsaved flag
-  // flips, and a save must know of an edit made while it ran.
+  // Change counter: `onDirty` fires only on flag flips; a save must see edits made while it ran.
   const seenSlides = useRef<unknown>(null)
   useEffect(() => {
     if (!loaded) return

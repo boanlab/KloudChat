@@ -249,7 +249,7 @@ def main(argv: list[str]) -> int:
     try:
         options = json.loads(argv[1]) if len(argv) > 1 else {}
     except json.JSONDecodeError as exc:
-        print(json.dumps({"ok": False, "error": f"인자 JSON 오류: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     if not isinstance(options, dict):
         options = {}
@@ -257,7 +257,7 @@ def main(argv: list[str]) -> int:
     if not items and options.get("text"):
         items = [{"label": "글", "text": options["text"]}]
     if not isinstance(items, list) or not items:
-        print(json.dumps({"ok": False, "error": "text 또는 items 가 필요합니다"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": "text 또는 items가 필요합니다"}, ensure_ascii=False))
         return 1
     target = str(options.get("register") or "")
     if target and target not in REGISTERS:

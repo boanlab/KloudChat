@@ -138,7 +138,7 @@ export function ItemCard({
               to={`/customize/publications/${item.agent.publication.id}`}
               onClick={(e) => e.stopPropagation()}
               data-testid="item-share-badge"
-              title={t('공유 관리 화면으로')}
+              title={t('공유 관리 화면으로 이동')}
               className={cn(
                 'inline-flex items-center rounded-full border px-1.5 text-xs hover:underline',
                 item.agent.publication.reviewState === 'pending' ? pillTone.review : pillTone.on,
@@ -159,8 +159,8 @@ export function ItemCard({
       <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:flex-wrap max-sm:justify-end" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
-          aria-label={t('{name} 바로 쓰기').replace('{name}', name)}
-          title={t('새 대화에서 바로 써 봅니다')}
+          aria-label={t('{name} 바로 사용').replace('{name}', name)}
+          title={t('새 대화에서 바로 사용합니다.')}
           disabled={busy !== null}
           onClick={async () => {
             setBusy('try')
@@ -173,7 +173,7 @@ export function ItemCard({
           className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-panel px-2.5 text-sm whitespace-nowrap font-medium text-fg transition-colors hover:bg-elevated disabled:opacity-50"
         >
           {busy === 'try' ? <Loader2 size={14} className="animate-spin" /> : <MessageCircle size={14} />}
-          <span>{t('바로 쓰기')}</span>
+          <span>{t('지금 사용')}</span>
         </button>
         {item.type === 'skill' && (
           <button
@@ -191,7 +191,7 @@ export function ItemCard({
         {view === 'explore' && onAdd ? (
           item.added ? (
             <span
-              title={t('이미 내 항목에 있습니다')}
+              title={t('이미 내 항목에 있습니다.')}
               aria-label={t('{name} 추가됨').replace('{name}', name)}
               className="flex h-8 min-w-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-line text-sm text-success max-sm:px-2.5"
             >
@@ -204,8 +204,8 @@ export function ItemCard({
             <span className="relative">
               <button
                 type="button"
-                title={t('만든 사람이 복사를 허용하지 않아 바로 쓰기만 할 수 있습니다')}
-                aria-label={t('{name} 복사 잠김').replace('{name}', name)}
+                title={t('만든 사람이 복사를 허용하지 않아 바로 사용만 할 수 있습니다.')}
+                aria-label={t('{name} 복사할 수 없음').replace('{name}', name)}
                 aria-expanded={lockOpen}
                 aria-controls={lockOpen ? `lock-${item.key}` : undefined}
                 data-testid="bot-copy-locked"
@@ -223,7 +223,7 @@ export function ItemCard({
                 className="flex h-8 min-w-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-line text-sm text-faint hover:bg-elevated max-sm:px-2.5"
               >
                 <Lock size={14} aria-hidden />
-                <span className="sm:hidden">{t('복사 잠김')}</span>
+                <span className="sm:hidden">{t('복사할 수 없음')}</span>
               </button>
               {lockOpen && (
                 <span
@@ -232,7 +232,7 @@ export function ItemCard({
                   data-testid="bot-copy-locked-reason"
                   className="absolute top-full right-0 z-20 mt-1 w-56 rounded-control border border-line bg-panel px-3 py-2 text-sm text-fg shadow-float"
                 >
-                  {t('만든 사람이 복사를 허용하지 않아 바로 쓰기만 할 수 있습니다')}
+                  {t('만든 사람이 복사를 허용하지 않아 바로 사용만 할 수 있습니다.')}
                 </span>
               )}
             </span>
@@ -240,7 +240,7 @@ export function ItemCard({
             <button
               type="button"
               aria-label={t('{name} 추가').replace('{name}', name)}
-              title={t('내 항목에 추가합니다')}
+              title={t('내 항목에 추가합니다.')}
               disabled={busy !== null}
               onClick={async () => {
                 setBusy('add')

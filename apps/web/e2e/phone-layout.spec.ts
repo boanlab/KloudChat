@@ -96,7 +96,7 @@ test('휴대폰 폭에서 주요 화면이 옆으로 넘치거나 글자가 끼�
   for (const path of PAGES) {
     await page.goto(path)
     await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
-    await expect(page.getByRole('button', { name: '사이드바 토글' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('button', { name: '사이드바 열기·닫기' })).toBeVisible({ timeout: 15_000 })
     for (const p of await misfits(page)) problems.push(`${path}: ${p}`)
 
     // Every tab of the page, too.

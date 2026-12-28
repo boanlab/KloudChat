@@ -36,7 +36,7 @@ test('여러 대화를 골라 한 번에 지운다', async ({ page }) => {
   await page.getByRole('button', { name: '이 페이지 모두 선택' }).click()
   await page.getByRole('button', { name: /선택 1개 삭제/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: '삭제', exact: true }).click()
-  await expect(page.getByText(/1개의 대화를 삭제했습니다/)).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/대화 1개를 삭제했습니다/)).toBeVisible({ timeout: 20_000 })
 
   // Checked against the server.
   const left = await page.evaluate(async (names) => {
@@ -94,12 +94,12 @@ test('모든 대화 삭제는 확인을 거치고, 아티팩트는 남긴다', a
   await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }))
   await page.goto('/')
   await page.getByLabel('이메일').fill(owner.email)
-  await page.getByLabel('비밀번호').fill(owner.password)
+  await page.getByRole('textbox', { name: /^비밀번호/ }).fill(owner.password)
   await Promise.all([
     page.waitForResponse((r) => r.url().includes('/api/auth/login') && r.request().method() === 'POST'),
     page.locator('form').getByRole('button', { name: '로그인' }).click(),
   ])
-  await expect(page.getByRole('button', { name: '사이드바 토글' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('button', { name: '사이드바 열기·닫기' })).toBeVisible({ timeout: 20_000 })
 
   // Two conversations and one artifact.
   await page.evaluate(async () => {
@@ -152,7 +152,7 @@ test('모든 대화 삭제는 확인을 거치고, 아티팩트는 남긴다', a
   })
   expect(blur).toBe('none')
   await dialog.getByRole('button', { name: '모두 삭제' }).click()
-  await expect(page.getByText(/개의 대화를 삭제했습니다/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/대화 [0-9,]+개를 삭제했습니다/)).toBeVisible({ timeout: 30_000 })
 
   const after = await page.evaluate(async (account) => {
     const login = await fetch('/api/auth/login', {

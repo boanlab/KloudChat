@@ -34,7 +34,7 @@ class MessageOut(Wire):
     artifact_ids: list | None = None
     #: version of `artifact_ids[0]` written, from the pipeline run; null if unknown
     artifact_version: int | None = None
-    #: Read-only; no longer written.
+    #: read-only; never set on new rows
     started_from: dict | None = None
     rating: MessageRating | None = None
     failure: TurnFailure | None = None
@@ -42,6 +42,23 @@ class MessageOut(Wire):
 
     @classmethod
     def of(cls, m: Message) -> MessageOut:
+        return cls.model_validate(m, from_attributes=True)
+
+
+class SharedMessageOut(Wire):
+    """What a share link's reader gets of a message: the page's text, no steps, attachments,
+    usage, routing or superseded answers."""
+
+    id: str
+    role: Role
+    content: str
+    artifact_ids: list | None = None
+    artifact_version: int | None = None
+    started_from: dict | None = None
+    created_at: datetime
+
+    @classmethod
+    def of(cls, m: MessageOut) -> SharedMessageOut:
         return cls.model_validate(m, from_attributes=True)
 
 
@@ -58,7 +75,7 @@ class ImageRequest(Wire):
     model: str | None = None
     aspect: str = "1:1"
     style: str = ""
-    #: Retired 서식 ids are ignored; other ids are refused.
+    #: retired 서식 ids ignored; other unknown ids refused
     template_id: str | None = Field(default=None, max_length=60)
     #: one picture per request
     count: int = Field(default=1, ge=1, le=1)
@@ -66,8 +83,7 @@ class ImageRequest(Wire):
     figure: bool = False
     labels: str = Field(default="auto", max_length=8)
     raw: bool = False
-    #: an edit: the picture to change — an image artifact, or an image file (an attachment, a
-    #: file-box picture); the prompt is then the instruction and a new version is made
+    #: edit source (image artifact or image file); `prompt` is then the instruction
     source_artifact_id: str | None = Field(default=None, max_length=64)
     source_file_id: str | None = Field(default=None, max_length=64)
 
@@ -132,60 +148,23 @@ class SpeakRequest(Wire):
     model: str | None = None
     #: empty or one the model lacks = the model's default voice
     voice: str = ""
-    #: a throwaway clip that loads the speech model; free, and always the server's own short
-    #: phrase, whatever `text` says
+    #: free warm-up clip of a fixed server phrase; `text` ignored
     warm: bool = False
-    #: put `source` into spoken words with a self-hosted model first; `text` is read when that
-    #: fails, is slow or comes back empty
+    #: `source` rewritten for speech by a self-hosted model; `text` read on failure or timeout
     spoken: bool = False
-    #: a block of the answer as it is written (a paragraph, a whole list or table), cleaned of
-    #: code, link addresses and citation numbers
+    #: answer block (paragraph, list or table) without code, links or citation numbers
     source: str | None = Field(default=None, max_length=SPEAK_SOURCE_MAX)
 
     @field_validator("text", mode="before")
     @classmethod
     def _clip_text(cls, value: object) -> object:
-        """A long block is read as far as it goes, not refused: one paragraph never ends a
-        whole reading."""
+        """Truncated, not refused: one long paragraph never ends a reading."""
         return value[:SPEAK_TEXT_MAX] if isinstance(value, str) else value
 
     @field_validator("source", mode="before")
     @classmethod
     def _clip_source(cls, value: object) -> object:
         return value[:SPEAK_SOURCE_MAX] if isinstance(value, str) else value
-
-
-class VideoJobRequest(Wire):
-    """Video generation; priced per model×resolution×audio×seconds, unlisted refused."""
-
-    prompt: str = Field(min_length=1, max_length=2000)
-    model: str | None = None
-    resolution: Literal["720p", "1080p"] = "720p"
-    seconds: int = Field(default=4, ge=4, le=8)
-    audio: bool = False
-    aspect: str = "16:9"
-
-
-class JobOut(Wire):
-    id: str
-    session_id: str
-    kind: str
-    status: str
-    progress: int
-    stage: str
-    credits_used: int
-    credits_estimated: int
-    error: str | None
-    artifact_id: str | None
-    created_at: datetime
-    finished_at: datetime | None
-    prompt: str
-    model: str
-    params: dict | None
-
-    @classmethod
-    def of(cls, job: object) -> JobOut:
-        return cls.model_validate(job, from_attributes=True)
 
 
 class SessionBulkDelete(Wire):
@@ -255,6 +234,8 @@ class SessionOut(Wire):
     pipeline_id: str | None = None
     model: str
     routing_mode: RoutingMode
+    #: the conversation keeps to self-hosted models (`ChatSession.local_only`)
+    local_only: bool = False
     #: the composer's reasoning chip; None is `auto`
     reasoning_mode: str | None = None
     artifact_id: str | None
@@ -324,6 +305,8 @@ class SessionCreate(Wire):
     model: str | None = None
     #: omitted: the surface's start (`start_mode.starting_mode`), Super Agent by default
     routing_mode: RoutingMode | None = None
+    #: keep the conversation to self-hosted models (`ChatSession.local_only`)
+    local_only: bool = False
     #: the reasoning chip picked before the first send
     reasoning_mode: Literal["auto", "fast", "deep"] | None = None
 
@@ -337,9 +320,8 @@ class MessageForkOut(Wire):
 class HandoffIn(Wire):
     #: target document surface; agent must offer it
     kind: Literal["report", "slides"]
-    #: the file the document is made as (`SendMessage.output_format`): a report's `web`,
-    #: `hwp`, `docx`; a deck's `web`, `pptx`. Echoed back for the first send to carry.
-    output_format: Literal["web", "hwp", "docx", "pptx"] | None = None
+    #: output file (`SendMessage.output_format`); echoed back for the first send
+    output_format: Literal["hwp", "docx", "pptx"] | None = None
 
 
 class HandoffOut(Wire):
@@ -355,6 +337,8 @@ class SessionPatch(Wire):
     pinned: bool | None = None
     model: str | None = None
     routing_mode: RoutingMode | None = None
+    #: on at any time; off only before the first turn (`ChatSession.local_only`)
+    local_only: bool | None = None
     project_id: str | None = None
     render_template_id: str | None = Field(default=None, max_length=60)
     #: `[]` clears
@@ -372,8 +356,7 @@ class SessionPatch(Wire):
 
 
 class OpenArtifact(Wire):
-    """The document open in the panel beside the chat when a turn is sent: the one a chat
-    edit works on, at the version the person sees."""
+    """Document open beside the chat at send time, at the version shown."""
 
     id: str = Field(min_length=1, max_length=64)
     version: int | None = Field(default=None, ge=1)
@@ -394,16 +377,15 @@ class SearchConsentAnswer(Wire):
 class SendMessage(Wire):
     content: str = Field(min_length=1, max_length=200_000)
     attachments: list[str] | None = None
-    #: the role picked on an attachment's chip (`form` 양식 or `material` 자료); an attachment
-    #: not named here gets the role its profile and the request suggest (`form_files.role_of`)
+    #: attachment role picked on its chip (`form` 양식, `material` 자료); unnamed ones
+    #: inferred (`form_files.role_of`)
     attachment_roles: dict[str, Literal["form", "material"]] | None = Field(default=None,
                                                                             max_length=20)
-    #: the output kinds whose saved (agent or project) 양식 the person took off in this
-    #: conversation; None leaves the conversation's choice as it is
+    #: output kinds whose saved 양식 is taken off in this conversation; None: unchanged
     saved_forms_off: list[Literal["pptx", "docx", "hwpx", "xlsx"]] | None = Field(
         default=None, max_length=4)
     model: str | None = None
-    #: True every turn, False never (unless research asked), "auto" when warranted; None: the
+    #: True always, False never (unless research asked), "auto" when warranted; None: the
     #: agent's `web_search_default`, else False
     web_search: bool | Literal["auto"] | None = None
     #: per-turn selection; installation alone injects nothing
@@ -424,19 +406,17 @@ class SendMessage(Wire):
         None
     )
     privacy_decision_token: str | None = Field(default=None, max_length=4000)
-    #: with `route_strict_local`: the safe model picked on the privacy card (one it offered);
-    #: None or another id takes the first in the admin's priority order
+    #: with `route_strict_local`: model picked on the privacy card; None or an unoffered id:
+    #: first in the admin's priority order
     privacy_model_id: str | None = Field(default=None, max_length=200)
-    #: File chosen on screen; wins over one the request names (`report_office.asked_file`);
-    #: None: the request decides. `pptx` writes a PowerPoint file beside the chat.
-    output_format: Literal["web", "hwp", "docx", "pptx"] | None = None
-    #: the document open beside the chat: chat edits and the office tools work on it, never
-    #: on "the newest of its kind" (checked to be the person's and this conversation's)
+    #: output file chosen on screen; wins over the request's (`report_office.asked_file`)
+    output_format: Literal["hwp", "docx", "pptx"] | None = None
+    #: document open beside the chat, target of chat edits and office tools (ownership checked)
     open_artifact: OpenArtifact | None = None
     #: answer to the search card on the answer `retry_of` reruns (`search_consent`)
     search_consent: SearchConsentAnswer | None = None
-    #: the composer's reasoning chip (`super_agent.REASONING_MODES`); kept on the conversation
-    #: and on the turn (a retry runs as asked). None: the conversation's
+    #: reasoning chip (`super_agent.REASONING_MODES`), stored on conversation and turn; None:
+    #: the conversation's
     reasoning: Literal["auto", "fast", "deep"] | None = None
 
 

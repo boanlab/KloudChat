@@ -12,6 +12,7 @@ from test_default_connectors import (  # noqa: F401
     db,
 )
 
+from app.core.config import settings
 from app.models.workspace import Connector, Transport
 from app.routers import connectors
 from app.schemas.workspace import ConnectorIn, ConnectorPatch
@@ -34,6 +35,16 @@ async def _share_shipped(session, owner, slug: str) -> Connector:
 async def test_an_admin_shares_time_and_youtube_and_they_run_from_the_shared_rows(
         db, monkeypatch):  # noqa: F811
     _server(monkeypatch)
+    litellm = "http://kloudllm.test:8080/litellm"
+
+    async def litellm_config():
+        return litellm, "sk-app"
+
+    async def stt_key():
+        return "sk-stt"
+
+    monkeypatch.setattr(settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(catalog.litellm_service, "stt_key", stt_key)
     admin, member, _ = await _people(db)
     time = await _share_shipped(db, admin, "time")
     youtube = await _share_shipped(db, admin, "youtube")
@@ -46,7 +57,9 @@ async def test_an_admin_shares_time_and_youtube_and_they_run_from_the_shared_row
     row = await db.get(Connector, made.id)
     assert (row.origin_id, row.endpoint, row.env) == (youtube.id, "", None)
     env = await catalog.connector_env(row)
-    assert env == {"WHISPER_URL": f"{GATEWAY}/tools/stt", "TOOLS_GATEWAY_KEY": "k" * 64}
+    # KloudLLM's Whisper, with a key good for transcription only (never the tools key)
+    assert env == {"WHISPER_URL": litellm, "WHISPER_API_KEY": "sk-stt",
+                   "WHISPER_MODEL": settings.stt_model}
     assert await catalog.effective_endpoint(row) == _shipped("youtube")["endpoint"]
     assert await catalog.effective_transport(row) == "stdio"
     time_row = await db.get(Connector, (await connectors.install(time.id, member, db)).id)

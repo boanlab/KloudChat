@@ -25,7 +25,7 @@ EMAIL = "sky.kim@example.com"
 FILE_EMAIL = "yujin@example.org"
 
 
-def _strict(model_id: str = "strict-local/qwen") -> dict:
+def _strict(model_id: str = "local/qwen") -> dict:
     return {**_external_model(model_id), "dataBoundary": "self_hosted", "strictLocal": True}
 
 
@@ -92,7 +92,7 @@ def _stored_question(db) -> str:
 
 @pytest.mark.asyncio
 async def test_a_strict_local_model_the_person_picked_reads_their_email_unmasked(monkeypatch):
-    session = ChatSession(user_id="u1", model="strict-local/qwen")
+    session = ChatSession(user_id="u1", model="local/qwen")
     captured, db = await _send(
         monkeypatch, session=session, models=[_strict()],
         policy=Governance(pii_masking=True, external_data_guard=True),
@@ -114,12 +114,14 @@ async def test_internal_material_forced_to_strict_local_is_read_unmasked(monkeyp
     hybrid = {**_external_model("local/qwen"), "dataBoundary": "hybrid"}
     session = ChatSession(user_id="u2", model="local/qwen", project_id="p1")
     captured, db = await _send(
-        monkeypatch, session=session, models=[hybrid, _strict()],
+        monkeypatch, session=session, models=[hybrid],
         policy=Governance(pii_masking=True, internal_data_strict_local=True),
         content=f"{EMAIL} 회원 정리해 줘",
         blocks=[_block("attachment", f"한유진,{FILE_EMAIL}")],
     )
-    assert captured["model"]["id"] == "strict-local/qwen"
+    # the same `local/` model, seen as strict: no twin may carry this turn out
+    assert captured["model"]["id"] == "local/qwen"
+    assert captured["model"]["strictLocal"] is True
     assert captured["routing"]["action"] == "internal_strict_local"
     sent = _sent(captured)
     assert EMAIL in sent and FILE_EMAIL in sent and "[이메일]" not in sent

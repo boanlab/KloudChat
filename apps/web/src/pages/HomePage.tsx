@@ -1,9 +1,8 @@
-import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PageBody } from '@/components/layout/AppShell'
 import { TopBar } from '@/components/layout/TopBar'
-import { Button, Card, EmptyState } from '@/components/ui'
+import { Button, EmptyState } from '@/components/ui'
 import { Composer } from '@/components/chat/Composer'
 import { StartHeading } from '@/components/chat/EmptyStart'
 import { kindMeta, kindOrder } from '@/lib/kinds'
@@ -15,7 +14,7 @@ import { useT } from '@/lib/useT'
 export function HomePage({ initialKind }: { initialKind?: SessionKind }) {
   const t = useT()
   const navigate = useNavigate()
-  const { user, sessions, jobs, enabledKinds } = useStore()
+  const { user, enabledKinds } = useStore()
   const [kind, setKind] = useState<SessionKind>(initialKind ?? 'chat')
 
   // `/` and `/new/:kind` share the mount: resync the kind on route change.
@@ -48,8 +47,6 @@ export function HomePage({ initialKind }: { initialKind?: SessionKind }) {
   const offHere = initialKind !== undefined && !enabledKinds.includes(initialKind)
   const active = surfaces.includes(kind) ? kind : (surfaces[0] ?? 'chat')
 
-  const running = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
-
   if (offHere) {
     const meta = kindMeta[initialKind]
     const Icon = meta.icon
@@ -65,7 +62,7 @@ export function HomePage({ initialKind }: { initialKind?: SessionKind }) {
             description={
               canSwitch
                 ? t('시스템 › 기능에서 켤 수 있습니다.')
-                : t('필요하면 관리자에게 켜 달라고 요청하세요.')
+                : t('사용하려면 관리자에게 문의하세요.')
             }
             action={
               <div className="flex gap-2">
@@ -95,43 +92,6 @@ export function HomePage({ initialKind }: { initialKind?: SessionKind }) {
         <div className="mb-8 text-center short:sr-only">
           <StartHeading title={t('안녕하세요, {name}님').replace('{name}', user?.name ?? '')} subtitle={t('무엇을 만들까요?')} />
         </div>
-
-        {running.length > 0 && (
-          <section className="mb-8">
-            <h2 className="mb-2.5 text-base font-semibold">{t('진행 중')}</h2>
-            <div className="space-y-2">
-              {running.map((j) => {
-                const session = sessions.find((s) => s.id === j.sessionId)
-                return (
-                  <Card
-                    key={j.id}
-                    onClick={() => session && navigate(`/s/${session.id}`)}
-                    className="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-elevated"
-                  >
-                    <Loader2 size={15} className="shrink-0 animate-spin text-accent" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-base font-medium">
-                        {session?.title ?? t('작업')}
-                      </p>
-                      <p className="text-xs text-faint">{j.stage}</p>
-                    </div>
-                    <div className="w-24">
-                      <div className="h-1.5 overflow-hidden rounded-full bg-elevated">
-                        <div
-                          className="h-full rounded-full bg-accent transition-[width]"
-                          style={{ width: `${j.progress}%` }}
-                        />
-                      </div>
-                    </div>
-                    <span className="w-9 text-right text-xs tabular-nums text-faint">
-                      {j.progress}%
-                    </span>
-                  </Card>
-                )
-              })}
-            </div>
-          </section>
-        )}
       </div>
       </div>
 
@@ -139,7 +99,7 @@ export function HomePage({ initialKind }: { initialKind?: SessionKind }) {
         <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap justify-center gap-1.5 px-4 [@media(max-height:30rem)]:flex-nowrap [@media(max-height:30rem)]:justify-start [@media(max-height:30rem)]:overflow-x-auto [@media(max-height:30rem)]:[scrollbar-width:none]">
           {/* The surfaces; an HWP, Word or PowerPoint document beside them is a chat with a
               file, not a surface. Wrapped and centred, a phone too; one scrolling row only on a short screen. */}
-          <div role="group" aria-label={t('만들 것')} className="contents">
+          <div role="group" aria-label={t('만들 항목')} className="contents">
             {surfaces.map((k) => {
               const meta = kindMeta[k]
               const Icon = meta.icon

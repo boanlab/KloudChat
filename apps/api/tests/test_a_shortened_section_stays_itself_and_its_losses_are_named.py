@@ -20,7 +20,7 @@ SECOND = ("상대방의 단가 인하 요구는 5%이며, 현재 협상이 남�
           "경쟁사 A사의 4% 낮은 단가 정보는 확정이 아닌 파악 단계입니다.\n\n"
           "클레임 발생 원인은 9월 물류센터 이전 시 출고 지연으로 기록되어 있습니다. "
           "영남 지역 출고 지연 재발 여부는 물류팀 확인이 필요합니다.")
-#: the rewrite that became section 1 (reverify-q t1b)
+#: the rewrite that became section 1
 DRIFTED = ("다음은 요청하신 대로 내용을 축약한 '주간 업무 현황' 절입니다.\n\n"
            "본 주에는 신규 거래처 대성유통 1차 미팅과 견적서 발송, 팀 매출 41.2억 원 마감 자료를 "
            "정리했습니다. 월 발주 예상 3,200만 원 규모입니다.\n\n위 표에서 확인하듯 대부분 "
@@ -96,7 +96,7 @@ async def test_a_shortening_that_became_another_section_is_sent_back_then_kept_o
     doc, notes, events = await _shorten(monkeypatch, [DRIFTED, DRIFTED])
     assert len(notes) == 2 and "another section" in notes[1]
     assert doc.sections[1]["content"] == SECOND and doc.failed == ["주간 업무 현황"]
-    assert any(e.get("message", "").startswith("고친 글이 검사를 통과하지 못해 이전 버전을 그대로")
+    assert any(e.get("message", "").startswith("수정한 내용이 검사를 통과하지 못해 이전 버전")
                for e in events if e["type"] == "error")
     doc, _, _ = await _shorten(monkeypatch, [DRIFTED, SHORT])
     assert doc.sections[1]["content"] == SHORT and doc.failed == []
@@ -109,7 +109,7 @@ async def test_a_dropped_box_is_said_and_the_picture_stays(monkeypatch):
     assert "![그림 1. 단가 협상 범위](data:image/png;base64,AAAA)" in doc.sections[1]["content"]
     assert doc.removed == ["2절의 「단가 승인 지연 시 협상 교착」 상자"]
     assert save_stages.revision_reply(doc, None, is_deck=False).startswith(
-        "2절의 「단가 승인 지연 시 협상 교착」 상자를 뺐습니다. 2절을 고쳤습니다.")
+        "2절의 「단가 승인 지연 시 협상 교착」 상자를 제거했습니다. 2절을 수정했습니다.")
 
 
 @pytest.mark.asyncio
@@ -153,13 +153,15 @@ def test_a_question_while_any_card_is_open_leaves_the_card():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("ask, said_as", [
     ("2장 항목을 하나로 합쳐줘",
-     "바꾼 것이 없습니다. 요청한 2장 항목 합치기는 표의 행은 합칠 항목 목록이"),
-    # a split asked is said as a split (reverify-x kd2)
+     "변경한 내용이 없습니다. 표의 행은 합칠 항목 목록이 아니어서 다음 요청을 반영하지 못했습니다: "
+     "2장 항목 합치기."),
+    # a split asked is said as a split
     ("2장 항목을 두 개로 나눠줘",
-     "바꾼 것이 없습니다. 요청한 2장 항목 나누기는 표의 행은 나눌 항목 목록이"),
-    ("Split the items on slide 2 into two", "Nothing was changed: splitting the items on slide 2 "
-     "could not be made from the slide's own points (a table's rows are not a list of items to "
-     "split)"),
+     "변경한 내용이 없습니다. 표의 행은 나눌 항목 목록이 아니어서 다음 요청을 반영하지 못했습니다: "
+     "2장 항목 나누기."),
+    ("Split the items on slide 2 into two",
+     "No changes were made. Couldn't apply splitting the items on "
+     "slide 2 using the slide's own points: a table's rows are not a list of items to split."),
 ])
 async def test_a_tables_rows_are_not_joined_and_that_is_said(monkeypatch, ask, said_as):
     async def rewrite_slide(**_kwargs):
@@ -185,7 +187,7 @@ async def test_a_tables_rows_are_not_joined_and_that_is_said(monkeypatch, ask, s
 
 
 def test_a_figure_written_without_its_comma_is_still_shown(linear_scan):
-    # 「Per 1,000 docs」 cut to 「Cost per 1000」 on another slide (reverify-x EN deck)
+    # 「Per 1,000 docs」 cut to 「Cost per 1000」 on another slide
     old = [{"layout": "bullets", "title": "Cost", "bullets": ["Per 1,000 docs", "$4 vs $38"]}]
     new = [{"layout": "table", "title": "Core", "rows": [["Criteria", "Local", "Cloud"],
                                                           ["Cost per 1000", "$4", "$38"]]}]
@@ -200,7 +202,7 @@ def test_a_figure_written_without_its_comma_is_still_shown(linear_scan):
     linear_scan(run, 12_500)
 
 
-#: a figure and the caveat the next sentence puts on it (reverify-x T1)
+#: a figure and the caveat the next sentence puts on it
 HEDGED = ("대성유통은 5% 인하를 요구했으며, 경쟁사 A사가 동일 품목에 4% 낮은 단가를 제시한 것으로 "
           "파악됩니다. 다만 해당 경쟁사 단가는 확정된 사실이 아닙니다.")
 

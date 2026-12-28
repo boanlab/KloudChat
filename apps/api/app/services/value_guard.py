@@ -1,11 +1,8 @@
 """Guard repairs settled: supported values kept, unsupported ones marked, nothing emptied.
 
-A post-writing guard (grounding trace, skill post-check scripts, copy check, a rewrite) may
-blank a value as 「[수치]」 or drop a sentence. `settle` compares before and after: a blanked
-value the evidence supports (or an ordinal, a count of the answer's own items, a character
-count, a year the request names) goes back as written; any other goes back with 「(확인 필요)」.
-A paragraph the guard emptied and a table left with only its header are restored, marked when
-the evidence does not cover them.
+A post-writing guard may blank a value as 「[수치]」 or drop a sentence. `settle` puts a supported
+or exempt value back as written, any other with 「(확인 필요)」; emptied paragraphs and header-only
+tables are restored, marked when the evidence does not cover them.
 """
 
 from __future__ import annotations
@@ -940,12 +937,12 @@ class Settled:
         """One line for the step detail, never the body."""
         parts = []
         if self.restored:
-            parts.append(f"근거 있는 값 되살림 {len(self.restored)}개")
+            parts.append(f"근거 있는 값 복원 {len(self.restored)}개")
         if self.marked:
             parts.append(f"확인 필요 표시 {len(self.marked)}개: "
                          + ", ".join(f"「{v[:20]}」" for v in self.marked[:6]))
         if self.kept:
-            parts.append(f"비워질 문단·표 유지 {len(self.kept)}개")
+            parts.append(f"비어 있게 될 문단·표 유지 {len(self.kept)}개")
         return " · ".join(parts)
 
 
@@ -1295,7 +1292,7 @@ _BEFORE_MARK = re.compile("(?:" + "|".join(
     re.sub(r"\(\?P<\w+>", "(?:", p) for p in (
         _FULL_DAY.pattern, _MONTH_DAY.pattern, _SHORT_DAY.pattern,
         rf"(?<![A-Za-z\d.,_/#-])(?:{_TERM})\s?(?:{_UNIT}|월)?")) + r")\s?$")
-#: public: the end box of an advice answer names the values it lifts the marks off
+#: public alias: an advice answer's end box names the values it unmarks
 BEFORE_MARK = _BEFORE_MARK
 
 

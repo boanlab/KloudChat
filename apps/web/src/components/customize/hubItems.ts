@@ -21,7 +21,7 @@ export const TAB_LABEL: Record<HubTab, string> = {
   connectors: 'MCP 서버',
 }
 
-/** Destination of a tab that left the hub, for old `?tab=` links. */
+/** Redirects for `?tab=` values outside the hub. */
 export const MOVED_TABS: Record<string, string> = {
   workflows: '/customize?tab=agents',
   templates: '/customize?tab=agents',
@@ -29,7 +29,7 @@ export const MOVED_TABS: Record<string, string> = {
   memory: '/settings/memory',
 }
 
-export type ItemStatus = 'on' | 'off' | 'draft' | 'review'
+type ItemStatus = 'on' | 'off' | 'draft' | 'review'
 
 export const STATUS_LABEL: Record<ItemStatus, string> = {
   on: '켜짐',

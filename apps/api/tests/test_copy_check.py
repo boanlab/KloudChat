@@ -193,7 +193,7 @@ def test_run_fixes_by_code_rewrites_once_and_checks_again():
     assert out.text == "1. 세무온 기장 대행 (9자)\n2. 월 [수치] 기장 (10자)"
     assert {f["kind"] for f in out.found} >= {"superlative", "number"}
     assert out.over and out.over[0]["count"] == 20
-    assert "고쳐 쓰기 1회" in out.detail
+    assert "재작성 1회" in out.detail
     assert usage == {"inputTokens": 20, "outputTokens": 5}
 
 

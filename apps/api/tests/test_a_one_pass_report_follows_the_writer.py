@@ -22,7 +22,6 @@ def _clean(monkeypatch):
 
 
 def test_self_hosted_writer_by_default():
-    assert report_stages.one_pass(_bundle("strict-local/qwen3.8-flash-next"))
     assert report_stages.one_pass(_bundle("local/qwen3.8-flash-next"))
 
 
@@ -32,11 +31,11 @@ def test_external_writer_keeps_the_staged_path():
 
 def test_never_with_web_sources():
     web = [{"origin": "web", "url": "https://a.kr"}]
-    assert not report_stages.one_pass(_bundle("strict-local/x", web))
+    assert not report_stages.one_pass(_bundle("local/x", web))
 
 
 def test_environment_overrides(monkeypatch):
     monkeypatch.setenv(report_stages.ONE_PASS_ENV, "1")
     assert report_stages.one_pass(_bundle("openai/gpt-5.4"))
     monkeypatch.setenv(report_stages.ONE_PASS_ENV, "0")
-    assert not report_stages.one_pass(_bundle("strict-local/x"))
+    assert not report_stages.one_pass(_bundle("local/x"))

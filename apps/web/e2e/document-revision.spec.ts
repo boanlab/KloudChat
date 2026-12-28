@@ -47,7 +47,7 @@ test('완성된 문서 아래에 쓴 문장은 그 문서를 고친다', async (
   await page.getByLabel('프롬프트 입력').press('Enter')
 
   // The step names the section it landed on.
-  const step = page.getByRole('button', { name: /고치는 중/ })
+  const step = page.getByRole('button', { name: /수정 중/ })
   await expect(step).toBeVisible({ timeout: 300_000 })
   // 「3. 」 is the panel's numbering; the step names the section as stored.
   await expect(step).toContainText(target.replace(/^\d+\.\s*/, '').slice(0, 8))

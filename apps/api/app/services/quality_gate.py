@@ -53,9 +53,9 @@ def report_findings(
 
     whole = "\n\n".join(_IMAGE.sub("![…](…)", str(s.get("content") or "")) for s in sections)
     for stem, lost in lost_question_parts(material, whole):
-        add("question_part_lost", stem, f"자료에 있던 {', '.join(lost)}이(가) 빠짐")
+        add("question_part_lost", stem, f"자료에 있던 {', '.join(lost)} 누락")
     for sentence, name, written, usual in scaled_metric_slips(whole):
-        add("scaled_metric", name, f"{written:,.0f} — 다른 곳은 모두 {usual:,.0f}: {sentence[:80]}")
+        add("scaled_metric", name, f"{written:,.0f} (다른 곳은 모두 {usual:,.0f}): {sentence[:80]}")
     for first, total, minutes in lesson_time_gaps(whole):
         add("lesson_time_gap", first[:60], f"활동 시간 합 {total}분, 차시는 {minutes}분")
     figures = re.findall(r"!\[((?:그림|Figure) (\d+))\.", whole)

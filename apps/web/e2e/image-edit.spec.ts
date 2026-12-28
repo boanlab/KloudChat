@@ -4,7 +4,7 @@ import { shellRead } from './shell-mocks'
 
 test.use({ serviceWorkers: 'block' })
 
-/** 「이미지 고치기」 against a mocked API: the picture is the edit source, the result shows 전후 비교
+/** 「이미지 수정」 against a mocked API: the picture is the edit source, the result shows 전후 비교
  *  and versions, a draw-only model turns the action off, a strict-local conversation keeps it inside. */
 
 const at = '2026-11-15T00:00:00.000Z'
@@ -213,7 +213,7 @@ test('이미지 고치기는 그림을 입력창에 싣고, 보낸 지시와 함
   await shot(page, 'desktop-1-result')
   await edit.click()
   const chip = page.getByTestId('image-edit-chip')
-  await expect(chip).toContainText('고칠 이미지')
+  await expect(chip).toContainText('수정할 이미지')
   await expect(chip).toContainText('배경만 파랗게')
   const box = page.getByLabel('프롬프트 입력')
   await expect(box).toBeFocused()
@@ -234,11 +234,11 @@ test('이미지 고치기는 그림을 입력창에 싣고, 보낸 지시와 함
   await page.getByTestId('image-compare-toggle').last().click()
   const compare = page.getByTestId('image-compare')
   await expect(compare).toBeVisible()
-  await expect(compare.getByAltText('고치기 전')).toHaveAttribute('src', /f-blue/)
-  await expect(compare.getByAltText('고친 뒤')).toHaveAttribute('src', /f-night/)
+  await expect(compare.getByAltText('수정 전')).toHaveAttribute('src', /f-blue/)
+  await expect(compare.getByAltText('수정 후')).toHaveAttribute('src', /f-night/)
   const slider = compare.getByRole('slider', { name: '전후 비교' })
   await slider.fill('30')
-  await expect(compare.getByAltText('고치기 전')).toHaveAttribute('style', /inset\(0px 70%|inset\(0 70%/)
+  await expect(compare.getByAltText('수정 전')).toHaveAttribute('style', /inset\(0px 70%|inset\(0 70%/)
   await compare.scrollIntoViewIfNeeded()
   await shot(page, 'desktop-3-before-after')
 })
@@ -249,7 +249,7 @@ test('그리기만 하는 모델이면 고치기가 꺼지고 이유를 말하�
   const edit = page.getByTestId('image-edit').last()
   await expect(edit).toHaveAttribute('aria-disabled', 'true')
   const tip = page.getByTestId('image-edit-tip').last()
-  await expect(tip).toHaveText('이 모델(Draw Only)은 그리기만 합니다.')
+  await expect(tip).toHaveText('이 모델(Draw Only)은 이미지 생성만 지원합니다.')
   await expect(edit).toHaveAttribute('aria-describedby', (await tip.getAttribute('id')) ?? '')
   // the reason shows on keyboard focus, not only on hover
   await expect(tip).toBeHidden()
@@ -258,7 +258,7 @@ test('그리기만 하는 모델이면 고치기가 꺼지고 이유를 말하�
   // a tap says it too, and nothing is put in the composer (`aria-disabled` takes the tap; Playwright
   // counts it as not enabled)
   await edit.click({ force: true })
-  await expect(page.getByTestId('image-edit-reason')).toHaveText('이 모델(Draw Only)은 그리기만 합니다.')
+  await expect(page.getByTestId('image-edit-reason')).toHaveText('이 모델(Draw Only)은 이미지 생성만 지원합니다.')
   await expect(page.getByTestId('image-edit-chip')).toHaveCount(0)
   await shot(page, 'desktop-4-disabled')
   // the picker marks the models that edit
@@ -281,20 +281,20 @@ test('strict-local 대화의 그림은 외부 모델로 고치지 않는다', as
   await page.goto(`/s/${strictSession}`)
   const edit = page.getByTestId('image-edit').last()
   await expect(edit).toHaveAttribute('aria-disabled', 'true')
-  await expect(page.getByTestId('image-edit-tip').last()).toHaveText('strict-local 대화라 외부 모델로 고칠 수 없습니다.')
+  await expect(page.getByTestId('image-edit-tip').last()).toHaveText('내부 전용 대화에서는 외부 모델로 이미지를 수정할 수 없습니다.')
   // no switch: changing the model would not let the picture out
   await expect(page.getByTestId('image-edit-switch')).toHaveCount(0)
   // an attached picture has the action too, off for the same reason
-  const attached = page.getByRole('button', { name: '사내 도면.png 고치기' })
+  const attached = page.getByRole('button', { name: '사내 도면.png 수정' })
   await expect(attached).toHaveAttribute('aria-disabled', 'true')
   await attached.click({ force: true })
-  await expect(page.getByTestId('toast')).toContainText('strict-local 대화라 외부 모델로 고칠 수 없습니다.')
+  await expect(page.getByTestId('toast')).toContainText('내부 전용 대화에서는 외부 모델로 이미지를 수정할 수 없습니다.')
 })
 
 test('파일함의 그림도 고칠 수 있다: 만든 그림은 그 대화에서, 올린 그림은 새 이미지 대화에서', async ({ page }, testInfo) => {
   await fixture(page, testInfo)
   await page.goto('/files')
-  const uploaded = page.getByRole('button', { name: '사진.png 고치기' })
+  const uploaded = page.getByRole('button', { name: '사진.png 수정' })
   await expect(uploaded).toBeVisible()
   await uploaded.click()
   await expect(page).toHaveURL(/\/s\/[^/]+$/)
@@ -303,7 +303,7 @@ test('파일함의 그림도 고칠 수 있다: 만든 그림은 그 대화에�
 
   await page.goto('/files')
   await page.getByRole('tab', { name: /만든 파일/ }).click()
-  const madeHere = page.getByRole('button', { name: '배경만 파랗게.png 고치기' })
+  const madeHere = page.getByRole('button', { name: '배경만 파랗게.png 수정' })
   await expect(madeHere).toBeVisible()
   await madeHere.click()
   await expect(page).toHaveURL(new RegExp(`/s/${imageSession}$`))
@@ -337,6 +337,6 @@ test('휴대폰에서 꺼진 고치기는 눌렀을 때 이유를 말한다 @pho
   const edit = page.getByTestId('image-edit').last()
   await expect(edit).toHaveAttribute('aria-disabled', 'true')
   await edit.click({ force: true })
-  await expect(page.getByTestId('image-edit-reason')).toHaveText('이 모델(Draw Only)은 그리기만 합니다.')
+  await expect(page.getByTestId('image-edit-reason')).toHaveText('이 모델(Draw Only)은 이미지 생성만 지원합니다.')
   await shot(page, 'phone-4-disabled')
 })

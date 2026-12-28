@@ -62,7 +62,7 @@ _MARKS = {
     PP_PLACEHOLDER.BODY: "본문", PP_PLACEHOLDER.OBJECT: "본문",
     PP_PLACEHOLDER.VERTICAL_BODY: "본문", PP_PLACEHOLDER.VERTICAL_OBJECT: "본문",
     PP_PLACEHOLDER.DATE: "날짜", PP_PLACEHOLDER.FOOTER: "바닥글",
-    PP_PLACEHOLDER.SLIDE_NUMBER: "쪽 번호",
+    PP_PLACEHOLDER.SLIDE_NUMBER: "페이지 번호",
 }
 
 
@@ -337,7 +337,7 @@ def _run_size(run: etree._Element | None) -> int:
 def _heal_paragraph(paragraph: etree._Element) -> bool:
     """A bullet written as text in a run of its own (「• 」, often bold in the accent colour,
     with `a:buNone`) made a real one in that colour: the run goes, and a wrapped line hangs
-    under the text instead of starting under the bullet. Old house decks wrote theirs so."""
+    under the text instead of starting under the bullet."""
     runs = _runs(paragraph)
     if len(runs) < 2:
         return False
@@ -875,7 +875,7 @@ def _item(deck: _Deck, sid: object, kinds: tuple[str, ...] = ("text",)) -> _Item
                                 "diagram": "SmartArt 도해", "text": "글 상자"}[item.kind]
                         raise PptxError(f"{text}는 {what}입니다.")
                     return item
-    raise PptxError(f"도형 {sid!r}가 없습니다 (s2.1 꼴; pptx_read가 준 번호).")
+    raise PptxError(f"도형 {sid!r}가 없습니다 (s2.1 형식; pptx_read가 반환한 번호).")
 
 
 def _clone_part(slide_part, target, reltype):
@@ -1129,24 +1129,25 @@ def _cell(tbl: etree._Element, row: object, col: object) -> etree._Element:
     try:
         r, c = int(row), int(col)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
-        raise PptxError("row·col은 0부터 세는 숫자입니다.") from exc
+        raise PptxError("row·col은 0부터 시작하는 숫자여야 합니다.") from exc
     for at_r, at_c, cell in _cells(tbl):
         if (at_r, at_c) == (r, c):
             return cell
     rows, cols = _shape_of(tbl)
-    raise PptxError(f"r{r}c{c} 칸이 없습니다 (표 {rows}×{cols}, 0부터; 병합된 칸은 시작 칸으로).")
+    raise PptxError(
+        f"r{r}c{c} 셀이 없습니다 (표 {rows}×{cols}, 0부터; 병합된 셀은 시작 셀로 지정).")
 
 
 def _row(tbl: etree._Element, at: object) -> tuple[int, list[etree._Element]]:
     if any(cell.get("rowSpan") or cell.get("vMerge") for cell in tbl.iter(_A_TC)):
-        raise PptxError("세로로 병합된 칸이 있는 표는 줄을 넣거나 뺄 수 없습니다.")
+        raise PptxError("세로로 병합된 셀이 있는 표에서는 행을 추가하거나 삭제할 수 없습니다.")
     rows = _rows(tbl)
     try:
         index = int(at)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
-        raise PptxError("row는 0부터 세는 숫자입니다.") from exc
+        raise PptxError("row는 0부터 시작하는 숫자여야 합니다.") from exc
     if not 0 <= index < len(rows):
-        raise PptxError(f"r{index} 줄이 없습니다 (0~{len(rows) - 1}).")
+        raise PptxError(f"r{index} 행이 없습니다 (0~{len(rows) - 1}).")
     return index, rows
 
 
@@ -1171,8 +1172,8 @@ def _lines_arg(op: dict, name: str = "text") -> str:
     if value is None:
         given = ", ".join(str(k) for k in op if k != "op") or "없음"
         raise PptxError(
-            f"{op.get('op')}: {name}이 없습니다 (넣을 글; 받은 키: {given}). "
-            f"{op.get('op')} 객체 안에 \"{name}\": \"…\"로 주세요."
+            f"{op.get('op')}: {name}이 없습니다 (입력할 텍스트; 받은 키: {given}). "
+            f"{op.get('op')} 객체 안에 \"{name}\": \"…\"로 지정하세요."
         )
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         value = str(value)
@@ -1199,14 +1200,14 @@ def apply(data: bytes, ops: list[dict],
         if kind == "replace_text":
             item = _item(deck, op.get("id"), ("text", "table"))
             if item.kind == "table":
-                raise PptxError(f"{op.get('id')}는 표입니다. 칸은 set_cell로 고치세요.")
+                raise PptxError(f"{op.get('id')}는 표입니다. 셀은 set_cell로 수정하세요.")
             entry = next(e for e in deck.slides if item in e.items)
             plan.append((op, (item, entry)))
             _lines_arg(op)
         elif kind == "fill_blank":
             blank = str(op.get("blank") or "").strip()
             if not BLANK.fullmatch(blank):
-                raise PptxError(f"fill_blank: {blank!r}은 「[이름]」 꼴 빈칸이 아닙니다.")
+                raise PptxError(f"fill_blank: {blank!r}은 「[이름]」 형식의 빈칸이 아닙니다.")
             _text_arg(op, "value")
             places = _places(deck, op.get("at")) if op.get("at") else _everywhere(deck)
             if not any(blank in _para_text(p) for p in places):
@@ -1225,7 +1226,7 @@ def apply(data: bytes, ops: list[dict],
             tbl = _tbl(item.shape)
             index, rows = _row(tbl, op.get("after" if kind == "insert_table_row" else "row"))
             if kind == "delete_table_row" and len(rows) < 2:
-                raise PptxError("줄이 하나뿐인 표의 줄은 삭제할 수 없습니다.")
+                raise PptxError("행이 하나뿐인 표의 행은 삭제할 수 없습니다.")
             plan.append((op, (item.shape, rows[index])))
         elif kind == "add_slide":
             after = _slide_ref(deck, op.get("after", f"s{len(deck.slides)}"), zero=True)
@@ -1253,13 +1254,13 @@ def apply(data: bytes, ops: list[dict],
         elif kind in pptx_ops.OPS:
             plan.append((op, pptx_ops.resolve(deck, op, pictures or {})))
         else:
-            raise PptxError(f"모르는 op {kind!r}: {', '.join(OPS + pptx_ops.OPS)} 중 하나.")
+            raise PptxError(f"지원하지 않는 op {kind!r}: {', '.join(OPS + pptx_ops.OPS)} 중 하나.")
     deleting = sum(1 for op, _ in plan if op["op"] == "delete_slide")
     adding = sum(1 for op, _ in plan if op["op"] in ("add_slide", "duplicate_slide"))
     if len(deck.slides) + adding - deleting < 1:
-        raise PptxError("슬라이드가 하나도 남지 않습니다.")
+        raise PptxError("슬라이드가 하나 이상 남아 있어야 합니다.")
     if len(deck.slides) + adding > MAX_SLIDES:
-        raise PptxError(f"슬라이드는 {MAX_SLIDES}장까지입니다.")
+        raise PptxError(f"슬라이드는 {MAX_SLIDES}장까지 만들 수 있습니다.")
 
     changes: list[str] = []
     #: per anchor, the last slide put after it, so several land in the order given
@@ -1295,12 +1296,12 @@ def apply(data: bytes, ops: list[dict],
                 _set_lines(_cell_body(cell), "")
             row.addnext(fresh)
             _grow(shape, int(row.get("h") or 0))
-            changes.append(f"{op['table']} r{op['after']} 아래에 줄 추가")
+            changes.append(f"{op['table']} r{op['after']} 아래에 행 추가")
         elif kind == "delete_table_row":
             shape, row = target
             row.getparent().remove(row)
             _grow(shape, -int(row.get("h") or 0))
-            changes.append(f"{op['table']} r{op['row']} 줄 삭제")
+            changes.append(f"{op['table']} r{op['row']} 행 삭제")
         elif kind == "add_slide":
             anchor, like, title, body = target
             made = _add_slide(deck, like, title, body)
@@ -1326,7 +1327,7 @@ def apply(data: bytes, ops: list[dict],
                 else:
                     anchor.addnext(entry)
             where = "맨 앞으로" if anchor is None else f"{op['after']} 뒤로"
-            changes.append(f"{op['id']}를 {where} 옮김")
+            changes.append(f"{op['id']}를 {where} 이동")
         elif kind in pptx_ops.OPS:
             changes.append(pptx_ops.run(deck, op, target))
     return Result(_save(deck.prs), changes)

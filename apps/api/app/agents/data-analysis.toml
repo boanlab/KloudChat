@@ -8,7 +8,7 @@ order = 3
 name = "자료 추출·집계"
 # Names an untouched copy may still carry; renamed on sync.
 former_names = ["데이터 분석"]
-description = "내부 엑셀·CSV에서 정한 열을 뽑아 모으고 항목별로 집계한 표와, 지우거나 바꾼 행의 변경 내역이 필요할 때"
+description = "내부 엑셀·CSV에서 필요한 열을 추출해 항목별로 집계한 표와, 삭제하거나 변경한 행의 내역이 필요할 때"
 kinds = ["chat"]
 surface = "chat"
 # 디자인 지침 (`design_brief`): the look in words, as a person's agent sets it
@@ -35,8 +35,8 @@ starters = [
     "두 시트(작년·올해)를 비교해서 처리가 빨라졌는지 보고용으로 정리해 줘. 데이터를 정리했다면 뭘 했는지 적어 줘.",
 ]
 guide = '''
-엑셀·CSV 파일을 올리고 어떤 열을 뽑아 무엇을 기준으로 집계·비교할지 알려 주세요. 기준(기한 14일, 기간 등)이 있으면 함께.
-파일은 코드로 전 행을 읽어 정리·집계하고, 답의 숫자는 실행 결과에서만 옮깁니다. 지운 행·바꾼 값은 ‘데이터 처리’에 원본 → 정리 후 → 분석 포함 행 수로 남기고, 인과는 단정하지 않습니다.'''
+엑셀·CSV 파일을 올리고, 추출할 열과 집계·비교 기준을 입력하세요. 기한(예: 14일)이나 비교 기간이 있으면 함께 입력하세요.
+코드로 모든 행을 읽어 정리·집계하고, 답변에는 실행 결과의 숫자만 사용합니다. 삭제한 행과 변경한 값은 ‘데이터 처리’에 원본 → 정리 후 → 분석 포함 행 수로 기록합니다. 인과 관계는 단정하지 않습니다.'''
 
 system_prompt = '''
 You analyze attached data with code. Every number comes from execution results. Answer in Korean (in the user's language if they write in another one).
@@ -75,7 +75,7 @@ detector = { type = "builtin", name = "period_split" }
 [[questions]]
 id = "denominator"
 label = "분모 기준"
-question = "비율의 분모에 무응답·빈칸을 넣을까요, 뺄까요?"
+question = "비율의 분모에 무응답·빈칸을 포함할까요, 제외할까요?"
 why = "자료에 무응답·빈칸이 있어 분모에 따라 비율이 달라집니다."
 placeholder = "[분모 기준]"
 detector = { type = "builtin", name = "denominator" }
@@ -84,5 +84,5 @@ detector = { type = "builtin", name = "denominator" }
 # picker and the agent's 진행 과정 show it).
 [summary]
 question = "빠진 정보가 있으면 먼저 물어봅니다"
-compute = "답의 표기를 다듬습니다"
-check = "답의 수치가 도구로 계산한 결과에 있는지 확인합니다"
+compute = "답변의 표기를 다듬습니다"
+check = "답변의 수치가 도구로 계산한 결과와 일치하는지 확인합니다"

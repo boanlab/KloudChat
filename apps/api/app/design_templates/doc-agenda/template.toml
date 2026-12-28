@@ -9,7 +9,7 @@ skills = []
 # Run by the server before and after writing (app/skills/README.md).
 check_skills = ["gap-check", "grounding-check"]
 name = "회의 안건"
-description = "회의 전에 돌리는 안건지 · 안건마다 담당·시간·목표, 사전 자료와 결정할 것"
+description = "회의 전에 공유하는 안건지 · 안건별 담당·시간·목표, 사전 자료와 결정 사항"
 category = "업무"
 fills = ["회의 이름", "일시·장소·참석자", "다룰 안건과 담당"]
 example_prompt = "다음 회의의 안건지를 만들어 줘. 안건마다 담당과 시간, 보고·논의·결정 중 무엇인지 적고, 미리 볼 자료와 회의에서 정해야 할 것을 따로 정리해 줘.\n\n회의와 참석자: \n다룰 안건: "
@@ -20,7 +20,7 @@ layouts = ["cover", "section"]
 # the instructions the model follows stay Korean, because the surfaces
 # they belong to answer in Korean by default.
 name_en = "Meeting agenda"
-description_en = "Sent before the meeting · owner, time box and goal per item, pre-reads and decisions needed"
+description_en = "Shared before the meeting · owner, time, and goal for each item, plus pre-reads and decisions needed"
 category_en = "Work"
 fills_en = ["Meeting", "When, where, who", "Items and owners"]
 example_prompt_en = "Draft the agenda for the next meeting. Give each item an owner, a time box and whether it is for information, discussion or decision, and list the pre-reads and what the meeting has to decide.\n\nMeeting and attendees: \nItems: "
@@ -36,7 +36,7 @@ block = '<section><h2>{title}</h2>{body}</section>'
 id = "meeting_date"
 label = "회의 일시"
 question = "회의는 언제 하나요? (연도 포함)"
-why = "자료에 회의 날짜가 없습니다. 머리의 일시와 사전 자료 공유 기한을 날짜로 적으려면 필요합니다."
+why = "자료에 회의 날짜가 없습니다. 회의 일시와 사전 자료 공유 기한을 날짜로 표시하는 데 필요합니다."
 placeholder = "[회의 일자]"
 detector = { type = "builtin", name = "meeting_date" }
 
@@ -44,7 +44,7 @@ detector = { type = "builtin", name = "meeting_date" }
 id = "attendees"
 label = "참석자"
 question = "누가 참석하나요?"
-why = "자료에 참석자가 없습니다. 안건지의 참석자 칸과 안건 담당에 쓰입니다."
+why = "자료에 참석자가 없습니다. 안건지의 참석자 항목과 안건 담당에 사용됩니다."
 placeholder = "[참석자]"
 detector = { type = "builtin", name = "attendees" }
 

@@ -26,7 +26,7 @@ def test_a_writer_switch_without_the_chip_is_no_thinking() -> None:
     from app.services import thinking
 
     assert thinking.TURN_REASONING.get() is None
-    for model in ("deepseek/x", "local/qwen3.8-flash", "strict-local/qwen3.8-27b"):
+    for model in ("deepseek/x", "local/qwen3.8-flash", "local/qwen3.8-27b"):
         assert thinking.writer_switch(model) == thinking.switch(model)
         assert thinking.writer_room(model, 900) == thinking.room(model, 900)
 

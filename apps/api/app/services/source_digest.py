@@ -1,9 +1,6 @@
-"""A short digest of long source material, for a call that plans and does not write.
+"""Short digest of long source material for a planning call (no model call).
 
-Keeps each source's opening, captions, table heads and figure-bearing sentences up to a budget, so
-the planning call (the upper model in staged routing) reads a fraction of the text. Code only: no
-model call, no phrase list.
-"""
+Each source's opening, captions, table heads and figure-bearing sentences, up to a budget."""
 
 from __future__ import annotations
 
@@ -15,7 +12,7 @@ WHOLE_UNDER = 3_000
 OPENING_CHARS = 700
 #: figure-carrying sentences kept per source
 SENTENCES_PER_SOURCE = 10
-#: characters kept of a table (its head and first rows)
+#: table lines kept (head and first rows)
 TABLE_LINES = 4
 #: the whole digest
 TOTAL_CHARS = 7_000
@@ -67,7 +64,6 @@ def digest_one(text: str, focus: str = "") -> str:
             parts.append(line.strip()[:200])
     figures = [s.strip() for s in _SENTENCE.split(text[OPENING_CHARS:])
                if 25 <= len(s.strip()) <= 260 and re.search(r"\d", s) and _FIGURE.search(s)]
-    # the sentences about the focus first, the rest in their order
     figures.sort(key=lambda s: -near(s))
     parts.extend(figures[:SENTENCES_PER_SOURCE])
     return "\n".join(dict.fromkeys(p for p in parts if p))

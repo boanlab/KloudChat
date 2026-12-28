@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.core.config import settings
-from app.services import governance, model_health, reasoning, settings_store, super_api
+from app.services import governance, model_health, reasoning, saturation, settings_store, super_api
 from app.services import models as model_service
 
 log = logging.getLogger(__name__)
@@ -29,10 +29,13 @@ _ALLOWED = re.compile(
     r"|messages(?:/count_tokens)?|embeddings|rerank"
     r"|models(?:/[A-Za-z0-9._:/-]{1,120})?)"
 )
+#: where clients put a key besides `Authorization` (Anthropic's SDK, Azure-style, LiteLLM's own)
+_KEY_HEADERS = ("x-api-key", "api-key", "x-litellm-api-key")
 _ALLOWED_METHODS = {"GET", "POST", "DELETE"}
 
-#: no audio to models (may be external); raw-body check covers every JSON shape
-_AUDIO_PARTS = (b'"input_audio"', b'"audio_url"', b'"type":"audio"', b'"type": "audio"')
+#: no audio to models (may be external)
+_AUDIO_KEYS = {"input_audio", "audio_url"}
+_AUDIO_TYPES = {*_AUDIO_KEYS, "audio"}
 _MAX_BODY = 32 * 1024 * 1024
 
 #: long coding-agent turns
@@ -69,9 +72,63 @@ async def _settled(body: bytes) -> bytes:
         return body
     if not isinstance(payload, dict):
         return body
-    if not reasoning.settle(payload, await _reasoning_of(payload.get("model"))):
+    renamed = _current_name(payload)
+    if not reasoning.settle(payload, await _reasoning_of(payload.get("model"))) and not renamed:
         return body
     return json.dumps(payload, ensure_ascii=False).encode()
+
+
+#: self-hosted prefix some API clients still send: mapped to `local/`, kept inside (no twin)
+_OLD_STRICT = "strict-local/"
+
+
+def _current_name(payload: dict[str, Any]) -> bool:
+    """`strict-local/<id>` → `local/<id>` in place; True when renamed."""
+    model = payload.get("model")
+    if isinstance(model, str) and model.startswith(_OLD_STRICT):
+        payload["model"] = "local/" + model.removeprefix(_OLD_STRICT)
+        return True
+    return False
+
+
+def _model_of(body: bytes) -> str | None:
+    """The model a request body names."""
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return None
+    model = payload.get("model") if isinstance(payload, dict) else None
+    return model if isinstance(model, str) and model else None
+
+
+def _asked_strict(body: bytes) -> bool:
+    """Whether the caller named a `strict-local/` model (kept inside, no twin)."""
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return False
+    model = payload.get("model") if isinstance(payload, dict) else None
+    return isinstance(model, str) and model.startswith(_OLD_STRICT)
+
+
+def _carries_audio(body: bytes) -> bool:
+    """Audio anywhere in a JSON body, whatever its spacing or escapes."""
+    try:
+        stack = [json.loads(body)]
+    except (ValueError, RecursionError):
+        return b"audio" in body
+    while stack:
+        item = stack.pop()
+        if isinstance(item, list):
+            stack.extend(item)
+        elif isinstance(item, dict):
+            kind = item.get("type")
+            if _AUDIO_KEYS & item.keys() or (isinstance(kind, str) and kind in _AUDIO_TYPES):
+                return True
+            stack.extend(item.values())
+        elif isinstance(item, str) and item[:11].lower() == "data:audio/":
+            return True
+    return False
 
 
 async def _with_reasoning(raw: bytes) -> bytes:
@@ -110,6 +167,15 @@ async def _with_super_agent(raw: bytes, clean: str, secret: str) -> bytes:
     return json.dumps(payload, ensure_ascii=False).encode()
 
 
+def _keys_of(request: Request) -> list[str]:
+    """Every key the request carries, the `Authorization` one first."""
+    found = [super_api.bearer_of(request.headers.get("authorization", ""))]
+    for name in _KEY_HEADERS:
+        value = request.headers.get(name, "").strip()
+        found.append(super_api.bearer_of(value) or value)
+    return list(dict.fromkeys(key for key in found if key))
+
+
 def _one_line(value: str) -> str:
     """Caller text flattened for logs."""
     return value.replace("\r", " ").replace("\n", " ")[:200]
@@ -123,14 +189,17 @@ def _openai_error(status_code: int, code: str, message: str) -> JSONResponse:
     )
 
 
+def _no_credits() -> JSONResponse:
+    return _openai_error(429, "insufficient_quota", "This account has no credits left.")
+
+
 def _route_header(route: dict[str, Any]) -> str:
     return json.dumps(route, ensure_ascii=True, separators=(",", ":"))
 
 
 def _stamp_sse(requested: str, route: dict[str, Any], on_usage: bool):
-    """An SSE rewriter: each chunk names the requested model, and the route is added once,
-    to the usage chunk the caller asked for (`on_usage`) or else the chunk that finishes the
-    answer; a route-only chunk goes ahead of `[DONE]` if neither came."""
+    """SSE rewriter: requested model name on each chunk; route added once (usage chunk, else
+    finishing chunk, else a route-only chunk before `[DONE]`)."""
     state = {"buffer": b"", "sent": False}
     note = {"route": route}
 
@@ -187,8 +256,8 @@ def _stamp_sse(requested: str, route: dict[str, Any], on_usage: bool):
 async def _super_chat(
     base: str, headers: dict[str, str], body: bytes, secret: str
 ) -> Response | None:
-    """The app's own answer to a chat request for a `kloudchat/super-agent` model; None where
-    the request is no such call (or the key is none the gateway knows: it answers that)."""
+    """App-served answer for a `kloudchat/super-agent` model; None for other requests or keys
+    unknown to the gateway."""
     try:
         payload = json.loads(body)
     except ValueError:
@@ -212,6 +281,8 @@ async def _super_chat(
             resolved = await super_api.resolve(user, mode, payload, secret=secret, skip=skip)
         except super_api.ApiRouteError as exc:
             return _openai_error(exc.status, exc.code, exc.message)
+        if not await super_api.affordable(secret, resolved.model["id"]):
+            return _no_credits()
         legacy = (await governance.current()).pii_masking
         sent = json.dumps(
             super_api.apply(payload, resolved, legacy=legacy), ensure_ascii=False
@@ -219,7 +290,10 @@ async def _super_chat(
         sent = await _settled(sent)
         route = {**resolved.route, "fallback": resolved.route["fallback"] or failed}
         chosen = str(resolved.model["id"])
-        client = httpx.AsyncClient(timeout=_TIMEOUT)
+        # a saturated hybrid pick hands over to its twin unless the route keeps it inside
+        model_service.TURN_MAY_LEAVE.set(
+            super_api.may_leave(resolved) and await super_api.twin_affordable(secret, chosen))
+        client = saturation.client(timeout=_TIMEOUT, wait_saturated=False)
         try:
             upstream = await client.send(
                 client.build_request(
@@ -248,6 +322,10 @@ async def _super_chat(
         model_health.mark_failed(chosen, f"upstream_{upstream.status_code}")
     elif upstream.status_code == 200:
         model_health.mark_ok(chosen)
+    if twin := upstream.headers.get(saturation.TWIN_HEADER):
+        # answered outside, by the twin: the route says so
+        route = {**route, "model": twin, "twinOf": chosen, "fallback": True,
+                 "strictLocal": False}
     passthrough = {k: v for k, v in upstream.headers.items() if k.lower() not in _DROP_RESPONSE}
     passthrough[ROUTE_HEADER] = _route_header(route)
     media = upstream.headers.get("content-type")
@@ -310,6 +388,8 @@ async def proxy(path: str, request: Request) -> Response:
         or ".." in clean
         or "//" in clean
         or not _ALLOWED.fullmatch(clean)
+        # listing only: `POST models/<id>:generateContent` is a provider's own generation route
+        or (request.method != "GET" and _LISTING.fullmatch(clean))
     ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
     base, _ = await settings_store.litellm_config()
@@ -326,20 +406,38 @@ async def proxy(path: str, request: Request) -> Response:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="too_large"
         )
-    if any(part in body for part in _AUDIO_PARTS):
+    if body and _carries_audio(body):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="음성은 내부 음성 인식으로만 처리합니다. 이 경로로는 보낼 수 없습니다.",
         )
-    secret = super_api.bearer_of(request.headers.get("authorization", ""))
+    keys = _keys_of(request)
+    secret = keys[0] if keys else ""
+    for key in keys:
+        if not await super_api.owner_inactive(key):
+            continue
+        return _openai_error(403, "account_suspended", "This account is not active.")
     if request.method == "POST" and _CHAT.fullmatch(clean):
         answered = await _super_chat(base, headers, body, secret)
         if answered is not None:
             return answered
+    named = _model_of(body) if request.method == "POST" else None
+    if named and not await super_api.affordable(secret, named):
+        return _no_credits()
     if request.method == "POST" and _GENERATE.fullmatch(clean):
+        # a saturated `local/` model goes to its twin (`saturation.TwinTransport`) unless the
+        # caller asked `strict-local/`, the body holds what must stay inside, or no credits
+        model_service.TURN_MAY_LEAVE.set(
+            not _asked_strict(body)
+            and await super_api.body_may_leave(json.loads(body) if named else None)
+            and await super_api.twin_affordable(secret, named))
         body = await _settled(body)
+    elif named and named.startswith(_OLD_STRICT):
+        payload = json.loads(body)
+        _current_name(payload)
+        body = json.dumps(payload, ensure_ascii=False).encode()
 
-    client = httpx.AsyncClient(timeout=_TIMEOUT)
+    client = saturation.client(timeout=_TIMEOUT, wait_saturated=False)
     try:
         upstream = await client.send(
             client.build_request(

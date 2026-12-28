@@ -10,6 +10,8 @@ pytestmark = pytest.mark.asyncio
 
 
 real_whisper = transcribe._whisper
+#: KloudLLM's LiteLLM and the application key
+GATEWAY = ("http://kloudllm.internal/litellm", "sk-app")
 
 
 async def test_only_the_tail_of_a_long_prompt_is_used(monkeypatch):
@@ -26,7 +28,7 @@ async def test_only_the_tail_of_a_long_prompt_is_used(monkeypatch):
         async def __aexit__(self, *_exc):
             return False
 
-        async def post(self, _url, *, files, data):
+        async def post(self, _url, *, files, data, headers):
             seen.update(data)
 
             class _R:
@@ -39,8 +41,8 @@ async def test_only_the_tail_of_a_long_prompt_is_used(monkeypatch):
 
             return _R()
 
-    monkeypatch.setattr(transcribe.tools_gateway, "client", lambda **_k: _Client())
-    await real_whisper("http://whisper.internal", b"RIFF", "speech.wav", None, "가" * 299 + "끝")
+    monkeypatch.setattr(transcribe.httpx, "AsyncClient", _Client)
+    await real_whisper(GATEWAY, b"RIFF", "speech.wav", None, "가" * 299 + "끝")
     assert len(seen["prompt"]) == transcribe.PROMPT_MAX
     assert seen["prompt"].endswith("끝")
 
@@ -52,14 +54,11 @@ async def test_an_empty_result_with_a_prompt_is_tried_again_without_it(monkeypat
         calls.append(prompt)
         return {"text": "" if prompt else "안녕하세요", "language": "ko"}
 
-    class _Tools:
-        stt = "http://whisper.internal"
-
-    async def tools_config():
-        return _Tools()
+    async def gateway():
+        return GATEWAY
 
     monkeypatch.setattr(transcribe, "_whisper", fake)
-    monkeypatch.setattr(transcribe.settings_store, "tools_config", tools_config)
+    monkeypatch.setattr(transcribe, "_gateway", gateway)
     assert await transcribe.transcribe(b"RIFF", "speech.wav", None, "이전 답") == "안녕하세요"
     assert calls == ["이전 답", ""]
 
@@ -68,13 +67,10 @@ async def test_real_silence_is_still_reported(monkeypatch):
     async def fake(*_args, **_kwargs):
         return {"text": "", "language": "ko"}
 
-    class _Tools:
-        stt = "http://whisper.internal"
-
-    async def tools_config():
-        return _Tools()
+    async def gateway():
+        return GATEWAY
 
     monkeypatch.setattr(transcribe, "_whisper", fake)
-    monkeypatch.setattr(transcribe.settings_store, "tools_config", tools_config)
-    with pytest.raises(transcribe.TranscribeError, match="들린 말이 없습니다"):
+    monkeypatch.setattr(transcribe, "_gateway", gateway)
+    with pytest.raises(transcribe.TranscribeError, match="인식된 음성이 없습니다"):
         await transcribe.transcribe(b"RIFF", "speech.wav", None, "이전 답")

@@ -213,7 +213,7 @@ test('학부생 — 잘못 저장한 보고서를 버전 기록으로 되돌린�
 
   await ribbonTab(page, '검토')
   await page.getByRole('button', { name: '버전 기록' }).click()
-  const restoreButton = page.getByRole('button', { name: `v${before.version} 로 되돌리기` })
+  const restoreButton = page.getByRole('button', { name: `v${before.version} 복원` })
   await expect(restoreButton).toBeVisible({ timeout: 20_000 })
   await restoreButton.click()
 

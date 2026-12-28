@@ -1,6 +1,5 @@
-"""Office document artifacts (HWP, Word, PowerPoint) over HTTP: create, fetch a version's file,
-save the editor's file as a new version, attach a conversation. `hwp.py`, `docx.py` and
-`pptx.py` each mount one set."""
+"""Office document artifact routes (create, fetch a version's file, save, attach a conversation),
+mounted once per kind by `hwp.py`, `docx.py`, `pptx.py` and `sheet.py`."""
 
 from __future__ import annotations
 
@@ -53,7 +52,7 @@ class Routes:
 def _conflict() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
-        detail="이 문서는 다른 곳에서 이미 저장되었습니다. 최신 판을 불러온 뒤 다시 저장하세요.",
+        detail="이 문서는 다른 곳에서 이미 저장되었습니다. 최신 버전을 불러온 뒤 다시 저장하세요.",
     )
 
 
@@ -94,7 +93,7 @@ def router_for(spec: Routes) -> APIRouter:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, detail="blob_missing") from None
             title = title or spec.suffix.sub("", stored.name)
         elif spec.slug == "pptx" and (project_id or payload.template_id):
-            # a blank deck in a project wears its 테마 and 서식, as its web decks do
+            # project theme and slides 서식
             from app.services import pptx_doc
 
             session = (
@@ -106,7 +105,7 @@ def router_for(spec: Routes) -> APIRouter:
             data = pptx_doc.blank(tokens=tokens, template=template)
             title = title or spec.blank_title
         else:
-            # a blank document in a project takes its theme and default report template
+            # project theme and default report template
             look = None
             if project_id and spec.slug in ("hwp", "docx"):
                 look = await office_look.for_project(db, user, await db.get(Project, project_id))
@@ -125,7 +124,7 @@ def router_for(spec: Routes) -> APIRouter:
                 detail=f"not_a_{spec.slug}_file",
             ) from None
         if payload.session_id and spec.slug == "xlsx":
-            # a sheet conversation is about its sheet: it reopens on it
+            # sheet conversation reopens on its sheet
             owner = await db.get(ChatSession, payload.session_id)
             if owner is not None and owner.kind is SessionKind.sheet and not owner.artifact_id:
                 owner.artifact_id = artifact.id
@@ -149,8 +148,7 @@ def router_for(spec: Routes) -> APIRouter:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="blob_missing") from None
         fmt = kind.file_format(data) or kind.editable
         if fmt == "pptx":
-            # a deck written before real bullets heals as it opens (the same bytes when it
-            # needs nothing): character bullets, line breaks inside runs, static page numbers
+            # character bullets, in-run line breaks and static page numbers normalised on open
             try:
                 data = pptx_edit.healed(data)
             except Exception:  # noqa: BLE001 - the file as stored still opens
@@ -188,7 +186,7 @@ def router_for(spec: Routes) -> APIRouter:
             if len(body) > limit:
                 raise _too_large()
         try:
-            # the editor names its saves in the person's language; this only when it sent none
+            # fallback when the editor sent no summary
             artifact = await office_doc.save(
                 db, kind, artifact, bytes(body), expected=expected_version,
                 summary=summary or office_doc.EDITOR_SAVE,
@@ -206,9 +204,7 @@ def router_for(spec: Routes) -> APIRouter:
     async def attach_session(
         artifact_id: str, payload: DocumentSession, user: CurrentUser, db: DbSession
     ):
-        """A document with no conversation (made outside one, or its conversation is gone)
-        joins `sessionId`, a new chat to edit it beside; one already in a conversation stays
-        there (409), as its agent's turns and history belong to it."""
+        """Conversation-less document joins `sessionId`; one already in a conversation is 409."""
         artifact = await document(db, user, artifact_id)
         session = await _own(db, ChatSession, "user_id", user, payload.session_id)
         if artifact.session_id and artifact.session_id != session.id:

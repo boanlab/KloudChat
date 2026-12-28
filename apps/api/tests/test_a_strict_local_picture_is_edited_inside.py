@@ -5,7 +5,6 @@ the edit is refused."""
 from __future__ import annotations
 
 import base64
-import json
 
 import httpx
 import pytest
@@ -30,7 +29,7 @@ from app.services import imagegen, models
 #: the edit tests' database, files and stubbed gateway
 stack = edit_tests.stack
 
-EDIT_ONLY = "strict-local/qwen-image-edit-2511"
+EDIT_ONLY = "local/qwen-image-edit-2511"
 STRICT_EDITOR = {
     "id": EDIT_ONLY, "kinds": [], "modality": "image", "dataBoundary": "self_hosted",
     "strictLocal": True, "creditCost": 0, "editsImages": True, "drawsImages": False,
@@ -50,8 +49,7 @@ def _self_hosted(model_id: str, **info) -> dict:
         "model_name": model_id,
         "litellm_params": {"model": f"openai/{model_id}", "api_base": "http://imagegen-shim:9100/v1"},
         "model_info": {"mode": "image_generation", "input_cost_per_token": 0,
-                       "output_cost_per_token": 0, "kchat_data_boundary": "self_hosted",
-                       "kchat_strict_local": True, **info},
+                       "output_cost_per_token": 0, **info},
     }
 
 
@@ -61,11 +59,11 @@ def _self_hosted(model_id: str, **info) -> dict:
 def test_the_self_hosted_editor_edits_and_draws_nothing_new():
     assert imagegen.edits_images(EDIT_ONLY, {})
     assert not imagegen.draws_images(EDIT_ONLY, {})
-    for drawer in ("strict-local/z-image-turbo", "strict-local/qwen-image-2512", EDITOR["id"]):
+    for drawer in ("local/z-image-turbo", "local/qwen-image-2512", EDITOR["id"]):
         assert imagegen.draws_images(drawer, {})
     # the gateway's declaration wins either way
-    assert imagegen.draws_images(EDIT_ONLY, {"kchat_draws_images": True})
-    assert not imagegen.draws_images("strict-local/other-edit", {"kchat_draws_images": False})
+    assert imagegen.draws_images(EDIT_ONLY, {"kloudllm_draws_images": True})
+    assert not imagegen.draws_images("local/other-edit", {"kloudllm_draws_images": False})
 
 
 def test_the_catalogue_puts_the_editor_on_no_surface():
@@ -74,7 +72,7 @@ def test_the_catalogue_puts_the_editor_on_no_surface():
     assert row["editsImages"] is True and row["drawsImages"] is False
     # no picture surface lists it, so no default, picker or strict pick draws with it
     assert "image" not in row["kinds"]
-    drawer = models._shape(_self_hosted("strict-local/z-image-turbo"))
+    drawer = models._shape(_self_hosted("local/z-image-turbo"))
     assert drawer is not None and drawer["kinds"] == ["image"]
     assert drawer["drawsImages"] is True and drawer["editsImages"] is False
     chat = models._shape({"model_name": "vendor/chat",
@@ -99,33 +97,29 @@ def test_a_new_picture_never_goes_to_the_editor():
 
 
 @pytest.mark.asyncio
-async def test_the_picture_goes_as_a_data_url_in_the_last_user_message(monkeypatch):
-    sent: list[dict] = []
-    reply = "data:image/png;base64," + base64.b64encode(_png((0, 0, 255))).decode()
+async def test_the_picture_goes_to_kloudllms_image_edits_as_a_file(monkeypatch):
+    sent: list[httpx.Request] = []
+    reply = base64.b64encode(_png((0, 0, 255))).decode()
 
     def answer(request: httpx.Request) -> httpx.Response:
-        sent.append(json.loads(request.content))
-        return httpx.Response(200, json={
-            "choices": [{"message": {"images": [{"image_url": {"url": reply}}]}}],
-            "usage": {"prompt_tokens": 0, "completion_tokens": 0},
-        })
+        sent.append(request)
+        return httpx.Response(200, json={"data": [{"b64_json": reply}]})
 
     real = httpx.AsyncClient
     monkeypatch.setattr(imagegen.httpx, "AsyncClient",
                         lambda **kw: real(transport=httpx.MockTransport(answer), **kw))
-    source = imagegen.source_image(_png((220, 30, 30)))
-    await imagegen.generate(base_url="http://llm", api_key="k", model=EDIT_ONLY,
-                            prompt=imagegen.edit_prompt("배경만 파랗게"), source=source)
-    body = sent[0]
-    assert body["model"] == EDIT_ONLY
-    last = body["messages"][-1]
-    assert last["role"] == "user"
-    picture = [part for part in last["content"] if part["type"] == "image_url"]
-    # the shim refuses an http URL: the picture itself goes, as a data URL
-    assert len(picture) == 1 and picture[0]["image_url"]["url"].startswith("data:image/png;base64,")
-    texts = [part["text"] for part in last["content"] if part["type"] == "text"]
-    assert len(texts) == 1 and "배경만 파랗게" in texts[0]
-    assert "image_config" not in body
+    original = _png((220, 30, 30))
+    source = imagegen.source_image(original)
+    image = await imagegen.generate(base_url="http://llm", api_key="k", model=EDIT_ONLY,
+                                    prompt=imagegen.edit_prompt("배경만 파랗게"), source=source)
+    assert [str(r.url) for r in sent] == ["http://llm/images/edits"]
+    body = sent[0].content
+    # multipart: the picture itself goes as the `image` file, the request as the prompt
+    assert b'name="image"' in body and original in body
+    assert f'name="model"\r\n\r\n{EDIT_ONLY}'.encode() in body
+    assert "배경만 파랗게".encode() in body
+    assert b'name="response_format"\r\n\r\nb64_json' in body
+    assert image.data == _png((0, 0, 255)) and image.cost_usd == 0.0
 
 
 # ── the route ──────────────────────────────────────────────────────────────

@@ -7,10 +7,7 @@ import { useT } from '@/lib/useT'
 
 const trim = (path: string) => path.replace(/\/+$/, '') || '/'
 
-/**
- * Single blocker for in-app navigation while something is unsaved: an open office document asks 저장 / 버리기 / 취소,
- * any other unsaved form asks 머물기 / 버리고 옮기기. Tab close and reload use `beforeunload` (`useMarkUnsaved`).
- */
+/** Single in-app navigation blocker while unsaved; tab close and reload via `beforeunload` (`useMarkUnsaved`). */
 export function UnsavedLinkGuard() {
   const t = useT()
   const blocker = useBlocker(
@@ -66,12 +63,12 @@ export function UnsavedLinkGuard() {
       open={askForms}
       onClose={() => settle(false)}
       title={t('저장하지 않은 변경 내용이 있습니다')}
-      description={t('이 화면을 떠나면 바꾼 내용이 사라집니다.')}
+      description={t('이 화면을 떠나면 변경 내용이 사라집니다.')}
       footer={
         <>
-          <Button onClick={() => settle(false)}>{t('머물기')}</Button>
+          <Button onClick={() => settle(false)}>{t('계속 편집')}</Button>
           <Button variant="danger" onClick={() => settle(true)}>
-            {t('버리고 옮기기')}
+            {t('버리고 이동')}
           </Button>
         </>
       }

@@ -1,5 +1,5 @@
-"""HWP document tools: read the conversation's HWP document, edit it in place, or write a
-new one (`office.py`), against the saved HWPX (services/hwpx_edit.py)."""
+"""HWP document tools: read, edit in place, write or restore the conversation's HWPX
+(`office.py`, `services/hwpx_edit.py`)."""
 
 from __future__ import annotations
 

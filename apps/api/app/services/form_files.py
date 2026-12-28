@@ -20,7 +20,7 @@ from app.services import form_profile
 
 #: output kinds a form file shapes
 KINDS = ("pptx", "docx", "hwpx", "xlsx")
-#: kinds whose writer follows a form so far; another kind's file stays material
+#: kinds whose writer follows a form; another kind's file stays material
 FOLLOWED = ("pptx", "docx", "hwpx", "xlsx")
 
 Role = Literal["form", "material"]
@@ -97,7 +97,7 @@ def role_of(row: StoredFile, request: str, chosen: Role | None) -> tuple[Role | 
         return "material", ""
     if kind == "xlsx" and found.get("macro"):
         # a workbook with macros is never copied as a form (the copy would carry the macro)
-        note = (f"{row.name}: 매크로가 든 통합 문서는 양식으로 쓸 수 없어 자료로 읽습니다."
+        note = (f"{row.name}: 매크로가 포함된 통합 문서는 양식으로 사용할 수 없어 자료로 읽습니다."
                 if chosen == "form" else "")
         return "material", note
     if chosen is not None:
@@ -132,7 +132,8 @@ def choose(
             kind = str(found.get("kind") or "")
             if kind in out.forms:
                 out.notes[row.id] = (
-                    f"같은 종류의 양식이 둘이라 「{out.forms[kind].name}」을 따르고 이 파일은 "
+                    f"같은 종류의 양식이 두 개라 「{out.forms[kind].name}」 양식을 적용하고 이 "
+                    "파일은 "
                     "자료로 읽었습니다.")
                 out.material.append(row.id)
                 out.roles[row.id] = "material"
@@ -415,11 +416,12 @@ def form_parts(form: Resolved) -> list[tuple[str, list[str], list[list[str]]]]:
 _FILL_ASK = re.compile(r"채워|채우|작성해|써\s{0,2}줘|써\s{0,2}주|기입|맞춰|양식대로|서식대로")
 
 HWP_REFUSAL = (
-    "이 파일은 예전 한글 형식(.hwp)이라 양식으로 채울 수 없어 이번에는 아무것도 쓰지 않았습니다."
+    "이 파일은 이전 한글 형식(.hwp)이라 양식으로 사용할 수 없습니다. 이번에는 아무것도 작성하지 "
+    "않았습니다."
     "\n\n"
-    "한글에서 「파일 › 다른 이름으로 저장 › 한글 표준 문서 (*.hwpx)」로 저장해 다시 올려 주세요. "
-    "올리신 파일 옆의 「HWP로 열기」로 열어 저장해도 HWPX가 됩니다. 다시 올리면 서식의 칸마다 "
-    "채워 드립니다.")
+    "한글에서 「파일 › 다른 이름으로 저장 › 한글 표준 문서 (*.hwpx)」로 저장한 뒤 다시 올리세요. "
+    "올린 파일 옆의 「HWP로 열기」로 열어 저장해도 HWPX로 저장됩니다. 다시 올리면 서식의 각 항목을 "
+    "채워 작성합니다.")
 
 
 def hwp_refusal(turn: TurnForms, request: str) -> str:

@@ -30,7 +30,7 @@ export function isIOS(): boolean {
   )
 }
 
-export function isStandalone(): boolean {
+function isStandalone(): boolean {
   return (
     window.matchMedia?.('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true

@@ -163,14 +163,14 @@ class Outcome:
     @property
     def label(self) -> str:
         if not self.changed and not self.flags and not self.left:
-            return "스킬 점검: 고칠 것 없음"
+            return "스킬 점검: 문제 없음"
         parts = []
         if self.fixed:
-            parts.append(f"코드로 고침 {len(self.fixed)}개")
+            parts.append(f"자동 수정 {len(self.fixed)}개")
         if self.sent:
-            parts.append(f"다시 쓰게 함 {len(self.sent)}개")
+            parts.append(f"재작성 요청 {len(self.sent)}개")
         if self.left or self.flags:
-            parts.append(f"확인할 것 {len(self.left) + len(self.flags)}개")
+            parts.append(f"확인 필요 {len(self.left) + len(self.flags)}개")
         return "스킬 점검: " + " · ".join(parts)
 
     @property
@@ -181,12 +181,12 @@ class Outcome:
 
         parts = []
         if self.fixed:
-            parts.append("고침: " + shown(self.fixed))
+            parts.append("수정: " + shown(self.fixed))
         if self.sent:
-            parts.append(("고쳐 쓰기 1회: " if self.rewritten else "고쳐 쓰기 못함: ")
+            parts.append(("재작성 1회: " if self.rewritten else "재작성 실패: ")
                          + shown(self.sent))
         if self.left:
-            parts.append("남은 것: " + shown(self.left))
+            parts.append("남은 항목: " + shown(self.left))
         if self.flags:
             parts.append("확인: " + shown(self.flags))
         return " · ".join(parts)
@@ -568,7 +568,7 @@ async def run(answer: str, *, keys: list[str], request: str, material: str, atta
             else code_reading(row["text"], everything if cited is None else "\n".join(
                 [request, material, attached, cited]))
         if reading == "present":
-            held.append({**row, "why": f"{row['why']} (근거에 있는 값이라 남김)"})
+            held.append({**row, "why": f"{row['why']} (근거에 있는 값이라 유지)"})
         elif reading == "absent" or strong:
             absent.append(row)
         else:
@@ -576,7 +576,7 @@ async def run(answer: str, *, keys: list[str], request: str, material: str, atta
     judged = absent
     for row in marked:
         text = mark(text, row["text"])
-        held.append({**row, "why": f"{row['why']} (코드로 확인할 값이 없어 표시만)"})
+        held.append({**row, "why": f"{row['why']} (코드로 확인할 값이 없어 표시만 함)"})
     send = rewrite + judged
     outcome.sent = send
     if send and model:
@@ -606,15 +606,15 @@ async def run(answer: str, *, keys: list[str], request: str, material: str, atta
         # user-written sentences never removed
         if present(row["text"], text) and not present(row["text"], material):
             if strong:
-                flags.append({**row, "why": f"{row['why']} (작성 모델이 근거를 보고 남김)"})
+                flags.append({**row, "why": f"{row['why']} (모델이 근거를 확인하고 유지)"})
                 continue
             if names_the_material(row["text"], sources):
                 # its names and paths are the material's: kept and shown, never removed
-                flags.append({**row, "why": f"{row['why']} (자료의 항목을 풀어 쓴 문장이라 남김)"})
+                flags.append({**row, "why": f"{row['why']} (자료의 항목을 풀어 쓴 문장이라 유지)"})
                 continue
             text = drop(text, row["text"])
             outcome.dropped.append(row["text"])
-            outcome.fixed.append({**row, "why": f"{row['why']} → 뺌"})
+            outcome.fixed.append({**row, "why": f"{row['why']} → 삭제"})
     outcome.flags = flags
     outcome.text = particles(text)
     return outcome

@@ -250,11 +250,11 @@ test.describe('페르소나 커버리지', () => {
                 await openNewest(page, '보고서')
                 // Section controls are in the web view; a styled document opens in the page view.
                 if ((await page.locator('.page').count()) > 0) {
-                  await page.getByRole('button', { name: '웹뷰' }).click()
+                  await page.getByRole('button', { name: '웹 보기' }).click()
                 }
                 await page.getByRole('button', { name: /절 편집$/ }).first().click()
                 await probe(
-                  page.getByRole('menuitem', { name: /다시 쓰기|재생성/ }).first(),
+                  page.getByRole('menuitem', { name: /다시 작성|재생성/ }).first(),
                 ).toBeVisible()
                 await page.keyboard.press('Escape')
                 break
@@ -371,7 +371,7 @@ test.describe('페르소나 커버리지', () => {
                 await probe(
                   listed
                     .getByRole('button', { name: /되돌리기/ })
-                    .or(listed.getByText('아직 저장된 이전 판이 없습니다.'))
+                    .or(listed.getByText('아직 저장된 이전 버전이 없습니다.'))
                     .first(),
                 ).toBeVisible()
                 break

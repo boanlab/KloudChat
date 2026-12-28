@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -53,6 +54,7 @@ from app.schemas.publishing import (
 from app.services import governance, paging, publishing, skill_packages, stop_signal
 from app.services import models as model_service
 from app.services import push as push_service
+from app.services.credits import refill_if_due
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["publications"])
@@ -260,7 +262,7 @@ def _request(pub: Publication, visibility: str) -> None:
 async def _tell_reviewers(db: DbSession, pub: Publication, owner_id: str) -> None:
     """Admins hear of a review request (their own opt-in)."""
     await push_service.notify_admins(db, push_service.Notice(
-        event="review", title="에이전트 공개 승인 요청이 왔습니다", label=pub.title,
+        event="review", title="챗봇 공유 승인 요청이 있습니다", label=pub.title,
         url=f"/admin/publications/{pub.id}", tag=f"review:{pub.id}"), but=owner_id)
 
 
@@ -1261,6 +1263,9 @@ async def delete_my_conversation(slug: str, session_id: str, request: Request,
     _, session = await _visited(db, pub, user, request, session_id)
     await publishing.delete_sessions(db, [session.id])
     await db.commit()
+    from app.routers import sessions
+
+    await sessions._stop_deleted([session.id])
 
 
 def _visitor_stream(events, pub: Publication):
@@ -1358,6 +1363,8 @@ async def run_published_turn(db: DbSession, pub: Publication, visitor: Publicati
     if retry_of is None and asked >= limits["turnsPerConversation"]:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="conversation_full")
     owner = await db.get(User, pub.owner_id)
+    if owner is not None and refill_if_due(db, owner):
+        await db.commit()
     if reason := publishing.owner_blocks(owner):
         publishing.pause(db, pub, reason)
         await db.commit()
@@ -1409,13 +1416,26 @@ async def run_published_turn(db: DbSession, pub: Publication, visitor: Publicati
         sessions._PUBLISHED.reset(token)
     if not isinstance(response, StreamingResponse):
         await turn.release()
-        if response.status_code == status.HTTP_409_CONFLICT:
-            # named strict-local route gone: closed until republish
+        if response.status_code == status.HTTP_409_CONFLICT and \
+                _detail(response) in _MODEL_GONE:
+            # the model has no strict view left to keep bot material in: closed until republish
             publishing.pause(db, pub, "model")
             await db.commit()
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                                 detail="published_model_unavailable")
     return response
+
+
+#: refusals that mean the bot's own model can no longer answer it, not this one question
+_MODEL_GONE = frozenset({"internal_data_requires_strict_local", "published_model_unavailable"})
+
+
+def _detail(response) -> str:
+    try:
+        body = json.loads(bytes(response.body or b"{}"))
+    except (TypeError, ValueError):
+        return ""
+    return str(body.get("detail") or "") if isinstance(body, dict) else ""
 
 
 @router.post("/b/{slug}/conversations/{session_id}/stop", status_code=status.HTTP_204_NO_CONTENT)
@@ -1527,6 +1547,13 @@ def _request_kind(pub: Publication) -> str:
     return "version"
 
 
+def _request_token(pub: Publication) -> str:
+    """What is asked for, as the reviewer read it; approval of anything else is refused."""
+    asked = json.dumps([pub.requested_visibility or "", pub.requested_channels,
+                        pub.pending_version_id or pub.active_version_id], sort_keys=True)
+    return hashlib.sha256(asked.encode()).hexdigest()[:16]
+
+
 def _check_names(keys: list[str]) -> list[str]:
     """Check skills by display name."""
     out = []
@@ -1608,6 +1635,7 @@ async def admin_review(publication_id: str, admin: AdminUser, db: DbSession):
             "model": snap.model,
         } if snap else None,
         "request": _request_kind(pub) if pub.review_state == ReviewState.pending.value else None,
+        "requestToken": _request_token(pub),
         "changes": await _version_changes(db, pub),
         "knowledge": knowledge,
         "history": [{"action": e.action, "at": e.at, "actorId": e.actor_id,
@@ -1634,6 +1662,14 @@ async def admin_decide(publication_id: str, payload: ReviewIn, request: Request,
         version = await db.get(PublicationVersion, candidate_id) if candidate_id else None
         if version is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="no_version")
+        if payload.version_id != version.id:
+            # the owner made another version after the review screen opened
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                detail="review_version_changed")
+        if payload.request_token is not None and payload.request_token != _request_token(pub):
+            # the audience or the channels asked for changed meanwhile
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                detail="review_version_changed")
         version.approved_at, version.approved_by = now, admin.id
         db.add(version)
         pub.active_version_id, pub.pending_version_id = version.id, None
@@ -1664,8 +1700,8 @@ async def admin_decide(publication_id: str, payload: ReviewIn, request: Request,
     _audit(db, admin, "publication.reviewed", pub, request, severity="warn",
            decision=payload.decision, asked=asked, **detail)
     await db.commit()
-    _tell_owner(pub, "에이전트 공개가 승인됐습니다" if payload.decision == "approve"
-                else "에이전트 공개 요청이 반려됐습니다")
+    _tell_owner(pub, "챗봇 공유가 승인되었습니다" if payload.decision == "approve"
+                else "챗봇 공유 요청이 반려되었습니다")
     return await _named_out(db, pub)
 
 
@@ -1750,9 +1786,8 @@ async def admin_conversation_page(publication_id: str, request: Request, admin: 
                                   cursor: str | None = paging.Cursor,
                                   limit: int = paging.Limit,
                                   offset: int = paging.Offset):
-    """`…/conversations` a page at a time; reason recorded per page. `date_from`/`date_to`
-    (YYYY-MM-DD, both inclusive, UTC days) bound the last activity (`updatedAt`, the list's
-    order), so an old conversation is reached by its date."""
+    """Paged `…/conversations`, reason recorded per page; `date_from`/`date_to` (inclusive UTC
+    days) bound `updatedAt`."""
     why = _reason(reason)
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status_code=422, detail="bad_date_range")

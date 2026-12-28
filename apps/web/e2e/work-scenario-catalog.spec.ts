@@ -46,7 +46,7 @@ test('모든 업무 시나리오가 사용 가능한 작업 화면으로 연결�
     await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
     // Report and slides offer their 양식 in 「+」; chat and media have none.
     const tools = await toolNames(page)
-    expect(tools.includes('양식 고르기'), surface).toBe(surface === 'report' || surface === 'slides')
+    expect(tools.includes('양식 선택'), surface).toBe(surface === 'report' || surface === 'slides')
     if (surface !== 'image' && surface !== 'av') {
       expect(tools.some((name) => name.startsWith('웹 검색')), surface).toBe(true)
     }

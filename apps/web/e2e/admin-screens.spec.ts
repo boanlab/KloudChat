@@ -33,8 +33,8 @@ test('a publication that does not exist says so, with the way back to the list',
   await page.route('**/api/admin/publications/**', (route) =>
     route.fulfill({ status: 404, json: { detail: 'publication_not_found' } }))
   await page.goto('/admin/publications/00000000000000000000000000000000')
-  await expect(page.getByText('공개 신청을 찾을 수 없습니다')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText(/목록을 새로 불러오지 못했습니다/)).toHaveCount(0)
+  await expect(page.getByText('챗봇을 찾을 수 없습니다')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/목록을 새로 고치지 못했습니다/)).toHaveCount(0)
   await expect(page.getByRole('link', { name: '목록으로' })).toHaveAttribute('href', '/admin/publications')
   await shot(page, 'publication-missing')
 })
@@ -65,7 +65,7 @@ test('every effort in the routing table reads whole', { tag: '@phone' }, async (
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(width)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-  if (width < 640) await expect(table.locator('td span', { hasText: 'Super Agent (strict-local)' }).first()).toBeVisible()
+  if (width < 640) await expect(table.locator('td span', { hasText: 'Super Agent (내부 전용)' }).first()).toBeVisible()
   await shot(page, 'routing-effort', 'full')
 })
 
@@ -74,7 +74,6 @@ test('the routing table shows each model name whole, its price on the line under
     catalogue: [
       // as the gateway lists them: the label with the vendor, the name without
       { ...model('local/flash', 'Qwen · Qwen3.8 Flash (local)', 'hybrid'), name: 'Qwen3.8 Flash (local)' },
-      { ...model('strict-local/flash', 'Qwen · Qwen3.8 Flash (strict-local)', 'self_hosted'), name: 'Qwen3.8 Flash (strict-local)' },
       { ...model('external/deep', 'DeepSeek · Deepseek V4.1 Flash', 'external', 4), name: 'Deepseek V4.1 Flash' },
     ],
   })
@@ -82,7 +81,7 @@ test('the routing table shows each model name whole, its price on the line under
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/admin/system/routing')
-    const selects = page.getByTestId('super-agent-table').getByLabel(/ · (Super Agent|strict-local) 모델$/)
+    const selects = page.getByTestId('super-agent-table').getByLabel(/ · (Super Agent|내부 전용) 모델$/)
     await expect(selects.first()).toBeVisible({ timeout: 15_000 })
     await page.evaluate(async () => { await document.fonts.ready })
     const clipped = await selects.evaluateAll((nodes) => nodes.flatMap((node) => {

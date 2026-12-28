@@ -88,7 +88,7 @@ def test_a_figure_alone_fills_the_body_without_a_caption_repeating_the_title():
 
 
 def test_lines_about_parts_a_figure_draws_by_name_only_stay_under_it():
-    """audit-g H4 C: a house figure's pillars came as {name, note}, were drawn as 「{'name': …」
+    """A house figure's pillars came as {name, note}, were drawn as 「{'name': …」
     and the plan lines naming them went to the notes, leaving the slide empty."""
     house = figure_kinds.spec({"kind": "house", "goal": "2027년 확대 계획",
                                "pillars": [{"name": "추가 설치", "note": "4대, 1억 2천만원"},

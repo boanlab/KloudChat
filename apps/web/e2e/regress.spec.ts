@@ -129,7 +129,7 @@ test('크레딧 한도를 바꾸면 LiteLLM 에 반영될 금액이 함께 보�
 
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('월 크레딧').fill('500000')
-  await expect(dialog.getByText(/LiteLLM 에도 \$6\.00 한도로 반영됩니다/)).toBeVisible()
+  await expect(dialog.getByText(/LiteLLM 한도도 \$6\.00 기준으로 설정됩니다/)).toBeVisible()
 
   await dialog.getByRole('button', { name: '취소' }).click()
 })
@@ -294,7 +294,7 @@ test('그림·클립 화면에는 보낼 곳 없는 첨부·스킬 버튼이 없
     await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
     const tools = await toolNames(page)
     expect(tools).not.toContain('파일·사진 첨부')
-    expect(tools).not.toContain('파일함에서 고르기')
+    expect(tools).not.toContain('파일함에서 선택')
     // A hidden file input is still reachable.
     await expect(page.locator('input[type="file"]')).toHaveCount(0)
     expect(tools).not.toContain('스킬')

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Card } from '@/components/ui'
 import { designBriefApi, type BriefReading } from '@/lib/api'
 import { useMarkUnsaved } from '@/lib/unsaved'
@@ -17,8 +17,8 @@ const DENSITY: Record<string, string> = { compact: '촘촘하게', normal: '보�
 function readChips(reading: BriefReading, t: Translator): { key: string; text: string; colour?: string }[] {
   const spec = reading.spec
   const out: { key: string; text: string; colour?: string }[] = []
-  if (spec.accent) out.push({ key: 'accent', text: t('강조 {value}').replace('{value}', spec.accent), colour: spec.accent })
-  if (spec.ink) out.push({ key: 'ink', text: t('글자 {value}').replace('{value}', spec.ink), colour: spec.ink })
+  if (spec.accent) out.push({ key: 'accent', text: t('강조색 {value}').replace('{value}', spec.accent), colour: spec.accent })
+  if (spec.ink) out.push({ key: 'ink', text: t('글자색 {value}').replace('{value}', spec.ink), colour: spec.ink })
   const face = (value?: string) => (value ? t(FACES[value] ?? value) : '')
   if (spec.body_face || spec.heading_face) {
     out.push({
@@ -29,8 +29,8 @@ function readChips(reading: BriefReading, t: Translator): { key: string; text: s
   }
   if (spec.table) {
     const table = [
-      spec.table.header_fill === true && t('머리 행 칠'),
-      spec.table.header_fill === false && t('머리 행 칠 없음'),
+      spec.table.header_fill === true && t('머리글 행 채우기'),
+      spec.table.header_fill === false && t('머리글 행 채우기 없음'),
       spec.table.vertical_rules === false && t('세로선 없음'),
       spec.table.vertical_rules === true && t('세로선'),
       spec.table.zebra && t('줄무늬'),
@@ -38,11 +38,11 @@ function readChips(reading: BriefReading, t: Translator): { key: string; text: s
     if (table.length) out.push({ key: 'table', text: `${t('표')}: ${table.join(', ')}`, colour: spec.table.colour })
   }
   if (spec.density) out.push({ key: 'density', text: `${t('밀도')}: ${t(DENSITY[spec.density] ?? spec.density)}` })
-  if (spec.max_bullets) out.push({ key: 'bullets', text: t.n('글머리 {n}개까지', spec.max_bullets) })
+  if (spec.max_bullets) out.push({ key: 'bullets', text: t.n('글머리 기호 최대 {n}개', spec.max_bullets) })
   if (spec.page_size || spec.orientation) {
     out.push({ key: 'page', text: [spec.page_size, spec.orientation === 'landscape' ? t('가로') : spec.orientation ? t('세로') : ''].filter(Boolean).join(' ') })
   }
-  if (reading.tone.length) out.push({ key: 'tone', text: t('말투는 글로 전달') })
+  if (reading.tone.length) out.push({ key: 'tone', text: t('말투는 지침 그대로 적용') })
   return out
 }
 
@@ -77,7 +77,7 @@ export function DesignBriefField({
     <div className="space-y-2">
       {value.includes(FROM_THEME) && (
         <p className="rounded-control border border-accent/30 bg-accent-soft px-3 py-2 text-sm text-accent" data-testid="brief-from-theme">
-          {t('예전 테마를 글로 옮긴 지침입니다. 고쳐 써도 됩니다.')}
+          {t('이전 테마를 글로 옮긴 지침입니다. 자유롭게 수정할 수 있습니다.')}
         </p>
       )}
       <textarea
@@ -91,7 +91,7 @@ export function DesignBriefField({
       />
       {chips.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" data-testid="brief-reading">
-          <span className="text-xs text-faint">{t('읽은 값')}</span>
+          <span className="text-xs text-faint">{t('인식된 설정')}</span>
           {chips.map((chip) => (
             <span key={chip.key} className="inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-xs text-muted">
               {chip.colour && <span className="size-2.5 rounded-sm" style={{ background: chip.colour }} aria-hidden />}
@@ -113,10 +113,12 @@ export function ProjectDesignBrief({ project }: { project: Project }) {
   const [saving, setSaving] = useState(false)
   const dirty = text !== saved
   useMarkUnsaved(`project.designBrief.${project.id}`, dirty)
+  // A newer saved text shows unless something was typed over the one before it.
+  const shown = useRef(saved)
   useEffect(() => {
-    if (!dirty) setText(saved)
-    // a save elsewhere replaces what is shown, not what is being typed
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const before = shown.current
+    shown.current = saved
+    setText((now) => (now === before ? saved : now))
   }, [saved])
   return (
     <Card className="space-y-3 p-4" data-testid="project-design-brief">
@@ -124,7 +126,7 @@ export function ProjectDesignBrief({ project }: { project: Project }) {
         <div>
           <p className="text-base font-medium">{t('디자인 지침')}</p>
           <p className="text-sm text-muted">
-            {t('양식 파일이 정하지 않은 문서·슬라이드 모양을 글로 정합니다.')}
+            {t('양식 파일에서 정하지 않은 문서와 슬라이드의 디자인을 글로 지정합니다.')}
           </p>
         </div>
         <Button

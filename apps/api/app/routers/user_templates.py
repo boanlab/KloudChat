@@ -1,8 +1,5 @@
-"""User templates, plain text only (no HTML/CSS), owner-only.
-
-Read-only: they can be listed, deleted and turned into agents (`POST
-/user-templates/{id}/to-agent`);
-create and update return 410."""
+"""A person's own templates (plain text, owner-only): listed, deleted, turned into agents.
+Create, update and form upload answer 410."""
 
 from __future__ import annotations
 
@@ -19,9 +16,6 @@ from app.schemas.auth import Wire
 from app.services import audit, design_templates, user_templates
 
 router = APIRouter(tags=["user-templates"])
-
-_FORM_TYPES = (".docx", ".hwpx")
-_FORM_BYTES = 10 * 1024 * 1024
 
 
 class TemplateIn(Wire):
@@ -41,14 +35,6 @@ class TemplateIn(Wire):
     questions: list[dict[str, Any]] = Field(default_factory=list, max_length=12)
     process: dict[str, Any] = Field(default_factory=dict)
     visibility: str = Field(default="private", max_length=10)
-
-
-def _cleaned(payload: TemplateIn) -> dict[str, Any]:
-    try:
-        return user_templates.clean(payload.model_dump())
-    except user_templates.TemplateError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                            detail=exc.code) from exc
 
 
 async def _owned(db: DbSession, user: User, template_id: str) -> UserTemplate:
@@ -100,7 +86,7 @@ def _retired() -> HTTPException:
 
 @router.post("/user-templates", status_code=status.HTTP_201_CREATED)
 async def create_template(payload: TemplateIn, user: CurrentUser):
-    """Retired (410)."""
+    """Gone (410)."""
     del payload, user
     raise _retired()
 
@@ -115,7 +101,7 @@ async def get_template(template_id: str, user: CurrentUser, db: DbSession):
 
 @router.put("/user-templates/{template_id}")
 async def update_template(template_id: str, payload: TemplateIn, user: CurrentUser):
-    """Retired (410)."""
+    """Gone (410)."""
     del template_id, payload, user
     raise _retired()
 
@@ -137,7 +123,7 @@ async def delete_template(template_id: str, user: CurrentUser, db: DbSession,
 
 @router.post("/user-templates/{template_id}/form")
 async def upload_form(template_id: str, user: CurrentUser, file: UploadFile = File(...)):
-    """Retired (410)."""
+    """Gone (410)."""
     del template_id, user, file
     raise _retired()
 
@@ -157,8 +143,7 @@ __all__ = ["router"]
 
 
 def agent_fields(row: UserTemplate) -> dict[str, Any]:
-    """An agent's fields from a person's template: its format, questions, checks, process and
-    look carried over; its writing rules, genre and checklist become the agent's instructions."""
+    """Agent fields from a template; writing rules, genre and checklist become instructions."""
     from app.services import doc_formats
 
     fmt = dict(row.doc_format or {})
@@ -199,7 +184,7 @@ def agent_fields(row: UserTemplate) -> dict[str, Any]:
 
 @router.post("/user-templates/{template_id}/to-agent", status_code=status.HTTP_201_CREATED)
 async def template_to_agent(template_id: str, user: CurrentUser, db: DbSession):
-    """A person's own template as a new agent of theirs (the template is kept)."""
+    """Template copied into a new agent of the owner's; template kept."""
     from app.routers.workspace import _slug
     from app.schemas.workspace import AgentOut
 

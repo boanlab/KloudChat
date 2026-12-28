@@ -77,14 +77,14 @@ function AccountItems() {
           <MenuItem
             icon={<Shield size={14} />}
             onClick={() => navigate('/admin/users')}
-            hint={pendingUsers > 0 ? `${t('승인')} ${pendingUsers}` : undefined}
+            hint={pendingUsers > 0 ? `${t('승인 대기')} ${pendingUsers}` : undefined}
           >
             {t('사용자 관리')}
           </MenuItem>
           <MenuItem
             icon={<Bot size={14} />}
             onClick={() => navigate('/admin/publications')}
-            hint={reviews > 0 ? `${t('승인')} ${reviews}` : undefined}
+            hint={reviews > 0 ? `${t('승인 대기')} ${reviews}` : undefined}
           >
             {t('공유 챗봇 관리')}
           </MenuItem>

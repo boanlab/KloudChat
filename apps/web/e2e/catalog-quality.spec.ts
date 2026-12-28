@@ -10,5 +10,5 @@ test.beforeEach(async ({ page }) => {
 test('이미지 표면에는 서식 고르기가 없다', async ({ page }) => {
   await page.goto('/new/image')
   await expect(page.getByLabel('프롬프트 입력')).toBeVisible({ timeout: 20_000 })
-  expect(await toolNames(page)).not.toContain('양식 고르기')
+  expect(await toolNames(page)).not.toContain('양식 선택')
 })

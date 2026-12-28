@@ -60,7 +60,7 @@ export function IssuesPage() {
         <div className="flex flex-wrap items-end justify-between gap-3 pb-5">
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight">{t('문의·신고')}</h1>
-            <p className="mt-1 text-base text-muted">{t('보낸 신고·문의와 관리자 답변입니다.')}</p>
+            <p className="mt-1 text-base text-muted">{t('보낸 신고·문의와 관리자 답변을 확인합니다.')}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => openReport({ kind: 'other', sessionId })}>
@@ -91,12 +91,12 @@ export function IssuesPage() {
           <ListSkeleton />
         ) : rows && rows.length === 0 ? (
           filter === 'unread' ? (
-            <EmptyState icon={<Flag size={18} />} title={t('새 답변이 없습니다')} description={t('관리자가 답하면 여기에 모입니다.')} />
+            <EmptyState icon={<Flag size={18} />} title={t('새 답변이 없습니다')} description={t('관리자가 답변하면 여기에 표시됩니다.')} />
           ) : (
             <EmptyState
               icon={<Flag size={18} />}
               title={t('보낸 문의·신고가 없습니다')}
-              description={t('오류가 나거나 필요한 기능이 있으면 알려 주세요.')}
+              description={t('오류가 발생하거나 필요한 기능이 있으면 문의하세요.')}
             />
           )
         ) : rows ? (
@@ -185,7 +185,7 @@ function IssueItem({
           <span className="flex flex-wrap items-center gap-1.5">
             <StatusBadge status={row.status} />
             <Badge>{t(KIND_LABEL[row.kind])}</Badge>
-            {row.sessionShared && <Layers size={13} className="text-faint" aria-label={t('세션 공유됨')} />}
+            {row.sessionShared && <Layers size={13} className="text-faint" aria-label={t('대화 공유됨')} />}
             {row.hasScreenshot && <ImageIcon size={13} className="text-faint" aria-label={t('스크린샷 있음')} />}
             {row.unread && (
               <span className="rounded-control bg-accent px-1.5 text-xs font-medium text-white">{t('새 답변')}</span>
@@ -208,7 +208,7 @@ function IssueItem({
           )}
           {shot && <img src={shot} alt={t('보낸 스크린샷')} className="max-h-56 rounded-control border border-line" />}
           <p className="text-xs text-faint">
-            {row.sessionShared ? t('세션 사본을 관리자에게 공유했습니다.') : t('세션 내용은 공유하지 않았습니다.')}
+            {row.sessionShared ? t('대화 사본을 관리자에게 공유했습니다.') : t('대화 내용은 공유하지 않았습니다.')}
           </p>
           {detail ? (
             <IssueThread

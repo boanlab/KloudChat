@@ -9,6 +9,7 @@ import {
   SUPER_OVERRIDE_ROWS,
 } from '@/lib/superAgent'
 import { useStore } from '@/store/useStore'
+import { localOnlyView, selfHosted } from '@/lib/localOnly'
 import { useT } from '@/lib/useT'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useUnsavedMark } from '@/lib/unsaved'
@@ -17,11 +18,11 @@ import type { ModelInfo, SuperAgentClass } from '@/types'
 
 /** Super Agent policy refusal codes. */
 const SUPER_REFUSALS: Record<string, string> = {
-  super_agent_class_unknown: '알 수 없는 작업 종류가 있습니다.',
+  super_agent_class_unknown: '표에 알 수 없는 작업 종류가 있습니다.',
   super_agent_effort_invalid: '추론 강도 값이 올바르지 않습니다.',
-  super_agent_model_invalid: '표에 이 서버가 제공하지 않거나 이 작업에 쓸 수 없는 모델이 있습니다.',
-  super_agent_strict_model_must_be_strict_local: 'strict-local 열에는 strict-local 모델만 넣을 수 있습니다.',
-  adaptive_classifier_must_be_zero_cost_strict_local: '분류 모델은 무료 strict-local 모델이어야 합니다.',
+  super_agent_model_invalid: '표에 현재 제공되지 않거나 해당 작업에 사용할 수 없는 모델이 있습니다.',
+  super_agent_strict_model_must_be_strict_local: '내부 전용 열에는 내부 모델만 선택할 수 있습니다.',
+  adaptive_classifier_must_be_zero_cost_strict_local: '분류 모델로는 무료 내부 모델만 선택할 수 있습니다.',
 }
 
 const EFFORTS = Object.keys(SUPER_EFFORT_LABEL) as SuperAgentRule['effort'][]
@@ -58,8 +59,8 @@ export function SuperAgentSection() {
   const defaults = governance?.superAgentDefaultRules ?? {}
   const chatModels = models.filter((model) => model.kinds.includes('chat'))
   const documentModels = models.filter((model) => model.kinds.includes('report'))
-  const strictOnly = (pool: ModelInfo[]) =>
-    pool.filter((model) => model.dataBoundary === 'self_hosted' && model.strictLocal)
+  // every `local/` model, as a strict turn sees it: a twinned one never goes to its twin there
+  const strictOnly = (pool: ModelInfo[]) => pool.filter(selfHosted).map(localOnlyView)
   const classifiers = strictOnly(chatModels).filter(
     (model) => model.inputCreditCost === 0 && model.creditCost === 0,
   )
@@ -69,7 +70,7 @@ export function SuperAgentSection() {
   }
   const options = (pool: ModelInfo[], current: string, keepsClass = false, strictColumn = false) => (
     <>
-      {keepsClass && <option value="">{t('작업 종류의 모델 그대로')}</option>}
+      {keepsClass && <option value="">{t('작업 종류별 모델 사용')}</option>}
       {current && !pool.some((model) => model.id === current) && (
         <option value={current}>
           {current} · {t('현재 사용 불가')}
@@ -104,17 +105,17 @@ export function SuperAgentSection() {
         <div className="min-w-0 flex-1">
           <p className="text-base font-medium">Super Agent</p>
           <p className="text-sm text-muted">
-            {t('질문의 작업 종류를 가려 아래 표의 모델과 추론 강도로 답합니다. 개인정보·내부 자료는 strict-local 열을 씁니다.')}
+            {t('질문 유형에 따라 아래 표의 모델과 추론 강도를 적용합니다. 개인정보나 내부 자료가 포함되면 내부 전용 열을 적용합니다.')}
           </p>
           <p className="text-sm text-muted">
-            {t('제목·기억·요약과 코드 작성 같은 보조 작업은 표의 「간단한 질문」·「코드」 행에 적힌 이 서버 모델이 맡습니다.')}
+            {t('제목, 메모리, 요약, 코드 작성 같은 보조 작업은 표의 「간단한 질문」과 「코드」에 지정한 내부 모델이 처리합니다.')}
           </p>
         </div>
       </div>
 
       <Field
         label={t('분류 모델')}
-        hint={t('규칙으로 가리지 못한 질문만 묻습니다. 무료 strict-local 모델만 고를 수 있습니다.')}
+        hint={t('규칙만으로 유형을 판단하기 어려운 질문에 사용합니다. 무료 내부 모델만 선택할 수 있습니다.')}
       >
         <Select
           value={classifierModelId}
@@ -123,7 +124,7 @@ export function SuperAgentSection() {
             touched()
           }}
         >
-          <option value="">{t('표의 「간단한 질문」 strict-local 모델')}</option>
+          <option value="">{t('표의 「간단한 질문」 내부 전용 모델')}</option>
           {options(classifiers, classifierModelId)}
         </Select>
       </Field>
@@ -136,9 +137,9 @@ export function SuperAgentSection() {
             <tr className="text-left text-xs text-faint">
               <th scope="col" className="py-1.5 pr-2 font-medium">{t('작업 종류')}</th>
               <th scope="col" className="py-1.5 pr-2 font-medium">Super Agent</th>
-              <th scope="col" className="py-1.5 pr-2 font-medium">Super Agent (strict-local)</th>
+              <th scope="col" className="py-1.5 pr-2 font-medium">{t('Super Agent (내부 전용)')}</th>
               <th scope="col" className="py-1.5 pr-2 font-medium">{t('추론 강도')}</th>
-              <th scope="col" className="py-1.5 font-medium">{t('추론 강도 (strict-local)')}</th>
+              <th scope="col" className="py-1.5 font-medium">{t('추론 강도 (내부 전용)')}</th>
             </tr>
           </thead>
           <tbody className="max-sm:block max-sm:space-y-2">
@@ -165,9 +166,9 @@ export function SuperAgentSection() {
                     {rate(pool, rule.model)}
                   </td>
                   <td className="py-2 pr-2 max-sm:block max-sm:p-0">
-                    <span className="mb-1 hidden text-xs text-faint max-sm:block" aria-hidden>Super Agent (strict-local)</span>
+                    <span className="mb-1 hidden text-xs text-faint max-sm:block" aria-hidden>{t('Super Agent (내부 전용)')}</span>
                     <Select
-                      aria-label={t('{class} · strict-local 모델').replace('{class}', label)}
+                      aria-label={t('{class} · 내부 전용 모델').replace('{class}', label)}
                       value={rule.strictModel}
                       onChange={(event) => setRule(name, { strictModel: event.target.value })}
                     >
@@ -177,7 +178,7 @@ export function SuperAgentSection() {
                   </td>
                   <td className="py-2 pr-2 max-sm:block max-sm:p-0">
                     <span className="mb-1 hidden text-xs text-faint max-sm:block" aria-hidden>{t('추론 강도')}</span>
-                    {/* As wide as its longest label: a shared column width cut 「추론 높게」. */}
+                    {/* As wide as its longest label: a shared column width cut 「추론 높음」. */}
                     <Select
                       className="min-w-[10.5em]"
                       aria-label={t('{class} · 추론 강도').replace('{class}', label)}
@@ -191,10 +192,10 @@ export function SuperAgentSection() {
                     </Select>
                   </td>
                   <td className="py-2 max-sm:block max-sm:p-0">
-                    <span className="mb-1 hidden text-xs text-faint max-sm:block" aria-hidden>{t('추론 강도 (strict-local)')}</span>
+                    <span className="mb-1 hidden text-xs text-faint max-sm:block" aria-hidden>{t('추론 강도 (내부 전용)')}</span>
                     <Select
                       className="min-w-[10.5em]"
-                      aria-label={t('{class} · strict-local 추론 강도').replace('{class}', label)}
+                      aria-label={t('{class} · 내부 전용 추론 강도').replace('{class}', label)}
                       value={rule.strictEffort ?? rule.effort}
                       onChange={(event) =>
                         setRule(name, { strictEffort: event.target.value as SuperAgentRule['effort'] })}
@@ -211,25 +212,25 @@ export function SuperAgentSection() {
         </table>
       </div>
       <p className="text-xs text-faint">
-        {t('다시·자세히 요청과 빈 답 뒤에는 「다시 요청·빈 답 뒤」 줄의 모델이 씁니다.')}
+        {t('다시 요청하거나 더 자세한 답변을 요청할 때, 또는 빈 답변이 나온 뒤에는 「재요청 또는 빈 답변 이후」에 지정한 모델이 답변합니다.')}
       </p>
       <p className="text-xs text-faint">
-        {t('대시보드·차트·그래프를 그리는 코드와 아티팩트는 「대시보드·차트」 줄의 모델이 씁니다.')}
+        {t('대시보드, 차트, 그래프를 그리는 코드와 아티팩트는 「대시보드·차트」에 지정한 모델이 작성합니다.')}
       </p>
       <p className="text-xs text-faint">
-        {t('보고서·슬라이드는 「보고서·슬라이드」 줄의 모델이 씁니다. 개요·어려운 부분·고쳐 쓰기는 아래 줄의 모델이 맡고, 줄을 비우면 쓰는 모델이 합니다.')}
+        {t('보고서와 슬라이드는 「보고서·슬라이드」에 지정한 모델이 작성합니다. 개요, 어려운 부분, 수정 작업은 그 아래 항목에 지정한 모델이 처리하며, 비워 두면 작성 모델이 함께 처리합니다.')}
       </p>
       <p className="text-xs text-faint">
-        {t('양식을 따르거나 자료가 많은 문서는 「복잡한 문서」 줄의 모델이 쓰고, 실패하면 「보고서·슬라이드」 줄의 모델이 잇습니다.')}
+        {t('양식을 따르거나 자료가 많은 문서는 「복잡한 문서」에 지정한 모델이 작성합니다. 응답하지 못하면 「보고서·슬라이드」에 지정한 모델로 전환합니다.')}
       </p>
       <p className="text-xs text-faint">
-        {t('파일을 다루는 질문은 「내부 자료 작업」 줄의 모델이 답하고, 실패하면 strict-local 기본 모델이 잇습니다.')}
+        {t('파일을 사용하는 질문에는 「내부 자료 작업」에 지정한 모델이 답변합니다. 응답하지 못하면 내부 전용 기본 모델로 전환합니다.')}
       </p>
 
       {classifiers.length === 0 && (
         <p className="flex items-start gap-2 rounded-control border border-warn/30 bg-warn/5 px-3 py-2 text-sm text-warn">
           <TriangleAlert size={14} className="mt-0.5 shrink-0" />
-          {t('무료 strict-local 분류 모델이 없어 애매한 질문은 규칙의 기본값으로 보냅니다.')}
+          {t('무료 내부 분류 모델이 없어, 유형을 판단하기 어려운 질문에는 기본 규칙을 적용합니다.')}
         </p>
       )}
       {error && (
@@ -283,7 +284,7 @@ export function SuperAgentSection() {
         {saved && <span className="text-sm text-success">{t('저장했습니다.')}</span>}
         {!saved && !superAgent.pending && !superAgent.default.available && (
           <span className="text-sm text-warn">
-            {t('표의 모델 중 지금 쓸 수 있는 것이 없어 Super Agent를 제공하지 못합니다.')}
+            {t('표에 지정한 모델 중 현재 사용할 수 있는 모델이 없어 Super Agent를 제공할 수 없습니다.')}
           </span>
         )}
       </div>

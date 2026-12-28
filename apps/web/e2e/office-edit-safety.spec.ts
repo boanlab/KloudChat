@@ -25,7 +25,7 @@ const desktopOnly = (page: Page) =>
 
 const panel = (page: Page) => page.locator('[data-panel="artifact"]')
 const header = (page: Page) => panel(page).locator('header')
-const asked = (page: Page) => page.getByRole('dialog', { name: '저장하지 않은 편집이 있습니다' })
+const asked = (page: Page) => page.getByRole('dialog', { name: '저장하지 않은 편집 내용이 있습니다' })
 const studioFrame = (page: Page) => page.frames().find((f) => f.url().includes('/rhwp/'))!
 const hwpOpened = (page: Page) =>
   expect(page.frameLocator('[data-hwp-panel] iframe').locator('#doc'))
@@ -56,7 +56,7 @@ test.describe('leaving unsaved edits', () => {
     await expect(header(page).getByText('저장 안 됨')).toBeVisible()
 
     await header(page).getByRole('button', { name: '닫기' }).click()
-    await expect(asked(page)).toContainText('이 문서를 떠나면 저장하지 않은 편집이 사라집니다.')
+    await expect(asked(page)).toContainText('이 문서를 떠나면 저장하지 않은 편집 내용이 사라집니다.')
     await asked(page).getByRole('button', { name: '취소' }).click()
     await expect(asked(page)).toBeHidden()
     await expect(panel(page)).toBeVisible()
@@ -124,7 +124,7 @@ test.describe('leaving unsaved edits', () => {
       (window as unknown as { stayed: boolean }).stayed = true
       window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }))
     })
-    await expect(asked(page)).toContainText('새 버전을 쓰려면 페이지를 새로 고쳐야 합니다.')
+    await expect(asked(page)).toContainText('새 버전을 사용하려면 페이지를 새로 고쳐야 합니다.')
     await asked(page).getByRole('button', { name: '취소' }).click()
     // not reloaded: the page's own mark is still there, and so are the edits
     expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true)
@@ -140,7 +140,7 @@ test.describe('leaving unsaved edits', () => {
     await expect(header(page).getByText('저장 안 됨')).toBeVisible()
     await page.getByRole('textbox').first().fill('장소는 중앙홀')
     await page.keyboard.press('Enter')
-    await asked(page).getByRole('button', { name: '버리고 보내기' }).click()
+    await asked(page).getByRole('button', { name: '저장하지 않고 보내기' }).click()
     await expect(panel(page).getByRole('status')).toContainText('문서를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')
     await page.waitForTimeout(500)
     expect(state.sent).toHaveLength(0)
@@ -242,7 +242,7 @@ test.describe('phone and retries', () => {
       .toContainText(`document.hwpx 1쪽 ${hwpx.length}`)
     await expect(header(page).getByRole('button', { name: '저장' })).toHaveCount(0)
     await expect(panel(page).getByTestId('office-read-only'))
-      .toHaveText('휴대폰에서는 읽기만 합니다. 고칠 내용은 대화에서 에이전트에게 부탁하세요.')
+      .toHaveText('휴대폰에서는 읽기만 할 수 있습니다. 수정이 필요하면 대화에서 에이전트에게 요청하세요.')
     expect(await panel(page).locator('[data-hwp-panel] iframe').evaluate((f) => (f as HTMLElement).inert))
       .toBe(true)
     // what the drawing carried that could run is gone
@@ -273,7 +273,7 @@ test.describe('phone and retries', () => {
           : hit?.tagName === 'IFRAME' ? 'editor' : hit?.tagName ?? 'nothing'
     })
     await expect(panel(page).getByTestId('office-read-only'))
-      .toHaveText('휴대폰에서는 읽기만 합니다. 고칠 내용은 대화에서 에이전트에게 부탁하세요.')
+      .toHaveText('휴대폰에서는 읽기만 할 수 있습니다. 수정이 필요하면 대화에서 에이전트에게 요청하세요.')
     await expect(panel(page).locator('[data-hwp-cover]')).toBeVisible()
     await expect.poll(tapped).not.toBe('editor')
     release()
@@ -299,7 +299,7 @@ test.describe('phone and retries', () => {
     await expect(header(page).getByText('저장 안 됨')).toBeVisible()
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(panel(page).getByTestId('office-read-only'))
-      .toHaveText('이 폭에서는 읽기만 합니다. 저장하지 않은 편집을 먼저 저장하거나 버리세요.')
+      .toHaveText('현재 화면 너비에서는 읽기만 할 수 있습니다. 편집 내용을 먼저 저장하거나 버리세요.')
     await header(page).getByRole('button', { name: '저장' }).click()
     await expect(header(page).getByText('v2', { exact: true })).toBeVisible()
     await expect(header(page).getByRole('button', { name: '저장' })).toHaveCount(0)
@@ -331,7 +331,7 @@ test.describe('phone and retries', () => {
     })
     await officeFixture(page, { kind: 'hwp', file: hwpx, agentFile: hwpx, title: '직원 연수 참석 요청' })
     const notice = panel(page).getByRole('status')
-    await expect(notice).toContainText('편집기를 띄우지 못했습니다', { timeout: 90_000 })
+    await expect(notice).toContainText('편집기를 열지 못했습니다', { timeout: 90_000 })
     await notice.getByRole('button', { name: '다시 시도' }).click()
     await hwpOpened(page)
     await expect(notice).toBeHidden()

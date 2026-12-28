@@ -12,7 +12,7 @@ from sqlmodel import or_, select
 
 from app.core.db import SessionLocal
 from app.models.workspace import StoredFile
-from app.services import deck_export, deck_numbers, pptx_doc, pptx_ops
+from app.services import deck_export, deck_numbers, pptx_doc, pptx_ops, sandbox
 from app.services import pptx_edit as edits
 from app.services.tools.office import Toolset, tools_for
 
@@ -265,14 +265,14 @@ async def _source_texts(ctx: Any) -> list[str]:
     texts = [str(item) for item in [*getattr(ctx, "outputs", []), *getattr(ctx, "searched", [])]
              if isinstance(item, str)]
     texts.append(str(getattr(ctx, "request", "") or ""))
-    scope = []
-    if getattr(ctx, "session_id", ""):
-        scope.append(StoredFile.session_id == ctx.session_id)
-    if getattr(ctx, "project_id", ""):
-        scope.append(StoredFile.project_id == ctx.project_id)
-    if scope:
+    if getattr(ctx, "session_id", "") or getattr(ctx, "project_id", ""):
         try:
             async with SessionLocal() as db:
+                scope = []
+                if getattr(ctx, "session_id", ""):
+                    scope.append(await sandbox.in_conversation(db, ctx.session_id))
+                if getattr(ctx, "project_id", ""):
+                    scope.append(StoredFile.project_id == ctx.project_id)
                 rows = (await db.exec(
                     select(StoredFile.text).where(StoredFile.user_id == ctx.user_id, or_(*scope))
                 )).all()
@@ -327,28 +327,24 @@ async def _prepare(args: dict[str, Any], ctx: Any) -> dict[str, Any]:
     record = getattr(ctx, "pptx", None)
     record = record if isinstance(record, dict) else {}
     asked = getattr(ctx, "asked", "") or getattr(ctx, "request", "") or ""
-    # the person's own words come first; material the turn appended after them can hide the
-    # count from the instruction scope, so the opening paragraph is read on its own as well
+    # appended material can hide the count: the opening paragraph is read on its own too
     opening = asked.strip().split("\n\n", 1)[0]
     notes: list[str] = []
-    # numbers against the material (once refused, then said): range ends and numbers no
-    # source text has
+    # numbers no source has: refused once, then said
     found = deck_numbers.Findings([], [])
     if not draft:
         found = deck_numbers.check(args["slides"], await _source_texts(ctx))
     number_lines = found.lines()
     if count_problem(asked, args) or (
             count_problem(opening, args) if opening != asked.strip() else ""):
-        # one slide off (a closing slide added) is said, not sent back: each send-back costs
-        # a small model a turn, and a long paper deck ran out of turns with no file at all
+        # one slide off: said, not sent back (each send-back costs a turn)
         notes.append(f"장 수가 요청과 한 장 다릅니다: 파일은 {_total(args)}장입니다. 답에 "
                      "실제 장 수를 그대로 말하세요.")
     if problem := count_problem(asked, args, slack=1) or (
             count_problem(opening, args, slack=1) if opening != asked.strip() else ""):
         notes = [note for note in notes if not note.startswith("장 수가 요청과 한 장")]
         if draft or record.get("count_refused"):
-            # asked once already (or a draft): a deck of another size beats no deck; the
-            # reply says the size
+            # already refused once: a deck of another size beats no deck
             notes.append(f"장 수가 요청과 다릅니다: 파일은 {_total(args)}장입니다. 답에 실제 장 "
                          "수를 그대로 말하세요.")
         else:
@@ -367,8 +363,7 @@ async def _prepare(args: dict[str, Any], ctx: Any) -> dict[str, Any]:
         notes.append("저장은 했지만 " + " ".join(number_lines) + " 고치려면 pptx_read 뒤 "
                      "pptx_edit로 그 줄만 고치거나, 답에 그 수치가 자료에 없다고 밝히세요.")
     if problem := _overflow_problem(args):
-        # said, not refused: a long deck sent back for its length as well as its count ran a
-        # small model out of turns with no file at all; the writer may rewrite (replace: true)
+        # said, not refused: a second send-back risks running out of turns with no file
         notes.append(problem + " 다시 쓰려면 replace: true로 고쳐 쓰고, 아니면 답에 그 "
                      "슬라이드를 줄여야 한다고 말하세요.")
     args["slides"], promoted = _promote_numbers(args["slides"])
@@ -471,8 +466,8 @@ TOOLS = tools_for(Toolset(
     ),
     edit_items={
         "type": "object",
-        # where an op acts, then what it puts there: a model that writes the keys in this
-        # order (DeepSeek) otherwise ends a set_cell at `col`, without its text
+        # where, then what: a model writing keys in this order otherwise ends a set_cell at
+        # `col`, without its text
         "properties": {
             "op": {"type": "string", "enum": list(edits.OPS + pptx_ops.OPS)},
             "id": {"type": "string"},

@@ -17,9 +17,9 @@ export function StudioReader({ item, onClose }: { item: StudioItem | null; onClo
   return (
     <Modal open onClose={onClose} title={item.title} description={t(STUDIO_KINDS[item.kind].name)} width="max-w-3xl">
       <div className="flex flex-wrap items-center gap-2">
-        {content.strict && <Badge tone="success">strict-local</Badge>}
+        {content.strict && <Badge tone="success">{t('내부 전용')}</Badge>}
         <span className="text-sm text-muted">
-          {t.n('자료 {n}개에서', content.sources.length)}
+          {t.n('자료 {n}개 기반', content.sources.length)}
         </span>
         {item.sessionId && item.artifactId && (
           <Button size="sm" className="ml-auto" onClick={() => navigate(`/s/${item.sessionId}?artifact=${item.artifactId}`)}>
@@ -30,7 +30,7 @@ export function StudioReader({ item, onClose }: { item: StudioItem | null; onClo
       </div>
       {content.partial.length > 0 && (
         <p className="text-sm text-warn">
-          {t('분량이 커서 다음 자료는 고르게 일부만 읽었습니다: {names}').replace('{names}', content.partial.join(', '))}
+          {t('분량이 많아 다음 자료는 전체에서 일부 내용만 고르게 읽었습니다: {names}').replace('{names}', content.partial.join(', '))}
         </p>
       )}
       <div data-testid="studio-reader">

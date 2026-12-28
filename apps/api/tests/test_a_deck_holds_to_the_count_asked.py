@@ -13,7 +13,7 @@ def test_an_approximate_count_is_aimed_at():
 
 def test_the_reply_says_the_real_count():
     assert deck.count_note("6장짜리 발표 자료", 8) == (
-        "요청하신 6장과 달리 8장입니다. 더하거나 뺄 슬라이드를 말씀해 주시면 맞추겠습니다.")
+        "요청하신 6장과 달리 8장입니다. 추가하거나 삭제할 슬라이드를 알려 주시면 조정하겠습니다.")
     assert deck.count_note("6장짜리 발표 자료", 6) == ""
     assert deck.count_note("5장 정도", 6) == ""
     assert deck.count_note("5장 정도", 8).startswith("요청하신 5장과 달리 8장")

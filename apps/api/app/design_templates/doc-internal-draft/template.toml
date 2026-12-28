@@ -21,7 +21,7 @@ layouts = ["cover", "section"]
 # the instructions the model follows stay Korean, because the surfaces
 # they belong to answer in Korean by default.
 name_en = "Internal approval draft (간이기안문)"
-description_en = "Internal approval draft, Korean public form No. 2 · approval box, bullet body, 끝."
+description_en = "Internal approval draft (Korean public form No. 2) · approval box, bulleted body, attachments, and closing 끝."
 category_en = "Work"
 fills_en = ["What needs approval", "Drafter, reviewer, approver", "Attachments"]
 example_prompt_en = "Write this up as an internal approval draft (간이기안문): grounds, purpose, what will be done (what, when, how much) and administrative notes in bullet style, with the amount to approve and how it was worked out. Approval box: drafter, team lead, director.\n\nWhat needs approval: "

@@ -24,7 +24,7 @@ _LOOP_LINE = "- 두부 2모: 1,000원\n"
 _LOOPED = _LIST_HEAD + _LOOP_LINE * 37 + "- 두부 2"
 _GOOD = (_LIST_HEAD + "- 현미 2kg: 8,000원\n\n**밀프렙 요령**\n"
          "- 일요일에 현미밥을 한 번에 짓습니다.\n")
-_NOTE = "같은 내용이 되풀이되어 여기서 멈췄습니다"
+_NOTE = "같은 내용이 반복되어 답변을 중단했습니다"
 
 
 def _shown(events: list[dict]) -> str:
@@ -243,11 +243,12 @@ async def _once(model: str, **kwargs) -> tuple[list[str], agent._Accumulator]:
 async def test_27b_is_sent_a_presence_penalty_and_flash_is_not(monkeypatch) -> None:
     seen = _upstream(monkeypatch, [_chunk("답"), "data: [DONE]"])
     await _once("local/qwen3.8-27b", temperature=0.4)
-    await _once("strict-local/qwen3.8-27b")
+    # the outside twin of the same weights is not a self-hosted model: nothing added
+    await _once("qwen/qwen3.8-27b")
     await _once("local/qwen3.8-flash")
     await _once("local/qwen3.8-27b", presence_penalty=1.5)
     assert seen[0]["presence_penalty"] == 1.0 and seen[0]["temperature"] == 0.4
-    assert seen[1]["presence_penalty"] == 1.0
+    assert "presence_penalty" not in seen[1]
     assert "presence_penalty" not in seen[2]
     assert seen[3]["presence_penalty"] == 1.5
     monkeypatch.setattr(agent.settings, "self_hosted_presence_penalty_models", "")

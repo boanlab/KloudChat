@@ -202,7 +202,7 @@ test('each column heading sorts the list both ways, by mouse and by keyboard', a
   }
   // Never-active accounts stay last whichever way 마지막 활동 runs.
   await header(page, '마지막 활동').getByRole('button').click()
-  await page.getByRole('button', { name: '3쪽' }).click()
+  await page.getByRole('button', { name: '3페이지' }).click()
   await expect(range(page)).toHaveText('101–120 / 총 120명')
   const lastRow = table(page).locator('tbody tr').last()
   await expect(lastRow).toContainText('—')
@@ -219,11 +219,11 @@ test('the pager moves 50 at a time and the address keeps tab, search, sort and p
 
   await pager.getByRole('button', { name: '다음 페이지' }).click()
   await expect(range(page)).toHaveText('51–100 / 총 120명')
-  await expect(pager.getByRole('button', { name: '2쪽' })).toHaveAttribute('aria-current', 'page')
+  await expect(pager.getByRole('button', { name: '2페이지' })).toHaveAttribute('aria-current', 'page')
   expect(new URL(page.url()).searchParams.get('page')).toBe('2')
   expect(await firstNames(page, 1)).toEqual([ordered(rows, 'status', 'asc')[50].name])
 
-  await pager.getByRole('button', { name: '3쪽' }).click()
+  await pager.getByRole('button', { name: '3페이지' }).click()
   await expect(range(page)).toHaveText('101–120 / 총 120명')
   await expect(table(page).locator('tbody tr')).toHaveCount(20)
   await expect(pager.getByRole('button', { name: '다음 페이지' })).toBeDisabled()
@@ -236,7 +236,7 @@ test('the pager moves 50 at a time and the address keeps tab, search, sort and p
   await header(page, '사용자').getByRole('button').click()
   await expect(range(page)).toHaveText('1–50 / 총 120명')
   expect(new URL(page.url()).searchParams.get('page')).toBeNull()
-  await pager.getByRole('button', { name: '2쪽' }).click()
+  await pager.getByRole('button', { name: '2페이지' }).click()
   await expect(range(page)).toHaveText('51–100 / 총 120명')
 
   // A search starts again at page 1; the tabs count what the search finds.
@@ -252,7 +252,7 @@ test('the pager moves 50 at a time and the address keeps tab, search, sort and p
   // The cards above count the whole instance.
   await expect(page.getByText('전체 사용자').locator('..')).toContainText('120')
 
-  await pager.getByRole('button', { name: '2쪽' }).click()
+  await pager.getByRole('button', { name: '2페이지' }).click()
   await expect(range(page)).toHaveText('51–80 / 총 80명')
   // A tab starts again at page 1 and keeps the search.
   await page.getByRole('tab', { name: /^활성/ }).click()
@@ -260,7 +260,7 @@ test('the pager moves 50 at a time and the address keeps tab, search, sort and p
   await expect(range(page)).toHaveText(`1–${Math.min(50, activeLab.length)} / 총 ${activeLab.length}명`)
   expect(asked.at(-1)?.toString()).toContain('status=active')
   expect(asked.at(-1)?.get('q')).toBe('lab')
-  await pager.getByRole('button', { name: '2쪽' }).click()
+  await pager.getByRole('button', { name: '2페이지' }).click()
   await expect(range(page)).toHaveText(`51–${activeLab.length} / 총 ${activeLab.length}명`)
 
   // A reload keeps all of it.
@@ -271,7 +271,7 @@ test('the pager moves 50 at a time and the address keeps tab, search, sort and p
   await expect(search).toHaveValue('lab')
   await expect(page.getByRole('tab', { name: /^활성/ })).toHaveAttribute('aria-selected', 'true')
   await expect(header(page, '사용자')).toHaveAttribute('aria-sort', 'ascending')
-  await expect(page.getByRole('navigation', { name: '사용자 목록 페이지' }).getByRole('button', { name: '2쪽' }))
+  await expect(page.getByRole('navigation', { name: '사용자 목록 페이지' }).getByRole('button', { name: '2페이지' }))
     .toHaveAttribute('aria-current', 'page')
 
   // An address past the end shows the last page.
@@ -299,7 +299,7 @@ test('the pager fits a phone width', { tag: '@phone' }, async ({ page }, info) =
   expect(tabs && tabs.x + tabs.width).toBeLessThanOrEqual(width)
   // The page itself does not scroll sideways; only the table does.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-  await pager.getByRole('button', { name: '3쪽' }).click()
+  await pager.getByRole('button', { name: '3페이지' }).click()
   await expect(range(page)).toHaveText('101–120 / 총 120명')
   expect(unexpected).toEqual([])
 })

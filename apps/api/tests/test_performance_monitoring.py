@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import httpx
 import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
@@ -25,33 +23,12 @@ from app.models.chat import ChatSession, PipelineRun
 from app.models.metrics import MetricSample
 from app.models.user import User, UserRole
 from app.routers import perf as perf_router
-from app.services.perf import host, live, prom, rules, sources, store
+from app.services.perf import host, live, rules, sources, store
 
-FIXTURES = Path(__file__).parent / "fixtures" / "perf"
 NOW = datetime(2026, 10, 9, 12, 0, tzinfo=UTC)
 
 
 # ── Prometheus text and vLLM ────────────────────────────────────────────
-
-
-def test_vllm_text_is_read_into_gauges_and_histograms():
-    samples = prom.parse((FIXTURES / "vllm_122b.prom").read_text())
-    assert prom.total(samples, "vllm:num_requests_running") == 0.0
-    ttft = prom.buckets(samples, "vllm:time_to_first_token_seconds")
-    assert ttft[float("inf")] == 6385.0 and len(ttft) > 10
-    # The fixture's cumulative histogram has a median between its bounds.
-    assert 0 < prom.quantile(ttft, 0.5) < 60
-
-
-def test_a_quantile_comes_from_the_change_between_two_scrapes():
-    before = {0.5: 10.0, 1.0: 10.0, 5.0: 10.0, float("inf"): 10.0}
-    after = {0.5: 10.0, 1.0: 12.0, 5.0: 30.0, float("inf"): 30.0}
-    window = prom.delta(after, before)
-    assert window == {0.5: 0.0, 1.0: 2.0, 5.0: 20.0, float("inf"): 20.0}
-    assert prom.quantile(window, 0.95) == pytest.approx(1.0 + 4.0 * (19 - 2) / 18)
-    assert prom.quantile(prom.delta(before, before), 0.5) is None
-    # A restarted server counts from zero: the new counts stand.
-    assert prom.delta(before, after) == before
 
 
 def _vllm(running: float, waiting: float, kv: float, gen: float, ttft: dict[str, float]) -> str:
@@ -68,86 +45,6 @@ def _vllm(running: float, waiting: float, kv: float, gen: float, ttft: dict[str,
             f'model_name="local/qwen3.8-27b"}} {count}'
         )
     return "\n".join(lines) + "\n"
-
-
-def test_the_vllm_reader_reports_rates_and_latency_from_the_second_scrape_on():
-    reader = sources.VllmReader()
-    first = reader.rows("vllm-27b", _vllm(4, 0, 0.5, 1000, {"1.0": 5, "+Inf": 5}), now=0)
-    assert ("vllm", "kv_cache_percent", "local/qwen3.8-27b", 50.0) in first
-    assert not any(r[1] == "ttft_p95" for r in first)
-    second = reader.rows("vllm-27b", _vllm(9, 3, 0.95, 7000, {"1.0": 5, "+Inf": 15}), now=60)
-    by = {r[1]: r[3] for r in second}
-    assert by["running"] == 9 and by["waiting"] == 3 and by["gen_tokens_per_s"] == 100
-    assert by["preemptions"] == 0 and by["ttft_p95"] == 1.0
-    # Unreachable: the model it served is reported down.
-    assert reader.rows("vllm-27b", None) == [("vllm", "up", "local/qwen3.8-27b", 0.0)]
-
-
-def test_the_gpu_reader_reads_the_exporter():
-    text = "\n".join(
-        [
-            'kloudchat_node_info{hostname="spark-254"} 1',
-            'kloudchat_gpu_utilization_percent{gpu="0",name="NVIDIA GB10"} 87',
-            'kloudchat_gpu_temperature_celsius{gpu="0",name="NVIDIA GB10"} 66',
-            'kloudchat_gpu_power_watts{gpu="0",name="NVIDIA GB10"} 81.5',
-            "kloudchat_node_memory_total_bytes 1000",
-            "kloudchat_node_memory_available_bytes 250",
-            'kloudchat_node_cpu_seconds_total{mode="all"} 100',
-            'kloudchat_node_cpu_seconds_total{mode="idle"} 80',
-        ]
-    )
-    reader = sources.GpuReader()
-    rows = {r[1]: r for r in reader.rows("gpu-1", text)}
-    assert rows["gpu_util"] == ("gpu", "gpu_util", "gpu-1 · spark-254", 87.0)
-    assert rows["node_mem_percent"][3] == 75.0 and rows["gpu_power"][3] == 81.5
-    later = text.replace('mode="all"} 100', 'mode="all"} 200').replace(
-        'mode="idle"} 80', 'mode="idle"} 130'
-    )
-    assert {r[1]: r[3] for r in reader.rows("gpu-1", later)}["node_cpu_percent"] == 50.0
-    assert reader.rows("gpu-1", None) == [("gpu", "up", "gpu-1 · spark-254", 0.0)]
-
-
-async def test_an_empty_target_list_reads_what_the_gateway_lists(monkeypatch):
-    listed = {
-        "targets": [
-            {"name": "vllm-172-29-52-2-8001", "kind": "vllm", "node": "gpu1"},
-            {"name": "gpu-172-29-52-2", "kind": "gpu", "node": "gpu1"},
-            {"name": "gpu-10-40-0-253", "kind": "gpu", "node": "10.40.0.253"},
-        ]
-    }
-
-    def answer(request: httpx.Request) -> httpx.Response:
-        name = request.url.path.rsplit("/", 1)[1]
-        if name == "targets":
-            return httpx.Response(200, text=json.dumps(listed))
-        if name.startswith("vllm-"):
-            return httpx.Response(200, text=_vllm(1, 0, 0.1, 10, {"+Inf": 1}))
-        if name == "gpu-172-29-52-2":
-            return httpx.Response(200, text='kloudchat_node_info{hostname="gpu1"} 1\n')
-        return httpx.Response(502)
-
-    real = httpx.AsyncClient
-    monkeypatch.setattr(
-        sources.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw)
-    )
-
-    async def base() -> str:
-        return "http://gw/metrics"
-
-    monkeypatch.setattr(sources, "metrics_base", base)
-    rows = await sources.scrape_targets([], sources.VllmReader(), sources.GpuReader())
-    up = {(r[0], r[2]): r[3] for r in rows if r[1] == "up"}
-    assert up == {
-        ("vllm", "local/qwen3.8-27b · gpu1"): 1.0,
-        ("gpu", "gpu1"): 1.0,
-        ("gpu", "10.40.0.253"): 0.0,
-    }
-
-
-async def test_a_listed_target_set_skips_the_gateway_list():
-    async with httpx.AsyncClient() as client:
-        found = await sources.targets(client, "http://unused", ["vllm-27b", "gpu-1"])
-    assert found == [sources.Target("vllm-27b", "vllm"), sources.Target("gpu-1", "gpu")]
 
 
 def test_the_model_log_becomes_latency_errors_and_a_minute_marker():
@@ -168,6 +65,13 @@ def test_the_model_log_becomes_latency_errors_and_a_minute_marker():
             "startTime": "2026-10-09T12:00:30Z",
             "endTime": "2026-10-09T12:00:31Z",
             "completion_tokens": 0,
+        },
+        # Turned away by a busy model (asked again, or sent to the twin): neither call nor error.
+        {
+            "model": "local/qwen3.8-27b",
+            "status": "failure",
+            "startTime": "2026-10-09T12:00:40Z",
+            "metadata": {"error_information": {"error_class": "LocalSaturatedError"}},
         },
         # Started in the next minute: left for that minute.
         {
@@ -316,18 +220,20 @@ def _points(values: list[float], minutes_ago_first: int) -> list[tuple[datetime,
     return [(start + timedelta(minutes=i), v) for i, v in enumerate(values)]
 
 
-def test_a_queue_that_lasts_is_gpu_saturation_but_a_spike_is_not():
+def test_a_load_that_lasts_is_judged_but_a_spike_or_a_few_samples_are_not():
     th = rules.Thresholds()
-    lasting = {("vllm", "waiting", "local/qwen3.5-122b"): _points([5] * 12, 11)}
-    verdicts = rules.evaluate(lasting, NOW, th, NOW)
-    assert [v.code for v in verdicts] == ["gpu_saturated"]
-    assert verdicts[0].level == "critical" and "GPU 포화" in verdicts[0].title
-    assert verdicts[0].evidence[0]["windowMin"] == 10 and verdicts[0].evidence[0]["latest"] == 5
+    key = ("host", "mem_percent", "host")
+    verdicts = rules.evaluate({key: _points([95] * 12, 11)}, NOW, th, NOW)
+    assert [v.code for v in verdicts] == ["host_memory"]
+    assert verdicts[0].evidence[0]["windowMin"] == 10 and verdicts[0].evidence[0]["latest"] == 95
     assert rules.overall(verdicts) == "critical"
-    spike = {("vllm", "waiting", "local/qwen3.5-122b"): _points([0] * 9 + [9, 9, 0], 11)}
-    assert rules.evaluate(spike, NOW, th, NOW) == []
-    too_few = {("vllm", "waiting", "m"): _points([9, 9], 1)}
-    assert rules.evaluate(too_few, NOW, th, NOW) == []
+    assert rules.evaluate({key: _points([20] * 9 + [99, 99, 20], 11)}, NOW, th, NOW) == []
+    assert rules.evaluate({key: _points([99, 99], 1)}, NOW, th, NOW) == []
+
+
+def test_a_stalled_collector_is_named():
+    verdicts = rules.evaluate({}, NOW, rules.Thresholds(), NOW - timedelta(minutes=20))
+    assert [(v.code, v.level) for v in verdicts] == [("collector_stalled", "warn")]
 
 
 def test_api_cpu_disk_errors_and_memory():
@@ -347,27 +253,6 @@ def test_api_cpu_disk_errors_and_memory():
     assert found["disk_full"].level == "critical"
     assert "13.3%" in found["model_errors"].detail
     assert all(v.action for v in found.values())
-
-
-def test_kv_cache_with_preemption_is_critical_and_a_stalled_collector_is_named():
-    th = rules.Thresholds()
-    series = {
-        ("vllm", "kv_cache_percent", "m"): _points([95.0] * 11, 10),
-        ("vllm", "preemptions", "m"): _points([0, 2, 0], 3),
-    }
-    verdicts = rules.evaluate(series, NOW, th, NOW - timedelta(minutes=20))
-    codes = {v.code: v.level for v in verdicts}
-    assert codes == {"kv_cache_full": "critical", "collector_stalled": "warn"}
-
-
-def test_a_gb10_resting_at_vllms_reservation_is_quiet_but_beyond_it_warns():
-    th = rules.Thresholds()
-    resting = {("gpu", "node_mem_percent", "gpu-2 · gx10-ffb4"): _points([97.2] * 11, 10)}
-    assert rules.evaluate(resting, NOW, th, NOW) == []
-    full = {("gpu", "node_mem_percent", "gpu-2 · gx10-ffb4"): _points([99.4] * 11, 10)}
-    verdicts = rules.evaluate(full, NOW, th, NOW)
-    assert [v.code for v in verdicts] == ["gpu_node_memory"]
-    assert verdicts[0].evidence[0]["threshold"] == 99 and "gx10-ffb4" in verdicts[0].title
 
 
 # ── live counters ───────────────────────────────────────────────────────
@@ -457,13 +342,10 @@ async def test_the_overview_reads_back_verdicts_tables_and_charts(db):
             at,
             [
                 ("host", "cpu_percent", "host", 40.0 + i),
-                ("host", "mem_percent", "host", 50.0),
+                ("host", "mem_percent", "host", 95.0),
                 ("container", "cpu_cores", "api · f9ff31", 0.3),
                 ("container", "cpu_percent", "api · f9ff31", 3.0),
                 ("container", "mem_bytes", "api · f9ff31", 4e8),
-                ("vllm", "up", "local/qwen3.5-122b", 1.0),
-                ("vllm", "waiting", "local/qwen3.5-122b", 6.0),
-                ("vllm", "ttft_p95", "local/qwen3.5-122b", 2.0 + i),
                 ("app", "streams", "api · f9ff31", float(i)),
                 ("model", "calls", "local/qwen3.5-122b", 5.0),
                 ("model", "errors", "local/qwen3.5-122b", 0.0),
@@ -486,23 +368,22 @@ async def test_the_overview_reads_back_verdicts_tables_and_charts(db):
 
     out = await perf_router.overview(_admin(), db, range="1h")
     assert out["status"] == "critical"
-    assert out["verdicts"][0]["code"] == "gpu_saturated"
+    assert out["verdicts"][0]["code"] == "host_memory"
     assert out["host"]["cpuPercent"] == 51.0 and out["host"]["cpuPeak"] == 51.0
     assert out["components"][0]["name"] == "api · f9ff31"
     assert out["components"][0]["memPeak"] == 4e8
     model = out["models"][0]
     assert model["model"] == "local/qwen3.5-122b" and model["calls"] == 60 and model["errors"] == 0
-    assert out["vllm"][0]["waitingPeak"] == 6.0 and out["vllm"][0]["up"]
     assert out["replicas"][0]["streams"] == 11
     assert {r["stage"] for r in out["pipeline"]} == {"outline", "write"}
     overlay = out["charts"][0]
     assert overlay["key"] == "sessions_latency"
     assert {s["axis"] for s in overlay["series"]} == {"left", "right"}
 
-    found = await perf_router.series(_admin(), db, range="1h", names="waiting", source="vllm")
+    found = await perf_router.series(_admin(), db, range="1h", names="calls", source="model")
     assert found["series"][0]["subject"] == "local/qwen3.5-122b"
     text = await perf_router.export(_admin(), db)
-    assert 'kloudchat_perf_vllm_waiting{subject="local/qwen3.5-122b"} 6' in text
+    assert 'kloudchat_perf_model_calls{subject="local/qwen3.5-122b"} 5' in text
 
 
 async def test_old_minutes_fold_into_ten_minute_rows_with_counts_summed(db):

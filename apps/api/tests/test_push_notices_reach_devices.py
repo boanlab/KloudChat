@@ -436,7 +436,7 @@ def test_a_notice_follows_the_language_the_person_chose():
     english = User(id="e", email="e@example.test", name="e", password_hash="x",
                    preferences={"ui_language": "en"})
     out = push.Notice.payload(notice, english)
-    assert out["title"] == "Your report is ready" and out["body"] == "Check it in KloudChat"
+    assert out["title"] == "Your report is ready" and out["body"] == "Open KloudChat to view it"
     # a conversation's own title is never translated
     named = push.Notice(event="job_done", title="보고서가 완성됐습니다", label="내 보고서")
     assert push.Notice.payload(named, english)["body"] == "내 보고서"

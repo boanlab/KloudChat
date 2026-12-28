@@ -405,7 +405,7 @@ def main(argv: list[str]) -> int:
     try:
         args = json.loads(argv[1]) if len(argv) > 1 else {}
     except json.JSONDecodeError as exc:
-        print(json.dumps({"error": f"JSON 인자를 읽지 못했습니다: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     if not isinstance(args, dict) or not str(args.get("text") or "").strip():
         print(json.dumps({"error": "text(초안)가 필요합니다."}, ensure_ascii=False))

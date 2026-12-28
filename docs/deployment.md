@@ -23,9 +23,9 @@ directories:
 | Container | Port | Holds |
 | --- | --- | --- |
 | `kloudchat-web` | 5173 → 80 | Static bundle, nginx proxying `/api` and `/llm` |
-| `api` (`KCHAT_API_REPLICAS`, default 1) | internal only | All application logic; **the only process with the LiteLLM master key** |
+| `api` (`KCHAT_API_REPLICAS`, default 1) | internal only | All application logic; **the only process with the KloudLLM app key** |
 | `kloudchat-db` | 5433 → 5432 | Postgres 16 |
-| `kloudchat-print` | internal | Headless Chromium, HTML to PDF; reachable from the API only |
+| `kloudchat-print` | internal | Headless Chromium and LibreOffice: HTML to PDF, slide pictures; reachable from the API only |
 | `kloudchat-media` | internal | Stock ffmpeg/ffprobe for audio/video understanding; reachable from the API only, reads uploads read-only |
 | `kloudchat-init` | — | One-shot: hands the data directories to uid 1000 |
 | `kloudchat-migrate` | — | One-shot: `alembic upgrade head` before any `api` replica starts |
@@ -50,20 +50,22 @@ it creates `files` and `uv-cache` and hands them over — without it, uploads
 fail with "permission denied" on a first boot only. It and `kloudchat-migrate`
 show up as `Exited (0)` in `docker compose ps -a`, which is the expected state.
 
-Models and tools are **not** part of this deployment. They live in
-[`KloudChat-LLM`](https://github.com/boanlab/KloudChat-LLM) and are
-reached over one gateway URL. If that backend is unavailable, sign-in, history,
-workspace and settings continue to work; model calls and tools fail with an
-explicit "not connected".
+Models are **not** part of this deployment. They live in
+[`KloudLLM`](https://github.com/boanlab/KloudLLM) and are reached over one
+gateway URL with an app key. The tools (search, fetch, code execution,
+research, retrieval, OCR) are the optional `tools` profile of this repository,
+reached over a second gateway URL — see [tools.md](tools.md). If either is
+unavailable, sign-in, history, workspace and settings continue to work; model
+calls and tools fail with an explicit "not connected".
 
 ## Prerequisites
 
 - Docker Engine 24+ with Compose v2
-- ~2 GB disk for images, plus whatever generated media will need — a single
-  video clip is tens of megabytes
+- ~5 GB disk for images (the tools profile needs about 35 GB more), plus whatever uploads and generated media will need — an
+  uploaded video can be hundreds of megabytes
 - A TLS terminator in front (see below)
-- Network reachability from the `api` containers to the backend gateway. The browser
-  needs no route to it at all.
+- Network reachability from the `api` containers to the KloudLLM gateway and the
+  tools gateway. The browser needs no route to either.
 
 ## Install
 
@@ -72,19 +74,25 @@ git clone https://github.com/boanlab/KloudChat.git
 cd KloudChat
 
 cp .env.example .env
+
+# a random value for each secret: signing key, key that seals stored secrets, database, tools gateway
+for name in KCHAT_JWT_SECRET KCHAT_SECRET_KEY KCHAT_DB_PASSWORD TOOLS_GATEWAY_KEY; do
+  sed -i "s/^$name=.*/$name=$(openssl rand -hex 32)/" .env
+done
 ```
 
-Edit `.env`. At minimum:
+Compose does not run commands inside `.env`: a value written as `$(openssl …)` there is that
+literal text, and the API refuses to start on it.
+
+Then edit `.env`. At minimum:
 
 ```bash
-KCHAT_JWT_SECRET=$(openssl rand -hex 32)   # generate, never reuse the example
-KCHAT_SECRET_KEY=$(openssl rand -hex 32)   # seals stored secrets; a second key, not the same one
 KCHAT_COOKIE_SECURE=true                   # you are behind TLS
 KCHAT_ENV=prod                             # the default, dev, serves the interactive API docs at /docs
 KCHAT_CORS_ORIGINS=["https://kchat.example.com"]
-KCHAT_DB_PASSWORD=<something long>
-BACKEND_BASE_URL=http://<llm-host-ip>:8080        # the KloudChat-LLM gateway
-KCHAT_TOOLS_GATEWAY_KEY=<TOOLS_GATEWAY_KEY of KloudChat-LLM>   # /tools/* refuse requests without it
+KLOUDLLM_BASE_URL=http://<llm-host-ip>:8080      # the KloudLLM gateway
+KLOUDLLM_APP_KEY=<key from KloudLLM: ./scripts/manage.sh app create --name kloudchat --admin>   # never the master key
+TOOLS_BASE_URL=http://tools-gateway:8080          # the tools profile, if you run it
 ```
 
 `KCHAT_DB_PASSWORD` is read when Postgres first initialises `./data/postgres`;
@@ -122,11 +130,12 @@ administrator) or by setting `KCHAT_ADMIN_EMAIL` and `KCHAT_ADMIN_PASSWORD`
 before the first start. Those two apply **only** when the database has no
 accounts, so they cannot be used to reset a forgotten password later.
 
-Finish in the UI, from the account menu's **System** (시스템) screen: paste the gateway
-address under **Features › Integrations**, the LiteLLM master key under **Proxy**,
-and use each field's connection test. Then check **Model** (which model does
-which job) and **Routing** (the outline model and Auto) against the models the
-gateway actually serves.
+Finish in the UI, from the account menu's **System settings** (시스템 설정): the
+KloudLLM gateway address and app key under **Proxy**, the tools gateway address
+under **Features › Integrations › Tools gateway**, and use each field's
+connection test. Then check **Model** (each surface's default) and **Routing**
+(Super Agent's classifier and model table) against the models the gateway
+actually serves.
 
 ## TLS and reverse proxy
 
@@ -166,8 +175,7 @@ server {
   ssl_certificate_key /etc/letsencrypt/live/kchat.example.com/privkey.pem;
 
   # Generated media is fetched with the access token in the query string
-  # (see docs/architecture.md §3), so this vhost logs paths rather than
-  # full request lines.
+  # (see SECURITY.md), so this vhost logs paths rather than full request lines.
   access_log /var/log/nginx/kchat.log KloudChat;
 
   location / {
@@ -202,13 +210,12 @@ Also make sure that:
 
 - **LiteLLM is not publicly reachable.** KloudChat's `/llm` route is the intended
   path to it, authenticated with per-user API keys.
-- **Postgres is not published** beyond the compose network in production.
-  Remove the `ports:` mapping on `db` if the host is exposed.
+- **Postgres stays on loopback.** Compose publishes it on `127.0.0.1:5433` for `psql` and
+  backups on the host; `KCHAT_DB_BIND` widens that, so leave it unset.
 
 ## Video understanding
 
-The `media` service runs ffmpeg for the API's video jobs (architecture: *Understanding videos
-and recordings*). It needs nothing beyond `docker compose up -d`; what to know when deploying:
+The `media` service runs ffmpeg for the API's video jobs ([apps/media](../apps/media/README.md)). It needs nothing beyond `docker compose up -d`; what to know when deploying:
 
 - **Licence.** ffmpeg is LGPL/GPL. The image installs Debian's unmodified `ffmpeg` package and
   runs it as a separate program; no KloudChat code links or ships it (see `NOTICE`). Do not
@@ -216,8 +223,9 @@ and recordings*). It needs nothing beyond `docker compose up -d`; what to know w
 - **Isolation.** It joins only the `media` network (`internal: true`: no route out), mounts
   `./data/files` read-only, holds no secrets, and runs with a read-only root and `/tmp` in
   memory. Compose caps it at `KCHAT_MEDIA_CPUS` (4) and `KCHAT_MEDIA_MEMORY` (2 GB).
-- **Models.** Speech goes to the Whisper behind `/tools/stt`, pictures to the strict-local
-  vision model chosen under System › Features › Text from scans (OCR). Without a vision model
+- **Models.** Speech goes to KloudLLM's `/v1/audio/transcriptions` (`local/whisper-large-v3`),
+  pictures to the strict-local vision model chosen under **System settings › Features › Text
+  from scans (OCR)**. Without a vision model
   videos are read for their speech only; without the worker (`KCHAT_MEDIA_URL=`) audio and
   video are transcribed whole at upload (up to Whisper's 25 MB), with no frames.
 - **Size and proxies.** Audio and video go up in 8 MB pieces (`KCHAT_UPLOAD_PIECE_MB`) to
@@ -298,7 +306,7 @@ docker compose up -d
 `.env` is not in a backup by design. Keep `KCHAT_JWT_SECRET` and
 `KCHAT_SECRET_KEY` in your secret store — restoring a database with a different
 signing key invalidates every issued access token, and with a different
-`KCHAT_SECRET_KEY` makes every stored secret (the master key, users' model keys,
+`KCHAT_SECRET_KEY` makes every stored secret (the KloudLLM app key, users' model keys,
 connector credentials) unreadable.
 
 ## Upgrades
@@ -316,6 +324,14 @@ Migrations run automatically in the one-shot `migrate` container
 first — Alembic has no down-migration guarantee here.
 
 Rolling back means restoring the dump, not running a downgrade.
+
+A `strict-local/<id>` name saved by an earlier version becomes `local/<id>`.
+Conversations that used one stay internal-only (「내부 전용」). Agents, defaults
+and preferences keep the model but not the restriction: when that model is full
+and has an outside twin, a turn whose content may leave can be answered outside.
+To keep a conversation inside, turn on 「내부 전용」 in it; to keep every turn of
+a surface inside, start it with 「Super Agent (내부 전용)」 in
+**시스템 설정 › 모델**.
 
 ### Restarting the API without cutting answers
 
@@ -388,13 +404,12 @@ docker compose ps
 Non-destructive integration checks against a live stack:
 
 ```bash
-API=http://localhost:5173/api bash scripts/smoke-test.sh
+API=https://<service-address>/api bash scripts/smoke-test.sh
 ```
 
-The scripts default to `http://localhost:8100/api`, which the stock compose file
-does not publish, so point `API` at the web container (or to
-your TLS host name). Each run creates its own accounts, exercises auth, approval, rotation and
-suspension, then deletes what it created. It does not touch existing users or
+Without `API` the scripts call `http://localhost:5173/api`, the web container. Each run creates its own accounts, exercises auth, approval, rotation and
+suspension, then deletes what it created. The policy check changes the prohibited-topic
+settings for a few seconds and puts them back. It does not touch existing users or
 conversations. Administrator credentials come from `.env`
 (`KCHAT_ADMIN_EMAIL` / `KCHAT_ADMIN_PASSWORD`, or `ADMIN_EMAIL` / `ADMIN_PASS`
 if the account differs); exporting `ADMIN_EMAIL` and `ADMIN_PASS` overrides

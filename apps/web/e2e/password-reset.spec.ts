@@ -83,7 +83,7 @@ test('메일 설정이 켜지면 로그인 화면에서 비밀번호를 재설�
   await page.getByLabel('이메일').fill(ACCOUNT.email)
   await page.getByRole('button', { name: '재설정 링크 받기' }).click()
   // Reveals nothing about whether the address is registered.
-  await expect(page.getByText(/가입된 계정이 있다면/)).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/가입된 계정이 있으면/)).toBeVisible({ timeout: 20_000 })
 
   const readToken = async (): Promise<string | null> => {
     const inbox = await (await fetch(`${MAILPIT}/api/v1/messages?limit=20`)).json()
@@ -104,7 +104,7 @@ test('메일 설정이 켜지면 로그인 화면에서 비밀번호를 재설�
   await page.goto(`/?token=${token}`)
   await expect(page.getByRole('heading', { name: '새 비밀번호 설정' })).toBeVisible()
   await page.getByLabel('새 비밀번호').fill(fresh)
-  await page.getByRole('button', { name: '비밀번호 바꾸기' }).click()
+  await page.getByRole('button', { name: '비밀번호 변경' }).click()
 
   // Signed in on the spot.
   await expect(page.getByRole('link', { name: '아티팩트' })).toBeVisible({ timeout: 30_000 })
@@ -149,5 +149,5 @@ test('메일 설정을 지우면 재설정 링크가 사라진다', async ({ pag
   await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }))
   await page.goto('/')
   await expect(page.getByRole('button', { name: '비밀번호를 잊으셨나요?' })).toHaveCount(0)
-  await expect(page.getByText('비밀번호를 잊었다면 관리자에게 문의하세요.')).toBeVisible()
+  await expect(page.getByText('비밀번호를 잊은 경우 관리자에게 문의하세요.')).toBeVisible()
 })

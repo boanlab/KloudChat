@@ -1,0 +1,419 @@
+# KloudChat tools: web search, document fetch, code execution, deep research,
+# retrieval index and OCR, behind one gateway (tools/gateway/Caddyfile). Every
+# service is in the `tools` profile, so nothing here starts unless asked for.
+#
+#   Same host as KloudChat:
+#     docker compose -f docker-compose.yml -f docker-compose.tools.yml --profile tools up -d
+#     → the API reaches the gateway at http://tools-gateway:8080 (TOOLS_BASE_URL)
+#   Another host (this file alone, with its own .env):
+#     docker compose -f docker-compose.tools.yml --profile tools up -d
+#     → the API reaches it at http://<tools-host>:${TOOLS_GATEWAY_PORT:-8090}
+#
+# Models (chat, embeddings, rerank, speech, pictures) are KloudLLM's: the tools
+# that need one call KLOUDLLM_BASE_URL with KLOUDLLM_SERVICE_KEY, an application
+# key from KloudLLM's `manage.sh app create`. Variables: tools/.env.example;
+# guide: docs/tools.md.
+#
+# Same project name as docker-compose.yml: merged, the two files are one project
+# and the gateway joins KloudChat's default network.
+name: kloudchat
+
+# Container logs rotated per service; the host's daemon settings do not matter
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 50m
+    max-file: "5"
+
+services:
+  # ── gateway ─────────────────────────────────────────────────────────
+  tools-gateway:
+    container_name: kloudchat-tools-gateway
+    logging: *logging
+    image: caddy:2-alpine
+    profiles: [tools]
+    restart: always
+    ports:
+      - "${TOOLS_GATEWAY_PORT:-8090}:8080"
+    volumes:
+      - ./tools/gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+    environment:
+      # Injected into upstream requests; never reach clients
+      SCRAPER_API_KEY: ${SCRAPER_API_KEY:?the document fetch shim key is required}
+      CODE_INTERPRETER_API_KEY: ${CODE_INTERPRETER_API_KEY:?the code execution API key is required}
+      # Required from clients on /tools/* as X-Tools-Key; unset or empty refuses to start
+      TOOLS_GATEWAY_KEY: ${TOOLS_GATEWAY_KEY:?the tools gateway key is required (openssl rand -hex 32)}
+    healthcheck:
+      test: [CMD, wget, -qO-, 'http://localhost:8080/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    # default: KloudChat's network when merged (the API calls http://tools-gateway:8080)
+    networks: [default, tools, tools-fetch, tools-exec]
+
+  # ── web search ──────────────────────────────────────────────────────
+  valkey:
+    container_name: kloudchat-valkey
+    logging: *logging
+    image: valkey/valkey:8-alpine
+    profiles: [tools]
+    restart: always
+    # SearXNG shared state; ephemeral
+    command: [valkey-server, --save, '', --appendonly, 'no']
+    tmpfs: [/data]
+    networks: [searxng-data]
+
+  searxng:
+    container_name: kloudchat-searxng
+    logging: *logging
+    image: searxng/searxng:2026.4.24-a7ac696b4
+    profiles: [tools]
+    restart: always
+    depends_on: [valkey]
+    environment:
+      GRANIAN_WORKERS: '4'
+    # settings.yml is written by tools/scripts/gen-searxng-config.sh (secret filled in)
+    volumes:
+      - ./tools/searxng:/etc/searxng:ro
+    tmpfs: [/var/cache/searxng]
+    networks: [tools, searxng-data]
+
+  # In front of SearXNG: result cache, coalesced duplicate searches, in-flight
+  # cap; the engines ban on burst from one address
+  search-shim:
+    container_name: kloudchat-search-shim
+    logging: *logging
+    image: ${KLOUDCHAT_IMAGE_NS:-boanlab}/kloudchat-search-shim:${KLOUDCHAT_IMAGE_TAG:-latest}
+    build:
+      context: ./tools/search-shim
+    profiles: [tools]
+    restart: always
+    depends_on: [searxng]
+    environment:
+      SEARXNG_URL: http://searxng:8080
+      # Concurrent SearXNG searches; the rest wait QUEUE_TIMEOUT_MS, then are
+      # refused. A result is reused for CACHE_TTL_S, and up to STALE_TTL_S while
+      # SearXNG cannot answer.
+      MAX_CONCURRENT_SEARCHES: '12'
+      QUEUE_TIMEOUT_MS: '10000'
+      CACHE_TTL_S: '900'
+      STALE_TTL_S: '21600'
+      # Forced on every search, whatever the caller sent (2 = strict)
+      SAFESEARCH: '2'
+      LOG_LEVEL: INFO
+    healthcheck:
+      test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks: [tools]
+
+  # ── document fetch ──────────────────────────────────────────────────
+  crawl4ai-shim:
+    container_name: kloudchat-crawl4ai-shim
+    logging: *logging
+    image: ${KLOUDCHAT_IMAGE_NS:-boanlab}/kloudchat-crawl4ai-shim:${KLOUDCHAT_IMAGE_TAG:-latest}
+    build:
+      context: ./tools/crawl4ai-shim
+    profiles: [tools]
+    restart: always
+    init: true
+    environment:
+      SCRAPER_API_KEY: ${SCRAPER_API_KEY:?}
+      DEFAULT_TIMEOUT_MS: '30000'
+      # Pages rendering at once in the one Chromium; the rest wait
+      # QUEUE_TIMEOUT_MS, then are refused. A good scrape is reused for CACHE_TTL_S.
+      MAX_CONCURRENT_PAGES: '8'
+      QUEUE_TIMEOUT_MS: '15000'
+      CACHE_TTL_S: '900'
+      # Ceiling on a caller's timeout, and the largest scrape the cache keeps
+      MAX_TIMEOUT_MS: '60000'
+      CACHE_MAX_ENTRY_BYTES: '2097152'
+      LOG_LEVEL: INFO
+    # /health is 503 once the browser cannot render; a shim whose restarts do
+    # not help exits, and restart: always starts it again
+    healthcheck:
+      test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    # One Chromium with MAX_CONCURRENT_PAGES pages, plus the page cache
+    mem_limit: 4g
+    pids_limit: 4096
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Shared with the gateway alone: page scripts reach no other service
+    networks: [tools-fetch]
+
+  # ── code execution ──────────────────────────────────────────────────
+  code-interpreter-redis:
+    container_name: kloudchat-ci-redis
+    logging: *logging
+    image: redis:7.4.8-alpine
+    profiles: [tools]
+    restart: always
+    command: [redis-server, --appendonly, 'yes', --appendfsync, everysec, --maxmemory, 256mb, --maxmemory-policy, allkeys-lru]
+    volumes:
+      - ./data/tools/code-interpreter/redis:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks: [code-interpreter-data]
+
+  code-interpreter-minio:
+    container_name: kloudchat-ci-minio
+    logging: *logging
+    image: boanlab/minio:2025-09-07
+    profiles: [tools]
+    restart: always
+    command: [server, /data, --console-address, ':9001']
+    environment:
+      MINIO_ROOT_USER: ${CODE_INTERPRETER_MINIO_USER:-code-interpreter}
+      MINIO_ROOT_PASSWORD: ${CODE_INTERPRETER_MINIO_PASSWORD:?the code-interpreter MinIO password is required}
+    volumes:
+      - ./data/tools/code-interpreter/minio:/data
+    healthcheck:
+      test: [CMD, curl, -f, 'http://localhost:9000/minio/health/live']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      # first start formats the volume; too short and `up` gives up on every service
+      start_period: 90s
+    networks: [code-interpreter-data]
+
+  code-interpreter-minio-init:
+    container_name: kloudchat-ci-minio-init
+    logging: *logging
+    image: boanlab/mc:2025-08-13
+    profiles: [tools]
+    restart: 'no'
+    depends_on:
+      code-interpreter-minio:
+        condition: service_healthy
+    environment:
+      CODE_INTERPRETER_MINIO_USER: ${CODE_INTERPRETER_MINIO_USER:-code-interpreter}
+      CODE_INTERPRETER_MINIO_PASSWORD: ${CODE_INTERPRETER_MINIO_PASSWORD:?}
+      CODE_INTERPRETER_MINIO_BUCKET: ${CODE_INTERPRETER_MINIO_BUCKET:-code-interpreter}
+    entrypoint:
+      - /bin/sh
+      - -c
+      # Any failed step fails the init, and code-interpreter waits on it
+      - >
+        set -e;
+        mc alias set myminio http://code-interpreter-minio:9000
+        $${CODE_INTERPRETER_MINIO_USER} $${CODE_INTERPRETER_MINIO_PASSWORD};
+        mc mb --ignore-existing myminio/$${CODE_INTERPRETER_MINIO_BUCKET};
+        mc ls myminio/$${CODE_INTERPRETER_MINIO_BUCKET} >/dev/null
+    networks: [code-interpreter-data]
+
+  code-interpreter:
+    container_name: kloudchat-code-interpreter
+    logging: *logging
+    image: ${KLOUDCHAT_IMAGE_NS:-boanlab}/kloudchat-code-interpreter:${KLOUDCHAT_IMAGE_TAG:-latest}
+    build:
+      context: ./tools/code-interpreter
+    profiles: [tools]
+    restart: always
+    depends_on:
+      code-interpreter-redis:
+        condition: service_healthy
+      code-interpreter-minio-init:
+        condition: service_completed_successfully
+    # cgroup-init (tools/code-interpreter/bin) enables per-sandbox cgroups before the service starts
+    command: [cgroup-init, sh, -c, 'mkdir -p /app/ssl && python3 -m src.main']
+    environment:
+      API_KEY: ${CODE_INTERPRETER_API_KEY:?the code execution API key is required}
+      MAX_EXECUTION_TIME: '30'
+      # Per-sandbox cgroup memory.max (no swap), enforced by nsjail-memcg; a warm
+      # pandas/numpy REPL takes ~260 MB of it. Over it the sandbox is killed
+      MAX_MEMORY_MB: '1024'
+      # Per sandbox: processes (fork bombs), and CPU ms per second (1000 = one core)
+      MAX_SANDBOX_PIDS: '256'
+      MAX_SANDBOX_CPU_MS: '1000'
+      NSJAIL_BINARY: /usr/local/bin/nsjail-memcg
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      SANDBOX_POOL_PARALLEL_BATCH: '1'
+      REPL_WARMUP_TIMEOUT_SECONDS: '60'
+      REDIS_HOST: code-interpreter-redis
+      REDIS_PORT: '6379'
+      S3_ENDPOINT: code-interpreter-minio:9000
+      S3_ACCESS_KEY: ${CODE_INTERPRETER_MINIO_USER:-code-interpreter}
+      S3_SECRET_KEY: ${CODE_INTERPRETER_MINIO_PASSWORD:?}
+      S3_BUCKET: ${CODE_INTERPRETER_MINIO_BUCKET:-code-interpreter}
+      S3_REGION: us-east-1
+      S3_SECURE: 'false'
+    # Sandbox for user code; the only service with these privileges
+    cap_add: [SYS_ADMIN]
+    security_opt:
+      - apparmor:unconfined
+      - seccomp:unconfined
+    # Whole container: API (~100-300 MB), 2 warm REPLs (~260 MB each), a few
+    # sandboxes at MAX_MEMORY_MB; no swap
+    mem_limit: ${CODE_INTERPRETER_MEM_LIMIT:-4g}
+    memswap_limit: ${CODE_INTERPRETER_MEM_LIMIT:-4g}
+    # Whole container: processes and cores across every sandbox
+    pids_limit: 2048
+    cpus: ${CODE_INTERPRETER_CPUS:-4}
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fs http://localhost:8000/health || exit 1']
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+    # Shared with the gateway alone, as the fetch shim: sandboxed code runs here
+    networks: [tools-exec, code-interpreter-data]
+
+  # ── deep research ───────────────────────────────────────────────────
+  # MCP streamable-http; its model through KloudLLM
+  deep-research:
+    container_name: kloudchat-deep-research
+    logging: *logging
+    image: ${KLOUDCHAT_IMAGE_NS:-boanlab}/kloudchat-deep-research:${KLOUDCHAT_IMAGE_TAG:-latest}
+    build:
+      context: ./tools/deep-research
+    profiles: [tools]
+    restart: always
+    depends_on: [search-shim]
+    environment:
+      LDR_SEARCH_TOOL: searxng
+      # Through the search shim, so its cache and cap cover research too
+      LDR_SEARCH_ENGINE_WEB_SEARXNG_DEFAULT_PARAMS_INSTANCE_URL: http://search-shim:8080
+      LDR_SEARCH_ITERATIONS: '2'
+      LDR_SEARCH_QUESTIONS_PER_ITERATION: '1'
+      LDR_LLM_PROVIDER: openai_endpoint
+      LDR_LLM_OPENAI_ENDPOINT_URL: ${KLOUDLLM_BASE_URL:-}/v1
+      LDR_LLM_OPENAI_ENDPOINT_API_KEY: ${KLOUDLLM_SERVICE_KEY:-}
+      # A model id runs as local/<id>; a name with a slash is used as written
+      LDR_LLM_MODEL: ${DEEP_RESEARCH_MODEL:-qwen3.8-27b}
+    command:
+      - sh
+      - -c
+      - |
+        case "$$LDR_LLM_MODEL" in */*) ;; *) LDR_LLM_MODEL="local/$$LDR_LLM_MODEL"; export LDR_LLM_MODEL ;; esac
+        exec mcp-proxy --pass-environment --port=8081 --host=0.0.0.0 --transport=streamablehttp ldr-mcp
+    # KLOUDLLM_BASE_URL may name the host itself
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    mem_limit: 2g
+    # An MCP initialize answered by the research server behind mcp-proxy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import json,urllib.request; r=urllib.request.Request('http://localhost:8081/mcp', data=json.dumps({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'healthcheck','version':'1'}}}).encode(), headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'}); urllib.request.urlopen(r, timeout=8)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # its imports alone take minutes on a busy host
+      start_period: 180s
+    networks: [tools]
+
+  # ── retrieval index ─────────────────────────────────────────────────
+  # Vectors for RAG; derived data, rebuildable
+  index-db:
+    container_name: kloudchat-index-db
+    logging: *logging
+    image: pgvector/pgvector:pg16
+    profiles: [tools]
+    restart: always
+    environment:
+      POSTGRES_USER: ${INDEX_DB_USER:-index}
+      POSTGRES_PASSWORD: ${INDEX_DB_PASSWORD:?the retrieval index database password is required}
+      POSTGRES_DB: index
+    volumes:
+      - ./data/tools/index/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${INDEX_DB_USER:-index} -d index"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks: [index-data]
+
+  index-shim:
+    container_name: kloudchat-index-shim
+    logging: *logging
+    image: ${KLOUDCHAT_IMAGE_NS:-boanlab}/kloudchat-index-shim:${KLOUDCHAT_IMAGE_TAG:-latest}
+    build:
+      context: ./tools/index-shim
+    profiles: [tools]
+    restart: always
+    depends_on:
+      index-db:
+        condition: service_healthy
+    environment:
+      INDEX_DATABASE_URL: postgresql://${INDEX_DB_USER:-index}:${INDEX_DB_PASSWORD}@index-db:5432/index
+      # KloudLLM gateway root (<url>/v1/embeddings, <url>/v1/rerank); unset: no
+      # embeddings, and KloudChat falls back to lexical search
+      KLOUDLLM_BASE_URL: ${KLOUDLLM_BASE_URL:-}
+      KLOUDLLM_SERVICE_KEY: ${KLOUDLLM_SERVICE_KEY:-}
+      EMBED_MODELS: ${INDEX_EMBED_MODELS:-local/bge-m3}
+      # Second retrieval stage; empty skips it
+      RERANK_MODEL: ${INDEX_RERANK_MODEL-local/bge-reranker-v2-m3}
+      RERANK_CANDIDATES: ${INDEX_RERANK_CANDIDATES:-5}
+      RERANK_MIN_SCORE: ${INDEX_RERANK_MIN_SCORE:-0.1}
+      RERANK_RECALL_DISTANCE: ${INDEX_RERANK_RECALL_DISTANCE:-0.85}
+      LOG_LEVEL: INFO
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    mem_limit: 2g
+    healthcheck:
+      # "ok" = database answers; embeddings reported separately
+      test: ["CMD", "python3", "-c", "import json,urllib.request; d=json.load(urllib.request.urlopen('http://localhost:8080/health')); raise SystemExit(0 if d.get('status')=='ok' else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks: [tools, index-data]
+
+  # ── text from scanned pages ─────────────────────────────────────────
+  # PaddleOCR PP-OCRv5 (Korean) on CPU; models baked into the image, no egress
+  ocr-shim:
+    container_name: kloudchat-ocr-shim
+    logging: *logging
+    image: ${KLOUDCHAT_IMAGE_NS:-boanlab}/kloudchat-ocr-shim:${KLOUDCHAT_IMAGE_TAG:-latest}
+    build:
+      context: ./tools/ocr-shim
+    profiles: [tools]
+    restart: always
+    environment:
+      OCR_CONCURRENCY: ${OCR_CONCURRENCY:-1}
+      OCR_THREADS: ${OCR_THREADS:-4}
+      OCR_MAX_BODY_MB: ${OCR_MAX_BODY_MB:-64}
+      OCR_DPI: ${OCR_DPI:-200}
+      LOG_LEVEL: INFO
+    # Pages are recognised on these cores; chat and the GPUs are not touched
+    cpus: ${OCR_CPUS:-4}
+    mem_limit: ${OCR_MEM_LIMIT:-3g}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import json,urllib.request; d=json.load(urllib.request.urlopen('http://localhost:8080/health')); raise SystemExit(0 if d.get('status')=='ok' else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks: [tools]
+
+networks:
+  # KloudChat's own network when merged with docker-compose.yml; alone, this
+  # project's. Only the gateway joins it.
+  default:
+  # Service plane behind the gateway
+  tools:
+    driver: bridge
+  # Gateway and the document fetch shim only; the shim's browser runs untrusted pages
+  tools-fetch:
+    driver: bridge
+  # Gateway and the code sandbox only
+  tools-exec:
+    driver: bridge
+  # Backing stores, reachable only by their owning service; no outbound traffic
+  searxng-data:
+    driver: bridge
+    internal: true
+  index-data:
+    driver: bridge
+    internal: true
+  code-interpreter-data:
+    driver: bridge
+    internal: true

@@ -65,7 +65,6 @@ test('홈 화면에서 고른 추론은 새 대화가 가져가고 첫 질문과
 test('추론을 조절할 수 없는 모델은 칩을 끄고 이유를 보여 준다', async ({ page }) => {
   const catalogue = [
     model('local/flash', 'Mock · Flash', 'hybrid', 0, true),
-    model('strict-local/flash', 'Mock · Strict Flash', 'self_hosted', 0, true),
     model('external/plain', 'Mock · Plain', 'external', 10, false),
   ]
   const state = await mockApp(page, 'manual', undefined, undefined, { catalogue })
@@ -80,7 +79,7 @@ test('추론을 조절할 수 없는 모델은 칩을 끄고 이유를 보여 �
   await expect(chip(page)).toHaveAttribute('aria-disabled', 'true')
   await chip(page).focus()
   await expect(page.getByTestId('reasoning-chip-tip')).toBeVisible()
-  await expect(page.getByTestId('reasoning-chip-tip')).toHaveText(/추론 강도를 바꿀 수 없습니다/)
+  await expect(page.getByTestId('reasoning-chip-tip')).toHaveText(/추론 강도를 변경할 수 없습니다/)
   // pressing it opens nothing: there is no choice to make
   await chip(page).click({ force: true })
   await expect(page.getByRole('menuitemcheckbox', { name: '깊게' })).toHaveCount(0)

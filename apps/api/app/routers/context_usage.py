@@ -85,10 +85,12 @@ def _last_turn(history: list[Message]) -> LastTurn | None:
 
 
 async def _model_for(db, user, session: ChatSession | None, query: ContextQuery, kind: str):
-    """`(model, routed, basis)`: the turn's own precedence (picked, conversation, agent,
-    default); under Auto the model the router last answered with, else its default."""
+    """`(model, routed, basis)`: picked > conversation > agent > default; under Auto the model
+    last routed to, else its default."""
     catalogue = await turn.model_service.list_models_for_egress()
     models = catalogue["models"]
+    if session is not None and session.local_only:
+        models = turn.model_service.local_only_models(models)
     usable = turn._allowed_models(user, models, kind=kind)
     routed = bool(session is not None and session.routing_mode in turn._AUTO_MODES)
     basis: Literal["last", "default"] | None = None

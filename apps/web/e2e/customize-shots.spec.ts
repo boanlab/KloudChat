@@ -57,9 +57,9 @@ test('screens', async ({ page }, testInfo) => {
   await shot('agent-create-closed', true)
   for (const summary of await page.getByTestId('agent-advanced').locator('summary').all()) await summary.click()
   await shot('agent-create-open', true)
-  await page.getByRole('button', { name: '직접 고르기' }).first().click()
-  await page.getByRole('button', { name: '도구 고르기' }).click()
-  await page.getByRole('dialog', { name: '도구 고르기' }).scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: '직접 설정' }).first().click()
+  await page.getByRole('button', { name: '도구 선택' }).click()
+  await page.getByRole('dialog', { name: '도구 선택' }).scrollIntoViewIfNeeded()
   await shot('tool-picker')
 
   await page.goto(`/customize/agents/${myAgents[0].id}`)
@@ -72,7 +72,7 @@ test('screens', async ({ page }, testInfo) => {
   await page.goto('/customize')
   await expect(page.getByRole('heading', { level: 1, name: '사용자 지정' })).toBeVisible({ timeout: 15_000 })
   if (phone) {
-    await page.getByRole('button', { name: '사이드바 토글' }).click()
+    await page.getByRole('button', { name: '사이드바 열기·닫기' }).click()
     await page.waitForTimeout(400)
     await shot('sidebar')
   } else {

@@ -16,7 +16,7 @@ test('공유 링크를 누가 열었는지 남는다', async ({ page, context })
   await dialog.getByRole('button', { name: '링크 만들기' }).click()
   const url = await dialog.getByLabel('공유 링크').inputValue()
   expect(url).toContain('/share/')
-  await expect(dialog.getByText('아직 아무도 열지 않았습니다.')).toBeVisible({ timeout: 20_000 })
+  await expect(dialog.getByText('아직 열람한 사람이 없습니다.')).toBeVisible({ timeout: 20_000 })
 
   // A reader with no account.
   const anon = await context.browser()!.newContext()

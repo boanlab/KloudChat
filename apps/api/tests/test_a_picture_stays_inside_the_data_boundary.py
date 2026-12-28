@@ -22,14 +22,14 @@ OTHER_IMAGE = {
     "creditCost": 100,
 }
 STRICT_IMAGE = {
-    "id": "strict-local/z-image-turbo", "kinds": ["image"], "dataBoundary": "self_hosted",
+    "id": "local/z-image-turbo", "kinds": ["image"], "dataBoundary": "self_hosted",
     "strictLocal": True, "creditCost": 0,
 }
 EXTERNAL_CHAT = {
     "id": "vendor/big", "kinds": ["chat"], "dataBoundary": "external", "creditCost": 5,
 }
 STRICT_CHAT = {
-    "id": "strict-local/qwen", "kinds": ["chat"], "dataBoundary": "self_hosted",
+    "id": "local/qwen", "kinds": ["chat"], "dataBoundary": "self_hosted",
     "strictLocal": True, "creditCost": 0,
 }
 EVERYTHING = [EXTERNAL_IMAGE, OTHER_IMAGE, STRICT_IMAGE, EXTERNAL_CHAT, STRICT_CHAT]
@@ -60,6 +60,7 @@ def policy(monkeypatch):
 
     monkeypatch.setattr(sessions, "_require_egress_policy", current)
     monkeypatch.setattr(sessions, "_history", no_history)
+    monkeypatch.setattr(sessions, "_opened_files", no_history)
     return holder
 
 
@@ -202,7 +203,7 @@ async def test_a_project_picture_reaches_only_the_strict_local_model(
 
 
 QWEN_IMAGE = {
-    "id": "strict-local/qwen-image-2512", "kinds": ["image"], "dataBoundary": "self_hosted",
+    "id": "local/qwen-image-2512", "kinds": ["image"], "dataBoundary": "self_hosted",
     "strictLocal": True, "creditCost": 0,
 }
 
@@ -233,7 +234,7 @@ async def test_the_person_picks_which_strict_local_model_draws(policy) -> None:
     assert sessions._document_image_model(unset, catalogue, strict_local=True) is STRICT_IMAGE
     # A pick no longer served falls back to the default.
     gone = _user()
-    gone.preferences = {"strictImageModel": "strict-local/retired"}
+    gone.preferences = {"strictImageModel": "local/retired"}
     assert sessions._media_model(
         gone, models, kind="image", boundary=inside, asked=EXTERNAL_IMAGE["id"]
     ) is STRICT_IMAGE
@@ -253,6 +254,6 @@ def test_the_strict_local_picture_rule() -> None:
     both = [QWEN_IMAGE, STRICT_IMAGE]
     assert rule(both, QWEN_IMAGE["id"]) is QWEN_IMAGE
     assert rule(both, "") is STRICT_IMAGE
-    assert rule(both, "strict-local/retired") is STRICT_IMAGE
+    assert rule(both, "local/retired") is STRICT_IMAGE
     assert rule([QWEN_IMAGE], "") is QWEN_IMAGE
     assert rule([], STRICT_IMAGE["id"]) is None

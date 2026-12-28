@@ -82,7 +82,7 @@ function Evidence({ evidence }: { evidence: StageEvidence }) {
     <div className="space-y-2.5 text-sm">
       {evidence.computed && evidence.computed.length > 0 && (
         <div>
-          <p className="mb-1 font-medium text-muted">{t('정한 값')}</p>
+          <p className="mb-1 font-medium text-muted">{t('적용된 값')}</p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
             {evidence.computed.map((row, i) => (
               <div key={`${i}-${row.name}`} className="contents">
@@ -121,22 +121,22 @@ function Evidence({ evidence }: { evidence: StageEvidence }) {
               </span>
             ))}
             {before.length > 0 && after.length === 0 && (
-              <span className="text-xs text-success">{t('모두 고침')}</span>
+              <span className="text-xs text-success">{t('모두 해결됨')}</span>
             )}
           </div>
         </div>
       )}
       {evidence.changes && evidence.changes.length > 0 && (
         <div>
-          <p className="mb-1 font-medium text-muted">{t.n('바꾼 곳 {n}개', evidence.changes.length)}</p>
+          <p className="mb-1 font-medium text-muted">{t.n('변경된 부분 {n}개', evidence.changes.length)}</p>
           <ul className="space-y-1">
             {evidence.changes.map((change, i) => (
               <li key={i} className="rounded-control border border-line bg-panel px-2 py-1">
                 {change.heading && <span className="mr-1.5 text-xs text-faint">{change.heading}</span>}
-                <span className="sr-only">{t('바꾸기 전')}</span>
+                <span className="sr-only">{t('변경 전')}</span>
                 <del className="text-danger decoration-danger/60">{change.old}</del>
                 <span className="mx-1.5 text-faint" aria-hidden>→</span>
-                <span className="sr-only">{t('바꾼 뒤')}</span>
+                <span className="sr-only">{t('변경 후')}</span>
                 <ins className="text-success no-underline">{change.new}</ins>
               </li>
             ))}
@@ -203,8 +203,7 @@ function StageRow({
   const shown = evidence ? { ...stage, evidence } : stage
   // Read with the stored evidence once it is fetched: a check that left findings turns to 「!」.
   const tone = stageTone(shown)
-  // 「보기」 only where there is something to read: shown evidence, a recorded reason, or stored
-  // evidence the server says exists (`hasEvidence`; a record written before it, unknown, may).
+  // 「보기」 only with shown evidence, a recorded reason, or stored evidence not denied by `hasEvidence`.
   const viewable = hasEvidence(shown) || !!stage.reason || (!stage.evidence && !missing && stage.hasEvidence !== false)
   const toggle = async () => {
     const next = !open
@@ -227,7 +226,7 @@ function StageRow({
       await rerunStage(sessionId, runId, { name: stage.name, label: stage.label })
     } catch (err) {
       const code = err instanceof ApiError ? err.detail : ''
-      setError(t(RERUN_ERROR[code] ?? '다시 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.'))
+      setError(t(RERUN_ERROR[code] ?? '다시 만들지 못했습니다. 잠시 뒤 다시 시도하세요.'))
     }
   }
   // The server's reason is internal English: the row says it in Korean; the raw text is in 「보기」.
@@ -244,7 +243,7 @@ function StageRow({
           <p className={cn('flex min-w-0 flex-wrap items-baseline gap-x-1.5', compact ? 'text-sm' : 'text-base')}>
             <span className={cn('font-medium', tone === 'skipped' ? 'text-faint' : 'text-fg')}>{t(stageLabel(stage))}</span>
             {(stage.attempt ?? 1) > 1 && (
-              <span className="text-xs text-faint">{t('{n}번째').replace('{n}', String(stage.attempt))}</span>
+              <span className="text-xs text-faint">{t('{n}번째 시도').replace('{n}', String(stage.attempt))}</span>
             )}
             {line && (
               <span
@@ -288,15 +287,15 @@ function StageRow({
           >
             <MenuLabel>{t(stageLabel(stage))}</MenuLabel>
             <MenuItem icon={<RotateCcw size={13} />} onClick={() => setConfirming(true)}>
-              {t('이 단계부터 다시')}
+              {t('이 단계부터 다시 실행')}
             </MenuItem>
           </Dropdown>
         )}
       </div>
       {confirming && (
-        <div role="group" aria-label={t('이 단계부터 다시')} className="mt-1.5 ml-7 max-sm:ml-0 rounded-control border border-line bg-panel px-3 py-2 text-sm">
+        <div role="group" aria-label={t('이 단계부터 다시 실행')} className="mt-1.5 ml-7 max-sm:ml-0 rounded-control border border-line bg-panel px-3 py-2 text-sm">
           <p className="text-fg">
-            {t('「{stage}」 단계부터 다시 만듭니다. 그 뒤에 직접 고친 내용은 빠지고, 지금 판은 버전 기록에 남습니다.').replace('{stage}', t(stageLabel(stage)))}
+            {t('「{stage}」 단계부터 다시 만듭니다. 그 이후 직접 수정한 내용은 반영되지 않으며, 현재 버전은 버전 기록에 남습니다.').replace('{stage}', t(stageLabel(stage)))}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" variant="primary" autoFocus onClick={() => void rerun()}>
@@ -315,7 +314,7 @@ function StageRow({
           ) : evidence && hasEvidence(shown) ? (
             <Evidence evidence={evidence} />
           ) : !stage.reason ? (
-            <p className="text-sm text-faint">{t('이 단계는 따로 남긴 근거가 없습니다.')}</p>
+            <p className="text-sm text-faint">{t('이 단계에는 기록된 근거가 없습니다.')}</p>
           ) : null}
           {!loading && stage.reason && (
             <p className="mt-1.5 text-xs text-faint">
@@ -342,7 +341,7 @@ export function StageList({
   run: PipelineRun
   live: boolean
   compact?: boolean
-  /** The surface can rerun (report, slides): rows offer 「이 단계부터 다시」. */
+  /** The surface can rerun (report, slides): rows offer 「이 단계부터 다시 실행」. */
   rerunnable?: boolean
   /** The question card, shown under the waiting stage. */
   waitingSlot?: ReactNode

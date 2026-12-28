@@ -33,7 +33,7 @@ import {
   artifactsApi, downloadFile, errorMessage, filesApi, type OfficeKind,
 } from '@/lib/api'
 import { useIssues } from '@/lib/issues'
-import { FINDING_LABEL, isStrictAction, maskingCategories, requestProtection, searchCardOf } from '@/lib/privacy'
+import { answerBoundary, FINDING_LABEL, isStrictAction, maskingCategories, requestProtection, searchCardOf } from '@/lib/privacy'
 import { cn, fileSize, formatTokens, isMedia } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
 import type { CostRouting, LengthCheck, Message, ModelInfo, PrivacyRouting } from '@/types'
@@ -64,62 +64,62 @@ function costRouteDecisionLabel(
       return t('Auto · 품질 우선 · 상위 모델 선택')
     }
     if (route.decision === 'classifier_unavailable') {
-      return t('Auto · 품질 우선 · 분류기를 사용할 수 없어 현재 모델 유지')
+      return t('Auto · 품질 우선 · 난이도를 분류할 수 없어 현재 모델 유지')
     }
     switch (route.reasonCode) {
       case 'low_complexity':
-        return t('Auto · 품질 우선 · 간단한 요청으로 현재 모델 유지')
+        return t('Auto · 품질 우선 · 간단한 요청이므로 현재 모델 유지')
       case 'no_quality_model':
       case 'no_quality_models':
-        return t('Auto · 품질 우선 · 사용할 상위 모델이 없어 현재 모델 유지')
+        return t('Auto · 품질 우선 · 사용할 수 있는 상위 모델이 없어 현재 모델 유지')
       case 'input_too_long':
         return t('Auto · 품질 우선 · 긴 대화이므로 현재 모델 유지')
       case 'privacy_detected':
-        return t('Auto · 품질 우선 · 개인정보 감지로 난이도 판정 생략')
+        return t('Auto · 품질 우선 · 개인정보가 감지되어 난이도 분류 생략')
       case 'unsupported_turn':
-        return t('Auto · 품질 우선 · 기능 사용으로 현재 모델 유지')
+        return t('Auto · 품질 우선 · 추가 기능을 사용해 현재 모델 유지')
       case 'disabled':
-        return t('Auto · 품질 우선 · 관리 정책이 꺼져 현재 모델 유지')
+        return t('Auto · 품질 우선 · 관리자 설정이 꺼져 있어 현재 모델 유지')
       default:
         return route.decision === 'bypassed'
-          ? t('Auto · 품질 우선 · 난이도 판정을 생략하고 현재 모델 유지')
-          : t('Auto · 품질 우선 · 확실하지 않아 현재 모델 유지')
+          ? t('Auto · 품질 우선 · 난이도 분류를 생략하고 현재 모델 유지')
+          : t('Auto · 품질 우선 · 난이도가 명확하지 않아 현재 모델 유지')
     }
   }
   if (route.decision === 'routed') {
-    return t('Auto 절약')
+    return t('Auto · 비용 절약 적용')
   }
   if (route.decision === 'classifier_unavailable') {
-    return t('Auto · 분류기를 사용할 수 없어 품질 모델 유지')
+    return t('Auto · 난이도를 분류할 수 없어 품질 모델 유지')
   }
   if (route.decision === 'bypassed') {
     if (route.reasonCode === 'calculation_required') {
-      return t('Auto · 계산 도구 사용을 위해 품질 모델 유지')
+      return t('Auto · 계산 도구를 사용하기 위해 품질 모델 유지')
     }
     if (route.reasonCode === 'privacy_detected') {
-      return t('Auto · 개인정보 감지로 난이도 판정 생략')
+      return t('Auto · 개인정보가 감지되어 난이도 분류 생략')
     }
     if (route.reasonCode === 'unsupported_turn') {
-      return t('Auto · 기능 사용으로 품질 모델 유지')
+      return t('Auto · 추가 기능을 사용해 품질 모델 유지')
     }
     if (route.reasonCode === 'disabled') {
-      return t('Auto · 관리 정책이 꺼져 품질 모델 유지')
+      return t('Auto · 관리자 설정이 꺼져 있어 품질 모델 유지')
     }
     if (route.reasonCode === 'no_economy_model' || route.reasonCode === 'no_economy_models') {
-      return t('Auto · 사용할 절약 모델이 없어 품질 모델 유지')
+      return t('Auto · 사용할 수 있는 절약 모델이 없어 품질 모델 유지')
     }
-    return t('Auto · 난이도 판정을 생략하고 품질 모델 유지')
+    return t('Auto · 난이도 분류를 생략하고 품질 모델 유지')
   }
   if (route.reasonCode === 'high_complexity') {
-    return t('Auto · 복잡한 요청으로 품질 모델 유지')
+    return t('Auto · 복잡한 요청이므로 품질 모델 유지')
   }
   if (route.reasonCode === 'input_too_long') {
     return t('Auto · 긴 대화이므로 품질 모델 유지')
   }
   if (route.reasonCode === 'no_economy_model' || route.reasonCode === 'no_economy_models') {
-    return t('Auto · 사용할 절약 모델이 없어 품질 모델 유지')
+    return t('Auto · 사용할 수 있는 절약 모델이 없어 품질 모델 유지')
   }
-  return t('Auto · 확실하지 않아 품질 모델 유지')
+  return t('Auto · 난이도가 명확하지 않아 품질 모델 유지')
 }
 
 function modelPresentation(
@@ -174,16 +174,16 @@ function turnFailureNotice(
 ): string | undefined {
   if (message.error) return message.error
   if (message.failure === 'stopped') {
-    return media ? t('요청한 만큼 만들어지지 않았습니다.') : t('여기서 멈췄습니다.')
+    return media ? t('요청한 수만큼 생성하지 못했습니다.') : t('여기서 중단했습니다.')
   }
   if (message.failure === 'interrupted') {
     if (message.role === 'user') {
       // Turn cut before any answer (server restart or dropped connection)
-      return media ? t('요청한 만큼 만들어지지 않았습니다.') : t('중단됨 — 답변이 끝나기 전에 끊겼습니다.')
+      return media ? t('요청한 수만큼 생성하지 못했습니다.') : t('중단됨 · 답변이 완료되기 전에 끊겼습니다.')
     }
     return media
-      ? t('요청한 만큼 만들어지지 않았습니다.')
-      : t('답변이 중간에 끊겨 여기까지만 남았습니다.')
+      ? t('요청한 수만큼 생성하지 못했습니다.')
+      : t('답변이 중간에 끊겨 여기까지만 저장되었습니다.')
   }
   if (message.failure === 'no_answer') {
     return media ? t('만들지 못했습니다. 잠시 뒤 다시 시도하세요.') : t('답변을 받지 못했습니다. 잠시 뒤 다시 시도하세요.')
@@ -216,13 +216,13 @@ function LengthLine({ check }: { check: LengthCheck }) {
             {row.status === 'over' && <> · {t('초과')}</>}
             {row.status === 'under' && <> · {t('하한 미달')}</>}
             {row.rewritten && !off && <> · {t('다시 씀')}</>}
-            {row.rewritten && off && <> · {t('다시 써도 범위 밖 — 직접 맞춰 주세요')}</>}
+            {row.rewritten && off && <> · {t('다시 작성했지만 범위를 벗어남 · 직접 수정하세요')}</>}
           </span>
         )
       })}
       {check.flags.length > 0 && (
         <span className="ml-2 text-danger">
-          {t('자료에 없는 항목')}: {check.flags.join(', ')} — {t('지어내지 말고 [구체적 성과 수치]처럼 비워 두세요')}
+          {t('자료에 없는 항목')}: {check.flags.join(', ')} — {t('추측해 채우지 말고 [구체적 성과 수치]처럼 비워 두세요')}
         </span>
       )}
       {(check.repeats?.length ?? 0) > 0 && (
@@ -259,12 +259,13 @@ function MessageItemInner({
   const models = useStore((s) => s.models)
   const user = useStore((s) => s.user)
   const sessionKind = useStore((s) => s.sessions.find((c) => c.id === sessionId)?.kind)
+  const sessionLocalOnly = useStore((s) => !!s.sessions.find((c) => c.id === sessionId)?.localOnly)
   // The question card sits in this message's waiting stage when its run is the one waiting.
   const waitingPending = useStore((s) => {
     const session = s.sessions.find((c) => c.id === sessionId)
     return waitingCardMessageId(session) === message.id ? session?.pending ?? null : null
   })
-  // The card this answer still waits on, said in its header (「개요를 확인해 주세요」).
+  // The card this answer still waits on, said in its header (「개요를 확인하세요」).
   const awaiting = useStore((s) => {
     if (!last) return null
     return s.sessions.find((c) => c.id === sessionId)?.pending?.stage ?? null
@@ -400,7 +401,7 @@ function MessageItemInner({
       .replace('{category}', t(label)).replace('{n}', count.toLocaleString()))
     .join(' · ')
   const toolMaskingTitle = [
-    t('민감정보 후보로 탐지된 부분을 도구 결과에서 가렸습니다.'), toolMaskingDetails,
+    t('민감정보로 의심되는 부분을 도구 결과에서 가렸습니다.'), toolMaskingDetails,
   ].filter(Boolean).join(' ')
   const actualModelChanged = Boolean(
     routing?.actualModel && routing.actualModel !== routing.requestedModels?.[0],
@@ -410,9 +411,7 @@ function MessageItemInner({
     routing && ((routing.action && routing.action !== 'none') || actualModelChanged ||
       routing.costRouting || routing.superAgent || fallback || routing.searchConsent),
   )
-  const messageBoundary =
-    model?.dataBoundary ??
-    (routing?.dataBoundary !== 'mixed' ? routing?.dataBoundary : undefined)
+  const messageBoundary = answerBoundary(model, routing, { localOnly: sessionLocalOnly })
 
   const copyButton = (label: string) => (
     <Button
@@ -420,7 +419,7 @@ function MessageItemInner({
       size="icon"
       aria-label={label}
       onClick={async () => {
-        if (!(await copyText(message.content))) return
+        if (!(await copyText(shownContent))) return
         setCopied(true)
         setTimeout(() => setCopied(false), 1400)
       }}
@@ -430,7 +429,6 @@ function MessageItemInner({
   )
 
   if (message.role === 'user') {
-    // The starting point is stored on the turn.
     const failed = turnFailureNotice(message, madeHere, t)
     const startedFrom = message.startedFrom
     // Stored copy masked on any finding outside the boundary; the bubble holds the typed
@@ -452,7 +450,7 @@ function MessageItemInner({
         <div className="max-w-[80%] space-y-2">
           {startedFrom && (
             <p className="text-right text-xs text-faint">
-              {t('시작점 {name}').replace('{name}', startedFrom.title)}
+              {t('시작 템플릿: {name}').replace('{name}', startedFrom.title)}
             </p>
           )}
           {message.attachments?.map((a) => {
@@ -509,7 +507,7 @@ function MessageItemInner({
                   <Button
                     size="sm"
                     variant="ghost"
-                    title={t('이 대화에서 연 사본을 다시 열었습니다. 새 사본을 따로 만듭니다.')}
+                    title={t('이 대화에서 만든 사본을 다시 열었습니다. 누르면 새 사본을 따로 만듭니다.')}
                     disabled={opening === `${editable}:${a.id}`}
                     onClick={() => void openInEditor(editable, a.id!, true)}
                   >
@@ -518,7 +516,7 @@ function MessageItemInner({
                 )}
                 <button
                   type="button"
-                  title={t('원본 파일을 내려받습니다')}
+                  title={t('원본 파일 내려받기')}
                   className={`${shell} transition-colors hover:border-strong hover:bg-elevated`}
                   onClick={() => void take(a.id!, a.name)}
                 >
@@ -587,7 +585,7 @@ function MessageItemInner({
                 ))}
               </div>
               <p className="text-sm text-warn">
-                {t('기록에는 가려진 채 저장됩니다. 이 대화를 다시 열면 여기에도 자리표시자만 남습니다.')}
+                {t('대화 기록에는 가린 상태로 저장됩니다. 이 대화를 다시 열면 여기에도 자리표시자만 표시됩니다.')}
               </p>
             </div>
           )}
@@ -645,18 +643,18 @@ function MessageItemInner({
             className="mb-2 max-w-full whitespace-normal! [overflow-wrap:anywhere]"
             title={
               freshness.freshness.reason === 'lookup_failed_or_empty'
-                ? t('검색이 실패했거나 확인 가능한 결과가 없어 서비스 정책으로 답변을 보류했습니다.')
-                : t('검증 수단을 사용할 수 없어 서비스 정책으로 답변을 보류했습니다.')
+                ? t('검색에 실패했거나 확인할 수 있는 결과가 없어 서비스 정책에 따라 답변하지 않았습니다.')
+                : t('최신 정보를 확인할 수단이 없어 서비스 정책에 따라 답변하지 않았습니다.')
             }
           >
-            {t('서비스 정책 안내 · 최신 정보 검증 불가 · 모델 실행 없음')}
+            {t('서비스 정책 안내 · 최신 정보 확인 불가 · 모델 사용 안 함')}
           </Badge>
         )}
         {toolAnswer && (
           <Badge
             tone="warn"
             className="mb-2 max-w-full whitespace-normal! [overflow-wrap:anywhere]"
-            title={t('계산기가 돌려준 오류입니다. 답 생성 비용은 들지 않았습니다.')}
+            title={t('계산기에서 반환한 오류입니다. 답변 생성에는 크레딧이 차감되지 않았습니다.')}
           >
             {t('계산 도구 결과 · 0으로 나눌 수 없음')}
           </Badge>
@@ -700,7 +698,7 @@ function MessageItemInner({
                 className="max-w-full whitespace-normal! [overflow-wrap:anywhere]"
                 title={searchCard && (searchCard.status === 'allowed' || searchCard.status === 'auto') &&
                   searchCard.queries.length > 0
-                  ? `${t('보낸 검색어')}: ${searchCard.queries.map((q) => (typeof q === 'string' ? q : q.text)).join(' · ')}`
+                  ? `${t('전송한 검색어')}: ${searchCard.queries.map((q) => (typeof q === 'string' ? q : q.text)).join(' · ')}`
                   : undefined}
               >
                 {requestProtectionText}
@@ -710,7 +708,7 @@ function MessageItemInner({
               <Badge
                 tone={messageBoundary === 'self_hosted' ? 'success' : 'warn'}
                 title={messageBoundary === 'hybrid'
-                  ? t('모델 설정상의 데이터 처리 경계입니다. 이번 요청에서 외부 모델이 실행됐다는 뜻은 아닙니다.')
+                  ? t('모델에 설정된 데이터 처리 위치입니다. 이번 요청에 외부 모델이 사용되었다는 의미는 아닙니다.')
                   : undefined}
               >
                 {messageBoundary === 'self_hosted'
@@ -719,22 +717,22 @@ function MessageItemInner({
                     ? t('외부 전환 가능')
                     : messageBoundary === 'external'
                       ? t('외부 제공')
-                      : t('경계 미확인')}
+                      : t('처리 위치 미확인')}
               </Badge>
             )}
             {fallback && (
               <Badge
                 tone={fallback.external ? 'warn' : 'neutral'}
-                title={t('요청한 모델 {asked}이(가) 응답하지 못해 대체 모델 {served}이(가) 답했습니다.')
+                title={t('선택한 모델을 사용할 수 없어 다른 모델이 답변했습니다. ({asked} → {served})')
                   .replace('{asked}', fallback.requestedModel)
                   .replace('{served}', fallback.servedBy)}
               >
-                {fallback.external ? t('외부 대체로 답함') : t('대체 모델로 답함')}
+                {fallback.external ? t('외부 모델로 전환됨') : t('다른 모델로 전환됨')}
               </Badge>
             )}
             {routing.toolOutputMasked ? (
               <Badge tone="warn" title={toolMaskingTitle}>
-                {t('도구 결과 {n}건 마스킹').replace(
+                {t('도구 결과 {n}건 가림').replace(
                   '{n}',
                   routing.toolOutputMasked.toLocaleString(),
                 )}
@@ -796,7 +794,7 @@ function MessageItemInner({
               // A turn that broke off: what streamed so far may claim work it never finished.
               <div data-testid="partial-answer">
                 <Badge tone="warn" className="mb-2">
-                  {t('끊긴 답 · 끝까지 쓰지 못했습니다')}
+                  {t('중단됨 · 답변이 완료되지 않았습니다')}
                 </Badge>
                 <div className="opacity-70">
                   <Markdown videos={videos}>{shownContent}</Markdown>
@@ -893,14 +891,14 @@ function MessageItemInner({
           <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-faint">
             <span className="flex items-center gap-1">
             {copyButton(t('복사'))}
-            <ReadAloudButton id={`answer:${message.id}`} units={() => answerUnits(message.content)} compact />
+            <ReadAloudButton id={`answer:${message.id}`} units={() => answerUnits(shownContent)} compact />
             <PinNoteButton sessionId={sessionId} messageId={message.id} content={message.content} />
             <Button
               variant="ghost"
               size="icon"
               aria-label={t('좋아요')}
               aria-pressed={message.liked === 'up'}
-              title={t('이 답변이 도움이 되었습니다')}
+              title={t('도움이 된 답변입니다')}
               className={cn(message.liked === 'up' && 'text-success')}
               onClick={() => void rateMessage(sessionId, message.id, 'up')}
             >
@@ -911,7 +909,7 @@ function MessageItemInner({
               size="icon"
               aria-label={t('싫어요')}
               aria-pressed={message.liked === 'down'}
-              title={t('이 답변이 잘못되었습니다')}
+              title={t('잘못된 답변입니다')}
               className={cn(message.liked === 'down' && 'text-danger')}
               onClick={() => void rateMessage(sessionId, message.id, 'down')}
             >
@@ -984,9 +982,9 @@ function MessageItemInner({
             {message.usage && user?.preferences.showUsage !== false && (
               <span className={cn('ml-1 text-xs', toolAnswer && 'max-sm:ml-0 max-sm:basis-full')} data-testid="usage-line">
                 {freshness
-                  ? t('모델 실행 없음')
+                  ? t('모델 사용 안 함')
                   : toolAnswer
-                    ? t('답변 모델 생성 없음')
+                    ? t('답변 모델 사용 안 함')
                     : model?.label ?? message.model}
                 {routing?.calculationModel
                   ? ` + ${t('검산')} ${
@@ -1011,12 +1009,12 @@ function MessageItemInner({
                   <span
                     title={
                       messageBoundary === 'self_hosted'
-                        ? t('직접 운영하는 모델이라 크레딧이 차감되지 않습니다')
+                        ? t('직접 운영하는 모델이므로 크레딧이 차감되지 않습니다.')
                         : messageBoundary === 'external'
-                          ? t('외부 제공자가 무료로 제공하는 모델입니다')
+                          ? t('외부 제공업체가 무료로 제공하는 모델입니다.')
                           : messageBoundary === 'hybrid'
-                            ? t('자체 운영 경로지만 외부 모델로 전환될 수 있습니다')
-                            : t('모델의 데이터 경계 또는 가격 정보를 확인할 수 없습니다')
+                            ? t('내부 모델이지만 외부 모델로 전환될 수 있습니다.')
+                            : t('모델의 데이터 처리 위치 또는 가격 정보를 확인할 수 없습니다.')
                     }
                   >
                     {t('무료')}

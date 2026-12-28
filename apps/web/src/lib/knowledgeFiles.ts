@@ -19,7 +19,7 @@ const KINDS: { ko: string; en: string; accept: string[] }[] = [
     en: 'code',
     accept: ['.py', '.js', '.ts', '.tsx', '.jsx', '.java', '.c', '.h', '.cpp', '.go', '.rs', '.rb', '.sh', '.sql', '.css', '.r'],
   },
-  { ko: '그림', en: 'pictures', accept: ['image/*'] },
+  { ko: '이미지', en: 'pictures', accept: ['image/*'] },
   { ko: '음성', en: 'audio', accept: ['audio/*'] },
   { ko: '영상', en: 'video', accept: ['video/*'] },
 ]

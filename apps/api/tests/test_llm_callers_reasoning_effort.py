@@ -107,14 +107,14 @@ def test_the_model_listing_says_which_levels_each_model_takes(upstream):
 def test_levels_come_from_model_info_ordered_least_first():
     info = {
         "supports_reasoning": True,
-        "kchat_reasoning_efforts": ["max", "high", "low"],
-        "kchat_reasoning_default": "max",
-        "kchat_reasoning_mandatory": True,
+        "kloudllm_reasoning_efforts": ["max", "high", "low"],
+        "kloudllm_reasoning_default": "max",
+        "kloudllm_reasoning_mandatory": True,
     }
     assert reasoning.of(info) == {
         "efforts": ["low", "high", "max"], "default": "max", "mandatory": True,
     }
-    assert reasoning.of({"kchat_reasoning_efforts": ["low"]}) is None
+    assert reasoning.of({"kloudllm_reasoning_efforts": ["low"]}) is None
     assert reasoning.of({"supports_reasoning": True}) is None
     assert reasoning.least({"efforts": ["none", "minimal", "low"]}) == "minimal"
 
@@ -127,10 +127,18 @@ def test_the_catalogue_carries_the_levels_from_model_info():
         "model_info": {
             "mode": "chat", "litellm_provider": "openrouter",
             "input_cost_per_token": 1.5e-7, "output_cost_per_token": 5e-7,
-            "supports_reasoning": True, "kchat_reasoning_efforts": ["max", "high", "low"],
-            "kchat_reasoning_default": "max", "kchat_reasoning_mandatory": True,
+            "supports_reasoning": True, "kloudllm_reasoning_efforts": ["max", "high", "low"],
+            "kloudllm_reasoning_default": "max", "kloudllm_reasoning_mandatory": True,
         },
     }
     assert model_service._shape(row)["reasoning"] == GLM
     del row["model_info"]["supports_reasoning"]
     assert model_service._shape(row)["reasoning"] is None
+
+
+@pytest.mark.parametrize("path", ["v1/embeddings", "v1/completions", "v1/messages/count_tokens"])
+def test_an_old_strict_local_name_is_served_on_every_route(upstream, path):
+    client, seen = upstream
+    body = {"model": "strict-local/qwen3.8-27b", "input": "가"}
+    assert client.post(f"/llm/{path}", json=body).status_code == 200
+    assert json.loads(seen[-1].content) == {"model": "local/qwen3.8-27b", "input": "가"}

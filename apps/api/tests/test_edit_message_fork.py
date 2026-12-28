@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from app.models.chat import ChatSession, Message, Role, SessionKind, TurnFailure
 from app.models.governance import Governance
 from app.models.user import User, utcnow
-from app.models.workspace import Artifact, ArtifactKind, Job, StoredFile
+from app.models.workspace import Artifact, ArtifactKind, StoredFile
 from app.routers import sessions
 from app.services import files, index_client
 
@@ -28,12 +28,11 @@ class _Result:
 
 
 class _Db:
-    def __init__(self, source, messages, *, uploads=(), artifacts=(), jobs=()):
+    def __init__(self, source, messages, *, uploads=(), artifacts=()):
         self.source = source
         self.messages = list(messages)
         self.uploads = list(uploads)
         self.artifacts = list(artifacts)
-        self.jobs = list(jobs)
         self.added = []
         self.committed = []
         self.commits = 0
@@ -55,11 +54,6 @@ class _Db:
         if table == "messages":
             rows = [row for row in self.messages if row.session_id in values]
             return _Result(sorted(rows, key=lambda row: (row.created_at, row.id)))
-        if table == "jobs":
-            return _Result([
-                row for row in self.jobs
-                if row.session_id in values and row.status in ("queued", "running")
-            ])
         if table in ("files", "artifacts"):
             ids = next((value for value in values if isinstance(value, list)), [])
             rows = self.uploads if table == "files" else self.artifacts
@@ -152,6 +146,19 @@ async def test_first_middle_and_latest_user_create_a_new_prefix(target, prefix_l
 
 
 @pytest.mark.asyncio
+async def test_a_branch_stays_as_inside_as_its_source():
+    source, history = _source(), _history()
+    source.local_only = True
+    history[1].routing = {"action": "internal_strict_local"}
+    db = _Db(source, history)
+    result = await _fork(db, "m4")
+    assert result.session.local_only is True
+    branch = next(row for row in db.committed if isinstance(row, ChatSession))
+    copied = [row for row in db.committed if isinstance(row, Message)]
+    assert sessions._internal_data_present(branch, None, None, copied)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("source_user,target,code", [
     ("other", "m2", 404), ("owner", "absent", 404), ("owner", "m1", 422),
 ])
@@ -178,20 +185,17 @@ async def test_absent_session_and_target_from_another_session_are_not_found():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("busy", ["local", "pending", "job", "unanswered"])
+@pytest.mark.parametrize("busy", ["local", "pending", "unanswered"])
 async def test_running_or_pending_source_is_refused_without_canceling_it(busy):
     source, history = _source(), _history()
-    jobs = []
     signal = asyncio.Event()
     if busy == "local":
         sessions._STOPPING[source.id] = {signal}
     elif busy == "pending":
         source.pending = {"request": "must not copy"}
-    elif busy == "job":
-        jobs.append(Job(user_id="owner", session_id=source.id, status="running"))
     else:
         history.pop()
-    db = _Db(source, history, jobs=jobs)
+    db = _Db(source, history)
     with pytest.raises(HTTPException) as error:
         await _fork(db)
     assert error.value.status_code == 409

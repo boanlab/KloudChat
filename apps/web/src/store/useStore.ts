@@ -19,7 +19,6 @@ import {
   adminApi,
   agentsApi,
   artifactsApi,
-  jobsApi,
   authConfig,
   auth,
   connectorsApi,
@@ -51,7 +50,6 @@ import type {
   ConnectorRow,
   DesignRow,
   DesignTemplateRow,
-  JobRow,
   FileRow,
   MemoryRow,
   MessageRow,
@@ -68,7 +66,6 @@ import type {
   PipelineRun,
   PipelineStage,
   Connector,
-  Job,
   MemoryEntry,
   Message,
   ModelInfo,
@@ -105,7 +102,7 @@ import { currentLang, translator, type Lang } from '@/lib/i18n'
 import { counters } from '@/lib/usage'
 import { setMaxUploadMb, setMediaUpload } from '@/lib/uploadLimit'
 import { LeaveCancelled, leaveOffice, officeDirty, saveOpenOffice } from '@/lib/officeGuard'
-import { searchCardOf } from '@/lib/privacy'
+import { isStrictAction, searchCardOf } from '@/lib/privacy'
 import { FIGURE_STYLES, modelDrawsFigure } from '@/lib/figureRoute'
 import { imageModelId, type ImageEditSource } from '@/lib/imageEdit'
 import { leaveOnSignOut } from '@/lib/push'
@@ -138,16 +135,19 @@ export class ChatSendRecoveryError extends Error {
 const sessionPersistence = new Map<string, Promise<void>>()
 
 type UnsentPatch = { title?: string; pinned?: boolean; renderTemplateId?: string; skillIds?: string[] }
+  & Partial<Pick<Session, 'model' | 'routingMode' | 'localOnly' | 'projectId'>> & { reasoningMode?: ReasoningMode }
 /** Settings changed on an unsent conversation, applied right after it is created. */
 const unsentPatches = new Map<string, UnsentPatch>()
+/** An unsent conversation as its first creation request carried it, until the server holds it all. */
+const createdWith = new Map<string, Session>()
 /** When each conversation's own row last arrived, against `loadSessions` started before it. */
 let rowsFetched = 0
 const rowFetchedAt = new Map<string, number>()
 /** One creation per unsent conversation, however many sends and uploads ask for it. */
 const creatingSessions = new Map<string, Promise<string>>()
 
-/** Jobs already polled by this tab, so opening the session does not start a second loop. */
-const followedJobs = new Set<string>()
+/** Whether an unsent conversation is being created for a first message or file. */
+export const conversationStarting = (id: string): boolean => creatingSessions.has(id)
 
 function queueSessionPersistence(sessionId: string, persist: () => Promise<void>): Promise<void> {
   const previous = sessionPersistence.get(sessionId) ?? Promise.resolve()
@@ -162,7 +162,7 @@ function queueSessionPersistence(sessionId: string, persist: () => Promise<void>
 
 const noop = () => {}
 
-/** An entry an older server does not offer. */
+/** An entry the catalogue did not send. */
 const NO_SUPER_OFFER = { available: false, reason: 'no_models' as const, estimate: null }
 
 /** Before the catalogue answers: entries not known yet. */
@@ -323,7 +323,7 @@ interface State {
   strictLocalWebSearch: SearchConsentMode
   /** The admin keeps internal material (attachments, uploaded pictures) on strict-local models. */
   internalDataStrictLocal: boolean
-  /** 「이미지 고치기」: the picture its conversation's composer is about to change. */
+  /** 「이미지 수정」: the picture its conversation's composer is about to change. */
   imageEdit: ImageEditSource | null
   setImageEdit: (source: ImageEditSource | null) => void
   /** Changes `source` as `prompt` says: a new version beside it, the source kept. */
@@ -354,7 +354,6 @@ interface State {
   /** 관리자 › 사용자: the page on screen. */
   users: User[]
   sessions: Session[]
-  jobs: Job[]
   projects: Project[]
   artifacts: Artifact[]
   skills: Skill[]
@@ -381,7 +380,7 @@ interface State {
   /** Per collection: the last refresh failed and the list may be stale. */
   workspaceFailed: boolean
   artifactsFailed: boolean
-  /** False when the proxy did not answer and only adapter models are listed. */
+  /** False when the proxy did not answer. */
   litellmAvailable: boolean
   /** Strict-local picture model the server uses when the person picked none. */
   strictImageDefault: string
@@ -404,11 +403,12 @@ interface State {
   /** Saves a Super Agent entry as the surface's account-wide start. */
   pickSuperEntry: (kind: SessionKind, entry: 'super' | 'super_strict') => void
   /** One remembered model per av mode; `modelByKind.av` mirrors the current mode's. */
-  avModelByMode: Record<AvMode, string>
   /** Changes one conversation's model; the surface default is left alone. */
   setSessionModel: (sessionId: string, modelId: string) => Promise<void>
   /** Auto is stored as a session mode, never as a synthetic model id. */
   setSessionRoutingMode: (sessionId: string, mode: Session['routingMode']) => Promise<void>
+  /** Keeps the conversation to self-hosted models; off only before its first turn. */
+  setSessionLocalOnly: (sessionId: string, localOnly: boolean) => Promise<void>
   setActiveSession: (id: string | null) => void
   /** Titles only, the most recent page; transcripts arrive with `openSession`. */
   loadSessions: () => Promise<void>
@@ -455,6 +455,13 @@ interface State {
     text: string,
     opts?: SendOptions,
   ) => Promise<string>
+  /** `send` for a button with no text box of its own: a refusal is said, never thrown. */
+  sendOrSay: (
+    sessionId: string | null,
+    kind: SessionKind,
+    text: string,
+    opts?: SendOptions,
+  ) => Promise<string | null>
   /** Answers a strict-local turn's search card by re-asking its question from the stored transcript with the decision. */
   answerSearchConsent: (
     sessionId: string,
@@ -462,7 +469,7 @@ interface State {
     answer: Omit<SearchConsentAnswer, 'messageId'>,
   ) => Promise<void>
   stopStreaming: (sessionId: string) => void
-  /** 「이 단계부터 다시」: reruns a stored run from one stage; the result is a new version. */
+  /** 「이 단계부터 다시 실행」: reruns a stored run from one stage; the result is a new version. */
   rerunStage: (
     sessionId: string,
     runId: string,
@@ -485,14 +492,6 @@ interface State {
     /** Delete the files attached or made in them too. */
     files?: boolean
   }) => Promise<number>
-  /** Polls one job until it settles. */
-  followJob: (sessionId: string, jobId: string) => Promise<void>
-  generateVideo: (
-    sessionId: string | null,
-    prompt: string,
-    opts?: { projectId?: string | null; onSession?: (id: string) => void },
-  ) => Promise<void>
-  retryJob: (job: Job) => Promise<void>
   /** Sends a failed picture or narration prompt again, as a second turn. */
   retryMediaTurn: (sessionId: string, prompt: string) => Promise<void>
   generateAudio: (
@@ -563,7 +562,7 @@ interface State {
   /** Shell-level failure sentence for actions with no screen of their own. Cleared by the bar that shows it. */
   notice: string | null
   setNotice: (notice: string | null) => void
-  /** A neutral, passing message with at most one action (「빼기」); outlives navigation. */
+  /** A neutral, passing message with at most one action (「제거」); outlives navigation. */
   toast: { text: string; action?: { label: string; run: () => void } } | null
   /** The server's password rule (`/auth/config`), for every form that sets one. */
   passwordMinLength: number
@@ -590,18 +589,12 @@ interface State {
   /** Super Agent is callable as a model on the API. */
   apiSuperAgent: boolean
   avOptions: {
-    mode: 'video' | 'audio'
-    aspect: string
     durationSec: number
     audioKind: 'narration' | 'music'
     /** Narration only. */
     voice: string
-    /** Video only; priced separately. */
-    resolution: '720p' | '1080p'
-    withAudio: boolean
   }
   setAvOptions: (patch: Partial<State['avOptions']>) => void
-  cancelJob: (id: string) => Promise<void>
 
   // ── artifact panel ────────────────────────────────────────────────────
   openArtifactId: string | null
@@ -693,8 +686,7 @@ interface State {
   upsertMemory: (m: MemoryEntry) => Promise<void>
   deleteMemory: (id: string) => Promise<void>
   togglePinMemory: (id: string) => Promise<void>
-  /** Resolves to the saved row (a new one carries the server's id). */
-  /** `process` on a new agent: saved with it or neither (`POST /agents`). */
+  /** Resolves to the saved row; a new agent's `process` is saved with it or not at all. */
   upsertAgent: (a: Agent, process?: Record<string, unknown>) => Promise<Agent>
   /** Copies a shared agent and the skills it runs on. */
   installAgent: (a: Agent) => Promise<void>
@@ -737,6 +729,13 @@ let workspaceAgain: Promise<void> | null = null
 let workspaceLoadedAt = 0
 const WORKSPACE_FRESH_MS = 5_000
 
+/** The usage report asked for last (`loadUsage`). */
+let usageAsked = 0
+
+/** Rows deleted here whose requests are still held or on their way: no list brings them back. */
+const goneRows = new Set<string>()
+const notGone = <T extends { id: string }>(rows: T[]): T[] => rows.filter((row) => !goneRows.has(row.id))
+
 /** Matches the server's page size. */
 const ARTIFACT_PAGE = 60
 /** Unpinned conversations the sidebar asks for; 모든 대화 보기 pages through the rest. */
@@ -773,49 +772,6 @@ function rememberOnAccount(patch: Partial<Preferences>) {
       // The pick stays in this tab; say why it did not reach the account instead of dropping it silently.
       console.warn('model pick not saved on the account', err)
     })
-}
-
-type AvMode = 'audio' | 'video'
-const AV_MODEL_STORAGE_KEY = 'kchat-av-models'
-
-function readRememberedAvModels(
-  account: Partial<Record<AvMode, string>> = {},
-): Partial<Record<AvMode, string>> {
-  try {
-    const raw = localStorage.getItem(AV_MODEL_STORAGE_KEY)
-    return { ...(raw ? (JSON.parse(raw) as Partial<Record<AvMode, string>>) : {}), ...account }
-  } catch {
-    return { ...account }
-  }
-}
-
-const initialAvModelByMode: Record<AvMode, string> = {
-  audio: '',
-  video: '',
-  ...readRememberedAvModels(),
-}
-
-/**
- * Per av mode: the remembered pick if still served, else the instance default (none if unset;
- * never the cheapest). A default outside the account's allowlist gives way to the first allowed one.
- */
-function reconcileAvModels(
-  available: ModelInfo[],
-  byMode: Partial<Record<AvMode, string>> = {},
-  account: Partial<Record<AvMode, string>> = {},
-): Record<AvMode, string> {
-  const remembered = readRememberedAvModels(account)
-  const next = { audio: '', video: '' }
-  for (const mode of ['audio', 'video'] as const) {
-    const usable = available.filter((m) => m.kinds.includes('av') && m.modality === mode)
-    const kept = remembered[mode]
-    next[mode] =
-      (kept && usable.some((m) => m.id === kept) ? kept : '') ||
-      usable.find((m) => m.id === byMode[mode])?.id ||
-      (byMode[mode] ? usable[0]?.id : '') ||
-      ''
-  }
-  return next
 }
 
 const initialModelByKind: Record<SessionKind, string> = { chat: '', report: '', slides: '', image: '', av: '', sheet: '' }
@@ -945,6 +901,13 @@ async function idleSignOut(get: () => State) {
   await get().logout('idle')
 }
 
+/** The workspace's settings after a sign-in, and its idle limit. */
+function configureAndWatch(get: () => State) {
+  void get().refreshConfig().then(() => {
+    if (get().authenticated) armIdleWatch(get().idleTimeoutMinutes, () => void idleSignOut(get))
+  })
+}
+
 function disarmIdleWatch() {
   if (idleTimer) clearTimeout(idleTimer)
   idleTimer = null
@@ -952,7 +915,7 @@ function disarmIdleWatch() {
   idleTeardown = null
 }
 
-/** A prompt sent to a job surface through chat goes back to the composer, where its options live. */
+/** A prompt sent to a media surface through chat goes back to the composer, where its options live. */
 function handToTheComposer(set: Set, text: string) {
   set({ draft: text, draftTo: null })
 }
@@ -981,8 +944,6 @@ function reconcileDefaults(
       continue
     }
     // no pick of the account's own: the surface follows the admin's default, not a model left over
-    // av follows the mode's own remembered model (`avModelByMode`), set when the mode changes
-    if (kind === 'av' && available.some((m) => m.id === next.av && m.kinds.includes('av'))) continue
     const usable = available
       .filter((m) => m.kinds.includes(kind))
       // Catalogue order; a strict-local model only when nothing else serves the surface.
@@ -1105,20 +1066,57 @@ function forgetDrafts(set: Set, get: Get) {
 
 /** Second half of signing out: no token, no timers, and nothing of the account left on screen. */
 function clearAccount(set: Set, reason?: 'idle') {
+  // While the token is still held: a delete inside its undo window goes out now.
+  void flushHeldDeletes()
   cancelRefresh()
   disarmIdleWatch()
   setAccessToken(null)
   rememberSignedOut(true)
   markSession(false)
-  // Invalidates any workspace load still in flight for the previous account.
+  dropAccountData(set)
+  set({ authenticated: false, user: null, authError: null, signedOutReason: reason ?? null })
+}
+
+/** The account whose work is held here; kept through an expiry, so the same person finds it again. */
+let dataOwner: string | null = null
+
+/** A sign-in: work held for another account goes before the new one sees the screen. */
+function takeAccount(set: Set, userId: string) {
+  if (dataOwner && dataOwner !== userId) {
+    set((state) => ({ accountEpoch: state.accountEpoch + 1 }))
+    dropAccountData(set)
+  }
+  dataOwner = userId
+}
+
+/** Never leave one account's work on screen for the next. */
+function dropAccountData(set: Set) {
+  dataOwner = null
+  // Invalidates any workspace or artifact load still in flight for the previous account.
   touchWorkspace()
+  artifactsEpoch += 1
+  artifactsInFlight = null
+  goneRows.clear()
+  unsentPatches.clear()
+  createdWith.clear()
   set({
-    authenticated: false,
-    user: null,
     activeSessionId: null,
-    authError: null,
-    signedOutReason: reason ?? null,
-    // Never leave one account's work on screen for the next.
+    openArtifactId: null,
+    goneSessions: {},
+    pendingDelete: null,
+    toast: null,
+    notice: null,
+    mediaError: null,
+    messageEdit: null,
+    messageEditBusy: false,
+    composerRestore: null,
+    pendingAttachment: null,
+    pendingAttachmentTo: null,
+    draft: '',
+    draftTo: null,
+    usage: null,
+    apiKeys: null,
+    governance: null,
     outputPick: { report: null, slides: null },
     reasoningPick: {},
     sessions: [],
@@ -1189,7 +1187,6 @@ export const useStore = create<State>((set, get) => ({
         // Signed out by an expiry (not by choice): the reload still says why.
         set({ authenticated: false, user: null, authLoading: false,
           ...(hadSession() ? { signedOutReason: 'expired' as const } : {}) })
-        inFlight = null
         return
       }
       try {
@@ -1197,6 +1194,7 @@ export const useStore = create<State>((set, get) => ({
         // No refresh cookie: signed out, said with 204 rather than a logged 401.
         if (!session) throw new Error('signed_out')
         rememberSignedOut(false)
+        takeAccount(set, session.user.id)
         setAccessToken(session.accessToken, session.expiresIn)
         set({ authenticated: true, user: session.user, authLoading: false, authError: null })
         void authConfig
@@ -1239,10 +1237,10 @@ export const useStore = create<State>((set, get) => ({
           set({ authenticated: false, user: null, authLoading: false })
           retryRefreshLater(() => void get().bootstrap())
         }
-      } finally {
-        inFlight = null
       }
-    })()
+    })().finally(() => {
+      inFlight = null
+    })
     return inFlight
   },
 
@@ -1252,14 +1250,13 @@ export const useStore = create<State>((set, get) => ({
     try {
       const session = await auth.login(email, password)
       rememberSignedOut(false)
+      takeAccount(set, session.user.id)
       setAccessToken(session.accessToken, session.expiresIn)
       set({ authenticated: true, user: session.user, authLoading: false, signedOutReason: null })
       scheduleRefresh(session.expiresIn, () => void renewSession())
       announce({ type: 'signed-in', userId: session.user.id })
       // Enabled kinds and the idle limit of this workspace, not the signed-out defaults.
-      void get().refreshConfig().then(() => {
-        if (get().authenticated) armIdleWatch(get().idleTimeoutMinutes, () => void idleSignOut(get))
-      })
+      configureAndWatch(get)
       // `/models`, `/sessions` and the workspace are gated on `active`.
       if (session.user.status === 'active') {
         void get().loadModels()
@@ -1277,12 +1274,13 @@ export const useStore = create<State>((set, get) => ({
   adoptSession: (session) => {
     // Signed in now: the next load asks for the refresh cookie the server just set.
     rememberSignedOut(false)
+    takeAccount(set, session.user.id)
     setAccessToken(session.accessToken, session.expiresIn)
     set((state) => ({ authenticated: true, user: session.user, authLoading: false, authError: null,
       accountEpoch: state.accountEpoch + 1, messageEdit: null, messageEditBusy: false }))
     scheduleRefresh(session.expiresIn, () => void renewSession())
     announce({ type: 'signed-in', userId: session.user.id })
-    void get().refreshConfig()
+    configureAndWatch(get)
     void get().loadModels()
   },
 
@@ -1294,11 +1292,12 @@ export const useStore = create<State>((set, get) => ({
         // `open` signup mode, or the bootstrap admin. The flag a sign-out left would keep the
         // next load from asking for the refresh cookie signup just set.
         rememberSignedOut(false)
+        takeAccount(set, session.user.id)
         setAccessToken(session.accessToken, session.expiresIn)
         set({ authenticated: true, user: session.user, authLoading: false })
         scheduleRefresh(session.expiresIn, () => void renewSession())
         announce({ type: 'signed-in', userId: session.user.id })
-        void get().refreshConfig()
+        configureAndWatch(get)
         void get().loadModels()
       } else {
         // Pending: log in so the waiting screen has an identity to show.
@@ -1313,6 +1312,7 @@ export const useStore = create<State>((set, get) => ({
 
   logout: async (reason) => {
     forgetDrafts(set, get)
+    await flushHeldDeletes()
     // signing out by hand leaves push on this browser; an idle sign-out keeps it (jobs still finish)
     if (!reason) await leaveOnSignOut().catch(() => undefined)
     try {
@@ -1407,7 +1407,6 @@ export const useStore = create<State>((set, get) => ({
   },
 
   sessions: [],
-  jobs: [],
   projects: [],
   artifacts: [],
   skills: [],
@@ -1442,12 +1441,12 @@ export const useStore = create<State>((set, get) => ({
           if (fresh()) set(apply(value))
         })
       const results = await Promise.allSettled([
-        each(agentsApi.list(), (rows) => ({ agents: rows.map(toAgent) })),
-        each(projectsApi.list(), (rows) => ({ projects: rows.map(toProject) })),
-        each(skillsApi.list(), (rows) => ({ skills: rows.map(toSkill) })),
+        each(agentsApi.list(), (rows) => ({ agents: notGone(rows).map(toAgent) })),
+        each(projectsApi.list(), (rows) => ({ projects: rows.map(shownProject) })),
+        each(skillsApi.list(), (rows) => ({ skills: notGone(rows).map(toSkill) })),
         each(designsApi.list(), (rows) => ({ designs: rows })),
         each(designTemplatesApi.list(), (rows) => ({ designTemplates: rows })),
-        each(memoryApi.list(), (rows) => ({ memories: rows.map(toMemory) })),
+        each(memoryApi.list(), (rows) => ({ memories: notGone(rows).map(toMemory) })),
         each(connectorsApi.list(), (rows) => ({ connectors: rows.map(toConnector) })),
         each(connectorsApi.store(), (rows) => ({ connectorStore: rows })),
         each(toolsApi.list(), (rows) => ({ availableTools: rows })),
@@ -1470,8 +1469,12 @@ export const useStore = create<State>((set, get) => ({
 
   usage: null,
   loadUsage: async (days = 7, range) => {
+    const asked = ++usageAsked
     const report = await usageApi.report(days, range).catch(() => null)
+    // a slower answer for an earlier period never replaces the one asked last
+    if (asked !== usageAsked) return
     if (report) set({ usage: report })
+    else set({ notice: tr('사용량을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.') })
   },
   apiKeys: null,
   loadApiKeys: async () => {
@@ -1498,7 +1501,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => (s.governance ? { governance: { ...s.governance, ...patch } } : s))
     const result = await usageApi.setGovernance(patch).catch((err) => {
       // The reload puts the saved policy back on screen; say the change did not hold.
-      get().setToast({ text: errorMessage(err, tr('정책을 저장하지 못했습니다. 화면은 저장된 값으로 돌아갑니다.')) })
+      get().setToast({ text: errorMessage(err, tr('정책을 저장하지 못했습니다. 이전에 저장된 값을 다시 표시합니다.')) })
       return null
     })
     await get().loadGovernance()
@@ -1518,7 +1521,6 @@ export const useStore = create<State>((set, get) => ({
         litellmAvailable,
         defaultChatModel,
         defaultModelByKind,
-        defaultAvModelByMode,
         strictImageDefault,
         autoRouting,
         superAgent,
@@ -1526,14 +1528,8 @@ export const useStore = create<State>((set, get) => ({
       } = await modelsApi.list()
       set((s) => ({
         models: live,
-        avModelByMode: reconcileAvModels(
-          live,
-          defaultAvModelByMode,
-          s.user?.preferences.avModelByMode,
-        ),
         litellmAvailable,
         strictImageDefault: strictImageDefault ?? '',
-        // an older server without the entries: none to offer
         superAgent: superAgent
           ? { default: superAgent.default, strict: superAgent.strict, projectStrict: superAgent.projectStrict ?? false }
           : { default: NO_SUPER_OFFER, strict: NO_SUPER_OFFER },
@@ -1585,26 +1581,18 @@ export const useStore = create<State>((set, get) => ({
   activeSessionId: null,
   running: {},
   modelByKind: initialModelByKind,
-  avModelByMode: initialAvModelByMode,
   setModel: (kind, id) =>
     set((s) => {
       const next = { ...s.modelByKind, [kind]: id }
       // Only picks are remembered: a surface left on its default keeps following the admin's.
       const picks = { ...accountPicks(s.user?.preferences.modelByKind), [kind]: id }
-      // An av pick is also remembered for its own mode.
-      const modality = kind === 'av' ? s.models.find((m) => m.id === id)?.modality : undefined
-      const byMode =
-        modality === 'audio' || modality === 'video'
-          ? { ...readRememberedAvModels(), [modality]: id }
-          : undefined
-      if (byMode) localStorage.setItem(AV_MODEL_STORAGE_KEY, JSON.stringify(byMode))
       // The pick follows the account, so the next browser opens on it too.
-      const kept = { modelByKind: picks, ...(byMode ? { avModelByMode: byMode } : {}) }
-      if (s.user) rememberOnAccount(kept)
+      if (s.user) rememberOnAccount({ modelByKind: picks })
       return {
         modelByKind: next,
-        ...(byMode ? { avModelByMode: { ...s.avModelByMode, ...byMode } } : {}),
-        ...(s.user ? { user: { ...s.user, preferences: { ...s.user.preferences, ...kept } } } : {}),
+        ...(s.user
+          ? { user: { ...s.user, preferences: { ...s.user.preferences, modelByKind: picks } } }
+          : {}),
       }
     }),
   pickSuperEntry: (kind, entry) =>
@@ -1669,6 +1657,24 @@ export const useStore = create<State>((set, get) => ({
         }))
       }
       void get().loadSessions()
+      throw error
+    }
+  },
+  setSessionLocalOnly: async (sessionId, localOnly) => {
+    if (holdUnsent(set, get, sessionId, { localOnly })) return
+    const previous = get().sessions.find((session) => session.id === sessionId)?.localOnly ?? false
+    const put = (value: boolean) => set((s) => ({
+      sessions: s.sessions.map((session) =>
+        session.id === sessionId ? { ...session, localOnly: value } : session,
+      ),
+    }))
+    put(localOnly)
+    try {
+      await queueSessionPersistence(sessionId, () =>
+        sessionsApi.update(sessionId, { localOnly }).then(() => undefined),
+      )
+    } catch (error) {
+      put(previous)
       throw error
     }
   },
@@ -1779,21 +1785,6 @@ export const useStore = create<State>((set, get) => ({
       // A turn still running server-side is polled until its answer lands.
       void watchForTheAnswer(accountSet, get, id)
 
-      // Job cards are server rows, so a reload has to fetch them.
-      const jobRows = await jobsApi.list(id).catch(() => null)
-      if (!ownsAccount()) return true
-      if (jobRows) {
-        set((s) => ({
-          jobs: [
-            ...jobRows.map(toJob),
-            ...s.jobs.filter((j) => !jobRows.some((row) => row.id === j.id)),
-          ],
-        }))
-        for (const job of jobRows) {
-          if (job.status === 'running' || job.status === 'queued') void get().followJob(id, job.id)
-        }
-      }
-
       // Artifacts the transcript names by id must be in the store.
       const wanted = new Set<string>()
       if (session.artifactId) wanted.add(session.artifactId)
@@ -1805,7 +1796,7 @@ export const useStore = create<State>((set, get) => ({
       const found = rows.filter((r) => r !== null).map(toArtifact)
       if (found.length) set((s) => ({ artifacts: [...found, ...s.artifacts] }))
     } catch {
-      // The transcript is in; a job or artifact lookup that broke is not a failed load.
+      // The transcript is in; an artifact lookup that broke is not a failed load.
     }
     return true
   },
@@ -1850,14 +1841,35 @@ export const useStore = create<State>((set, get) => ({
     const owner = get().user?.id
     const started = (async () => {
       touchWorkspace()
+      const firstSent = createdWith.get(id) ?? row
+      createdWith.set(id, firstSent)
       let made = await sessionsApi.create({
         id, kind: row.kind, projectId: row.projectId, agentId: row.agentId,
         model: row.model || null, routingMode: row.routingMode,
+        localOnly: row.localOnly ?? false,
         reasoningMode: row.reasoningMode ?? null,
       })
-      const patch = unsentPatches.get(id)
-      if (patch && Object.keys(patch).length) made = await sessionsApi.update(made.id, patch)
-      unsentPatches.delete(id)
+      // What the first request did not carry: set beside it, or changed since. An earlier attempt
+      // whose answer was lost may have made the row, so that one's settings are the base.
+      let sent = firstSent
+      for (;;) {
+        const now = get().sessions.find((c) => c.id === id) ?? sent
+        const held = unsentPatches.get(id)
+        const patch = { ...held, ...changedSettings(sent, now) }
+        if (!Object.keys(patch).length) break
+        unsentPatches.delete(id)
+        try {
+          made = await sessionsApi.update(made.id, patch)
+        } catch (err) {
+          // settings are compared again on the next try; only the held ones have no other copy
+          unsentPatches.set(id, { ...held, ...unsentPatches.get(id) })
+          throw err
+        }
+        sent = now
+        createdWith.set(id, now)
+      }
+      createdWith.delete(id)
+      rowFetchedAt.set(made.id, ++rowsFetched)
       forgetUnsent(owner, id)
       if (owner !== get().user?.id) return made.id
       const held = get().sessions.find((c) => c.id === id)
@@ -1930,6 +1942,7 @@ export const useStore = create<State>((set, get) => ({
       throw new Error('account_changed')
     }
     const fork = toSession(result.session)
+    rowFetchedAt.set(fork.id, ++rowsFetched)
     set((state) => ({ sessions: [fork, ...state.sessions.filter((row) => row.id !== fork.id)] }))
     return { sessionId: fork.id, attachments: result.attachments, attachmentIdMap: result.attachmentIdMap }
   },
@@ -1958,7 +1971,27 @@ export const useStore = create<State>((set, get) => ({
     })
   },
 
-  /** Entry point for all five surfaces; image and av hand off to their job/media paths. */
+  /** Entry point for all five surfaces; image and av hand off to their media paths. */
+  sendOrSay: async (sessionId, kind, text, opts) => {
+    try {
+      return await get().send(sessionId, kind, text, opts)
+    } catch (err) {
+      const at = err instanceof PrivacyDecisionError ? err.sessionId ?? sessionId : sessionId
+      if (err instanceof PrivacyDecisionError && at) {
+        // the choice is made where messages are written: the text goes there
+        set({ composerRestore: { sessionId: at, value: text, attachments: [], activatedSkillIds: [],
+          error: tr('개인정보가 있어 처리 방법을 선택해야 합니다. 입력창에서 다시 보내세요.') } })
+      } else if (refusedBeforeWrite(err)) {
+        // rolled back with nothing left in the transcript: said here
+        const fallback = tr('요청을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.')
+        set({ notice: withRetryWait(refusalSentence(errorCode(err), tr) ?? errorMessage(err, fallback), err, tr) })
+      } else if (!(err instanceof LeaveCancelled) && !get().sessions.find((c) => c.id === sessionId)?.messages.length) {
+        // the conversation itself was never made: no failure box to show it in
+        set({ notice: errorMessage(err, tr('요청을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
+      }
+      return null
+    }
+  },
   send: async (sessionId, kind, text, opts = {}) => {
     const owner = get().user?.id
     const epoch = get().accountEpoch
@@ -2251,19 +2284,13 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ sessions: s.sessions.map((c) => (c.id === id ? { ...c, skillIds } : c)) }))
     await sessionsApi.update(id, { skillIds }).catch(() => get().loadSessions())
   },
-  retryJob: async (job) => {
-    // Jobs are video only; the failed card is dropped rather than duplicated.
-    set((s) => ({ jobs: s.jobs.filter((j) => j.id !== job.id) }))
-    await get().generateVideo(job.sessionId, job.prompt)
-  },
-
   retryMediaTurn: async (sessionId, prompt) => {
     const kind = get().sessions.find((c) => c.id === sessionId)?.kind
     if (kind === 'image') await get().generateImages(sessionId, prompt)
     else if (kind === 'av') await get().generateAudio(sessionId, prompt)
   },
 
-  generateVideo: async (sessionId, prompt, opts = {}) => {
+  generateAudio: async (sessionId, prompt, opts = {}) => {
     const { avOptions } = get()
     const fresh = sessionId ? null : await get().newSession('av', { projectId: opts.projectId ?? null })
     let id: string
@@ -2271,111 +2298,11 @@ export const useStore = create<State>((set, get) => ({
       id = await get().ensureSession(sessionId ?? fresh!)
     } catch (err) {
       if (fresh) void get().deleteSession(fresh)
-      set({ mediaError: errorMessage(err, tr('영상 작업을 시작하지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
+      set({ mediaError: errorMessage(err, tr('오디오를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
       return
     }
     if (fresh) opts.onSession?.(id)
-    const { promptId } = beginMediaTurn(set, id, prompt, false)
-    // Show the progress card at once; the server row replaces it when the request returns.
-    const pendingId = uid('j')
-    const startedAt = new Date().toISOString()
-    set((s) => ({
-      jobs: [
-        {
-          id: pendingId,
-          sessionId: id,
-          kind: 'av',
-          status: 'running',
-          progress: 0,
-          stage: '동영상을 만드는 중',
-          creditsUsed: 0,
-          creditsEstimated: 0,
-          prompt,
-          model: pickedModel(get(), id, 'av') ?? '',
-          params: null,
-          pending: true,
-          createdAt: startedAt,
-          finishedAt: null,
-        },
-        ...s.jobs,
-      ],
-    }))
-    try {
-      const job = await jobsApi.create(id, {
-        prompt,
-        model: pickedModel(get(), id, 'av'),
-        resolution: avOptions.resolution,
-        seconds: avOptions.durationSec,
-        audio: avOptions.withAudio,
-        aspect: avOptions.aspect,
-      })
-      set((s) => ({
-        jobs: [toJob(job), ...s.jobs.filter((j) => j.id !== job.id && j.id !== pendingId)],
-      }))
-      void get().followJob(id!, job.id)
-    } catch (err) {
-      dropMediaTurn(set, id!, promptId)
-      set((s) => ({
-        jobs: [
-          {
-            id: uid('j'),
-            sessionId: id!,
-            kind: 'av',
-            status: 'failed',
-            progress: 0,
-            stage: '실패',
-            creditsUsed: 0,
-            creditsEstimated: 0,
-            prompt,
-            model: pickedModel(get(), id, 'av') ?? '',
-            params: {
-              resolution: avOptions.resolution,
-              seconds: avOptions.durationSec,
-              audio: avOptions.withAudio,
-            },
-            error: errorMessage(err, tr('영상 작업을 시작하지 못했습니다. 잠시 뒤 다시 시도하세요.')),
-            createdAt: new Date().toISOString(),
-            finishedAt: new Date().toISOString(),
-          },
-          ...s.jobs.filter((j) => j.id !== pendingId),
-        ],
-      }))
-    }
-  },
-  followJob: async (sessionId, jobId) => {
-    if (followedJobs.has(jobId)) return
-    followedJobs.add(jobId)
-    try {
-      for (let i = 0; i < 200; i++) {
-        await new Promise((r) => setTimeout(r, 4000))
-        const rows = await jobsApi.list(sessionId).catch(() => null)
-        if (!rows) continue
-        const job = rows.find((j) => j.id === jobId)
-        if (!job) return
-        set((s) => ({
-          jobs: s.jobs.map((j) => (j.id === jobId ? toJob(job) : j)),
-        }))
-        if (job.status === 'succeeded' || job.status === 'failed' || job.status === 'canceled') {
-          await get().loadArtifacts()
-          // The worker wrote the delivery turn; re-read the transcript. The panel stays shut.
-          if (job.artifactId) await get().openSession(sessionId)
-          // The charge settles on completion: the sidebar balance follows.
-          await get().refreshMe().catch(() => {})
-          return
-        }
-      }
-    } finally {
-      followedJobs.delete(jobId)
-    }
-  },
-  generateAudio: async (sessionId, prompt, opts = {}) => {
-    const { avOptions } = get()
-    const id = await get().ensureSession(
-      sessionId ?? (await get().newSession('av', { projectId: opts.projectId ?? null })),
-    )
-    if (!sessionId) opts.onSession?.(id)
-    // Audio returns inside this call: no job card.
-    const { promptId, answerId } = beginMediaTurn(set, id, prompt, true)
+    const { promptId, answerId } = beginMediaTurn(set, id, prompt)
     beginRun(set, id)
     try {
       const row = await sessionsApi.audio(id, {
@@ -2396,7 +2323,7 @@ export const useStore = create<State>((set, get) => ({
       // The sidebar balance is the account's, not a turn's: re-read it after the charge.
       await get().refreshMe().catch(() => {})
     } catch (err) {
-      failMediaTurn(set, id, promptId, answerId, errorMessage(err, tr('오디오를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      failMediaTurn(set, id, promptId, answerId, mediaFailure(err, tr('오디오를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.'), tr))
     } finally {
       endRun(set, id)
     }
@@ -2413,7 +2340,7 @@ export const useStore = create<State>((set, get) => ({
       return
     }
     if (fresh) opts.onSession?.(id)
-    const { promptId, answerId } = beginMediaTurn(set, id, prompt, true)
+    const { promptId, answerId } = beginMediaTurn(set, id, prompt)
     beginRun(set, id)
     try {
       // Figure chips go to a language model as a flowchart drawn with the deck-export shapes, unless the picked
@@ -2475,6 +2402,8 @@ export const useStore = create<State>((set, get) => ({
   deleteSessions: async (payload) => {
     const before = get().sessions.map((c) => c.id)
     const { deleted } = await sessionsApi.deleteMany(payload)
+    const asked = new Set(payload.ids ?? [])
+    if (asked.size) set((s) => ({ sessions: s.sessions.filter((c) => !asked.has(c.id)) }))
     // `all` is resolved server-side. The artifacts those conversations made went with them.
     await get().loadSessions()
     const left = new Set(get().sessions.map((c) => c.id))
@@ -2484,7 +2413,6 @@ export const useStore = create<State>((set, get) => ({
         ...Object.fromEntries(before.filter((id) => !left.has(id)).map((id) => [id, 'deleted' as const])),
       },
       activeSessionId: null,
-      jobs: payload.all ? [] : s.jobs,
     }))
     await get().loadArtifacts()
     return deleted
@@ -2502,15 +2430,14 @@ export const useStore = create<State>((set, get) => ({
     }
     touchWorkspace()
     const before = get()
+    const owner = before.user?.id
     const row = before.sessions.find((c) => c.id === id)
-    const jobs = before.jobs.filter((j) => j.sessionId === id)
     const artifacts = before.artifacts.filter((a) => a.sessionId === id)
     const projectIds = before.projects.filter((p) => p.sessionIds.includes(id)).map((p) => p.id)
     set((s) => ({
       sessions: s.sessions.filter((c) => c.id !== id),
       // An open page leaves it, and no fetch brings it back during the undo window.
       goneSessions: { ...s.goneSessions, [id]: 'deleted' },
-      jobs: s.jobs.filter((j) => j.sessionId !== id),
       activeSessionId: s.activeSessionId === id ? null : s.activeSessionId,
       projects: s.projects.map((p) => ({
         ...p,
@@ -2519,14 +2446,10 @@ export const useStore = create<State>((set, get) => ({
       // What the conversation made goes with it.
       artifacts: s.artifacts.filter((a) => a.sessionId !== id),
     }))
-    // Gone from the screen now; the request follows after the undo window.
-    await holdDelete(set, get, {
-      label: row?.title || tr('대화'),
-      restore: () =>
+    const putBack = () =>
         set((s) => ({
           sessions: row && !s.sessions.some((c) => c.id === id) ? [row, ...s.sessions] : s.sessions,
           goneSessions: withoutKey(s.goneSessions, id),
-          jobs: [...s.jobs, ...jobs.filter((j) => !s.jobs.some((x) => x.id === j.id))],
           artifacts: [
             ...artifacts.filter((a) => !s.artifacts.some((x) => x.id === a.id)),
             ...s.artifacts,
@@ -2536,11 +2459,27 @@ export const useStore = create<State>((set, get) => ({
               ? { ...p, sessionIds: [id, ...p.sessionIds] }
               : p,
           ),
-        })),
-      commit: () => {
-        forgetStoredDraft(get().user?.id, id)
-        return sessionsApi.remove(id, opts).catch(() => get().loadSessions())
-      },
+        }))
+    // Gone from the screen now; the request follows after the undo window.
+    await holdDelete(set, get, {
+      label: row?.title || tr('대화'),
+      restore: putBack,
+      commit: () =>
+        sessionsApi.remove(id, opts).then(
+          () => forgetStoredDraft(owner, id),
+          (err: unknown) => {
+            // already gone on the server
+            if (err instanceof ApiError && err.status === 404) return
+            if (owner !== get().user?.id) {
+              // signed out meanwhile: the next list says whether it is there
+              set((s) => ({ goneSessions: withoutKey(s.goneSessions, id) }))
+              return
+            }
+            putBack()
+            set({ notice: errorMessage(err, tr('대화를 삭제하지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
+            return get().loadSessions()
+          },
+        ),
     })
   },
   togglePinSession: async (id) => {
@@ -2630,10 +2569,10 @@ export const useStore = create<State>((set, get) => ({
     try {
       id = await get().ensureSession(sessionId)
     } catch (err) {
-      set({ mediaError: errorMessage(err, tr('이미지를 고치지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
+      set({ mediaError: errorMessage(err, tr('이미지를 수정하지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
       return
     }
-    const { promptId, answerId } = beginMediaTurn(set, id, prompt, true)
+    const { promptId, answerId } = beginMediaTurn(set, id, prompt)
     beginRun(set, id)
     try {
       const session = get().sessions.find((c) => c.id === id)
@@ -2656,7 +2595,7 @@ export const useStore = create<State>((set, get) => ({
       await get().loadSessions()
       await get().openSession(id)
     } catch (err) {
-      failMediaTurn(set, id, promptId, answerId, mediaFailure(err, tr('이미지를 고치지 못했습니다. 잠시 뒤 다시 시도하세요.'), tr))
+      failMediaTurn(set, id, promptId, answerId, mediaFailure(err, tr('이미지를 수정하지 못했습니다. 잠시 뒤 다시 시도하세요.'), tr))
     } finally {
       endRun(set, id)
     }
@@ -2665,50 +2604,11 @@ export const useStore = create<State>((set, get) => ({
   enabledKinds: ['chat', 'report', 'slides'],
   apiSuperAgent: false,
   avOptions: {
-    mode: 'video',
-    aspect: '16:9',
-    durationSec: 4,
+    durationSec: 30,
     audioKind: 'narration',
     voice: 'alloy',
-    resolution: '720p',
-    withAudio: false,
   },
-  setAvOptions: (patch) =>
-    set((s) => {
-      const avOptions = { ...s.avOptions, ...patch }
-      const next = { avOptions }
-      if (!patch.mode) return next
-      // The av model follows the mode unless the current one already suits it.
-      const wanted = patch.mode === 'video' ? 'video' : 'audio'
-      const current = s.models.find((m) => m.id === s.modelByKind.av)
-      if (current?.modality === wanted) return next
-      // No model for the mode (no admin default): none, not another mode's or the cheapest.
-      const chosen = s.models.find(
-        (m) => m.kinds.includes('av') && m.modality === wanted && m.id === s.avModelByMode[wanted],
-      )
-      return { ...next, modelByKind: { ...s.modelByKind, av: chosen?.id ?? '' } }
-    }),
-  cancelJob: async (id) => {
-    const before = get().jobs.find((j) => j.id === id)
-    set((s) => ({
-      jobs: s.jobs.map((j) =>
-        j.id === id
-          ? { ...j, status: 'canceled', stage: '취소됨', finishedAt: new Date().toISOString() }
-          : j,
-      ),
-    }))
-    // Only a video job (has `resolution`) is a server row that can be cancelled.
-    if (!before?.params || !('resolution' in before.params)) return
-    try {
-      const row = await jobsApi.cancel(id)
-      set((s) => ({ jobs: s.jobs.map((j) => (j.id === id ? toJob(row) : j)) }))
-    } catch (err) {
-      set((s) => ({
-        jobs: s.jobs.map((j) => (j.id === id ? before : j)),
-        mediaError: errorMessage(err, tr('작업을 취소하지 못했습니다. 잠시 뒤 다시 시도하세요.')),
-      }))
-    }
-  },
+  setAvOptions: (patch) => set((s) => ({ avOptions: { ...s.avOptions, ...patch } })),
 
   openArtifactId: null,
   clearMediaError: () => set({ mediaError: null }),
@@ -2764,7 +2664,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
     try {
       const row = await projectsApi.update(id, patch as never)
-      set((s) => ({ projects: s.projects.map((p) => (p.id === id ? toProject(row) : p)) }))
+      set((s) => ({ projects: s.projects.map((p) => (p.id === id ? shownProject(row) : p)) }))
       return true
     } catch (err) {
       // The fields this change touched go back to what the server still has.
@@ -2864,7 +2764,7 @@ export const useStore = create<State>((set, get) => ({
   reindexProject: async (projectId) => {
     const counts = await projectsApi.reindex(projectId)
     const row = await projectsApi.get(projectId)
-    set((s) => ({ projects: s.projects.map((p) => (p.id === projectId ? toProject(row) : p)) }))
+    set((s) => ({ projects: s.projects.map((p) => (p.id === projectId ? shownProject(row) : p)) }))
     return counts
   },
   addProjectUrl: async (projectId, url) => {
@@ -2885,8 +2785,10 @@ export const useStore = create<State>((set, get) => ({
       projects: s.projects.map((p) => ({ ...p, files: p.files.filter((f) => f.id !== id) })),
     }))
     if (!project || !removed) return
+    goneRows.add(id)
     const at = project.files.indexOf(removed)
-    const putBack = () =>
+    const putBack = () => {
+      goneRows.delete(id)
       set((s) => ({
         projects: s.projects.map((p) =>
           p.id !== project.id || p.files.some((f) => f.id === id)
@@ -2894,6 +2796,7 @@ export const useStore = create<State>((set, get) => ({
             : { ...p, files: [...p.files.slice(0, at), removed, ...p.files.slice(at)] },
         ),
       }))
+    }
     await holdDelete(set, get, {
       label: removed.name,
       restore: () => {
@@ -2922,7 +2825,7 @@ export const useStore = create<State>((set, get) => ({
     const epoch = ++artifactsEpoch
     // A new filter clears the grid at once rather than showing the old kind's cards.
     if (JSON.stringify(get().artifactFilter) !== key) {
-      set({ artifacts: [], artifactsLoading: true, artifactFilter: next })
+      set((s) => ({ artifacts: withShown([], s), artifactsLoading: true, artifactFilter: next }))
     }
     const [rows, counts] = await Promise.all([
       artifactsApi.list({ ...next, limit: ARTIFACT_PAGE }).catch(() => null),
@@ -2931,7 +2834,7 @@ export const useStore = create<State>((set, get) => ({
     if (artifactsInFlight === key) artifactsInFlight = null
     if (epoch !== artifactsEpoch) return
     set((s) => ({
-      artifacts: rows ? mergeArtifacts(rows.map(toArtifact), s.artifacts) : s.artifacts,
+      artifacts: rows ? withShown(mergeArtifacts(notGone(rows).map(toArtifact), s.artifacts), s) : s.artifacts,
       artifactFilter: next,
       artifactsHasMore: rows ? rows.length === ARTIFACT_PAGE : s.artifactsHasMore,
       artifactCounts: counts ? counts.counts : s.artifactCounts,
@@ -2974,16 +2877,26 @@ export const useStore = create<State>((set, get) => ({
     const removed = get().artifacts.find((x) => x.id === id)
     set((s) => ({ artifacts: s.artifacts.filter((a) => a.id !== id) }))
     if (!removed) return
-    const restore = () =>
+    goneRows.add(id)
+    const restore = () => {
+      goneRows.delete(id)
       set((s) => ({
         artifacts: s.artifacts.some((x) => x.id === id) ? s.artifacts : [removed, ...s.artifacts],
         pendingDelete: null,
       }))
+    }
     await holdDelete(set, get, {
       label: nameOf(removed),
       restore,
       // Gallery counts come from a separate query.
-      commit: () => artifactsApi.remove(id).then(() => get().loadArtifacts()).catch(() => get().loadArtifacts()),
+      commit: () =>
+        artifactsApi
+          .remove(id)
+          .catch((err: unknown) => {
+            goneRows.delete(id)
+            set({ notice: errorMessage(err, tr('삭제하지 못했습니다: {name}').replace('{name}', nameOf(removed))) })
+          })
+          .then(() => get().loadArtifacts()),
     })
   },
 
@@ -3014,8 +2927,12 @@ export const useStore = create<State>((set, get) => ({
     const current = get()
       .connectors.find((c) => c.id === id)
       ?.tools.find((t) => t.name === tool)
-    const row = await connectorsApi.toggleTool(id, tool, !current?.enabled).catch(() => null)
-    if (row) set((s) => ({ connectors: s.connectors.map((c) => (c.id === id ? toConnector(row) : c)) }))
+    try {
+      const row = await connectorsApi.toggleTool(id, tool, !current?.enabled)
+      set((s) => ({ connectors: s.connectors.map((c) => (c.id === id ? toConnector(row) : c)) }))
+    } catch (err) {
+      set({ notice: errorMessage(err, tr('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
+    }
   },
   installConnector: async (id, env) => {
     touchWorkspace()
@@ -3072,8 +2989,15 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({
       skills: s.skills.map((sk) => (sk.id === id ? { ...sk, enabled: !sk.enabled } : sk)),
     }))
-    const row = await skillsApi.toggle(id).catch(() => null)
-    if (row) set((s) => ({ skills: s.skills.map((sk) => (sk.id === id ? toSkill(row) : sk)) }))
+    try {
+      const row = await skillsApi.toggle(id)
+      set((s) => ({ skills: s.skills.map((sk) => (sk.id === id ? toSkill(row) : sk)) }))
+    } catch (err) {
+      set((s) => ({
+        skills: s.skills.map((sk) => (sk.id === id ? { ...sk, enabled: !sk.enabled } : sk)),
+        notice: errorMessage(err, tr('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')),
+      }))
+    }
   },
   upsertSkill: async (skill) => {
     touchWorkspace()
@@ -3123,17 +3047,25 @@ export const useStore = create<State>((set, get) => ({
   deleteSkill: async (id) => {
     touchWorkspace()
     const removed = get().skills.find((x) => x.id === id)
+    if (removed) goneRows.add(id)
     set((s) => ({ skills: s.skills.filter((sk) => sk.id !== id) }))
     if (!removed) return
-    const restore = () =>
+    const restore = () => {
+      goneRows.delete(id)
       set((s) => ({
         skills: s.skills.some((x) => x.id === id) ? s.skills : [removed, ...s.skills],
         pendingDelete: null,
       }))
+    }
     await holdDelete(set, get, {
       label: nameOf(removed),
       restore,
-      commit: () => skillsApi.remove(id).catch(() => get().loadWorkspace()),
+      commit: () =>
+        skillsApi.remove(id).catch((err: unknown) => {
+          goneRows.delete(id)
+          set({ notice: errorMessage(err, tr('삭제하지 못했습니다: {name}').replace('{name}', nameOf(removed))) })
+          return get().loadWorkspace()
+        }),
     })
   },
 
@@ -3159,17 +3091,25 @@ export const useStore = create<State>((set, get) => ({
   deleteMemory: async (id) => {
     touchWorkspace()
     const removed = get().memories.find((x) => x.id === id)
+    if (removed) goneRows.add(id)
     set((s) => ({ memories: s.memories.filter((m) => m.id !== id) }))
     if (!removed) return
-    const restore = () =>
+    const restore = () => {
+      goneRows.delete(id)
       set((s) => ({
         memories: s.memories.some((x) => x.id === id) ? s.memories : [removed, ...s.memories],
         pendingDelete: null,
       }))
+    }
     await holdDelete(set, get, {
       label: nameOf(removed),
       restore,
-      commit: () => memoryApi.remove(id).catch(() => get().loadWorkspace()),
+      commit: () =>
+        memoryApi.remove(id).catch((err: unknown) => {
+          goneRows.delete(id)
+          set({ notice: errorMessage(err, tr('삭제하지 못했습니다: {name}').replace('{name}', nameOf(removed))) })
+          return get().loadWorkspace()
+        }),
     })
   },
   togglePinMemory: async (id) => {
@@ -3177,8 +3117,15 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({
       memories: s.memories.map((m) => (m.id === id ? { ...m, pinned: !m.pinned } : m)),
     }))
-    const row = await memoryApi.pin(id).catch(() => null)
-    if (row) set((s) => ({ memories: s.memories.map((m) => (m.id === id ? toMemory(row) : m)) }))
+    try {
+      const row = await memoryApi.pin(id)
+      set((s) => ({ memories: s.memories.map((m) => (m.id === id ? toMemory(row) : m)) }))
+    } catch (err) {
+      set((s) => ({
+        memories: s.memories.map((m) => (m.id === id ? { ...m, pinned: !m.pinned } : m)),
+        notice: errorMessage(err, tr('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')),
+      }))
+    }
   },
 
   installAgent: async (a) => {
@@ -3240,17 +3187,25 @@ export const useStore = create<State>((set, get) => ({
   deleteAgent: async (id) => {
     touchWorkspace()
     const removed = get().agents.find((x) => x.id === id)
+    if (removed) goneRows.add(id)
     set((s) => ({ agents: s.agents.filter((a) => a.id !== id) }))
     if (!removed) return
-    const restore = () =>
+    const restore = () => {
+      goneRows.delete(id)
       set((s) => ({
         agents: s.agents.some((x) => x.id === id) ? s.agents : [removed, ...s.agents],
         pendingDelete: null,
       }))
+    }
     await holdDelete(set, get, {
       label: nameOf(removed),
       restore,
-      commit: () => agentsApi.remove(id).catch(() => get().loadWorkspace()),
+      commit: () =>
+        agentsApi.remove(id).catch((err: unknown) => {
+          goneRows.delete(id)
+          set({ notice: errorMessage(err, tr('삭제하지 못했습니다: {name}').replace('{name}', nameOf(removed))) })
+          return get().loadWorkspace()
+        }),
     })
   },
 
@@ -3294,8 +3249,27 @@ async function applyUserChange(set: Set, get: Get, pending: Promise<User>, reord
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
 
+/** The panel's document once `sessionId`'s turn saved `made`: only the conversation on screen changes it. */
+function shownFor(s: State, sessionId: string, made: string): string | null {
+  return s.activeSessionId === sessionId ? made : s.openArtifactId
+}
+function showMade(set: Set, sessionId: string, made: string) {
+  set((s) => ({ openArtifactId: shownFor(s, sessionId, made) }))
+}
+
 type Set = (u: Partial<State> | ((s: State) => Partial<State>)) => void
 type Get = () => State
+
+/** Settings the creation request carries that differ between two states of an unsent conversation. */
+function changedSettings(sent: Session, now: Session): UnsentPatch {
+  return {
+    ...(now.model !== sent.model ? { model: now.model } : {}),
+    ...(now.routingMode !== sent.routingMode ? { routingMode: now.routingMode } : {}),
+    ...((now.localOnly ?? false) !== (sent.localOnly ?? false) ? { localOnly: now.localOnly ?? false } : {}),
+    ...(now.projectId !== sent.projectId ? { projectId: now.projectId } : {}),
+    ...(now.reasoningMode !== sent.reasoningMode ? { reasoningMode: now.reasoningMode ?? 'auto' } : {}),
+  }
+}
 
 /** Applies a change to a not-yet-created conversation and keeps it for creation; true if it was one (nothing to send). */
 function holdUnsent(set: Set, get: Get, id: string, change: Partial<Session>, patch?: UnsentPatch): boolean {
@@ -3317,7 +3291,6 @@ function startingTemplate(state: State, kind: SessionKind, agent: Agent | undefi
   return usable(fromProject) ? fromProject! : null
 }
 
-/** Draft title while writing: the request's opening words, or on approval the outline's title. */
 /** A report written as an HWP or Word file: worked on from then on like a chat's office document
  *  (the server runs its turns as chat turns, `sessions._office_report`). */
 function officeReport(state: Pick<State, 'sessions' | 'artifacts'>, sessionId: string): boolean {
@@ -3325,16 +3298,6 @@ function officeReport(state: Pick<State, 'sessions' | 'artifacts'>, sessionId: s
   if (session?.kind !== 'report' || !session.artifactId) return false
   const kind = state.artifacts.find((a) => a.id === session.artifactId)?.kind
   return kind === 'hwp' || kind === 'docx'
-}
-
-function draftTitle(
-  text: string,
-  gate: { approve?: boolean; plan?: Record<string, unknown> },
-  placeholder: string,
-): string {
-  if (!gate.approve) return text.slice(0, 60)
-  const planned = gate.plan?.title
-  return typeof planned === 'string' && planned.trim() ? planned.trim().slice(0, 60) : placeholder
 }
 
 /** The UI's step categories; anything else is a tool call. */
@@ -3378,14 +3341,14 @@ function settleRun(m: Message): Message {
 }
 
 /** Shown when a stream ends with neither `usage` nor `error`. */
-const CUT_OFF = '연결이 끊겨 답변이 중간에 멈췄습니다. 다시 시도해 주세요.'
+const CUT_OFF = '연결이 끊겨 답변이 중단되었습니다. 다시 시도하세요.'
 /** A report or deck whose response dropped while the server still writes it. */
-const STILL_WRITING = '연결이 끊겼지만 서버에서 계속 쓰고 있습니다. 다 쓰면 여기에 엽니다.'
+const STILL_WRITING = '연결이 끊겼지만 작성은 계속되고 있습니다. 완료되면 여기에 표시됩니다.'
 
 /** Why the turn failed, in a sentence somebody can act on. */
 function turnFailure(err: unknown): string {
   if (err instanceof StreamStalledError) {
-    return '모델이 응답하지 않아 요청을 중단했습니다. 다른 모델로 다시 생성해 보세요.'
+    return '모델이 응답하지 않아 요청을 중단했습니다. 다른 모델로 다시 생성하세요.'
   }
   // Already translated by lib/failures.ts.
   const named =
@@ -3393,12 +3356,12 @@ function turnFailure(err: unknown): string {
   if (named) return named
   // A 500 is our server failing, not the model; 502–504 is a gateway in front of the turn.
   if (err instanceof ApiError && err.status === 500) {
-    return '서버 오류로 요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.'
+    return '서버 오류로 요청을 처리하지 못했습니다. 잠시 뒤 다시 시도하세요.'
   }
   if (err instanceof ApiError && err.status > 500) {
-    return '모델 서버가 응답하지 않습니다. 잠시 후 다시 시도하세요.'
+    return '모델 서버가 응답하지 않습니다. 잠시 뒤 다시 시도하세요.'
   }
-  return '응답을 받지 못했습니다. 잠시 후 다시 시도하세요.'
+  return '응답을 받지 못했습니다. 잠시 뒤 다시 시도하세요.'
 }
 
 /** Undo window for single deletes; leaving the page flushes pending ones. */
@@ -3423,17 +3386,16 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
 }
 
 /** Deletes whose requests have not been sent yet, so the page can flush them. */
-const pendingDeletes = new Set<() => void>()
+const pendingDeletes = new Set<() => Promise<unknown>>()
 
 /** Flushes held deletes as the page goes away (`pagehide` on phones), with `keepalive`. */
-function flushHeldDeletes() {
-  for (const flush of [...pendingDeletes]) flush()
-  pendingDeletes.clear()
+function flushHeldDeletes(): Promise<unknown> {
+  return Promise.allSettled([...pendingDeletes].map((flush) => flush()))
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('beforeunload', flushHeldDeletes)
-  window.addEventListener('pagehide', flushHeldDeletes)
+  window.addEventListener('beforeunload', () => void flushHeldDeletes())
+  window.addEventListener('pagehide', () => void flushHeldDeletes())
 }
 
 /** Whatever the row calls itself: artifacts have titles, the rest have names. */
@@ -3450,29 +3412,25 @@ async function holdDelete(
   { label, restore, commit }: HeldDelete,
 ) {
   let cancelled = false
-  const send = () => {
-    pendingDeletes.delete(send)
-    if (cancelled) return
-    void commit()
+  // sent once, by the timer or by whatever flushes first
+  const send = async () => {
+    if (!pendingDeletes.delete(send) || cancelled) return
+    window.clearTimeout(timer)
+    if (get().pendingDelete === offer) set({ pendingDelete: null })
+    await commit()
   }
   pendingDeletes.add(send)
-  const timer = window.setTimeout(send, UNDO_MS)
-
-  set({
-    pendingDelete: {
-      label,
-      undo: () => {
-        cancelled = true
-        window.clearTimeout(timer)
-        pendingDeletes.delete(send)
-        restore()
-      },
+  const timer = window.setTimeout(() => void send(), UNDO_MS)
+  const offer = {
+    label,
+    undo: () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      pendingDeletes.delete(send)
+      restore()
     },
-  })
-
-  window.setTimeout(() => {
-    if (get().pendingDelete?.label === label) set({ pendingDelete: null })
-  }, UNDO_MS)
+  }
+  set({ pendingDelete: offer })
 }
 
 function toStep(raw: Record<string, unknown>): Step {
@@ -3529,8 +3487,8 @@ function retold(step: Step): Partial<Step> {
       ).replace('{n}', String(step.summarisedTurns)),
       detail: tr(
         summarised
-          ? '모델의 문맥 길이를 넘어 오래된 턴은 요약으로 대신했습니다'
-          : '요약을 만들지 못해 오래된 턴은 보내지 않았습니다',
+          ? '대화가 모델이 처리할 수 있는 길이를 넘어 오래된 메시지는 요약해 전달했습니다.'
+          : '요약을 만들지 못해 오래된 메시지는 전달하지 않았습니다.',
       ),
     }
   }
@@ -3542,14 +3500,14 @@ function retold(step: Step): Partial<Step> {
   }
   if (step.memoriesWritten !== undefined) {
     return {
-      label: tr('메모리 {n}건 저장').replace('{n}', String(step.memoriesWritten)),
+      label: tr.n('메모리 {n}건 저장', step.memoriesWritten),
       detail: tr('자동 메모리에 추가됨'),
     }
   }
   if (step.memories) {
     const detail = named(step.memories, '외 {n}건')
     return {
-      label: tr('메모리 {n}건 참고').replace('{n}', String(step.memories.length)),
+      label: tr.n('메모리 {n}건 참고', step.memories.length),
       detail:
         step.totalMemories && step.totalMemories > step.memories.length
           ? `${detail} · ${tr('저장된 {total}건 중 최근 {n}건')
@@ -3563,7 +3521,7 @@ function retold(step: Step): Partial<Step> {
       step.id === 'context-knowledge'
         ? tr('프로젝트 지식')
         : step.id === 'context-earlier'
-          ? tr('이전 턴 첨부')
+          ? tr('이전 메시지 첨부')
           : tr('첨부 파일')
     // A picture the model saw counts as included, as on the server.
     const short = step.files.filter((file) => file.state !== 'included' && file.state !== 'picture')
@@ -3572,23 +3530,23 @@ function retold(step: Step): Partial<Step> {
     const watching = short.filter((file) => file.state === 'watching').length
     const dropped = short.length - cut - reading - watching
     const fates = [
-      ...(cut ? [tr('{n}개 잘림').replace('{n}', String(cut))] : []),
-      ...(reading ? [tr('{n}개 글자 읽는 중').replace('{n}', String(reading))] : []),
-      ...(watching ? [tr('{n}개 영상 읽는 중').replace('{n}', String(watching))] : []),
-      ...(dropped ? [tr('{n}개 빠짐').replace('{n}', String(dropped))] : []),
+      ...(cut ? [tr('{n}개 일부 반영').replace('{n}', String(cut))] : []),
+      ...(reading ? [tr('{n}개 텍스트 인식 중').replace('{n}', String(reading))] : []),
+      ...(watching ? [tr.n('{n}개 영상 분석 중', watching)] : []),
+      ...(dropped ? [tr('{n}개 제외').replace('{n}', String(dropped))] : []),
     ]
     const notes: Record<string, string> = {
-      omitted: '{name} 분량을 넘겨 제외',
-      reading: '{name} 글자 읽는 중',
-      watching: '{name} 영상 읽는 중',
-      picture_unseen: '{name} 그림 · 이 모델은 보지 못함',
+      omitted: '{name} · 분량 초과로 제외',
+      reading: '{name} 텍스트 인식 중',
+      watching: '{name} 영상 분석 중',
+      picture_unseen: '{name} · 이 모델은 이미지를 볼 수 없음',
     }
     const note = (file: NonNullable<Step['files']>[number]) =>
       file.state === 'truncated'
-        ? tr('{name} {kept}자만 반영')
+        ? tr('{name} · {kept}자만 반영')
             .replace('{name}', file.name)
             .replace('{kept}', file.keptChars.toLocaleString())
-        : tr(notes[file.state] ?? '{name} 읽지 못함').replace('{name}', file.name)
+        : tr(notes[file.state] ?? '{name} · 읽지 못함').replace('{name}', file.name)
     return {
       label: fates.length
         ? `${tr('{subject} {n}개 중').replace('{subject}', subject).replace('{n}', String(step.files.length))} ${fates.join(', ')}`
@@ -3619,12 +3577,9 @@ function appliedSkillsStep(event: {
   return {
     id: 'skills-applied',
     type: 'thinking',
-    label: tr('스킬 {n}개 적용').replace('{n}', String(event.skills.length)),
+    label: tr.n('스킬 {n}개 적용', event.skills.length),
     status: 'done',
-    detail: `${event.skills.map((skill) => tr(skill.name)).join(' · ')} · ${tr('약 {n} 토큰').replace(
-      '{n}',
-      total.toLocaleString(),
-    )}`,
+    detail: `${event.skills.map((skill) => tr(skill.name)).join(' · ')} · ${tr.n('약 {n} 토큰', total)}`,
     skills: event.skills,
     estimatedTokens: total,
   }
@@ -3679,6 +3634,7 @@ function toSession(raw: SessionRow, keepMessages?: Message[]): Session {
     pipelineId: raw.pipelineId ?? null,
     model: raw.model,
     routingMode: raw.routingMode ?? 'manual',
+    localOnly: raw.localOnly ?? false,
     reasoningMode: raw.reasoningMode ?? null,
     artifactId: raw.artifactId,
     pending: raw.pending ?? null,
@@ -3744,25 +3700,6 @@ function toProject(p: ProjectRow): Project {
   }
 }
 
-function toJob(row: JobRow): Job {
-  return {
-    id: row.id,
-    sessionId: row.sessionId,
-    kind: (row.kind as Job['kind']) ?? 'av',
-    status: row.status,
-    progress: row.progress,
-    stage: row.stage,
-    creditsUsed: row.creditsUsed,
-    creditsEstimated: row.creditsEstimated,
-    error: row.error ?? undefined,
-    createdAt: row.createdAt,
-    finishedAt: row.finishedAt,
-    prompt: row.prompt ?? '',
-    model: row.model ?? '',
-    params: row.params ?? null,
-  }
-}
-
 export function toArtifact(a: ArtifactRow): Artifact {
   return {
     id: a.id,
@@ -3782,6 +3719,23 @@ export function toArtifact(a: ArtifactRow): Artifact {
 }
 
 /** Listing cards laid over held full copies: a full body wins while its version matches. */
+/** The page of artifacts plus the held rows a screen still needs: the open document and the open
+ *  conversation's own. In front, so the last row stays the page's (the cursor of the next one). */
+function withShown(page: Artifact[], s: State): Artifact[] {
+  const listed = new Set(page.map((a) => a.id))
+  const shown = s.sessions.find((c) => c.id === s.activeSessionId)
+  const named = new Set(shown?.messages.flatMap((m) => m.artifactIds ?? []) ?? [])
+  const kept = s.artifacts.filter((a) => !listed.has(a.id) && !goneRows.has(a.id) &&
+    (a.id === s.openArtifactId || (shown && (a.sessionId === shown.id || a.id === shown.artifactId || named.has(a.id)))))
+  return [...kept, ...page]
+}
+
+/** A project as the server has it, less the files deleted here inside their undo window. */
+function shownProject(row: ProjectRow): Project {
+  const project = toProject(row)
+  return { ...project, files: notGone(project.files) }
+}
+
 function mergeArtifacts(incoming: Artifact[], held: Artifact[]): Artifact[] {
   const byId = new Map(held.map((a) => [a.id, a]))
   return incoming.map((row) => {
@@ -4180,7 +4134,7 @@ async function streamTurn(
           // Fetch the full document (cards have empty bodies); open the panel only when the model set out to make it.
           void Promise.all([get().loadArtifacts(), get().refreshArtifact(event.artifactId)]).then(
             () => {
-              if (event.deliberate !== false) set({ openArtifactId: event.artifactId })
+              if (event.deliberate !== false) showMade(set, sessionId, event.artifactId)
             },
           )
           break
@@ -4196,7 +4150,7 @@ async function streamTurn(
           if (event.artifactId && event.status === 'done') {
             // an HWP tool saved a version mid-turn: the editor beside the chat shows it now
             const artifactId = event.artifactId
-            void get().refreshArtifact(artifactId).then(() => set({ openArtifactId: artifactId }))
+            void get().refreshArtifact(artifactId).then(() => showMade(set, sessionId, artifactId))
           }
           patch((m) => {
             const step = toStep(event as unknown as Record<string, unknown>)
@@ -4231,7 +4185,11 @@ async function streamTurn(
           break
         case 'error':
           settled = true
-          patch((m) => ({ ...m, error: streamFailureSentence(event, tr) }))
+          patch((m) => {
+            const kept = isStrictAction(m.routing && 'action' in m.routing ? m.routing.action : undefined) ||
+              !!get().sessions.find((c) => c.id === sessionId)?.localOnly
+            return { ...m, error: streamFailureSentence(event, tr, { keptInside: kept }) }
+          })
           break
         // The agent stopped to ask before answering; its card holds the questions.
         case 'needs':
@@ -4281,10 +4239,10 @@ async function streamTurn(
         // The access token lapsed under the send; the refresh cookie usually renews it.
         const renewed = await renewSession()
         sentence = renewed
-          ? tr('로그인이 갱신되었습니다. 다시 보내 주세요.')
+          ? tr('로그인이 갱신되었습니다. 메시지를 다시 보내세요.')
           : get().authenticated
-            ? tr('로그인을 갱신하지 못했습니다. 연결을 확인한 뒤 다시 보내 주세요.')
-            : tr('로그인이 만료되었습니다. 다시 로그인한 뒤 보내 주세요.')
+            ? tr('로그인을 갱신하지 못했습니다. 연결을 확인한 뒤 메시지를 다시 보내세요.')
+            : tr('로그인이 만료되었습니다. 다시 로그인한 뒤 메시지를 보내세요.')
       } else {
         sentence = withRetryWait(sentence, err, tr)
       }
@@ -4352,7 +4310,7 @@ async function streamReport(
     attachmentRoles?: Record<string, FormRole>
     savedFormsOff?: FormKind[]
     renderTemplateId?: string
-    /** 「이 단계부터 다시」: streams the rerun instead of a turn, into the document already open. */
+    /** 「이 단계부터 다시 실행」: streams the rerun instead of a turn, into the document already open. */
     rerun?: { runId: string; fromStage: string; label: string; answers?: Record<string, string> }
     /** The question asked again with the answer to its search card. */
     retryOf?: string
@@ -4363,33 +4321,9 @@ async function streamReport(
   let assistantId = uid('m')
   const now = new Date().toISOString()
 
-  const draft: Artifact = {
-    id: draftId,
-    kind: 'report',
-    // Approval text is an instruction, not a title: the outline's title stands in until the server names it.
-    title: draftTitle(text, gate, tr('보고서 작성 중')),
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-    sessionId,
-    projectId: get().sessions.find((s) => s.id === sessionId)?.projectId ?? null,
-    sections: [],
-    sources: [],
-    research: undefined,
-    citationStyle: 'APA',
-    wordCount: 0,
-  }
-
-  // What was open before, back on screen when a stop leaves nothing stored.
-  const before = {
-    artifactId: get().sessions.find((c) => c.id === sessionId)?.artifactId ?? null,
-    open: get().openArtifactId,
-  }
-  // The document the person sees, sent with the turn before a draft takes the panel.
+  // The document the person sees, sent with the turn.
   const opened = openTarget(get)
-  // A planning pass produces no document, so it opens none; a rerun writes into the one there is.
-  // A report is an HWP or Word file: no draft shows while it is written, the file opens when done.
-  const willWrite = false
+  // No draft shows while the file is written; it opens when done.
   // Approved outline spent; a new proposal arrives as its own event.
   if (gate.approve === true) setPending(set, sessionId, () => null)
   const targetId = gate.rerun
@@ -4397,12 +4331,10 @@ async function streamReport(
     : draftId
   set((s) => ({
     running: { ...s.running, [sessionId]: noop },
-    ...(willWrite ? { artifacts: [draft, ...s.artifacts], openArtifactId: draftId } : {}),
     sessions: s.sessions.map((c) =>
       c.id === sessionId
         ? {
             ...c,
-            ...(willWrite ? { artifactId: draftId } : {}),
             messages: [
               ...c.messages,
               { id: assistantId, role: 'assistant' as const, content: '', createdAt: now },
@@ -4586,7 +4518,7 @@ async function streamReport(
           patchMessage(set, sessionId, assistantId, (m) => ({ ...m, artifactIds: [e.artifactId] }))
           set((s) => ({
             artifacts: s.artifacts.filter((a) => a.id !== draftId),
-            openArtifactId: e.artifactId,
+            openArtifactId: shownFor(s, sessionId, e.artifactId),
             sessions: s.sessions.map((c) =>
               c.id === sessionId ? { ...c, artifactId: e.artifactId } : c,
             ),
@@ -4606,19 +4538,7 @@ async function streamReport(
       throw err
     }
     if (err instanceof DOMException && err.name === 'AbortError') {
-      // Stopped: the server stores no half-written document, so the draft goes too.
       patchMessage(set, sessionId, assistantId, (m) => ({ ...m, failure: 'stopped' }))
-      if (willWrite) {
-        set((s) => ({
-          artifacts: s.artifacts.filter((a) => a.id !== draftId),
-          openArtifactId: s.openArtifactId === draftId ? before.open : s.openArtifactId,
-          sessions: s.sessions.map((c) =>
-            c.id === sessionId && c.artifactId === draftId
-              ? { ...c, artifactId: before.artifactId }
-              : c,
-          ),
-        }))
-      }
     } else if (accepted && !refusedBeforeWrite(err)) {
       // The response dropped, not the turn: it is still being written on the server.
       followDetachedTurn = true
@@ -4670,9 +4590,9 @@ async function streamDeck(
     attachmentRoles?: Record<string, FormRole>
     savedFormsOff?: FormKind[]
     renderTemplateId?: string
-    /** 「이 단계부터 다시」: streams the rerun instead of a turn, into the document already open. */
     /** `pptx`: a PowerPoint file the server makes for this turn; web slides send none. */
     outputFormat?: TurnOutput
+    /** 「이 단계부터 다시 실행」: streams the rerun instead of a turn, into the document already open. */
     rerun?: { runId: string; fromStage: string; label: string; answers?: Record<string, string> }
     /** The question asked again with the answer to its search card. */
     retryOf?: string
@@ -4683,31 +4603,9 @@ async function streamDeck(
   let assistantId = uid('m')
   const now = new Date().toISOString()
 
-  const draft: Artifact = {
-    id: draftId,
-    kind: 'deck',
-    // Approval text is an instruction, not a title: the outline's title stands in until the server names it.
-    title: draftTitle(text, gate, tr('슬라이드 작성 중')),
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-    sessionId,
-    projectId: get().sessions.find((s) => s.id === sessionId)?.projectId ?? null,
-    theme: '기본',
-    slides: [],
-    draft: true,
-  }
-
-  // What was open before, back on screen when a stop leaves nothing stored.
-  const before = {
-    artifactId: get().sessions.find((c) => c.id === sessionId)?.artifactId ?? null,
-    open: get().openArtifactId,
-  }
-  // The document the person sees, sent with the turn before a draft takes the panel.
+  // The document the person sees, sent with the turn.
   const opened = openTarget(get)
-  // A planning pass produces no document, so it opens none; a rerun writes into the one there is.
-  // A deck is a PowerPoint file: no draft shows while it is written, the file opens when done.
-  const willWrite = false
+  // No draft shows while the file is written; it opens when done.
   // Approved outline spent; a new proposal arrives as its own event.
   if (gate.approve === true) setPending(set, sessionId, () => null)
   const targetId = gate.rerun
@@ -4715,12 +4613,10 @@ async function streamDeck(
     : draftId
   set((s) => ({
     running: { ...s.running, [sessionId]: noop },
-    ...(willWrite ? { artifacts: [draft, ...s.artifacts], openArtifactId: draftId } : {}),
     sessions: s.sessions.map((c) =>
       c.id === sessionId
         ? {
             ...c,
-            ...(willWrite ? { artifactId: draftId } : {}),
             messages: [
               ...c.messages,
               { id: assistantId, role: 'assistant' as const, content: '', createdAt: now },
@@ -4880,7 +4776,7 @@ async function streamDeck(
           patchMessage(set, sessionId, assistantId, (m) => ({ ...m, artifactIds: [e.artifactId] }))
           set((s) => ({
             artifacts: s.artifacts.filter((a) => a.id !== draftId),
-            openArtifactId: e.artifactId,
+            openArtifactId: shownFor(s, sessionId, e.artifactId),
             sessions: s.sessions.map((c) =>
               c.id === sessionId ? { ...c, artifactId: e.artifactId } : c,
             ),
@@ -4900,19 +4796,7 @@ async function streamDeck(
       throw err
     }
     if (err instanceof DOMException && err.name === 'AbortError') {
-      // Stopped: the server stores no half-written document, so the draft goes too.
       patchMessage(set, sessionId, assistantId, (m) => ({ ...m, failure: 'stopped' }))
-      if (willWrite) {
-        set((s) => ({
-          artifacts: s.artifacts.filter((a) => a.id !== draftId),
-          openArtifactId: s.openArtifactId === draftId ? before.open : s.openArtifactId,
-          sessions: s.sessions.map((c) =>
-            c.id === sessionId && c.artifactId === draftId
-              ? { ...c, artifactId: before.artifactId }
-              : c,
-          ),
-        }))
-      }
     } else if (accepted && !refusedBeforeWrite(err)) {
       // The response dropped, not the turn: it is still being written on the server.
       followDetachedTurn = true
@@ -4966,10 +4850,10 @@ function patchMessage(set: Set, sessionId: string, messageId: string, fn: (m: Me
   }))
 }
 
-/** Optimistic prompt row plus, when `pending`, an empty answer row (a video job has a card instead). */
-function beginMediaTurn(set: Set, sessionId: string, prompt: string, pending: boolean) {
+/** Optimistic prompt row plus an empty answer row. */
+function beginMediaTurn(set: Set, sessionId: string, prompt: string) {
   const promptId = uid('m')
-  const answerId = pending ? uid('m') : ''
+  const answerId = uid('m')
   const now = new Date().toISOString()
   set((s) => ({
     sessions: s.sessions.map((c) =>
@@ -4981,9 +4865,7 @@ function beginMediaTurn(set: Set, sessionId: string, prompt: string, pending: bo
             messages: [
               ...c.messages,
               { id: promptId, role: 'user' as const, content: prompt, createdAt: now },
-              ...(answerId
-                ? [{ id: answerId, role: 'assistant' as const, content: '', createdAt: now }]
-                : []),
+              { id: answerId, role: 'assistant' as const, content: '', createdAt: now },
             ],
           }
         : c,
@@ -5082,9 +4964,8 @@ async function watchForTheAnswer(set: Set, get: Get, sessionId: string) {
   if (timedOut) await giveUpOnDetachedTurn(set, get, sessionId)
 }
 
-/** The browser stopped waiting on a dropped turn: rather than leaving it silent, the question
- *  says 「중단됨」 with a resend (`RetryActions`). Read once more first — the answer may have just
- *  landed; local rows after the question (the provisional error) give way to it. */
+/** Gives up on a dropped turn: the question says 「중단됨」 with a resend, after one last read in
+ *  case the answer just landed. */
 async function giveUpOnDetachedTurn(set: Set, get: Get, sessionId: string, draftId?: string) {
   const row = await sessionsApi.get(sessionId).catch(() => null)
   if (get().activeSessionId !== sessionId || get().running[sessionId]) return
@@ -5171,8 +5052,8 @@ function chargeCredits(set: Set, credits: number) {
 export { FIGURE_STYLES }
 
 /** Why a figure came back undrawn, in the person's words. */
-const FIGURE_UNDRAWABLE = '이 도식은 그릴 수 없습니다. 단계를 줄여 다시 시도해 주세요.'
-const FIGURE_UNRENDERED = '지금은 도식을 그릴 수 없습니다. 잠시 뒤 다시 시도해 주세요.'
+const FIGURE_UNDRAWABLE = '이 도식은 그릴 수 없습니다. 단계를 줄여 다시 시도하세요.'
+const FIGURE_UNRENDERED = '지금은 도식을 그릴 수 없습니다. 잠시 뒤 다시 시도하세요.'
 
 /** Description → flowchart → PNG drawn with the .pptx export's shapes, kept with its source; undrawable figures refused. */
 export async function drawFigure(
@@ -5200,7 +5081,7 @@ export async function drawFigure(
 let renewing: Promise<boolean> | null = null
 
 /** Renews the access token mid-session; true when a fresh one is in hand. */
-export function renewSession(): Promise<boolean> {
+function renewSession(): Promise<boolean> {
   const { getState: get, setState: set } = useStore
   if (!get().authenticated) return Promise.resolve(false)
   renewing ??= (async () => {

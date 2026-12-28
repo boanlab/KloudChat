@@ -198,7 +198,7 @@ def test_slides_are_added_on_the_layout_copied_moved_and_deleted_in_one_call():
     charts = {s.shapes[1].chart.part.partname for s in list(prs.slides)[3:]}
     assert len(charts) == 2
     assert "번호" not in " ".join(result.changes)
-    assert result.changes[-2:] == ["s3를 맨 앞으로 옮김", "s1 삭제"]
+    assert result.changes[-2:] == ["s3를 맨 앞으로 이동", "s1 삭제"]
 
 
 def test_a_slide_added_to_a_house_deck_copies_the_look_and_keeps_its_bullets():
@@ -228,10 +228,11 @@ def test_a_slide_added_to_a_house_deck_copies_the_look_and_keeps_its_bullets():
     ([{"op": "fill_blank", "blank": "[없는 칸]", "value": "x"}], "없습니다"),
     ([{"op": "set_cell", "table": "s3.2", "row": 7, "col": 0, "text": "x"}], "r7c0"),
     ([{"op": "delete_slide", "id": "s1"}, {"op": "delete_slide", "id": "s2"},
-      {"op": "delete_slide", "id": "s3"}, {"op": "delete_slide", "id": "s4"}], "남지 않습니다"),
+      {"op": "delete_slide", "id": "s3"}, {"op": "delete_slide", "id": "s4"}],
+     "하나 이상 남아 있어야"),
     ([{"op": "move_slide", "id": "s2", "after": "s5"}], "s5"),
     ([{"op": "set_cell", "table": "s3.2", "row": 0, "col": 0, "text": "ok"},
-      {"op": "shrink"}], "모르는 op"),
+      {"op": "shrink"}], "지원하지 않는 op"),
 ])
 def test_one_bad_op_changes_nothing(ops, said):
     with pytest.raises(pptx_edit.PptxError, match=said):

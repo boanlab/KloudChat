@@ -1,9 +1,8 @@
 """Limits, approvals and rules a document states as settled that the material never states.
 
 A request (「최대 4%까지 허용 여부 결재 필요」) is not a limit (「내부 허용 한도는 최대 4%」). A
-sentence may
-state a limit only when the material states one, an approval only when it says it was given, a
-rule only when it names it, a team review only when it says one was done.
+sentence may state a limit only when the material states one, an approval only when it says it
+was given, a rule only when it names it, a team review only when it says one was done.
 """
 
 from __future__ import annotations

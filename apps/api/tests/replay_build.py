@@ -17,8 +17,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import replay_harness as harness  # noqa: E402
 
-WRITER = "strict-local/qwen3.8-27b"
-PLANNER = "strict-local/qwen3.5-122b"
+WRITER = "local/qwen3.8-27b"
+PLANNER = "local/qwen3.5-122b"
 #: The runs' wall clock (KST), so relative dates read as they did.
 NOW = "2026-10-08T16:00:00+09:00"
 

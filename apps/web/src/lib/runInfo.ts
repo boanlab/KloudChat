@@ -1,7 +1,8 @@
 import type { AnswerRunInfo, ModelInfo, ModelRunInfo } from '@/types'
+import type { Translator } from '@/lib/i18n'
 import { formatTokens } from '@/lib/utils'
 
-type T = (s: string) => string
+type T = Translator
 
 export type RunRow = { label: string; value: string }
 
@@ -12,7 +13,7 @@ function quantizationText(q: string, t: T): string {
 
 /** What a policy allows, as a noun phrase (no 「만」: it is a status, not a promise of exclusivity). */
 export function policyText(policy: string | undefined, t: T): string | null {
-  if (policy === 'open_weight_strict') return t('양자화 공개·ZDR 엔드포인트')
+  if (policy === 'open_weight_strict') return t('양자화 정보 공개·ZDR 엔드포인트')
   if (policy === 'zdr_only') return t('ZDR 엔드포인트')
   return null
 }
@@ -63,21 +64,21 @@ export function modelRows(m: ModelInfo, t: T): RunRow[] {
   return rows
 }
 
-/** An answer's 「이번 답」 details: who answered, on what, with which call settings. */
+/** An answer's 「이번 답변」 details: who answered, on what, with which call settings. */
 export function answerRows(run: AnswerRunInfo, modelLabel: (id: string) => string, t: T): RunRow[] {
   const rows: RunRow[] = []
-  if (run.model) rows.push({ label: t('답한 모델'), value: modelLabel(run.model) })
-  if (run.provider) rows.push({ label: t('답한 제공자'), value: run.provider })
+  if (run.model) rows.push({ label: t('답변 모델'), value: modelLabel(run.model) })
+  if (run.provider) rows.push({ label: t('답변 제공자'), value: run.provider })
   rows.push(...declaredRows(run, t))
-  rows.push({ label: t('대체 모델로 답함'), value: run.fallback ? t('예') : t('아니요') })
+  rows.push({ label: t('다른 모델로 전환됨'), value: run.fallback ? t('예') : t('아니요') })
   if (typeof run.selfHostedShare === 'number') {
-    rows.push({ label: t('자체 서버 비중'), value: `${Math.round(run.selfHostedShare * 100)}%` })
+    rows.push({ label: t('내부 모델 사용 비율'), value: `${Math.round(run.selfHostedShare * 100)}%` })
   }
-  const stageName: Record<string, string> = { plan: '개요', hard: '어려운 부분', repair: '고쳐 쓰기' }
+  const stageName: Record<string, string> = { plan: '개요', hard: '어려운 부분', repair: '내용 수정' }
   for (const s of run.stages ?? []) {
     rows.push({
       label: t(stageName[s.stage] ?? s.stage),
-      value: `${modelLabel(s.model)} · ${t('{n}회').replace('{n}', String(s.calls))} · ${formatTokens(s.inputTokens + s.outputTokens)} tokens`,
+      value: `${modelLabel(s.model)} · ${t.n('{n}회', s.calls)} · ${formatTokens(s.inputTokens + s.outputTokens)} tokens`,
     })
   }
   const c = run.call ?? {}
@@ -87,7 +88,7 @@ export function answerRows(run: AnswerRunInfo, modelLabel: (id: string) => strin
     ['seed', c.seed],
     ['max_tokens', c.maxTokens],
     ['presence_penalty', c.presencePenalty],
-    [t('추론 노력'), c.reasoning],
+    [t('추론 강도'), c.reasoning],
   ]
   for (const [label, value] of settings) {
     if (value !== undefined) rows.push({ label, value: String(value) })

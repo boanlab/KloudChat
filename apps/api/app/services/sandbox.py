@@ -11,10 +11,12 @@ from pathlib import PurePosixPath
 from typing import Any
 
 import httpx
+from sqlalchemy import or_
 from sqlmodel import col, select
 
 from app.core.config import settings
 from app.core.db import SessionLocal
+from app.models.chat import Message
 from app.models.workspace import StoredFile
 from app.services import file_schema, settings_store, tools_gateway
 from app.services import files as file_service
@@ -33,10 +35,10 @@ SKILL_REF_TTL_SEC = 20 * 3600
 TIMEOUT_MS = 30_000
 
 MEMORY_LIMIT = (
-    "실행 중 메모리 한도(1GB)를 넘어 중단됐습니다. 파일을 나누거나 필요한 열만 읽어 "
+    "실행 중 메모리 한도(1GB)를 초과해 중단되었습니다. 파일을 나누거나 필요한 열만 읽어 "
     "다시 시도하세요."
 )
-TIME_LIMIT = "실행 시간 한도(30초)를 넘어 중단됐습니다. 처리할 양을 줄이거나 나눠서 실행하세요."
+TIME_LIMIT = "실행 시간 한도(30초)를 초과해 중단되었습니다. 처리할 양을 줄이거나 나눠서 실행하세요."
 #: sandbox message when the kernel OOM-killed a run
 _OOM_MARKER = "delimiter not found"
 _TIMEOUT_MARKER = "Execution exceeded"
@@ -70,6 +72,8 @@ class RunResult:
 
 
 def interpret(payload: dict[str, Any]) -> RunResult:
+    # printed bytes may hold NULs, which no row can store
+    payload = file_service.storable_tree(payload)
     stderr = str(payload.get("stderr") or "")
     memory = _OOM_MARKER in stderr
     timed_out = _TIMEOUT_MARKER in stderr
@@ -151,7 +155,7 @@ class Client:
                 # keep-alive spaces before a long run's JSON
                 payload = json.loads(response.text)
         except (httpx.HTTPError, ValueError) as exc:
-            raise SandboxError(f"코드 실행에 실패했습니다 ({type(exc).__name__}).") from exc
+            raise SandboxError(f"코드를 실행하지 못했습니다 ({type(exc).__name__}).") from exc
         return interpret(payload)
 
     async def list(self, session_id: str) -> list[dict[str, Any]]:
@@ -162,7 +166,7 @@ class Client:
                 payload = response.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise SandboxError(
-                f"샌드박스 파일 목록을 읽지 못했습니다 ({type(exc).__name__})."
+                f"샌드박스 파일 목록을 불러오지 못했습니다 ({type(exc).__name__})."
             ) from exc
         return payload if isinstance(payload, list) else []
 
@@ -194,6 +198,20 @@ class InputFile:
     storage_key: str
 
 
+async def attached_ids(db: Any, session_id: str) -> set[str]:
+    """Ids of the files the conversation's messages carry, whichever conversation holds them."""
+    rows = (await db.exec(select(Message.attachments).where(
+        Message.session_id == session_id, col(Message.attachments).is_not(None)))).all()
+    return {str(item["id"]) for row in rows for item in row or []
+            if isinstance(item, dict) and item.get("id")}
+
+
+async def in_conversation(db: Any, session_id: str) -> Any:
+    """Condition: files of the conversation, its own and those its messages attached."""
+    return or_(StoredFile.session_id == session_id,
+               col(StoredFile.id).in_(await attached_ids(db, session_id)))
+
+
 async def session_files(user_id: str, session_id: str) -> list[InputFile]:
     """This chat's files for this user, newest first."""
     if not session_id:
@@ -202,7 +220,7 @@ async def session_files(user_id: str, session_id: str) -> list[InputFile]:
         rows = (
             await db.exec(
                 select(StoredFile)
-                .where(StoredFile.user_id == user_id, StoredFile.session_id == session_id)
+                .where(StoredFile.user_id == user_id, await in_conversation(db, session_id))
                 .order_by(col(StoredFile.created_at).desc())
             )
         ).all()
@@ -339,8 +357,8 @@ async def collect_outputs(
     generated = result.generated
     if len(generated) >= MAX_OUTPUTS:
         notes.append(
-            f"샌드박스는 한 번에 파일 {MAX_OUTPUTS}개까지만 돌려줍니다. 더 만들었다면 일부가 "
-            "빠졌을 수 있습니다: zip 하나나 시트가 여러 개인 엑셀 하나로 묶으세요."
+            f"샌드박스는 한 번에 파일 {MAX_OUTPUTS}개까지만 반환합니다. 더 만들었다면 일부가 "
+            "빠졌을 수 있습니다. zip 파일이나 시트가 여러 개인 엑셀 파일 하나로 묶으세요."
         )
     seen: dict[str, str] = state.setdefault("outputs", {})
     stored: list[dict[str, Any]] = []
@@ -354,7 +372,7 @@ async def collect_outputs(
         owner = str(item.get("session_id") or result.session_id)
         data = await sandbox.download(owner, str(item["id"]))
         if len(data) > MAX_OUTPUT_BYTES:
-            notes.append(f"{path} 은(는) 너무 커서 보관하지 않았습니다.")
+            notes.append(f"파일이 너무 커서 저장하지 않았습니다: {path}")
             continue
         name = PurePosixPath(path).name
         row = await store_output(user_id, session_id, name, data)
@@ -419,5 +437,5 @@ def report(
         parts.append("stderr:\n" + _clip(result.stderr, 2000))
     parts += notes
     if len(parts) == (1 if head else 0):
-        parts.append("실행되었지만 출력도 파일도 없습니다.")
+        parts.append("실행했지만 출력이나 파일이 없습니다.")
     return "\n\n".join(parts)

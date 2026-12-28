@@ -7,7 +7,7 @@ import { setWebSearch } from './composer-tools'
 test.use({ serviceWorkers: 'block' })
 
 const chips = (page: import('@playwright/test').Page) =>
-  page.getByRole('group', { name: '만들 것' }).getByRole('button')
+  page.getByRole('group', { name: '만들 항목' }).getByRole('button')
 
 test('a surface switched on elsewhere shows on the open home screen when the tab is back in view', { tag: '@phone' }, async ({ page }, info) => {
   const kinds = ['chat', 'report', 'slides']
@@ -46,7 +46,7 @@ test('a chip × is at least 24px square', { tag: '@phone' }, async ({ page }, in
   const { unexpected } = await composerFixture(page, info)
   await page.goto('/')
   await setWebSearch(page, '항상')
-  const remove = page.getByRole('button', { name: '웹 검색 자동으로 되돌리기' })
+  const remove = page.getByRole('button', { name: '웹 검색을 자동으로 변경' })
   await expect(remove).toBeVisible()
   const size = await remove.boundingBox()
   expect(size!.width).toBeGreaterThanOrEqual(24)

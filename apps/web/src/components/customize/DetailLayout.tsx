@@ -65,7 +65,7 @@ export interface MenuAction {
   danger?: boolean
 }
 
-/** Item screen: header, 바로 쓰기 and 추가/편집, rest under ⋯; main actions pinned bottom on phones. */
+/** Item screen: header, 지금 사용 and 추가/편집, rest under ⋯; main actions pinned bottom on phones. */
 export function DetailLayout({
   item,
   tab,
@@ -83,7 +83,7 @@ export function DetailLayout({
   onTry: () => Promise<void>
   /** 「추가」 or 「편집」. */
   primary?: { label: string; run: () => void | Promise<void>; added?: boolean }
-  /** Beside 「바로 쓰기」: one more action, as 「이 스킬로 에이전트 만들기」. */
+  /** Beside 「지금 사용」: one more action, as 「이 스킬로 에이전트 만들기」. */
   secondary?: { label: string; icon?: ReactNode; run: () => void }
   menu: MenuAction[]
   /** Beside the buttons: on/off switch. */
@@ -108,7 +108,7 @@ export function DetailLayout({
     <>
       <Button variant={phone ? 'secondary' : 'secondary'} className={phone ? 'flex-1' : ''} disabled={busy} onClick={() => void tryIt()}>
         {busy ? <Loader2 size={15} className="animate-spin" /> : <MessageCircle size={15} />}
-        {t('바로 쓰기')}
+        {t('지금 사용')}
       </Button>
       {secondary && (
         <Button variant="secondary" className={phone ? 'flex-1' : ''} onClick={secondary.run}>

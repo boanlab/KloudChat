@@ -440,12 +440,12 @@ def _cell(table: etree._Element, row: object, col: object) -> etree._Element:
     try:
         r, c = int(row), int(col)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
-        raise HwpxError("row·col은 0부터 세는 숫자입니다.") from exc
+        raise HwpxError("row·col은 0부터 시작하는 숫자여야 합니다.") from exc
     for at_r, at_c, cell in _cells(table):
         if (at_r, at_c) == (r, c):
             return cell
     rows, cols = _shape(table)
-    raise HwpxError(f"r{r}c{c} 칸이 없습니다 (표 {rows}×{cols}, 0부터).")
+    raise HwpxError(f"r{r}c{c} 셀이 없습니다 (표 {rows}×{cols}, 0부터).")
 
 
 def _cell_paragraphs(cell: etree._Element) -> list[etree._Element]:
@@ -487,7 +487,7 @@ def _set_cell(cell: etree._Element, text: str, *, whole: bool = False) -> None:
     sub = cell.find(_SUBLIST)
     paragraphs = list(sub.iterchildren(_P)) if sub is not None else []
     if not paragraphs:
-        raise HwpxError("문단 없는 칸입니다.")
+        raise HwpxError("문단이 없는 셀입니다.")
     if whole:
         for extra in paragraphs[1:]:
             sub.remove(extra)
@@ -538,14 +538,14 @@ def _renumber_rows(table: etree._Element) -> None:
 
 def _row(table: etree._Element, at: object) -> tuple[int, list[etree._Element]]:
     if _merged(table):
-        raise HwpxError("병합 셀이 있는 표는 줄을 넣거나 뺄 수 없습니다.")
+        raise HwpxError("병합된 셀이 있는 표에서는 행을 추가하거나 삭제할 수 없습니다.")
     rows = list(table.iterchildren(_TR))
     try:
         index = int(at)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
-        raise HwpxError("row는 0부터 세는 숫자입니다.") from exc
+        raise HwpxError("row는 0부터 시작하는 숫자여야 합니다.") from exc
     if not 0 <= index < len(rows):
-        raise HwpxError(f"r{index} 줄이 없습니다 (0~{len(rows) - 1}).")
+        raise HwpxError(f"r{index} 행이 없습니다 (0~{len(rows) - 1}).")
     return index, rows
 
 
@@ -565,9 +565,10 @@ def apply(data: bytes, ops: list[dict],
     if guard is not None:
         ops = guard.expand(ops) if isinstance(ops, list) else ops
     elif any(isinstance(op, dict) and op.get("op") == "fill_fields" for op in ops or []):
-        raise HwpxError("fill_fields는 양식(서식) 문서에서만 쓸 수 있습니다. set_cell을 쓰세요.")
+        raise HwpxError("fill_fields는 양식(서식) 문서에서만 사용할 수 있습니다. set_cell을 "
+                        "사용하세요.")
     if not ops and guard is not None and guard.notes:
-        raise HwpxError("넣을 수 있는 값이 없었습니다. " + " ".join(guard.notes))
+        raise HwpxError("입력할 수 있는 값이 없었습니다. " + " ".join(guard.notes))
     office_edit.check_ops(ops, HwpxError)
     # resolve first: ids name the version the model read
     plan: list[tuple[dict, object]] = []
@@ -591,7 +592,7 @@ def apply(data: bytes, ops: list[dict],
         elif kind == "fill_blank":
             blank = str(op.get("blank") or "").strip()
             if not BLANK.fullmatch(blank):
-                raise HwpxError(f"fill_blank: {blank!r}은 「[이름]」 꼴 빈칸이 아닙니다.")
+                raise HwpxError(f"fill_blank: {blank!r}은 「[이름]」 형식의 빈칸이 아닙니다.")
             _text_arg(op, "value")
             places = _places(doc, op.get("at")) if op.get("at") else _everywhere(doc)
             if not any(blank in _own_text(p) for p in places):
@@ -612,7 +613,8 @@ def apply(data: bytes, ops: list[dict],
                     continue
             elif guard is not None:
                 guard.notes.append(f"{op.get('table')} r{op.get('row')}c{op.get('col')}: "
-                                   "whole은 서식 칸에 쓰지 않아 칸을 비우지 않고 썼습니다.")
+                                   "서식 셀에는 whole을 사용할 수 없어 기존 내용을 유지하고 "
+                                   "입력했습니다.")
                 op = {k: v for k, v in op.items() if k != "whole"}
             plan.append((op, target))
         elif kind == "insert_paragraph":
@@ -622,7 +624,7 @@ def apply(data: bytes, ops: list[dict],
             paragraph = _paragraph(doc, op.get("id"))[1]
             if paragraph.find(f".//{{{HP}}}secPr") is not None:
                 raise HwpxError(
-                    f"{op.get('id')}에는 쪽 설정이 있어 삭제할 수 없습니다. 글만 비우세요."
+                    f"{op.get('id')}에는 페이지 설정이 있어 삭제할 수 없습니다. 내용만 비우세요."
                 )
             if guard is not None:
                 try:
@@ -635,7 +637,7 @@ def apply(data: bytes, ops: list[dict],
             table = _table(doc, op.get("table"))
             index, rows = _row(table, op.get("after" if kind == "insert_table_row" else "row"))
             if kind == "delete_table_row" and len(rows) < 2:
-                raise HwpxError("줄이 하나뿐인 표의 줄은 삭제할 수 없습니다.")
+                raise HwpxError("행이 하나뿐인 표의 행은 삭제할 수 없습니다.")
             plan.append((op, (table, rows[index])))
         elif kind == "insert_table":
             rows = office_edit.table_arg(op, HwpxError)
@@ -649,7 +651,7 @@ def apply(data: bytes, ops: list[dict],
             raise office_edit.unknown_op(kind, HwpxError)
 
     if guard is not None and not plan and guard.notes:
-        raise HwpxError("고칠 수 있는 op가 없었습니다. " + " ".join(guard.notes))
+        raise HwpxError("적용할 수 있는 op가 없었습니다. " + " ".join(guard.notes))
     changes: list[str] = []
     for op, target in plan:
         kind = op["op"]
@@ -686,18 +688,20 @@ def apply(data: bytes, ops: list[dict],
                 cell.set("header", "0")
             row.addnext(fresh)
             _renumber_rows(table)
-            changes.append(f"{op['table']} r{op['after']} 아래에 줄 추가")
+            changes.append(f"{op['table']} r{op['after']} 아래에 행 추가")
         elif kind == "delete_table_row":
             table, row = target
+            if len([r for r in table if r.tag == row.tag]) < 2 or row.getparent() is not table:
+                raise HwpxError("표의 마지막 행은 삭제할 수 없습니다. 표 전체를 삭제하세요.")
             table.remove(row)
             _renumber_rows(table)
-            changes.append(f"{op['table']} r{op['row']} 줄 삭제")
+            changes.append(f"{op['table']} r{op['row']} 행 삭제")
         elif kind == "insert_table":
             anchor, made = target
             anchor.addnext(made)
             rows = op["rows"]
-            changes.append(f"{op['after']} 뒤에 표 추가 ({len(rows)}줄 × "
-                           f"{max(len(row) for row in rows)}칸)")
+            changes.append(f"{op['after']} 뒤에 표 추가 ({len(rows)}행 × "
+                           f"{max(len(row) for row in rows)}열)")
         elif kind in hwpx_ops.OPS:
             changes.append(hwpx_ops.run(archive, doc, op, target))
     if guard is not None:
@@ -740,7 +744,7 @@ def _font_id(head: etree._Element, lang: str, face: str) -> str:
     """The id of font `face` in the file's `lang` list, added there when missing."""
     faces = next((f for f in head.iter(f"{{{HH}}}fontface") if f.get("lang") == lang), None)
     if faces is None:
-        raise HwpxError("문서 머리에 글꼴 목록이 없어 표를 넣을 수 없습니다.")
+        raise HwpxError("문서 머리에 글꼴 목록이 없어 표를 추가할 수 없습니다.")
     for font in faces.iterchildren(f"{{{HH}}}font"):
         if font.get("face") == face:
             return str(font.get("id"))
@@ -828,7 +832,7 @@ def _header(archive: zipfile.ZipFile, doc: _Doc) -> etree._Element:
         try:
             doc.roots[_HEADER] = etree.fromstring(archive.read(_HEADER), _PARSER)
         except (KeyError, etree.XMLSyntaxError) as exc:
-            raise HwpxError("문서 머리(header.xml)를 읽지 못해 표를 넣을 수 없습니다.") from exc
+            raise HwpxError("문서 머리(header.xml)를 읽지 못해 표를 추가할 수 없습니다.") from exc
     return doc.roots[_HEADER]
 
 

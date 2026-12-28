@@ -4,69 +4,91 @@ title: Choosing a model
 
 # Choosing a model
 
-Select the model name to the right of the composer to open the list. When more than eight models are registered, a **Find a model** search box appears with it.
+Select the model name on the right of the composer to open the list. If more than eight models are available, a **Search models** box also appears.
 
 ![The model picker list](/img/guide/model-picker.png)
 
 ## What the model list shows
 
-| Label | Meaning |
+| Label | Description |
 |---|---|
-| **strict-local** | The model is confirmed to run only on organization servers and to send nothing outside. Selecting it disables web search, page reading, and MCP servers. |
-| **self-hosted · strict unverified** | The model runs on organization servers, but it is not confirmed that there is no external fallback path. |
-| **May switch to an external provider** | The model normally runs on organization servers, but it may switch to an external service during an outage. |
-| **External provider** | The model is supplied by an external service, so requests are sent outside the organization. |
-| **Boundary unverified** | No information about the processing location is provided for this model. |
+| **Internal only** | Runs only on your organization's servers, and your questions and files are never sent outside. Page reading and MCP servers aren't available. Web search depends on the administrator's policy and only the search terms are sent. |
+| **May switch to external** | Normally runs on your organization's servers. During busy times, it may switch to the same model on an external service (OpenRouter). [Switching to an external model during busy times](#busy) |
+| **External provider** | An external service provides the model, so requests are sent outside your organization. |
 | Price | Input and output credits per 1,000 tokens, or **Free** |
 | Context | How much can be processed at once |
 | 👁 · 🔧 | Image recognition supported · Tool calling supported |
 
-Depending on how the gateway registers models, one model name can appear as two entries that differ only in the data boundary label. Check the label before you select one.
+The same model can also be listed separately as **External provider** when an external service offers it. Check the label before you select one.
 
-When a **May switch to an external provider** model fails to answer and the gateway's fallback model answers instead, the answer carries an **Answered by external fallback** badge (**Answered by fallback model** when the fallback also runs on organization servers). Hover over the badge to see the model you asked for and the one that answered. The same event is recorded in the administrator's audit log as **Fallback model answered**.
+## Internal-only conversations
+
+To keep external models out of a conversation, turn on **Internal-only conversation** in the model picker. The conversation then uses internal models only and never switches to an external one, even during busy times.
+
+- You can turn it on in an existing chat, report, sheet or slides conversation. It doesn't appear on the home screen before the first message.
+- If the conversation was using an external model, it moves to the default internal model. Super Agent stays selected and answers with internal models.
+- The model list shows internal models only, labeled **Internal only**. Even if another setting names an external model, an internal model answers in this conversation.
+- You can turn it on at any time, but not off once you have received an answer. The message "Internal only can't be turned off once the conversation has started. To use external models, start a new conversation." explains why.
+
+## Switching to an external model during busy times {#busy}
+
+**May switch to external** models switch only when demand is so high that your organization's servers can't accept the request. Other errors never cause a switch. The same applies to chat answers, each step of writing a report or slides (drafting, revising, self-review), supporting tasks such as images and research, and titles and summaries.
+
+Requests never switch to an external model in these cases:
+
+- Internal-only conversations, Super Agent (internal only) conversations, and conversations using an **Internal only** model
+- Requests with internal material, when the administrator has turned on **Process internal material with internal models only**
+- Requests with an attached image
+- Reports and slides containing personal data, which an internal model writes under **Personal data protection for external models**
+
+These requests wait briefly for capacity. If they still can't be processed, you see "We couldn't answer because of high demand. This conversation uses internal models only. Try again in a moment."
+
+Anything an external model answers is charged at that model's price and counted as external usage.
+
+When an external model answers in place of a **May switch to external** model, a **Switched to external model** badge appears above the answer. If another internal model answers, the badge reads **Switched to another model**. Hover over the badge to see the model you selected and the one that answered. The administrator's audit log records this as **Answered with a different model**.
 
 ## Run details (ⓘ)
 
-Press the **ⓘ** at the end of a model's row to open its run details. Hovering does not open it; with the keyboard use Enter, and close it by pressing outside or Esc. It shows the quantization (weights), KV cache, serving engine and version, maximum context, whether the provider is pinned and whether it is ZDR, and what the model is allowed to run on (for example, disclosed quantization · ZDR endpoint). Only what the gateway reports appears; a quantization the provider does not disclose reads **Not disclosed**. The row itself carries at most one short chip, and only when known (for example `NVFP4` or `Provider: KT`).
+Select the **ⓘ** at the end of a model's row to open its run details. Hovering doesn't open it. With the keyboard, press Enter. To close it, select anywhere outside or press Esc. It shows the quantization (how much the model's weights were compressed), KV cache, serving engine and version, maximum context, whether the provider is pinned and offers ZDR, and what the model is allowed to run on (such as disclosed quantization or a ZDR endpoint). Only information from the gateway is shown. If the provider doesn't disclose the quantization, it reads **Not disclosed**. If details are available, the row has one short chip (such as `NVFP4` or `Provider: KT`).
 
-The **ⓘ** under an answer (next to the provider name) shows the provider and quantization that actually wrote it, whether a fallback model answered, and the call settings (temperature, top_p, seed, max_tokens, reasoning effort). The system prompt appears as a hash, never its text. Everyone who can read the answer sees this.
+The **ⓘ** below an answer (next to the provider name) shows the provider and quantization of the model that actually answered, whether the request switched to another model, and the call settings (temperature, top_p, seed, max_tokens, reasoning effort). For the system prompt, only a hash is shown, not the text. Everyone who can see the answer can see these details.
 
 ## Super Agent
 
-Two entries are always at the top of the list. They apply to the conversation, not to a model, and new chat, report and slides conversations start on Super Agent (unless the administrator set another default, you picked a model on the home screen, or the conversation's agent has its own model). When the table has no model your account may use, the entry is not shown and new conversations start on the default model.
+Two entries are always at the top of the list. They're modes that apply to the conversation, not models. New chat, report, sheet and slides conversations start with Super Agent, unless the administrator set another default, you selected a model on the home screen, or the conversation's agent has its own model. If the table has no model your account can use, the entry isn't shown and new conversations start with the default model.
 
 | Entry | What it does |
 |---|---|
-| Super Agent | Sorts each question by task (simple question, translation or summary, calculation, code, dashboards and charts, current facts, complex reasoning and so on) and picks a fitting model and reasoning effort. With personal data or internal material it uses an in-house model. |
-| Super Agent (strict-local) | Picks the same way but only among strict-local in-house models. Questions and material never leave, and the web is not searched. |
+| Super Agent | Determines the task type of each question (simple questions, translation and summaries, calculation, code, dashboards and charts, current facts, complex reasoning and so on) and selects a suitable model and reasoning effort. If there's personal data or internal material, it uses an internal model. |
+| Super Agent (internal only) | Selects the same way, but uses internal models only. Your questions and files are never sent outside your organization. Depending on the administrator's policy (**Web search in internal-only conversations**), web search asks you each time, sends only the search terms, or is turned off. Personal data is masked in any search terms that are sent. |
 
-Each entry shows the usual credits for one answer. Every answer shows "This answer: model · task type" and the reason in its processing row. Saying "again" or "more detail" answers once more with a stronger setup; short follow-ups in the same conversation and revisions of the same document stay on the same model.
+Each entry shows the usual range of credits per answer. The processing details show "This answer: model · task type" and the reason for the choice. If you ask "again" or for "more detail", you get another answer with a stronger setup. Short follow-up questions in the same conversation and revisions of the same document stay with the same model.
 
-In conversations answered by in-house models, answers after "again" or "that's wrong" are written by the in-house default model thinking harder (high reasoning). If the administrator put another in-house model in the table and it does not respond or shows nothing for 4 minutes, the in-house default model carries the same answer on, and the processing row says so. Nothing leaves the organisation either way.
+In conversations that use internal models, if you say "again" or "that's wrong", the default internal model answers again with higher reasoning effort. If the administrator has set a different internal model in the table and it doesn't respond or produces nothing for 4 minutes, the default internal model continues the answer. This is shown in the processing details, and no external model is used.
 
-Reports and slides are written by the in-house default model (Qwen3.8 Flash). When they follow a form (PowerPoint, Word, HWPX), must cover many files, include a chart from data or a paper's figures, or draw on a very long source, the same model writes them thinking harder (high reasoning). The processing row gives the reason, as in "This answer: Qwen3.8 Flash · Complex document · follows a form". If the administrator limited how many such documents run at once, the processing row may show "Waiting · no. n in line".
+Reports and slides are written by the default internal model (Qwen3.8 Flash). If a document follows a form (PowerPoint, Word, HWPX), covers many files, includes data charts or a paper's figures, or has a very long source, the same model writes it with higher reasoning effort. The processing details show the reason, as in "This answer: Qwen3.8 Flash · Complex documents · Form applied". If the administrator has limited how many of these documents run at the same time, you may see "Waiting · #n in line".
 
-## The reasoning chip
+## Setting the reasoning effort {#the-reasoning-chip}
 
-The **Reasoning** chip to the left of the model name sets how much the model thinks before it answers. It is available in Chat, Reports, and Slides.
+Use the **Reasoning** chip to the left of the model name to choose how deeply the model reasons before it answers. It's available in Chat, Report and Slides.
 
-| Choice | Super Agent | A model you picked |
+| Option | Super Agent | A model you selected |
 |---|---|---|
-| **Auto** (default) | Sets the reasoning for each question. Calculation, code, current facts, long material, and complex reasoning go to a strong reasoning model at high effort. | Answers with the model's configured reasoning. |
-| **Fast** | Answers straight away without reasoning. Reports and slides keep their writer and only turn its reasoning off. Calculations and complex questions are not moved to a reasoning model. Other needs still pick the model, such as a model that can read an attached picture. | Turns reasoning off. A model whose reasoning cannot be turned off answers at its lowest level. |
-| **Deep** | A strong reasoning model answers at high effort. In Super Agent (strict-local) and in conversations with internal material, it picks among in-house models. Reports and slides keep their writer and write at its highest effort. | Answers at the highest effort the model offers. |
+| **Auto** (default) | Sets the reasoning effort for each question. For calculation, code, current facts, long sources and complex reasoning, a strong reasoning model answers at high effort. | Answers with the model's default reasoning. |
+| **Fast** | Answers right away without reasoning. Reports and slides keep the same writing model with reasoning turned off. Calculations and complex questions don't use a reasoning model either. If something else is needed, such as image recognition, a model that supports it is selected. | Turns reasoning off. If a model's reasoning can't be turned off, it answers at its lowest effort. |
+| **Deep** | A strong reasoning model answers at high effort. In Super Agent (internal only) and in conversations with internal material, an internal model is selected. Reports and slides keep the same writing model and use its highest effort. | Answers at the highest effort the model supports. |
 
-- The choice stays with the conversation. It is still set when you reopen the conversation or open it on another device, and **Regenerate** answers again with the choice the question was sent with.
-- A choice made on the home screen applies to the next conversation you start on that screen.
-- When the selected model's reasoning cannot be changed, the chip is dimmed and the model answers with **Model default**. Hover over the chip to see why.
-- The usage line under an answer shows the choice and the effort that was actually sent, for example "Deep · high". **Reasoning on** means reasoning was switched on for an in-house model; **Model default** means no effort was sent.
-- In reports and slides the chip never changes the writer. The model that wrote the first version also writes the revisions; when its reasoning cannot be changed, the usage line says "not adjustable on this model".
-- **Deep** answers more slowly and, on an external model, can cost more credits. Reports and slides are written in several calls, so the difference is larger there.
+- Your choice is saved with the conversation. It's kept when you reopen the conversation or open it on another device. **Regenerate** answers again with the option the question was sent with.
+- If you choose an option on the home screen, it applies to new conversations you start on that screen.
+- If the selected model's reasoning can't be changed, the chip is dimmed and the model answers with **Model default**. Hover over the chip to see why.
+- The usage below an answer shows the option you chose and the effort actually used, such as "Deep · high". **Reasoning on** means reasoning was turned on for an internal model. **Model default** means no effort was specified.
+- In reports and slides, changing the reasoning effort doesn't change the writing model. The model that wrote the first version also handles revisions. If its reasoning can't be changed, the usage shows "not adjustable on this model".
+- With **Deep**, answers take longer and external models can use more credits. The difference is larger for reports and slides because they're written in several steps.
 
 ## Scope of a model selection
 
-- **Selecting on the home screen** saves the model to your account as the **default model** for that screen, such as Chat, Reports, or Slides. It applies when you sign in from another device, and you can also change it in Settings → Preferences. Super Agent and Super Agent (strict-local) can be picked like any model; new conversations then start on that entry.
+- **Selecting on the home screen** saves the model to your account as the **default model** for that screen, such as Chat, Reports, or Slides. It applies when you sign in from another device, and you can also change it in Settings → Preferences. Super Agent and Super Agent (internal only) can be selected like any model, and new conversations then start with that entry.
 - **Selecting during a conversation** applies to that conversation only.
-- An agent conversation uses the model set on the agent. An agent with no model of its own (**Default model**) follows that screen's default model.
-- When the administrator limits which models an account may use, only the allowed models appear.
+- An agent conversation uses the model set for the agent. An agent without its own model (**Default model**) uses the default model for that screen.
+- If the administrator limits which models an account can use, only the allowed models are shown.
 

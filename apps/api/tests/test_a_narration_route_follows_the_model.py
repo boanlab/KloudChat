@@ -15,7 +15,7 @@ from app.schemas.chat import AudioRequest
 from app.services import audiogen
 
 QWEN = {
-    "id": "strict-local/qwen3-tts", "kinds": ["av"], "modality": "audio",
+    "id": "local/qwen3-tts", "kinds": ["av"], "modality": "audio",
     "dataBoundary": "self_hosted", "strictLocal": True, "speechEndpoint": True,
     "voices": list(audiogen.QWEN_VOICES), "creditCost": 0, "creditPerCall": 0,
 }
@@ -43,7 +43,7 @@ def _run(monkeypatch, *, models, default, routing=None, session_model=""):
         return session
 
     async def catalogue(force: bool = False):
-        return {"models": models, "defaultAvModelByMode": {"audio": default}}
+        return {"models": models, "defaultModelByKind": {"av": default}}
 
     async def nothing(*args, **kwargs):
         return None

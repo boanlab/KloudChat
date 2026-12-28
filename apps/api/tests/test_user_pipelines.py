@@ -21,7 +21,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.chat import ChatSession, Message, PipelineRun, Role, SessionKind
 from app.models.user import AuditEvent, User, UserRole
-from app.models.workspace import Agent, Artifact, ArtifactVersion, UserPipeline
+from app.models.workspace import Agent, Artifact, ArtifactKind, ArtifactVersion, UserPipeline
 from app.pipeline import compose, registry
 from app.pipeline.bundle import Bundle, Request
 from app.pipeline.stage import Context
@@ -31,9 +31,9 @@ from app.routers import user_pipelines as up
 from app.services import agent as agent_service
 from app.services import gap_questions, report
 
-_MODEL = {"id": "strict-local/writer", "label": "w", "kinds": ["report", "chat"],
+_MODEL = {"id": "local/writer", "label": "w", "kinds": ["report", "chat"],
           "creditCost": 1, "dataBoundary": "self_hosted"}
-_JUDGE = {"id": "strict-local/judge", "label": "j", "kinds": ["chat"], "creditCost": 2,
+_JUDGE = {"id": "local/judge", "label": "j", "kinds": ["chat"], "creditCost": 2,
           "dataBoundary": "self_hosted"}
 
 
@@ -69,9 +69,9 @@ def _codes(verdict: compose.Verdict) -> list[tuple[int, str]]:
 
 def test_a_valid_chain_names_its_surface_by_the_last_agent():
     steps = _steps(("agent", "data"), ("agent", "cmp"), ("check", "grounding-check"),
-                   ("agent", "gaejo"), ("review", "", {"model": "strict-local/judge"}),
+                   ("agent", "gaejo"), ("review", "", {"model": "local/judge"}),
                    ("export", "", {"formats": ["docx", "pdf"]}))
-    verdict = compose.validate(steps, agents=_AGENTS, allowed_models={"strict-local/judge"})
+    verdict = compose.validate(steps, agents=_AGENTS, allowed_models={"local/judge"})
     assert verdict.ok, verdict.problems
     assert verdict.surface == "report"
     assert compose.validate(_steps(("agent", "cmp"), ("agent", "data")),
@@ -85,11 +85,11 @@ def test_a_step_that_needs_a_product_is_refused_before_one_exists():
     assert _codes(verdict) == [(1, "needs_product"), (5, "needs_product"), (6, "no_formats")]
     # The message says which step and what it needs, in Korean.
     assert verdict.problems[0].message == (
-        "1번 검사(근거 대조): 앞 단계에서 만든 문서나 답이 있어야 합니다. "
-        "이 단계 앞에 에이전트 단계를 두세요.")
+        "1번 검사(근거 대조): 앞 단계에서 만든 문서나 답변이 필요합니다. "
+        "이 단계 앞에 에이전트 단계를 추가하세요.")
     assert verdict.problems[1].message == (
-        "5번 검사(카피 점검): 앞 단계에서 만든 답이 있어야 합니다. "
-        "이 단계 앞에 대화(답)를 하는 에이전트를 두세요.")
+        "5번 검사(카피 점검): 앞 단계에서 만든 답변이 필요합니다. "
+        "이 단계 앞에 대화로 답변하는 에이전트를 추가하세요.")
 
 
 def test_order_rules_for_exports_outlines_and_cards():
@@ -120,7 +120,7 @@ def test_unknown_or_unusable_steps_and_limits():
 
 def test_the_review_model_must_be_one_the_person_may_use():
     steps = _steps(("agent", "data"), ("review", "", {"model": "cloud/big"}))
-    verdict = compose.validate(steps, agents=_AGENTS, allowed_models={"strict-local/judge"})
+    verdict = compose.validate(steps, agents=_AGENTS, allowed_models={"local/judge"})
     assert _codes(verdict) == [(2, "model_not_allowed")]
 
 
@@ -224,7 +224,8 @@ def wired(monkeypatch, engine):
         return "u", "fresh-key"
 
     async def policy():
-        return SimpleNamespace(intent_filter=False, pii_masking=False, blocked_categories=[])
+        return SimpleNamespace(intent_filter=False, pii_masking=False, blocked_categories=[],
+                               internal_data_strict_local=False, external_data_guard=False)
 
     monkeypatch.setattr(sessions, "SessionLocal", local)
     monkeypatch.setattr(sessions, "_require_egress_policy", policy)
@@ -422,11 +423,13 @@ async def test_a_composed_run_hands_each_product_on_and_reviews_the_last(wired, 
     assert writers["plan"][0][1].endswith("이 단계에서 할 일:\n결론만 1쪽")
     # the review runs on its own model and its fix is applied once
     assert writers["complete"][-1][0] == _JUDGE["id"]
-    assert records[3]["summary"] == "지적 1개 · 고침 1개"
+    assert records[3]["summary"] == "지적 1개 · 1개 수정"
 
     async with wired.local() as db:
         artifact = (await db.exec(select(Artifact))).one()
-        assert artifact.data["sections"][0]["content"] == "B안이 7억 원으로 싸다. 전년과 비슷다."
+        # a new report is a 한글 file; the reviewed text is in it
+        assert artifact.kind is ArtifactKind.hwp
+        assert "B안이 7억 원으로 싸다. 전년과 비슷다." in artifact.data["text"]
         run = (await db.exec(select(PipelineRun))).one()
         assert (run.flow, run.status, run.artifact_id) == ("compose", "done", artifact.id)
         message = await db.get(Message, run.message_id)
@@ -485,7 +488,7 @@ async def test_a_run_waits_at_its_card_and_resumes_with_the_answers(wired, write
     records = [e["stage"] for e in second if e.get("category") == "pipeline"]
     assert [(r["name"], r["status"]) for r in records] == [
         ("1:human", "done"), ("2:agent", "done"), ("save", "done")]
-    assert records[0]["summary"] == "답 1개"
+    assert records[0]["summary"] == "답변 1개"
     assert "10월 7일" in writers["write"][0][2]
     assert second[0]["parentId"] == waiting.id
 
@@ -508,7 +511,8 @@ async def test_a_chat_pipeline_stores_the_answer_as_the_message(wired, writers, 
     assert next(e for e in events if e["type"] == "delta")["text"].startswith("분석:")
     done = events[-1]
     assert done["type"] == "done" and done["messageId"]
-    assert released == [session.id]
+    # the claim is `_detached`'s to give back, by its own token
+    assert released == []
     async with wired.local() as db:
         message = await db.get(Message, done["messageId"])
         assert message.content.startswith("분석:") and message.routing["run"]["flow"] == "compose"
@@ -607,13 +611,13 @@ def test_product_messages_take_the_right_particle():
     said = [p.message for p in validate([
         {"kind": "agent", "ref": "c", "settings": {}},
         {"kind": "export", "ref": "", "settings": {"formats": ["hwpx"]}}], agents=agents).problems]
-    assert said == ["2번 내보내기(내보내기): 앞 단계에서 만든 문서가 있어야 합니다. "
-                    "이 단계 앞에 보고서(문서)를 쓰는 에이전트를 두세요."]
+    assert said == ["2번 내보내기(내보내기): 앞 단계에서 만든 문서가 필요합니다. "
+                    "이 단계 앞에 문서를 작성하는 에이전트를 추가하세요."]
     said = [p.message for p in validate([
         {"kind": "check", "ref": "grounding-check", "settings": {}},
         {"kind": "agent", "ref": "d", "settings": {}}], agents=agents).problems]
-    assert said == ["1번 검사(근거 대조): 앞 단계에서 만든 문서나 답이 있어야 합니다. "
-                    "이 단계 앞에 에이전트 단계를 두세요."]
+    assert said == ["1번 검사(근거 대조): 앞 단계에서 만든 문서나 답변이 필요합니다. "
+                    "이 단계 앞에 에이전트 단계를 추가하세요."]
 
 
 async def test_a_review_fix_with_a_figure_no_one_gave_is_not_applied(monkeypatch):
@@ -635,8 +639,8 @@ async def test_a_review_fix_with_a_figure_no_one_gave_is_not_applied(monkeypatch
     events = [e async for e in step.run(bundle, Context())]
     # The figure the material has goes in; the one the reviewer worked out alone does not.
     assert bundle.document.sections[0]["content"] == "학기 대출 [수치]권. 방학 평균 6,100권."
-    assert events[-1]["label"] == "지적 2개 · 고침 1개"
-    assert "자료에 없는 수치(16600)가 있어 적용하지 않음" in bundle.findings.still[0].why
+    assert events[-1]["label"] == "지적 2개 · 1개 수정"
+    assert "자료에 없는 수치가 있어 적용하지 않음: 16600" in bundle.findings.still[0].why
 
 
 def test_a_handed_on_document_carries_captions_not_inline_pictures():

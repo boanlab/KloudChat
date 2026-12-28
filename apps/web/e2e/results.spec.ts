@@ -89,20 +89,20 @@ test('a deck card offers the deck formats', async ({ page }, testInfo) => {
   expect(recorded.exports).toEqual(['deck:pptx'])
 })
 
-test('「이걸로 새로 시작」 attaches the document to a new report with the request written', async ({ page }, testInfo) => {
+test('「이 내용으로 새로 시작」 attaches the document to a new report with the request written', async ({ page }, testInfo) => {
   const recorded = await resultsFixture(page, testInfo)
   await openSession(page, reportSession)
   await closePanel(page)
   await card(page).scrollIntoViewIfNeeded()
   await card(page).getByRole('button', { name: '더보기' }).click()
   await shot(page, 'reuse-menu', viewport(testInfo))
-  await menu(page).getByRole('menuitem', { name: '이걸로 새로 시작' }).click()
+  await menu(page).getByRole('menuitem', { name: '이 내용으로 새로 시작' }).click()
   await expect(page).toHaveURL(/\/new\/report$/)
   await onNewScreen(page)
   expect(recorded.exports).toEqual(['report:md'])
   expect(recorded.uploads).toEqual([`${reportTitle}.md`])
   await expect(page.getByText(`${reportTitle}.md`).first()).toBeVisible()
-  await expect(page.getByLabel('프롬프트 입력')).toHaveValue(`「${reportTitle}」 내용을 바탕으로 새 보고서를 써 주세요.`)
+  await expect(page.getByLabel('프롬프트 입력')).toHaveValue(`「${reportTitle}」 내용을 바탕으로 새 보고서를 작성해 주세요.`)
   // The conversation left behind did not keep the request as its own draft.
   await page.goBack()
   await expect(page.getByTestId('transcript')).toBeVisible()
@@ -127,7 +127,7 @@ test('파일함 › 작업 문서 offers the same reuse', async ({ page }, testI
   const recorded = await resultsFixture(page, testInfo)
   await page.goto('/files?tab=working')
   await page.getByRole('button', { name: `${reportTitle} 더보기` }).click()
-  await expect(menu(page).getByRole('menuitem', { name: '이걸로 새로 시작' })).toBeVisible()
+  await expect(menu(page).getByRole('menuitem', { name: '이 내용으로 새로 시작' })).toBeVisible()
   await menu(page).getByRole('menuitem', { name: '새 대화에 첨부' }).click()
   await expect(page).toHaveURL(/\/new\/report$/)
   await onNewScreen(page)

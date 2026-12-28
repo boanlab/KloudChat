@@ -11,7 +11,7 @@ skills = []
 check_options = ["titles"]
 check_skills = ["gap-check", "grounding-check"]
 name = "경력기술서"
-description = "회사별 → 프로젝트별 경력 · 기간 YYYY.MM–YYYY.MM, 자료에 있는 성과만"
+description = "회사별 → 프로젝트별 경력 · 기간 YYYY.MM–YYYY.MM, 자료에 있는 성과만 작성"
 category = "업무"
 fills = ["지원 회사와 직무", "경력 자료", "블라인드 채용 여부"]
 example_prompt = "아래 경력 자료로 경력기술서를 써 줘. 회사별로 기간·소속·직급·담당 업무를, 그 아래 프로젝트별로 기간·역할·수행 내용·성과를 정리하고, 자료에 없는 직함이나 수치는 넣지 마.\n\n지원 회사·직무: \n경력 자료: "
@@ -22,7 +22,7 @@ layouts = ["cover", "section"]
 # the instructions the model follows stay Korean, because the surfaces
 # they belong to answer in Korean by default.
 name_en = "Career history"
-description_en = "Company by company, project by project · periods YYYY.MM–YYYY.MM, only results on record"
+description_en = "Experience by company and project · periods as YYYY.MM–YYYY.MM, with only the results in your notes"
 category_en = "Work"
 fills_en = ["Company and role applied for", "Career notes", "Blind hiring?"]
 example_prompt_en = "Write a Korean career history (경력기술서) from the notes below: per company the period, team, title and duties, then per project the period, role, work and results. Do not add titles or numbers the notes do not have.\n\nCompany and role: \nCareer notes: "
@@ -38,7 +38,7 @@ block = '<section><h2>{title}</h2>{body}</section>'
 id = "company_role"
 label = "지원 회사·직무"
 question = "어느 회사의 어떤 직무에 지원하나요?"
-why = "회사와 직무를 모르면 지원 동기와 경험 연결을 쓸 수 없습니다."
+why = "회사와 직무를 모르면 지원 동기와 경험의 연관성을 작성할 수 없습니다."
 placeholder = "[지원 회사·직무]"
 detector = { type = "regex", pattern = '지원\s{0,2}(?:회사|기업|직무|분야|부문)?\s{0,2}[:：]|채용\s{0,2}공고|공고|모집|지원(?:할|하려|하는|합니다|해)|입사\s{0,2}(?:지원|하려)|\(주\)|㈜|주식회사' }
 
@@ -53,8 +53,8 @@ detector = { type = "builtin", name = "career_periods" }
 [[questions]]
 id = "metrics"
 label = "성과 수치"
-question = "경험별 성과를 보여 줄 수치가 있으면 알려 주세요(없으면 수치 없이 씁니다)."
-why = "자료에 수치가 하나도 없습니다. 수치를 지어 넣지 않으므로, 있으면 알려 주셔야 들어갑니다."
+question = "경험별 성과를 보여 줄 수치가 있으면 알려 주세요(없으면 수치 없이 작성합니다)."
+why = "자료에 수치가 없습니다. 수치는 지어내지 않으므로 알려 주신 값만 사용합니다."
 placeholder = "[구체적 성과 수치]"
 detector = { type = "builtin", name = "career_metrics" }
 

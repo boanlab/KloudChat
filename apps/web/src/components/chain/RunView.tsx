@@ -15,19 +15,19 @@ import { RUN_LABEL, RUN_TEXT, kindLabel, savedGraph } from './stepInfo'
 
 const RUN_STATUS: Record<string, string> = {
   running: '진행 중',
-  waiting: '기다리는 중',
+  waiting: '대기 중',
   done: '완료',
   failed: '실패',
-  stopped: '멈춤',
+  stopped: '중단됨',
   cancelled: '취소됨',
 }
 
-/** 한 일 when the record says nothing more: what its status means. */
-function didOf(record: PipelineRunStep | undefined): string {
+/** 처리 내용 when the record says nothing more: what its status means. */
+function didOf(record: PipelineRunStep | undefined, t: (text: string) => string): string {
   if (!record) return ''
-  if (record.status === 'done') return record.outputSummary ? `마쳤습니다 · ${record.outputSummary}` : '마쳤습니다'
+  if (record.status === 'done') return record.outputSummary ? `${t('완료했습니다')} · ${record.outputSummary}` : '완료했습니다'
   if (record.status === 'skipped') return '건너뛰었습니다'
-  if (record.status === 'waiting') return '기다리는 중입니다'
+  if (record.status === 'waiting') return '대기 중입니다'
   return ''
 }
 
@@ -138,7 +138,7 @@ export function RunView({ agent, onEditStep }: { agent: Agent; onEditStep: (id: 
             </button>
           </p>
         )}
-        {runs.length === 0 && !failed && <p className="text-sm text-faint">{t('시험 실행하면 여기에 기록이 남습니다.')}</p>}
+        {runs.length === 0 && !failed && <p className="text-sm text-faint">{t('시험 실행 기록이 여기에 표시됩니다.')}</p>}
         <ul className="flex flex-col gap-1.5">
           {runs.map((r) => (
             <li key={r.id}>
@@ -165,7 +165,7 @@ export function RunView({ agent, onEditStep }: { agent: Agent; onEditStep: (id: 
             </li>
           ))}
         </ul>
-        <p className="text-xs leading-relaxed text-muted">{t('최근 30번까지 보입니다.')}</p>
+        <p className="text-xs leading-relaxed text-muted">{t('최근 실행 30회까지 표시합니다.')}</p>
       </aside>
       <main className="flex min-w-0 flex-[999_1_480px] flex-col gap-3 p-4">
         {run ? (
@@ -177,8 +177,8 @@ export function RunView({ agent, onEditStep }: { agent: Agent; onEditStep: (id: 
             <span className="text-muted">{when(run.startedAt)}</span>
             <span className="text-muted">
               {[
-                counts('done') && t('{n}단계 끝').replace('{n}', String(counts('done'))),
-                counts('running') && t('{n}단계 진행').replace('{n}', String(counts('running'))),
+                counts('done') && t('{n}단계 완료').replace('{n}', String(counts('done'))),
+                counts('running') && t('{n}단계 진행 중').replace('{n}', String(counts('running'))),
                 counts('waiting') && t('{n}단계 대기').replace('{n}', String(counts('waiting'))),
                 counts('failed') && t('{n}단계 실패').replace('{n}', String(counts('failed'))),
                 counts('skipped') && t('{n}단계 건너뜀').replace('{n}', String(counts('skipped'))),
@@ -209,7 +209,7 @@ export function RunView({ agent, onEditStep }: { agent: Agent; onEditStep: (id: 
             </ReactFlowProvider>
           </ChainContext.Provider>
         )}
-        <p className="text-sm text-muted">{t('단계를 누르면 오른쪽에 그 단계가 받은 것과 넘긴 것이 보입니다.')}</p>
+        <p className="text-sm text-muted">{t('단계를 선택하면 오른쪽에 입력과 출력이 표시됩니다.')}</p>
       </main>
       <aside aria-label={t('단계 입출력')} className="flex flex-[1_1_300px] flex-col gap-4 border-line bg-panel p-4 lg:max-w-[360px] lg:border-l max-lg:border-t" data-testid="run-step">
         {step && parent ? (
@@ -222,9 +222,9 @@ export function RunView({ agent, onEditStep }: { agent: Agent; onEditStep: (id: 
               {record && <span className={cn('text-sm', RUN_TEXT[record.status])}>{t(RUN_LABEL[record.status])}</span>}
             </div>
             {[
-              { label: '받은 것', text: record?.inputSummary },
-              { label: '한 일', text: [record?.note || didOf(record), branch ? `${t('고른 갈래')}: ${t(branch)}` : ''].filter(Boolean).join('\n') },
-              { label: '넘긴 것', text: record?.outputSummary ? `${record.outputSummary}${next.length ? ` → ${next.map((n) => t(n)).join(', ')}` : ''}` : '' },
+              { label: '입력', text: record?.inputSummary },
+              { label: '처리 내용', text: [record?.note || didOf(record, t), branch ? `${t('선택된 분기')}: ${t(branch)}` : ''].filter(Boolean).join('\n') },
+              { label: '출력', text: record?.outputSummary ? `${record.outputSummary}${next.length ? ` → ${next.map((n) => t(n)).join(', ')}` : ''}` : '' },
             ].map((row) => (
               <div key={row.label} className="flex flex-col gap-1">
                 <span className="text-sm text-muted">{t(row.label)}</span>
@@ -232,11 +232,11 @@ export function RunView({ agent, onEditStep }: { agent: Agent; onEditStep: (id: 
               </div>
             ))}
             <Button type="button" size="sm" className="self-start" onClick={() => onEditStep(step.id)}>
-              {t('이 단계 설정 고치기')}
+              {t('이 단계 설정 수정')}
             </Button>
           </>
         ) : (
-          <p className="text-sm text-muted">{t('단계를 고르면 받은 것·한 일·넘긴 것이 보입니다.')}</p>
+          <p className="text-sm text-muted">{t('단계를 선택하면 입력, 처리 내용, 출력이 표시됩니다.')}</p>
         )}
       </aside>
     </div>

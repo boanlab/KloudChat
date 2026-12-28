@@ -38,36 +38,36 @@ import { ListSkeleton } from '@/components/ui/Skeleton'
 type View = 'pending' | 'all'
 
 const ACTION_LABEL: Record<string, string> = {
-  'publication.published': '공개',
+  'publication.published': '공유됨',
   'publication.requested': '승인 요청',
   'publication.reviewed': '검토',
   'publication.withdrawn': '공유 범위 닫음',
-  'publication.narrowed': '범위 좁힘',
-  'publication.version': '새 판',
+  'publication.narrowed': '범위 축소',
+  'publication.version': '새 버전',
   'publication.request_withdrawn': '요청 취소',
-  'publication.admin_status': '관리자 상태 변경',
+  'publication.admin_status': '관리자가 상태 변경',
   'publication.channels_requested': '채널 요청',
   'publication.channels_closed': '채널 닫음',
 }
 
 /** Approval effect by request. */
 const REQUEST_CONSEQUENCE: Record<'visibility' | 'channels' | 'version', string> = {
-  visibility: '승인하면 아래 판이 로그인하지 않은 사람에게도 답합니다. 비용은 만든 사람의 크레딧에서 나가며, 하루 최대 {n}크레딧입니다.',
-  channels: '승인하면 요청한 채널에서도 답합니다. 비용은 만든 사람의 크레딧에서 나가며, 하루 최대 {n}크레딧입니다.',
-  version: '승인하면 아래 판이 지금 공유 범위와 채널에서 답합니다. 승인 전까지는 지금 판이 답합니다.',
+  visibility: '승인하면 아래 버전이 로그인하지 않은 사람에게도 답변합니다. 비용은 만든 사람의 크레딧에서 차감되며 하루 최대 {n}크레딧입니다.',
+  channels: '승인하면 요청한 채널에서도 답변합니다. 비용은 만든 사람의 크레딧에서 차감되며 하루 최대 {n}크레딧입니다.',
+  version: '승인하면 아래 버전이 현재 공유 범위와 채널에서 답변합니다. 승인 전까지는 현재 버전이 답변합니다.',
 }
 
 /** Recorded review by request. */
 const ASKED_LABEL: Record<string, string> = {
-  visibility: '범위 요청',
+  visibility: '공유 범위 요청',
   channels: '채널 요청',
-  version: '새 판 확인',
+  version: '새 버전 검토',
 }
 
 const CHANGE_LABEL: Record<string, string> = {
-  instructions: '지시',
+  instructions: '지침',
   contact: '담당 부서·연락처',
-  model: '답하는 모델',
+  model: '답변 모델',
   tools: '도구',
   checks: '검사',
   knowledge: '자료',
@@ -84,7 +84,7 @@ function changeWords(value: unknown, t: (s: string) => string): string {
   return value == null ? '' : String(value)
 }
 
-/** 「다른 사이트에 넣기(https://…) · API」. */
+/** 「다른 사이트에 삽입(https://…) · API」. */
 function channelWords(set: BotChannels | null | undefined, t: (s: string) => string): string {
   return CHANNELS.filter((c) => set?.[c])
     .map((c) => (c === 'embed' ? `${t(CHANNEL_LABEL[c])} (${(set?.embed?.origins ?? []).join(', ')})` : t(CHANNEL_LABEL[c])))
@@ -95,12 +95,12 @@ function channelWords(set: BotChannels | null | undefined, t: (s: string) => str
 type Decision = 'approve' | 'reject' | 'withdraw' | 'paused' | 'approved' | 'revoked'
 
 const DECISION: Record<Decision, { title: string; hint: string; required: boolean; danger?: boolean }> = {
-  approve: { title: '승인', hint: '만든 사람에게 보일 메모(선택)', required: false },
-  reject: { title: '반려', hint: '만든 사람에게 보일 반려 사유', required: true, danger: true },
-  withdraw: { title: '공유 범위 닫기', hint: '우리 조직에만 열린 상태로 돌리고, 다른 사이트·API·MCP 채널도 함께 닫습니다. 만든 사람에게 보일 사유', required: true, danger: true },
-  paused: { title: '일시 중지', hint: '만든 사람에게 보일 사유', required: true },
+  approve: { title: '승인', hint: '만든 사람에게 전달할 메모 (선택)', required: false },
+  reject: { title: '반려', hint: '만든 사람에게 전달할 반려 사유', required: true, danger: true },
+  withdraw: { title: '외부 공유 해제', hint: '우리 조직에만 공유된 상태로 되돌리고 다른 사이트·API·MCP 채널도 닫습니다. 만든 사람에게 전달할 사유를 입력하세요.', required: true, danger: true },
+  paused: { title: '일시 중지', hint: '만든 사람에게 전달할 사유', required: true },
   approved: { title: '다시 열기', hint: '감사 기록에 남길 사유', required: true },
-  revoked: { title: '챗봇 닫기', hint: '누구도 쓸 수 없게 닫습니다. 만든 사람에게 보일 사유', required: true, danger: true },
+  revoked: { title: '챗봇 닫기', hint: '모든 사람의 챗봇 사용을 중단합니다. 만든 사람에게 전달할 사유를 입력하세요.', required: true, danger: true },
 }
 
 /** Review queue first, then every bot. */
@@ -141,7 +141,7 @@ function PublicationList() {
       <PageBody>
         <PageHeader
           title={t('공유 챗봇 관리')}
-          description={t('구성원이 공유한 챗봇입니다. 「링크를 아는 사람」과 「누구나」는 여기서 승인합니다.')}
+          description={t('구성원이 공유한 챗봇입니다. \'링크를 아는 사람\'과 \'누구나\' 공유 요청을 여기에서 승인합니다.')}
         />
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <Tabs
@@ -158,7 +158,7 @@ function PublicationList() {
         {rows === null && !failed ? (
           <ListSkeleton />
         ) : rows && rows.length === 0 ? (
-          <EmptyState icon={<Bot size={18} />} title={view === 'pending' ? t('승인을 기다리는 요청이 없습니다') : t('공개된 챗봇이 없습니다')} />
+          <EmptyState icon={<Bot size={18} />} title={view === 'pending' ? t('승인 대기 중인 요청이 없습니다') : t('공유된 챗봇이 없습니다')} />
         ) : matching && matching.length === 0 ? (
           <NoMatch />
         ) : (
@@ -185,10 +185,10 @@ function PublicationList() {
                           ? t('{scope} 요청').replace('{scope}', t(VISIBILITY_LABEL[row.requestedVisibility]))
                           : row.requestedChannels && !row.pendingVersionId
                             ? t('채널 요청')
-                            : t('새 판 확인')}
+                            : t('새 버전 검토')}
                       </Badge>
                     )}
-                    {row.reviewState === 'rejected' && <Badge tone="danger">{t('반려')}</Badge>}
+                    {row.reviewState === 'rejected' && <Badge tone="danger">{t('반려됨')}</Badge>}
                   </span>
                 </button>
               </li>
@@ -228,12 +228,20 @@ function ReviewView({ id }: { id: string }) {
   }, [id])
   useEffect(load, [load])
 
+  /** A reason typed for one decision is not carried into another. */
+  const cancelDecision = () => {
+    setDeciding(null)
+    setReason('')
+    setError(null)
+  }
+
   const decide = async () => {
     if (!deciding) return
     setBusy(true)
     setError(null)
     try {
-      if (deciding === 'approve' || deciding === 'reject') await adminPublicationsApi.decide(id, deciding, reason.trim())
+      if (deciding === 'approve') await adminPublicationsApi.decide(id, deciding, reason.trim(), data?.version?.id, data?.requestToken)
+      else if (deciding === 'reject') await adminPublicationsApi.decide(id, deciding, reason.trim())
       else if (deciding === 'withdraw') await adminPublicationsApi.withdraw(id, reason.trim())
       else await adminPublicationsApi.setStatus(id, deciding, reason.trim())
       setDeciding(null)
@@ -241,7 +249,13 @@ function ReviewView({ id }: { id: string }) {
       load()
       void refreshBadge()
     } catch (err) {
-      setError(errorMessage(err, t('처리하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      const newer = err instanceof ApiError && err.detail === 'review_version_changed'
+      setError(
+        newer
+          ? t('검토하는 동안 새 버전이 등록되었습니다. 변경된 내용을 확인한 뒤 다시 승인하세요.')
+          : errorMessage(err, t('처리하지 못했습니다. 잠시 뒤 다시 시도하세요.')),
+      )
+      if (newer) load()
     } finally {
       setBusy(false)
     }
@@ -260,7 +274,7 @@ function ReviewView({ id }: { id: string }) {
       <PageBody>
         <EmptyState
           icon={<Bot size={18} />}
-          title={t('공개 신청을 찾을 수 없습니다')}
+          title={t('챗봇을 찾을 수 없습니다')}
           description={t('삭제되었거나 주소가 잘못되었습니다.')}
           action={<Link className="text-accent" to="/admin/publications">{t('목록으로')}</Link>}
         />
@@ -321,12 +335,12 @@ function ReviewView({ id }: { id: string }) {
                 ? t('{scope} 요청').replace('{scope}', t(VISIBILITY_LABEL[pub.requestedVisibility]))
                 : pub.requestedChannels && !pub.pendingVersionId
                   ? t('채널 요청')
-                  : t('새 판 확인 요청')}
-              {data.version && ` · ${t('{n}판').replace('{n}', String(data.version.number))}`}
+                  : t('새 버전 검토 요청')}
+              {data.version && ` · ${t('버전 {n}').replace('{n}', String(data.version.number))}`}
             </p>
             {data.version?.note && (
               <p className="text-sm" data-testid="admin-review-note">
-                <span className="text-faint">{t('바꾼 점 메모')}: </span>
+                <span className="text-faint">{t('변경 내용 메모')}: </span>
                 {data.version.note}
               </p>
             )}
@@ -370,7 +384,7 @@ function ReviewView({ id }: { id: string }) {
           <div className="min-w-0 space-y-4">
             {(data.changes?.length ?? 0) > 0 && (
               <Card className="space-y-3 p-4" data-testid="admin-review-changes">
-                <p className="text-sm text-faint">{t('지금 답하는 판과 달라진 것')}</p>
+                <p className="text-sm text-faint">{t('현재 버전과 달라진 점')}</p>
                 <ul className="space-y-2">
                   {data.changes!.map((change) => (
                     <li key={change.field} className="space-y-1 text-sm">
@@ -392,7 +406,7 @@ function ReviewView({ id }: { id: string }) {
             )}
             {data.agent && (
               <Card className="space-y-3 p-4" data-testid="admin-review-agent">
-                <p className="text-sm text-faint">{t('지시')}</p>
+                <p className="text-sm text-faint">{t('지침')}</p>
                 <pre className="max-h-80 overflow-auto rounded-control bg-elevated px-3 py-2 text-sm whitespace-pre-wrap">{data.agent.instructions || '—'}</pre>
                 {data.agent.contact && (
                   <p className="text-sm">
@@ -402,12 +416,12 @@ function ReviewView({ id }: { id: string }) {
                 )}
                 {data.agent.guide && (
                   <p className="text-sm">
-                    <span className="text-faint">{t('첫 인사')}: </span>
+                    <span className="text-faint">{t('첫인사')}: </span>
                     {pub.branding.greeting || data.agent.guide}
                   </p>
                 )}
                 <p className="text-sm text-muted">
-                  {t('답하는 모델: {model}').replace('{model}', data.agent.model)} · {t('도구')}:{' '}
+                  {t('답변 모델: {model}').replace('{model}', data.agent.model)} · {t('도구')}:{' '}
                   {data.agent.tools.map((tool) => t(TOOL_LABEL[tool] ?? tool)).join(', ') || '—'} · {t('검사')}:{' '}
                   {(data.agent.checkNames ?? data.agent.checks).join(', ') || '—'}
                 </p>
@@ -430,7 +444,7 @@ function ReviewView({ id }: { id: string }) {
                       )}
                       {file.preview && (
                         <details className="mt-1">
-                          <summary className="cursor-pointer text-faint hover:text-fg">{t('내용 보기 (개인정보는 가림)')}</summary>
+                          <summary className="cursor-pointer text-faint hover:text-fg">{t('내용 보기 (개인정보 가림)')}</summary>
                           <pre className="mt-1 max-h-64 overflow-auto rounded-control bg-elevated px-3 py-2 text-sm whitespace-pre-wrap" data-testid="admin-review-preview">
                             {file.preview}
                             {file.chars > file.preview.length && '\n…'}
@@ -454,7 +468,7 @@ function ReviewView({ id }: { id: string }) {
               <div className="flex flex-wrap gap-2">
                 {outside && (
                   <Button onClick={() => setDeciding('withdraw')}>
-                    {t(pub.visibility === 'link' ? '링크를 아는 사람 범위 닫기' : '누구나 범위 닫기')}
+                    {t(pub.visibility === 'link' ? '\'링크를 아는 사람\' 공유 닫기' : '\'누구나\' 공유 닫기')}
                   </Button>
                 )}
                 {pub.status === 'approved' && (
@@ -483,7 +497,7 @@ function ReviewView({ id }: { id: string }) {
                   <li key={i}>
                     <span>{t(ACTION_LABEL[e.action] ?? e.action)}</span>
                     {typeof e.metadata.asked === 'string' && ASKED_LABEL[e.metadata.asked] && ` · ${t(ASKED_LABEL[e.metadata.asked])}`}
-                    {typeof e.metadata.decision === 'string' && ` · ${e.metadata.decision === 'approve' ? t('승인') : t('반려')}`}
+                    {typeof e.metadata.decision === 'string' && ` · ${e.metadata.decision === 'approve' ? t('승인됨') : t('반려됨')}`}
                     {typeof e.metadata.visibility === 'string' && e.metadata.visibility && e.metadata.asked !== 'channels' && e.metadata.asked !== 'version' &&
                       ` · ${t(VISIBILITY_LABEL[e.metadata.visibility as AdminPublication['visibility']] ?? '')}`}
                     <span className="block text-xs text-faint">{formatDateTime(e.at)}</span>
@@ -496,11 +510,11 @@ function ReviewView({ id }: { id: string }) {
       </PageBody>
       <Modal
         open={!!deciding}
-        onClose={() => setDeciding(null)}
+        onClose={() => cancelDecision()}
         title={spec ? t(spec.title) : ''}
         footer={
           <>
-            <Button onClick={() => setDeciding(null)}>{t('취소')}</Button>
+            <Button onClick={() => cancelDecision()}>{t('취소')}</Button>
             <Button variant={spec?.danger ? 'danger' : 'primary'} disabled={busy || short} onClick={() => void decide()}>
               {spec ? t(spec.title) : ''}
             </Button>
@@ -530,7 +544,7 @@ function ConversationsCard({ id }: { id: string }) {
   // Old conversations by date: inclusive days, the bot's own record kept whole.
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
-  // The dates take effect on 날짜로 찾기, not per keystroke.
+  // The dates take effect on 날짜로 검색, not per keystroke.
   const [range, setRange] = useState({ dateFrom: '', dateTo: '' })
   const [open, setOpen] = useState<(BotConversationRow & { messages: BotTranscriptMessage[] }) | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -566,7 +580,7 @@ function ConversationsCard({ id }: { id: string }) {
         )}
       </div>
       <p className="text-sm text-muted">
-        {t('남용 신고를 확인할 때만 엽니다. 사유와 열람한 날은 감사 기록과 만든 사람의 화면에 남고, 개인정보는 가려서 보입니다.')}
+        {t('남용 신고를 확인할 때만 열람하세요. 열람 사유와 날짜는 감사 기록과 만든 사람의 화면에 표시되고, 개인정보는 가려집니다.')}
       </p>
       {rows !== null && (
         <form
@@ -583,10 +597,10 @@ function ConversationsCard({ id }: { id: string }) {
             <Input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} className="w-40" />
           </Field>
           <Button type="submit" size="sm">
-            {t('날짜로 찾기')}
+            {t('날짜로 검색')}
           </Button>
           <p className="basis-full text-xs text-faint">
-            {t('마지막 대화 날짜 기준 · 대화 {n}개').replace('{n}', total.toLocaleString())}
+            {t.n('마지막 대화 날짜 기준 · 대화 {n}개', total)}
           </p>
         </form>
       )}
@@ -631,7 +645,7 @@ function ConversationsCard({ id }: { id: string }) {
                   </div>
                 ))
               ) : (
-                <p className="text-sm text-faint">{t('대화를 고르세요.')}</p>
+                <p className="text-sm text-faint">{t('대화를 선택하세요.')}</p>
               )}
             </div>
           </div>
@@ -654,7 +668,7 @@ function ConversationsCard({ id }: { id: string }) {
           </>
         }
       >
-        <Field label={t('열람 사유 (감사 기록과 만든 사람의 화면에 남습니다)')}>
+        <Field label={t('열람 사유 (감사 기록과 만든 사람의 화면에 표시)')}>
           <Textarea rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="admin-conversations-reason" />
         </Field>
       </Modal>

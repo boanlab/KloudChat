@@ -50,7 +50,7 @@ export function SkillDetailPage() {
           {workspaceLoading || skillStoreLoading || !skillStoreLoaded ? (
             <LoadingState label={t('스킬을 불러오는 중…')} />
           ) : (
-            <EmptyState icon={<Sparkles size={18} />} title={t('이 스킬을 찾을 수 없습니다')} description={t('삭제되었거나 볼 수 없는 스킬입니다.')} />
+            <EmptyState icon={<Sparkles size={18} />} title={t('이 스킬을 찾을 수 없습니다')} description={t('삭제되었거나 볼 권한이 없는 스킬입니다.')} />
           )}
         </PageBody>
       </>
@@ -149,7 +149,7 @@ export function SkillDetailPage() {
             <Badge>{t.n('약 {n} 토큰', skill.estimatedTokens)}</Badge>
             <Badge>v{skill.version}</Badge>
             {skill.scripts?.map((script) => (
-              <Badge key={script} title={t('정해진 스크립트를 샌드박스에서 첨부 파일에 실행합니다.')}>
+              <Badge key={script} title={t('지정된 스크립트를 샌드박스에서 실행해 첨부 파일을 처리합니다.')}>
                 <span className="font-mono">scripts/{script}.py</span>
               </Badge>
             ))}
@@ -166,13 +166,13 @@ export function SkillDetailPage() {
               <Markdown>{skill.body}</Markdown>
             </div>
           ) : (
-            <p className="text-base text-faint">{t('절차가 비어 있습니다.')}</p>
+            <p className="text-base text-faint">{t('등록된 절차가 없습니다.')}</p>
           )}
         </DetailSection>
 
         {editable && own && (
           <DetailSection id="settings" title={t('설정')}>
-            <SkillForm key={`${own.id}:${own.visibility}:${own.enabled}`} current={own} onSaved={() => undefined} aboveBottomBar />
+            <SkillForm key={own.id} current={own} onSaved={() => undefined} aboveBottomBar />
           </DetailSection>
         )}
       </DetailLayout>
@@ -186,7 +186,7 @@ export function SkillDetailPage() {
           navigate('/customize?tab=skills')
         }}
         title={t('{name} 삭제').replace('{name}', t(skill.name))}
-        description={t('삭제 직후에만 실행 취소할 수 있습니다. 대화는 남습니다.')}
+        description={t('삭제한 직후에만 실행 취소할 수 있습니다. 대화는 유지됩니다.')}
       />
     </>
   )

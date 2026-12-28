@@ -37,11 +37,11 @@ DRAWER = {
     "dataBoundary": "external", "creditCost": 17, "editsImages": False,
 }
 STRICT_DRAWER = {
-    "id": "strict-local/z-image-turbo", "kinds": ["image"], "modality": "image",
+    "id": "local/z-image-turbo", "kinds": ["image"], "modality": "image",
     "dataBoundary": "self_hosted", "strictLocal": True, "creditCost": 0, "editsImages": False,
 }
 STRICT_CHAT = {
-    "id": "strict-local/qwen", "kinds": ["chat"], "modality": "chat",
+    "id": "local/qwen", "kinds": ["chat"], "modality": "chat",
     "dataBoundary": "self_hosted", "strictLocal": True, "creditCost": 0,
 }
 CATALOGUE = {
@@ -65,19 +65,18 @@ def test_only_models_checked_to_edit_say_they_edit():
     # not checked, so off until the gateway declares it; the self-hosted drawers draw from text
     assert not imagegen.edits_images("google/gemini-nano-banana-2.1", {})
     assert not imagegen.edits_images("bytedance-seed/seedream-5-5", {})
-    assert not imagegen.edits_images("strict-local/z-image-turbo", {})
-    assert not imagegen.edits_images("strict-local/qwen-image-2512", {})
+    assert not imagegen.edits_images("local/z-image-turbo", {})
+    assert not imagegen.edits_images("local/qwen-image-2512", {})
     # the gateway's declaration wins either way
-    assert imagegen.edits_images("strict-local/qwen-image-edit", {"kchat_edits_images": True})
-    assert not imagegen.edits_images(EDITOR["id"], {"kchat_edits_images": False})
+    assert imagegen.edits_images("local/qwen-image-edit", {"kloudllm_edits_images": True})
+    assert not imagegen.edits_images(EDITOR["id"], {"kloudllm_edits_images": False})
 
 
 def test_the_catalogue_carries_the_flag():
     row = models._shape({
         "model_name": EDITOR["id"],
         "litellm_params": {"model": f"openrouter/{EDITOR['id']}"},
-        "model_info": {"mode": "image_generation", "output_cost_per_token": 0.00012,
-                       "kchat_data_boundary": "external"},
+        "model_info": {"mode": "image_generation", "output_cost_per_token": 0.00012},
     })
     assert row is not None and row["editsImages"] is True
     drawer = models._shape({
@@ -212,7 +211,7 @@ async def stack(tmp_path, monkeypatch):
         db.add(Artifact(id="a-inside", user_id="me", session_id="s1", kind=ArtifactKind.image,
                         title="내부에서 그림", data={
                             "kind": "image", "prompt": "내부에서 그림", "aspect": "1:1",
-                            "model": "strict-local/z-image-turbo",
+                            "model": "local/z-image-turbo",
                             "src": f"{settings.api_prefix}/files/f-made/content"}))
         await db.commit()
 

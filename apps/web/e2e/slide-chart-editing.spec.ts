@@ -69,7 +69,7 @@ test('차트의 축·계열·수치를 고치면 차트 레이아웃과 데이�
   await grid.getByRole('button', { name: '행 추가' }).click()
   await grid.getByLabel('3행 1열').fill('개선')
   await grid.getByLabel('3행 2열').fill('40')
-  await grid.getByRole('button', { name: '3행 위로' }).click()
+  await grid.getByRole('button', { name: '3행 위로 옮기기' }).click()
   await saveDeck(page)
 
   const table = await page.evaluate(async ([admin, artifactId]) => {

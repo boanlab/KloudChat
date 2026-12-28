@@ -6,7 +6,7 @@ import { useEffect } from 'react'
 const ROUTES: [RegExp, string][] = [
   [/^\/$/, '새 대화'],
   [/^\/new\/report/, '새 보고서'],
-  [/^\/new\/slides/, '새 슬라이드'],
+  [/^\/new\/slides/, '새 슬라이드 문서'],
   [/^\/new\//, '새 대화'],
   [/^\/projects/, '프로젝트'],
   [/^\/s\//, '대화'],
@@ -33,7 +33,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/admin\/governance/, '감사 로그'],
   [/^\/admin\/issues/, '문의·신고 관리'],
   [/^\/admin\/publications/, '공유 챗봇 관리'],
-  [/^\/b\/?$/, '공개 챗봇'],
+  [/^\/b\/?$/, '공유 챗봇'],
 ]
 
 /** The page's label for `pathname`, or null when the page names itself (a conversation, a project). */

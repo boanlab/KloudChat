@@ -1,7 +1,7 @@
 import { ListPager } from '@/components/ui/ListPager'
 import { pageOf, usePaging } from '@/lib/usePaging'
 import { BookPlus, Download, MessageSquareQuote, NotebookPen, Pencil, Plus, TextSelect, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Markdown } from '@/components/chat/Markdown'
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Textarea } from '@/components/ui'
 import { ApiError, errorMessage, shelfApi } from '@/lib/api'
@@ -13,9 +13,9 @@ import { relativeTime } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
 
 const ORIGINS: Record<Note['origin'], { label: string; icon: typeof NotebookPen }> = {
-  manual: { label: '직접 쓴 메모', icon: NotebookPen },
-  answer: { label: '답변에서', icon: MessageSquareQuote },
-  selection: { label: '고른 대목에서', icon: TextSelect },
+  manual: { label: '직접 작성한 메모', icon: NotebookPen },
+  answer: { label: '답변에서 저장', icon: MessageSquareQuote },
+  selection: { label: '선택한 내용에서 저장', icon: TextSelect },
 }
 
 type Draft = { id: string | null; title: string; body: string; expected: string | null }
@@ -43,11 +43,15 @@ function NoteEditor({
   const dirty = title !== draft.title || body !== draft.body
   useMarkUnsaved(`note:${draft.id ?? 'new'}`, dirty)
 
+  const running = useRef(false)
   const save = async (): Promise<boolean> => {
+    // a second Ctrl+S before the first answer would add the note twice
+    if (running.current) return false
     if (!body.trim() && !title.trim()) {
       setError(t('메모 내용을 입력하세요.'))
       return false
     }
+    running.current = true
     setBusy(true)
     setError(null)
     try {
@@ -61,6 +65,7 @@ function NoteEditor({
       else setError(errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
       return false
     } finally {
+      running.current = false
       setBusy(false)
     }
   }
@@ -81,7 +86,7 @@ function NoteEditor({
     <Modal
       open
       onClose={close}
-      title={draft.id ? t('메모 고치기') : t('새 메모')}
+      title={draft.id ? t('메모 수정') : t('새 메모')}
       width="max-w-2xl"
       footer={
         <>
@@ -103,26 +108,26 @@ function NoteEditor({
       >
         {dirty && <Badge tone="warn">{t('저장 안 됨')}</Badge>}
         <Field label={t('제목')}>
-          <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder={t('비우면 첫 줄로 정합니다')} />
+          <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder={t('비워 두면 첫 줄을 제목으로 사용합니다')} />
         </Field>
         <Field label={t('내용')} error={error}>
           <Textarea rows={12} value={body} onChange={(e) => { setBody(e.target.value); setError(null) }} />
         </Field>
         {conflict && (
           <div role="alert" className="space-y-2 rounded-control border border-warn/40 bg-warn/10 px-3 py-2 text-sm">
-            <p>{t('다른 곳에서 이 메모를 먼저 저장했습니다. 내 편집을 내려받아 두고 최신 판을 불러올 수 있습니다.')}</p>
+            <p>{t('이 메모가 다른 곳에서 먼저 저장되었습니다. 내 편집 내용을 내려받은 뒤 최신 버전을 불러오세요.')}</p>
             <div className="flex gap-2">
               <Button size="sm" onClick={() => saveBlob(new Blob([`${title}\n\n${body}`], { type: 'text/plain' }), `${title || 'note'}.txt`)}>
                 <Download size={13} />
                 {t('내 편집 내려받기')}
               </Button>
-              <Button size="sm" onClick={() => void latest()}>{t('최신 판 불러오기')}</Button>
+              <Button size="sm" onClick={() => void latest()}>{t('최신 버전 불러오기')}</Button>
             </div>
           </div>
         )}
         {asking && (
           <div role="alertdialog" aria-label={t('저장하지 않은 메모')} className="space-y-2 rounded-control border border-line-strong bg-elevated px-3 py-2 text-sm">
-            <p>{t('저장하지 않은 편집이 있습니다.')}</p>
+            <p>{t('저장하지 않은 편집 내용이 있습니다.')}</p>
             <div className="flex gap-2">
               <Button size="sm" variant="primary" onClick={() => void save().then((ok) => ok && onClose())}>{t('저장')}</Button>
               <Button size="sm" onClick={onClose}>{t('버리기')}</Button>
@@ -171,7 +176,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
         <div>
           <p className="text-base font-medium">{t(SHELF_NAMES.notes)}</p>
           <p className="text-sm text-muted">
-            {withNames(t('답변이나 고른 대목을 모아 둡니다. {sources}로 만들면 다음 질문부터 인용합니다.'), t)}
+            {withNames(t('답변이나 선택한 내용을 모아 두는 곳입니다. {sources}로 만들면 다음 질문부터 인용합니다.'), t)}
           </p>
         </div>
         <Button size="sm" onClick={() => setDraft({ id: null, title: '', body: '', expected: null })}>
@@ -184,7 +189,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
         <EmptyState
           icon={<NotebookPen size={18} />}
           title={t('메모가 없습니다')}
-          description={t('대화의 답변 아래 메모 단추를 누르거나, 답변의 글을 골라 「메모함에 저장」을 누르세요.')}
+          description={t('답변 아래의 메모 버튼을 누르거나, 답변에서 텍스트를 선택한 뒤 「메모함에 저장」을 누르세요.')}
         />
       )}
       {pageOf(notes ?? [], notesPaging).map((note) => {
@@ -196,7 +201,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
               <Icon size={14} className="shrink-0 text-accent" />
               <p className="min-w-0 flex-1 truncate text-base font-medium">{note.title || t('제목 없음')}</p>
               <Badge>{t(origin.label)}</Badge>
-              {note.fileId && <Badge tone="success">{withNames(t('{sources}로 쓰는 중'), t)}</Badge>}
+              {note.fileId && <Badge tone="success">{withNames(t('{sources}로 사용 중'), t)}</Badge>}
               <span className="shrink-0 text-xs text-faint">{relativeTime(note.updatedAt)}</span>
             </div>
             <div className="mt-1.5 line-clamp-4 text-sm text-muted">
@@ -205,7 +210,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
             <div className="mt-2 flex flex-wrap gap-1.5">
               <Button size="sm" variant="ghost" onClick={() => setDraft({ id: note.id, title: note.title, body: note.body, expected: note.updatedAt })}>
                 <Pencil size={13} />
-                {t('고치기')}
+                {t('수정')}
               </Button>
               {!note.fileId && (
                 <Button size="sm" variant="ghost" onClick={() => void toSource(note)}>
@@ -240,7 +245,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
           shelfApi.removeNote(target.id).then(() => load()).catch((err) => setError(errorMessage(err, t('삭제하지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
         }}
         title={t('{name} 삭제').replace('{name}', removing?.title ?? '')}
-        description={withNames(t('메모를 삭제합니다. 이 메모로 만든 자료는 지식 탭에서 따로 삭제할 때까지 남습니다.'), t)}
+        description={withNames(t('이 메모를 삭제합니다. 메모로 만든 자료는 지식 탭에서 따로 삭제하기 전까지 유지됩니다.'), t)}
       />
     </div>
   )

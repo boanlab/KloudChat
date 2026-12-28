@@ -9,16 +9,17 @@ from __future__ import annotations
 import re
 
 #: `agent.run_turn`'s notes when the web search gave nothing usable.
-WEB_NONE_KO = ("\n\n_웹 검색이 쓸 만한 결과를 주지 않아 이 답은 검색으로 확인하지 못했습니다. "
+WEB_NONE_KO = ("\n\n_웹 검색에서 유용한 결과를 찾지 못해 이 답변을 검색으로 확인하지 못했습니다. "
                "서지·수치·최신 사항은 확인이 필요합니다._")
-WEB_MOSTLY_KO = ("\n\n_웹 검색 결과가 대부분 질문과 무관해 이 답은 충분히 확인되지 않았습니다. "
+WEB_MOSTLY_KO = ("\n\n_웹 검색 결과가 대부분 질문과 관련이 없어 이 답변은 충분히 확인되지 "
+                 "않았습니다. "
                  "서지·수치·최신 사항은 확인이 필요합니다._")
-WEB_NONE_EN = ("\n\n_The web search gave no usable results, so this answer was not checked "
+WEB_NONE_EN = ("\n\n_The web search found no useful results, so this answer wasn't checked "
                "against it. References, figures and recent facts need checking._")
 WEB_MOSTLY_EN = ("\n\n_Most web search results were unrelated to the question, so this answer "
-                 "is not fully checked. References, figures and recent facts need checking._")
+                 "isn't fully checked. References, figures and recent facts need checking._")
 #: `search_consent`: a strict-local answer written without the outside search it wanted.
-NO_SEARCH_KO = "\n\n_외부 검색 없이 자료만으로 답했습니다._"
+NO_SEARCH_KO = "\n\n_외부 검색 없이 자료만으로 답변했습니다._"
 NO_SEARCH_EN = "\n\n_Answered from the material only, without an outside search._"
 WEB_NOTES = (
     WEB_NONE_KO, WEB_MOSTLY_KO, WEB_NONE_EN, WEB_MOSTLY_EN, NO_SEARCH_KO, NO_SEARCH_EN,
@@ -28,7 +29,20 @@ WEB_NOTES = (
 _ADVICE = re.compile(
     r"\n*^확인 필요: [^\n]*— 검색 결과나 주신 내용으로 확인하지 못했으니 "
     r"공식 기관이나 전문가에게 확인하세요\.[ \t]*$", re.M)
-_WEB = re.compile("|".join(r"\n*" + re.escape(note.strip()) for note in WEB_NOTES))
+#: the same notes in the wording earlier stored answers carry
+_STORED_NOTES = (
+    "_웹 검색이 쓸 만한 결과를 주지 않아 이 답은 검색으로 확인하지 못했습니다. "
+    "서지·수치·최신 사항은 확인이 필요합니다._",
+    "_웹 검색 결과가 대부분 질문과 무관해 이 답은 충분히 확인되지 않았습니다. "
+    "서지·수치·최신 사항은 확인이 필요합니다._",
+    "_The web search gave no usable results, so this answer was not checked "
+    "against it. References, figures and recent facts need checking._",
+    "_Most web search results were unrelated to the question, so this answer "
+    "is not fully checked. References, figures and recent facts need checking._",
+    "_외부 검색 없이 자료만으로 답했습니다._",
+)
+_WEB = re.compile("|".join(
+    r"\n*" + re.escape(note.strip()) for note in (*WEB_NOTES, *_STORED_NOTES)))
 
 
 def strip(text: str) -> str:

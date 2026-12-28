@@ -17,10 +17,10 @@ export const memoryTypeTone: Record<MemoryType, 'accent' | 'success' | 'warn' | 
 }
 
 const typeHelp: Record<MemoryType, string> = {
-  user: '사용자가 누구인지 — 역할, 전문성, 선호',
-  feedback: '작업 방식에 대한 지시 — 왜 그런지 함께',
-  project: '진행 중인 일과 지켜야 할 조건 — 자료만 봐서는 모르는 것',
-  reference: '참고할 외부 자료 — 주소, 대시보드, 티켓',
+  user: '나에 대한 정보: 역할, 전문 분야, 선호 사항',
+  feedback: '작업 방식에 대한 지침과 그 이유',
+  project: '자료만으로는 알 수 없는 진행 중인 일과 지켜야 할 조건',
+  reference: '참고할 외부 자료: 주소, 대시보드, 티켓',
 }
 
 /** Blank memory; `scope` preset by the opener. */
@@ -71,7 +71,7 @@ export function MemoryEditor({
       open={!!draft}
       onClose={close}
       title={memories.some((m) => m.id === draft?.id) ? t('메모리 편집') : t('새 메모리')}
-      description={t('한 번에 하나씩, 짧고 분명하게 적으세요.')}
+      description={t('한 번에 하나씩, 짧고 명확하게 입력하세요.')}
       width="max-w-xl"
       footer={
         <>
@@ -123,7 +123,7 @@ export function MemoryEditor({
                 setNameError(null)
                 onDraft({ ...draft, name: e.target.value })
               }}
-              placeholder={t('예: 답은 짧게')}
+              placeholder={t('예: 답변은 짧게')}
             />
           </Field>
           <Field label={t('유형')} hint={t(typeHelp[draft.type])}>
@@ -146,7 +146,7 @@ export function MemoryEditor({
               ))}
             </div>
           </Field>
-          <Field label={t('설명')} hint={t('이 메모리를 언제 참고할지 판단하는 한 줄 요약입니다.')}>
+          <Field label={t('설명')} hint={t('이 메모리를 언제 참고할지 판단하는 데 사용하는 한 줄 요약입니다.')}>
             <Input
               value={draft.description}
               onChange={(e) => onDraft({ ...draft, description: e.target.value })}

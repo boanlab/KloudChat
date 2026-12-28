@@ -8,7 +8,7 @@ export const VOICE_TONE: Record<string, string> = {
   ballad: '부드럽고 잔잔한 톤',
   coral: '따뜻하고 친근한 톤',
   echo: '차분하고 또렷한 톤',
-  fable: '이야기를 들려주듯 표정이 풍부한 톤',
+  fable: '이야기를 들려주듯 표현이 풍부한 톤',
   nova: '밝고 활기찬 톤',
   onyx: '낮고 묵직한 톤',
   sage: '침착하고 안정된 톤',
@@ -28,10 +28,10 @@ Object.assign(VOICE_TONE, {
   serena: '따뜻하고 부드러운 톤',
   uncle_fu: '낮고 부드러운 톤',
   dylan: '맑고 자연스러운 톤',
-  eric: '활기차고 살짝 쉰 듯한 밝은 톤',
+  eric: '활기차고 밝으면서 살짝 허스키한 톤',
   ryan: '역동적이고 리듬감이 강한 톤',
-  aiden: '밝고 중음이 또렷한 톤',
-  ono_anna: '장난기 있고 가볍고 날렵한 톤',
+  aiden: '밝고 중음역이 또렷한 톤',
+  ono_anna: '장난기 있고 경쾌한 톤',
 })
 
 /** The voices a model offers: its own list, else the OpenAI-style six. */

@@ -178,7 +178,7 @@ def test_run_fixes_by_code_and_marks_what_code_cannot_confirm():
     # nothing code confirmed absent: no rewrite
     assert not out.rewritten and [m for m, _ in model.prompts] == ["j", "j"]
     assert any(f["kind"] == "date" for f in out.fixed)
-    assert out.label.startswith("스킬 점검: 코드로 고침")
+    assert out.label.startswith("스킬 점검: 자동 수정")
     assert usage == {"inputTokens": 15, "outputTokens": 3}
 
 
@@ -189,7 +189,7 @@ def test_run_with_nothing_to_fix_asks_only_the_judge():
         attached="", computed=[], today="2026-10-08", complete=model, model="w", judge="j",
         api_key="k"))
     assert out.text == "11월 2일부터 씁니다." and not out.changed and len(model.prompts) == 1
-    assert out.label == "스킬 점검: 고칠 것 없음"
+    assert out.label == "스킬 점검: 문제 없음"
 
 
 def test_a_judged_statement_the_material_states_in_its_own_words_is_kept():

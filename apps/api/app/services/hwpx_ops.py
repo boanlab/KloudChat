@@ -152,23 +152,23 @@ def _format(op: dict) -> dict[str, Any]:
     for key in ("bold", "italic", "underline"):
         if key in op:
             if not isinstance(op[key], bool):
-                raise _err(f"format_text: {key}는 true나 false입니다.")
+                raise _err(f"format_text: {key}는 true 또는 false여야 합니다.")
             out[key] = op[key]
     if op.get("color") not in (None, ""):
         found = _COLOUR.fullmatch(str(op["color"]).strip())
         if not found:
-            raise _err("format_text: color는 '#C00000'처럼 16진 색입니다.")
+            raise _err("format_text: color는 '#C00000'처럼 16진수 색상이어야 합니다.")
         out["color"] = "#" + found.group(1).upper()
     if op.get("size") not in (None, ""):
         try:
             size = float(op["size"])
         except (TypeError, ValueError) as exc:
-            raise _err("format_text: size는 pt 숫자입니다.") from exc
+            raise _err("format_text: size는 pt 단위의 숫자여야 합니다.") from exc
         if not 6 <= size <= 72:
-            raise _err("format_text: size는 6~72pt입니다.")
+            raise _err("format_text: size는 6~72pt여야 합니다.")
         out["size"] = size
     if not out:
-        raise _err("format_text: bold, italic, underline, color, size 중 하나는 주세요.")
+        raise _err("format_text: bold, italic, underline, color, size 중 하나 이상을 지정하세요.")
     return out
 
 
@@ -261,16 +261,17 @@ def _span(cell: etree._Element) -> tuple[int, int]:
 def _merge(table: etree._Element, row: int, col: int, rows: int, cols: int) -> None:
     grid = _rows(table)
     if row + rows > len(grid):
-        raise _err("merge_cells: 표 밖까지 합칠 수 없습니다.")
+        raise _err("merge_cells: 표의 범위를 벗어나 병합할 수 없습니다.")
     anchor = _cell_at(grid[row], col)
     if anchor is None:
-        raise _err(f"merge_cells: r{row}c{col} 칸이 없습니다.")
+        raise _err(f"merge_cells: r{row}c{col} 셀이 없습니다.")
     cells = []
     for r in range(row, row + rows):
         for c in range(col, col + cols):
             cell = _cell_at(grid[r], c)
             if cell is None or _span(cell) != (1, 1):
-                raise _err("merge_cells: 이미 병합된 칸과 겹치거나 표 밖입니다. 먼저 split_cell로 "
+                raise _err("merge_cells: 이미 병합된 셀과 겹치거나 표의 범위를 벗어납니다. 먼저 "
+                           "split_cell로 "
                            "나누세요.")
             cells.append((r, c, cell))
     width = sum(int(_sz(cell).get("width", "0")) for r, _, cell in cells if r == row)
@@ -294,10 +295,10 @@ def _split(table: etree._Element, row: int, col: int) -> None:
     grid = _rows(table)
     anchor = _cell_at(grid[row], col) if row < len(grid) else None
     if anchor is None:
-        raise _err(f"split_cell: r{row}c{col} 칸이 없습니다.")
+        raise _err(f"split_cell: r{row}c{col} 셀이 없습니다.")
     rows, cols = _span(anchor)
     if (rows, cols) == (1, 1):
-        raise _err(f"split_cell: r{row}c{col}은 병합된 칸이 아닙니다.")
+        raise _err(f"split_cell: r{row}c{col}은 병합된 셀이 아닙니다.")
     width = int(_sz(anchor).get("width", "0"))
     height = int(_sz(anchor).get("height", "0"))
     widths = [width // cols] * cols
@@ -349,7 +350,7 @@ def _add_binary(archive: Any, doc: he._Doc, mime: str, data: bytes) -> str:
     """The picture stored in `BinData/` and listed in the package; its item id."""
     content = _package(archive, doc, _CONTENT)
     if content is None:
-        raise _err("문서 목록(content.hpf)을 읽지 못해 그림을 넣을 수 없습니다.")
+        raise _err("문서 목록(content.hpf)을 읽지 못해 이미지를 추가할 수 없습니다.")
     manifest = content.find(f"{{{OPF}}}manifest")
     taken = {item.get("id") for item in manifest.iter(f"{{{OPF}}}item")}
     taken |= {n.rsplit("/", 1)[-1].split(".")[0] for n in archive.namelist() + list(doc.added)
@@ -382,7 +383,7 @@ def _pixels(data: bytes) -> tuple[int, int]:
         with Image.open(io.BytesIO(data)) as picture:
             return picture.size
     except Exception as exc:  # noqa: BLE001
-        raise _err("그림 파일을 읽지 못했습니다.") from exc
+        raise _err("이미지 파일을 읽지 못했습니다.") from exc
 
 
 def _picture_paragraph(archive: Any, doc: he._Doc, mime: str, data: bytes) -> etree._Element:
@@ -405,7 +406,7 @@ def _replace_picture(archive: Any, doc: he._Doc, paragraph: etree._Element, mime
     pic = paragraph.find(f".//{_p('pic')}")
     img = pic.find(f".//{{{HC}}}img") if pic is not None else None
     if img is None:
-        raise _err("replace_picture: 그 문단에는 그림이 없습니다. insert_picture를 쓰세요.")
+        raise _err("replace_picture: 해당 문단에 이미지가 없습니다. insert_picture를 사용하세요.")
     wide, high = _pixels(data)
     img.set("binaryItemIDRef", _add_binary(archive, doc, mime, data))
     current = pic.find(_p("curSz"))
@@ -451,7 +452,7 @@ def _sec(doc: he._Doc) -> tuple[etree._Element, etree._Element]:
             sec = run.find(_p("secPr"))
             if sec is not None:
                 return sec, run
-    raise _err("page_setup: 쪽 설정(secPr)이 없는 문서입니다.")
+    raise _err("page_setup: 페이지 설정(secPr)이 없는 문서입니다.")
 
 
 def _story(run: etree._Element, kind: str, text: str, head: etree._Element) -> None:
@@ -482,7 +483,7 @@ def _page(archive: Any, doc: he._Doc, op: dict) -> str:
     orientation = op.get("orientation")
     if orientation not in (None, ""):
         if orientation not in ("portrait", "landscape"):
-            raise _err("page_setup: orientation은 portrait 또는 landscape입니다.")
+            raise _err("page_setup: orientation은 portrait 또는 landscape여야 합니다.")
         # the paper keeps its size; 한글 turns it by the flag (WIDELY 세로, NARROWLY 가로)
         page.set("landscape", "NARROWLY" if orientation == "landscape" else "WIDELY")
         said.append("가로" if orientation == "landscape" else "세로")
@@ -491,13 +492,13 @@ def _page(archive: Any, doc: he._Doc, op: dict) -> str:
         margin = page.find(_p("margin"))
         for side, value in margins.items():
             if side not in ("top", "bottom", "left", "right"):
-                raise _err("page_setup: margins_mm은 top·bottom·left·right입니다.")
+                raise _err("page_setup: margins_mm은 top·bottom·left·right로 지정합니다.")
             try:
                 mm = float(value)
             except (TypeError, ValueError) as exc:
-                raise _err("page_setup: 여백은 mm 숫자입니다.") from exc
+                raise _err("page_setup: 여백은 mm 단위의 숫자여야 합니다.") from exc
             if not 0 <= mm <= 60:
-                raise _err("page_setup: 여백은 0~60mm입니다.")
+                raise _err("page_setup: 여백은 0~60mm여야 합니다.")
             margin.set(side, str(int(round(mm * _PER_MM))))
         said.append("여백 " + ", ".join(f"{k} {v}mm" for k, v in margins.items()))
     head = he._header(archive, doc)
@@ -509,7 +510,7 @@ def _page(archive: Any, doc: he._Doc, op: dict) -> str:
             said.append(f"{name} 「{office_edit.short(text)}」")
     if op.get("page_numbers") is not None:
         if not isinstance(op["page_numbers"], bool):
-            raise _err("page_setup: page_numbers는 true나 false입니다.")
+            raise _err("page_setup: page_numbers는 true 또는 false여야 합니다.")
         for ctrl in list(run.iterchildren(_p("ctrl"))):
             if ctrl.find(_p("pageNum")) is not None:
                 run.remove(ctrl)
@@ -520,11 +521,11 @@ def _page(archive: Any, doc: he._Doc, op: dict) -> str:
             text = run.find(he._T)
             if text is not None:
                 text.addprevious(ctrl)
-        said.append("쪽 번호 " + ("넣음" if op["page_numbers"] else "뺌"))
+        said.append("페이지 번호 " + ("넣음" if op["page_numbers"] else "뺌"))
     if not said:
         raise _err("page_setup: orientation, margins_mm, header, footer, page_numbers 중 하나는 "
                    "주세요.")
-    return "쪽 설정: " + ", ".join(said)
+    return "페이지 설정: " + ", ".join(said)
 
 
 # ── resolve and run ──
@@ -534,7 +535,7 @@ def _ints(op: dict, *names: str) -> list[int]:
     try:
         return [int(op.get(n) if op.get(n) is not None else 1) for n in names]
     except (TypeError, ValueError) as exc:
-        raise _err(f"{op.get('op')}: {'·'.join(names)}는 숫자입니다.") from exc
+        raise _err(f"{op.get('op')}: {'·'.join(names)}는 숫자여야 합니다.") from exc
 
 
 def resolve(archive: Any, doc: he._Doc, op: dict,
@@ -559,13 +560,14 @@ def resolve(archive: Any, doc: he._Doc, op: dict,
         i, _ = he._paragraph(doc, op.get("from"))
         j, _ = he._paragraph(doc, op.get("to") or op.get("from"))
         if j < i:
-            raise _err("move_paragraphs: to가 from보다 앞입니다.")
+            raise _err("move_paragraphs: to가 from보다 앞에 있습니다.")
         moving = doc.paragraphs[i:j + 1]
         if any(p.find(f".//{_p('secPr')}") is not None for p in moving):
-            raise _err("move_paragraphs: 쪽 설정이 있는 첫 문단은 옮길 수 없습니다.")
+            raise _err("move_paragraphs: 페이지 설정이 있는 첫 문단은 옮길 수 없습니다.")
         after = str(op.get("after") or "").strip()
         if after == "p0":
-            raise _err("move_paragraphs: 첫 문단(쪽 설정) 앞으로는 옮길 수 없습니다. after:'p1'.")
+            raise _err("move_paragraphs: 첫 문단(페이지 설정) 앞으로는 옮길 수 없습니다. "
+                       "after:'p1'.")
         k, anchor = he._paragraph(doc, after)
         if i <= k <= j:
             raise _err("move_paragraphs: 옮길 범위 안으로는 옮길 수 없습니다.")
@@ -573,7 +575,7 @@ def resolve(archive: Any, doc: he._Doc, op: dict,
     if kind in ("insert_table_column", "delete_table_column"):
         table = he._table(doc, op.get("table"))
         if he._merged(table):
-            raise _err(f"{kind}: 병합된 칸이 있는 표의 열은 바꿀 수 없습니다. 먼저 split_cell로 "
+            raise _err(f"{kind}: 병합된 셀이 있는 표의 열은 변경할 수 없습니다. 먼저 split_cell로 "
                        "나누세요.")
         (col,) = _ints(op, "after" if kind == "insert_table_column" else "col")
         cols = he._shape(table)[1]
@@ -582,19 +584,20 @@ def resolve(archive: Any, doc: he._Doc, op: dict,
         if kind == "delete_table_column" and cols < 2:
             raise _err("delete_table_column: 열이 하나뿐인 표의 열은 삭제할 수 없습니다.")
         if kind == "insert_table_column" and cols >= office_edit.MAX_TABLE_COLS:
-            raise _err(f"insert_table_column: 표는 {office_edit.MAX_TABLE_COLS}칸까지입니다.")
+            raise _err(f"insert_table_column: 표는 {office_edit.MAX_TABLE_COLS}열까지 만들 수 "
+                       "있습니다.")
         return table, col
     if kind in ("merge_cells", "split_cell"):
         table = he._table(doc, op.get("table"))
         row, col, rows, cols = _ints(op, "row", "col", "span_rows", "span_cols")
         if kind == "merge_cells" and rows * cols < 2:
-            raise _err("merge_cells: span_rows나 span_cols로 둘 이상의 칸을 주세요.")
+            raise _err("merge_cells: span_rows나 span_cols로 셀을 두 개 이상 지정하세요.")
         return table, row, col, rows, cols
     if kind in ("insert_picture", "replace_picture"):
         name = str(op.get("file") or "").strip()
         if name not in pictures:
-            raise _err(f"{kind}: 그림 파일 「{name}」을 찾지 못했습니다. 이 대화에 첨부했거나 "
-                       "만든 PNG·JPEG 그림의 이름이나 id를 주세요.")
+            raise _err(f"{kind}: 이미지 파일 「{name}」을 찾지 못했습니다. 이 대화에 첨부했거나 "
+                       "만든 PNG·JPEG 이미지의 이름이나 id를 지정하세요.")
         mime, data = pictures[name]
         if kind == "insert_picture":
             return he._paragraph(doc, op.get("after"))[1], mime, data
@@ -627,7 +630,7 @@ def run(archive: Any, doc: he._Doc, op: dict, target: Any) -> str:
                     made[base] = _char_variant(head, base, wanted)
                 one.set("charPrIDRef", made[base])
         what = f"「{office_edit.short(find)}」" if find else "문단 전체"
-        return f"{op['id']} {what} 글자 모양: " + ", ".join(f"{k}={v}" for k, v in wanted.items())
+        return f"{op['id']} {what} 글자 서식: " + ", ".join(f"{k}={v}" for k, v in wanted.items())
     if kind == "align":
         head = he._header(archive, doc)
         for paragraph in target:
@@ -641,7 +644,7 @@ def run(archive: Any, doc: he._Doc, op: dict, target: Any) -> str:
         for paragraph in reversed(moving):
             anchor.addnext(paragraph)
         span = f"{op['from']}~{op.get('to') or op['from']}"
-        return f"{span}를 {op['after']} 뒤로 옮김"
+        return f"{span}를 {op['after']} 뒤로 이동"
     if kind == "insert_table_column":
         table, col = target
         _insert_column(table, col)
@@ -653,19 +656,19 @@ def run(archive: Any, doc: he._Doc, op: dict, target: Any) -> str:
     if kind == "merge_cells":
         table, row, col, rows, cols = target
         _merge(table, row, col, rows, cols)
-        return f"{op['table']} r{row}c{col}부터 {rows}×{cols} 칸 병합"
+        return f"{op['table']} r{row}c{col}부터 {rows}×{cols} 셀 병합"
     if kind == "split_cell":
         table, row, col, _, _ = target
         _split(table, row, col)
-        return f"{op['table']} r{row}c{col} 병합 풀기"
+        return f"{op['table']} r{row}c{col} 병합 해제"
     if kind == "insert_picture":
         anchor, mime, data = target
         anchor.addnext(_picture_paragraph(archive, doc, mime, data))
-        return f"{op['after']} 뒤에 그림 「{op['file']}」 넣음"
+        return f"{op['after']} 뒤에 이미지 「{op['file']}」 추가"
     if kind == "replace_picture":
         paragraph, mime, data = target
         _replace_picture(archive, doc, paragraph, mime, data)
-        return f"{op['id']} 그림을 「{op['file']}」로 바꿈"
+        return f"{op['id']} 이미지를 「{op['file']}」 파일로 변경"
     if kind == "page_setup":
         return _page(archive, doc, op)
     raise office_edit.unknown_op(kind, he.HwpxError)

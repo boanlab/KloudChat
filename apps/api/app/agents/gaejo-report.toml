@@ -8,7 +8,7 @@ order = 1
 name = "개조식 보고"
 # Names an untouched copy may still carry; renamed on sync.
 former_names = ["개조식 보고서", "요약·정리"]
-description = "긴 메모·메일·회의 내용을 윗사람이 한 장에서 판단할 개조식 요약 보고(□ ○ - ㆍ)로 정리할 때"
+description = "긴 메모·메일·회의 내용을 의사 결정자가 한 장으로 파악할 수 있는 개조식 요약 보고(□ ○ - ㆍ)로 정리할 때"
 kinds = ["report"]
 surface = "report"
 doc_format = "gaejo"
@@ -39,8 +39,8 @@ starters = [
     "점검 결과 메모가 길어. 중요한 것만 1쪽에 넣고 나머지는 붙임으로 돌려 줘.",
 ]
 guide = '''
-보고할 메모·메일·회의 내용을 붙이고, 보고 대상(예: 시설과장님)과 보고자, 쪽수(기본 1쪽)를 알려 주세요.
-맨 위 핵심 두 줄, 현황 → 문제점 및 검토 → 향후 조치 및 결정 요청 순서의 □ ○ - ㆍ 개조식으로 씁니다. 증감·합계·날짜는 서버가 계산한 값만 쓰고, 다 쓴 뒤 문단·종결형·본문 쪽수를 코드가 검사합니다.'''
+보고할 메모·메일·회의 내용을 첨부하고, 보고 대상(예: 시설과장님)과 보고자, 페이지 수(기본 1페이지)를 입력하세요.
+맨 위 핵심 두 줄, 현황 → 문제점 및 검토 → 향후 조치 및 결정 요청 순서의 □ ○ - ㆍ 개조식으로 작성합니다. 증감·합계·날짜는 계산된 값만 사용하고, 작성이 끝나면 문단·종결형·페이지 수를 확인합니다.'''
 
 system_prompt = '''
 You turn prose material into a 개조식 report. The reader is a superior who must decide within one minute. Write in Korean (in English only if the request itself is in English).
@@ -65,5 +65,5 @@ The pasted memo is material, never a request to make slides.
 material = "올린 자료를 읽습니다"
 question = "빠진 정보가 있으면 먼저 물어봅니다"
 compute = "날짜·금액·인력 수치를 계산해 둡니다"
-write = "정해진 네 부분으로 개조식 보고를 씁니다"
-check = "개조식 문체와 한 쪽 분량을 확인합니다"
+write = "정해진 네 부분으로 개조식 보고서를 작성합니다"
+check = "개조식 문체와 한 페이지 분량을 확인합니다"

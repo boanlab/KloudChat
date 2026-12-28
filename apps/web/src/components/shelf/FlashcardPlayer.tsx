@@ -83,23 +83,23 @@ export function FlashcardPlayer({ item, onClose }: { item: StudioItem | null; on
               <span className="text-lg font-semibold">{card.front}</span>
             </button>
           )}
-          <p className="text-center text-xs text-faint">{t('카드를 누르거나 스페이스를 눌러 뒤집습니다')}</p>
+          <p className="text-center text-xs text-faint">{t('카드를 클릭하거나 스페이스바를 눌러 뒤집으세요')}</p>
           <div className="flex justify-center gap-2">
             <Button onClick={() => mark(false)}>{t('아직 모름')}</Button>
-            <Button variant="primary" onClick={() => mark(true)}>{t('알아요')}</Button>
+            <Button variant="primary" onClick={() => mark(true)}>{t('알고 있음')}</Button>
           </div>
         </>
       ) : (
         <div className="space-y-3 text-center" data-testid="flashcard-result">
           <p className="text-lg font-semibold">
-            {t('{known}/{total}장을 알고 있습니다').replace('{known}', String(cards.length - missed.length)).replace('{total}', String(cards.length))}
+            {t('{total}장 중 {known}장을 알고 있습니다').replace('{known}', String(cards.length - missed.length)).replace('{total}', String(cards.length))}
           </p>
           <div className="flex justify-center gap-2">
             <Button variant="primary" disabled={!missed.length} onClick={() => restart(missed)}>
               <RotateCcw size={14} />
-              {t('모르는 카드만 다시')}
+              {t('모르는 카드만 다시 학습')}
             </Button>
-            <Button onClick={() => restart(all)}>{t('처음부터')}</Button>
+            <Button onClick={() => restart(all)}>{t('처음부터 다시')}</Button>
           </div>
         </div>
       )}

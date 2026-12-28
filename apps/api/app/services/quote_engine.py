@@ -36,7 +36,7 @@ def official_amount(amount: int) -> str:
 
 def number(value) -> Decimal:
     if isinstance(value, bool) or value is None:
-        raise ValueError("숫자가 필요합니다")
+        raise ValueError("숫자를 입력해야 합니다")
     if isinstance(value, (int, Decimal)):
         return Decimal(value)
     text = str(value).strip().replace(",", "").replace(" ", "").removesuffix("원")

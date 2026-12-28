@@ -67,7 +67,8 @@ class Governance(SQLModel, table=True):
         default_factory=dict,
         sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     )
-    #: internal material forces strict-local: `strict-local/` twin, else first privacy-safe model
+    #: internal material forces strict-local: the `local/` model itself, else the first
+    #: privacy-safe model
     internal_data_strict_local: bool = Field(
         default_factory=lambda: settings.internal_data_strict_local_default,
         sa_column=Column(Boolean, nullable=False, server_default=text("true")),

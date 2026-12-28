@@ -35,7 +35,7 @@ export function IssueThread({
       await onReply(text.trim())
       setText('')
     } catch (err) {
-      setError(t(CREATE_ERROR[errorCode(err)] ?? '보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.'))
+      setError(t(CREATE_ERROR[errorCode(err)] ?? '보내지 못했습니다. 잠시 뒤 다시 시도하세요.'))
     } finally {
       setBusy(false)
     }
@@ -51,7 +51,7 @@ export function IssueThread({
             return (
               <li key={entry.id} className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
                 <span>{entry.authorRole === 'admin' ? t('관리자') : entry.authorName}</span>
-                <span>{t('상태를 바꿈')}</span>
+                <span>{t('상태를 변경함')}</span>
                 <StatusBadge status={entry.status} />
                 {entry.body && <span className="min-w-0 [overflow-wrap:anywhere]">· {entry.body}</span>}
                 <span className="ml-auto text-xs tabular-nums text-faint">
@@ -85,8 +85,8 @@ export function IssueThread({
             rows={3}
             maxLength={2000}
             value={text}
-            aria-label={viewer === 'admin' ? t('답변 쓰기') : t('덧붙일 내용')}
-            placeholder={viewer === 'admin' ? t('신고한 사람에게 보일 답변') : t('관리자에게 덧붙일 내용')}
+            aria-label={viewer === 'admin' ? t('답변 작성') : t('추가 내용')}
+            placeholder={viewer === 'admin' ? t('신고한 사람에게 표시될 답변') : t('관리자에게 전달할 추가 내용')}
             onChange={(e) => setText(e.target.value)}
           />
           <div className="flex items-center justify-end gap-2">

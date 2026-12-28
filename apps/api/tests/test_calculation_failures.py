@@ -59,7 +59,7 @@ async def test_literal_zero_division_finishes_with_a_fixed_explanation_without_m
         preflight_tool="calculate", calculation_required=True, calculation_expression=expression,
     )]
     text = "".join(event["text"] for event in events if event["type"] == "delta")
-    assert "0으로 나누" in text and "정의되지" in text
+    assert "0으로는 나눌 수 없어" in text and "값을 구할 수 없습니다" in text
     assert expression not in text
     assert "Traceback" not in text and "invalid_calculation" not in text
     assert context.tool_calls == {"calculate": 1}
@@ -115,7 +115,7 @@ async def test_arbitrary_tool_error_payload_cannot_become_a_literal_explanation(
         preflight_tool="calculate", calculation_required=True, calculation_expression="12/0",
     )]
     text = "".join(event["text"] for event in events if event["type"] == "delta")
-    assert "0으로 나누" not in text and "정의되지" not in text
+    assert "0으로는 나눌 수 없어" not in text and "값을 구할 수 없" not in text
     assert "synthetic-secret" not in text and "UNVERIFIED" not in text
 
 

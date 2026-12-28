@@ -1,4 +1,4 @@
-import { Clapperboard, FileText, Image, MessageSquare, Presentation, Table2 } from 'lucide-react'
+import { AudioLines, FileText, Image, MessageSquare, Presentation, Table2 } from 'lucide-react'
 import type { Agent, SessionKind, Skill } from '@/types'
 
 /** Single source of truth for the five surfaces: nav, empty states, badges and routing read from here. */
@@ -17,42 +17,42 @@ export const kindMeta: Record<
     label: '챗',
     icon: MessageSquare,
     color: '#5b53e8',
-    tagline: '묻고, 파일을 올리고, 필요하면 검색과 코드까지 씁니다',
+    tagline: '질문하고, 파일을 올리고, 필요하면 웹 검색과 코드 실행까지 사용합니다.',
     panelLabel: '아티팩트 열기',
   },
   report: {
     label: '보고서',
     icon: FileText,
     color: '#0e8a5f',
-    tagline: '한글·Word 파일로 씁니다. 양식 파일을 붙이면 그 양식에 맞춥니다',
+    tagline: '한글·Word 파일로 작성합니다. 양식 파일을 첨부하면 그 양식에 맞춥니다.',
     panelLabel: '보고서 열기',
   },
   slides: {
     label: '슬라이드',
     icon: Presentation,
     color: '#b4780a',
-    tagline: 'PowerPoint 파일로 만듭니다. 양식 파일을 붙이면 그 양식에 맞춥니다',
-    panelLabel: '덱 열기',
+    tagline: 'PowerPoint 파일로 만듭니다. 양식 파일을 첨부하면 그 양식에 맞춥니다.',
+    panelLabel: '슬라이드 열기',
   },
   image: {
     label: '이미지',
     icon: Image,
     color: '#8b5cf6',
-    tagline: '비율과 스타일을 정해 여러 장을 한 번에 만듭니다',
+    tagline: '비율과 스타일을 정해 여러 장을 한 번에 만듭니다.',
     panelLabel: '이미지 열기',
   },
   av: {
-    label: '오디오/동영상',
-    icon: Clapperboard,
+    label: '오디오',
+    icon: AudioLines,
     color: '#c0392b',
-    tagline: '길이와 형식을 정해 만들고 대화 안에서 바로 확인합니다',
+    tagline: '글을 음성으로 읽거나 음악을 만들고 대화 안에서 바로 듣습니다.',
     panelLabel: '미디어 열기',
   },
   sheet: {
     label: '시트',
     icon: Table2,
     color: '#1d7a46',
-    tagline: '표와 계산을 엑셀 파일로 만들고 고칩니다',
+    tagline: '표와 계산을 엑셀 파일로 만들고 수정합니다.',
     panelLabel: '시트 열기',
   },
 }

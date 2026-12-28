@@ -17,7 +17,7 @@ TREND = {"id": "q", "layout": "chart", "title": "분기별 성장 추이 분석"
              "categories": ["전년 3분기", "올해 3분기", "4분기 목표"]},
          "notes": ("차트를 보시면 114억 원에서 128억 원으로 성장했습니다. "
                    "4분기에는 140억 원이 목표입니다.")}
-#: the rewrite that put other facts under the title (reverify-n)
+#: the rewrite that put other facts under the title
 DRIFTED = {"id": "q", "layout": "numbered", "title": "분기별 성장 추이 분석",
            "items": [["매출", "128억, 전년 동기 대비 +12%"], ["영업이익률", "7.5%"],
                      ["신규 거래처", "3곳 계약 체결"], ["출고 지연", "4일"]]}
@@ -113,7 +113,7 @@ async def test_a_numbered_list_asked_of_a_chart_is_made_without_the_writer(monke
     doc = bundle.document
     assert doc.sections[1]["items"][0] == ["전년 3분기", "114억 원"]
     assert doc.unmet == [] and doc.dropped == []
-    assert save_stages.revision_reply(doc, None, is_deck=True) == "2장을 고쳤습니다."
+    assert save_stages.revision_reply(doc, None, is_deck=True) == "2장을 수정했습니다."
 
 
 @pytest.mark.asyncio
@@ -147,7 +147,7 @@ async def test_a_shape_that_does_not_come_leaves_the_slide_and_says_so(monkeypat
             events.append(event)
     assert bundle.document.sections[1] == GAP
     said = "".join(e.get("text", "") for e in events if e["type"] == "delta")
-    assert said.startswith("Nothing was changed: slide 2 as a table could not be made")
+    assert said.startswith("No changes were made. Couldn't apply slide 2 as a table")
 
 
 def test_long_input_is_read_in_linear_time(linear_scan):
@@ -202,7 +202,7 @@ async def test_a_slide_cut_to_fewer_items_says_the_figures_it_dropped(monkeypatc
     _ = [e async for e in revise_stages.Rewrite().run(bundle, Context())]
     assert bundle.document.dropped == ["2장 4일, 3곳"]
     assert save_stages.revision_reply(bundle.document, None, is_deck=True) == (
-        "2장을 고쳤습니다. 2장에서 4일, 3곳이 빠졌습니다. 필요하면 다시 넣어 달라고 해 주세요.")
+        "2장을 수정했습니다. 2장에서 4일, 3곳이 빠졌습니다. 필요하면 다시 추가하도록 요청하세요.")
 
 
 @pytest.mark.asyncio
@@ -226,14 +226,14 @@ def test_a_deck_cut_to_fewer_slides_says_the_figures_it_no_longer_shows():
     # a count with what it counts (「신규 거래처 3곳」), not a bare 「3곳」
     assert deck.lost_across([TREND, DELAY], [TREND]) == ["4일", "신규 거래처 3곳"]
     assert sessions._restructured_said([TREND, DELAY], [TREND], english=False) == (
-        "1장짜리 슬라이드를 만들었습니다. 고치면서 4일, 신규 거래처 3곳이 슬라이드에서 "
+        "1장짜리 슬라이드를 만들었습니다. 수정하면서 4일, 신규 거래처 3곳이 슬라이드에서 "
         "빠졌습니다. "
-        "필요하면 다시 넣어 달라고 해 주세요.")
+        "필요하면 다시 추가하도록 요청하세요.")
     assert sessions._restructured_said([], [TREND], english=False) == (
         "1장짜리 슬라이드를 만들었습니다.")
 
 
-#: reverify-u kd2: a pie and a line chart the shrink took off; kd1: a figure kept only in notes
+#: a pie and a line chart the shrink took off; a figure kept only in notes
 PIE = {"id": "p", "layout": "chart", "title": "지역별 매출 구성 현황",
        "chart": {"kind": "pie", "unit": "%", "categories": ["수도권", "영남", "호남"],
                  "series": [{"name": "매출 구성비", "values": [55.5, 25.8, 10.9]}]}}
@@ -256,12 +256,12 @@ def test_a_shrink_names_the_charts_it_took_off_and_counts_no_figure_kept_only_in
     plotted = deck.charted_only([PIE, MARGIN], [NOTED])
     assert {"55.5%", "25.8%", "10.9%"} <= plotted and "7.5%" not in plotted
     assert sessions._restructured_said([kept, PIE, MARGIN], [NOTED], english=False) == (
-        "1장짜리 슬라이드를 만들었습니다. 고치면서 128억, 7.5%와 「지역별 매출 구성 현황」 원형 "
-        "차트, 「이익률 추이와 수익성 변화」 선 차트가 슬라이드에서 빠졌습니다. 필요하면 다시 넣어 "
-        "달라고 해 주세요.")
+        "1장짜리 슬라이드를 만들었습니다. 수정하면서 128억, 7.5%와 「지역별 매출 구성 현황」 원형 "
+        "차트, 「이익률 추이와 수익성 변화」 선 차트가 슬라이드에서 빠졌습니다. 필요하면 다시 "
+        "추가하도록 요청하세요.")
 
 
-#: reverify-u ed1: an English deck cut to three slides
+#: an English deck cut to three slides
 EN_TABLE = {"id": "t", "layout": "table", "title": "Performance and Cost Comparison",
             "rows": [["Criterion", "27B Local", "Frontier API"], ["Cost / 1k docs", "$4", "$38"],
                      ["Latency", "9s", "14s"], ["Long-ctx (20+ pg)", "64%", "91%"]]}
@@ -274,9 +274,8 @@ def test_an_english_shrink_is_said_in_english_with_whole_values_and_the_table_na
 
     assert deck.lost_across([EN_TABLE], [EN_LEFT]) == ["1k docs", "$4", "$38", "9s", "14s"]
     assert sessions._restructured_said([EN_TABLE], [EN_LEFT], english=True) == (
-        "Made a 1-slide deck. No slide shows these any more: 1k docs, $4, $38, 9s, 14s; the "
-        "table on 'Performance and Cost Comparison'. Ask again to put them back if they belong "
-        "there.")
+        "Created a 1-slide deck. These no longer appear on any slide: 1k docs, $4, $38, 9s, 14s; "
+        "the table on 'Performance and Cost Comparison'. If you need them, ask to add them back.")
     def run(n):
         deck._whole_figure(("1", "k", "1k"), ["1k" + " " * n + "docs"], True)
 
@@ -296,7 +295,7 @@ def test_a_timeline_put_back_takes_no_slide_whose_figures_it_would_drop():
     assert out[1]["layout"] == "timeline"
 
 
-#: reverify-v ed1: an English 8-slide deck cut to three
+#: an English 8-slide deck cut to three
 EN_METHOD = {"id": "b", "layout": "bullets", "title": "Benchmark Design and Evaluation Method",
              "bullets": ["Workload: 40 document drafting tasks",
                          "Reviewers: 3 human evaluators per task"],
@@ -318,8 +317,8 @@ def test_an_english_shrink_names_each_lost_value_with_what_it_counts(linear_scan
     assert deck.lost_across([EN_AGENDA, EN_METHOD, EN_GAP], [EN_RESULTS]) == [
         "40 tasks", "3 reviewers", "20+ page threshold"]
     assert sessions._restructured_said([EN_METHOD, EN_GAP], [EN_RESULTS], english=True) == (
-        "Made a 1-slide deck. No slide shows these any more: 40 tasks, 3 reviewers, 20+ page "
-        "threshold. Ask again to put them back if they belong there.")
+        "Created a 1-slide deck. These no longer appear on any slide: 40 tasks, 3 reviewers, "
+        "20+ page threshold. If you need them, ask to add them back.")
     # a lone count the new deck still shows is not lost; a slide number is no count
     kept = {**EN_RESULTS, "bullets": ["Rated by 3 reviewers"]}
     assert "3 reviewers" not in deck.lost_across([EN_METHOD], [kept])
@@ -354,7 +353,7 @@ def test_an_amount_written_in_two_parts_is_one_figure_lost_or_kept_whole(linear_
 
 
 def test_a_restated_figure_goes_beside_the_figure_it_belongs_to_not_onto_an_unrelated_slide():
-    """reverify-v kd2: 「영업이익 9.6억(이익률 7.5%, 전분기 6.8%)」 the deck left out landed as
+    """「영업이익 9.6억(이익률 7.5%, 전분기 6.8%)」 the deck left out landed as
     bullets on 「영남 물류 지연 원인 및 현황」."""
     request = ("임원회의 보고 슬라이드. 수치: 매출 128억(전년 동기 114억, +12%), 영업이익 9.6억"
                "(이익률 7.5%, 전분기 6.8%), 출고 지연 4일(영남 물류센터 이전 탓).")
@@ -372,7 +371,7 @@ def test_a_restated_figure_goes_beside_the_figure_it_belongs_to_not_onto_an_unre
 
 
 def test_a_restated_figure_from_a_parenthesis_keeps_the_term_it_qualifies():
-    """audit-g H5s: 「93% of target」 from 「revenue $9.8M (target $10.5M, 93% of target)」 went
+    """「93% of target」 from 「revenue $9.8M (target $10.5M, 93% of target)」 went
     alone onto the permit-delay slide, which shares only 「target」."""
     request = ("Create a 6-slide English presentation. Numbers: revenue $9.8M (target $10.5M, "
                "93% of target), gross margin 21%, permit delays in two counties added 11 days "
@@ -394,7 +393,7 @@ def test_a_restated_figure_from_a_parenthesis_keeps_the_term_it_qualifies():
     assert slides[1]["bullets"][-1] == "revenue $9.8M (target $10.5M, 93% of target)"
 
 
-#: reverify-w kd2: the ask slide before the shrink and the statement that took its place
+#: the ask slide before the shrink and the statement that took its place
 ASK_SLIDE = {"id": "a", "layout": "cards-3", "title": "결재 요청: 영남 물류 안정화 예산 1.5억 승인",
              "items": [["대상", "영남 물류센터 안정화 작업"], ["목적", "출고 지연 0일 달성 지원"]]}
 BUDGET = {"id": "b", "layout": "statement", "title": "1.5억 원 예산",
@@ -425,7 +424,7 @@ def test_a_shrink_that_lost_the_deck_s_ask_puts_it_back_on_the_slide_with_its_fi
     linear_scan(run, 12_500)
 
 
-#: reverify-w kd1: the shrink put the Q3 summary after the Q4 plan
+#: the shrink put the Q3 summary after the Q4 plan
 OLD_KD1 = [
     COVER,
     {"id": "1", "layout": "numbered", "title": "3분기 주요 성과 지표",
@@ -461,7 +460,7 @@ def test_a_summary_the_shrink_put_after_later_slides_moves_up_to_where_its_figur
     assert revise.keep_order(list(ahead), OLD_KD1, mentioned="") == ahead
 
 
-#: reverify-w ed1: the shrink dropped the mark on 95% and wrote a cost point anew
+#: the shrink dropped the mark on 95% and wrote a cost point anew
 EN_OLD = [
     {"id": "t", "layout": "table", "title": "Quality and Cost Head-to-Head",
      "rows": [["Metric", "27B Local", "Frontier Cloud"], ["Drafting score", "82%",
@@ -498,7 +497,7 @@ def test_a_shrink_keeps_the_old_deck_s_marks_and_its_wording_of_a_figure_pair(li
     # the old words kept, or a long sentence of the writer's own: stays
     same = [{**EN_NEW[1], "bullets": ["Cost: $4 vs $38 per 1,000 docs"]}]
     assert revise.keep_phrasing(json.loads(json.dumps(same)), EN_OLD) == same
-    # audit-g H4 B: the writer's cut of the old point stays
+    # the writer's cut of the old point stays
     old_point = [{"id": "o", "layout": "bullets", "title": "과제",
                   "bullets": ["고령층 이용률: 65세 이상 이용률이 12%로 낮아 안내와 "
                               "접근성 보완이 필요함"]}]
@@ -528,7 +527,7 @@ def test_a_dangling_unit_is_cut_and_a_guard_blank_stays_in_sight(linear_scan):
 
 
 def test_a_restored_ask_names_what_is_asked_when_the_ask_title_has_no_figure():
-    # audit-x H5/B: the shrink dropped the plan and the 「Seek Resource Approval」 slide
+    # the shrink dropped the plan and the 「Seek Resource Approval」 slide
     old = [COVER,
            {"id": "c", "layout": "bullets", "title": "Key Constraints",
             "bullets": ["Two counties saw 11 days delay avg"]},

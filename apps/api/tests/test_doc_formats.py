@@ -198,7 +198,7 @@ def test_an_approval_inherits_the_planning_turns_web_search():
 
     asked = Message(session_id="s", role=Role.user, content="보고서",
                     routing={"turnOptions": {"webSearch": "auto"}})
-    plan = Message(session_id="s", role=Role.assistant, content="이렇게 구성하려고 합니다.")
+    plan = Message(session_id="s", role=Role.assistant, content="다음과 같이 구성하려고 합니다.")
     assert sessions._planned_web_search([asked, plan]) == "auto"
     assert sessions._planned_web_search([plan]) is False
 

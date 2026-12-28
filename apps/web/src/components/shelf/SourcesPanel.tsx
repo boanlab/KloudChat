@@ -67,7 +67,10 @@ export function SourcesPanel({
         await shelfApi.setSelection(sessionId, ids)
       }
     } catch (err) {
-      setError(errorMessage(err, t('선택을 저장하지 못했습니다. 다시 시도하세요.')))
+      pending.current = null
+      // back to what the server holds
+      void shelfApi.selection(sessionId).then((kept) => setOff(new Set(kept.off))).catch(() => undefined)
+      setError(errorMessage(err, t('선택한 내용을 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setSaving(false)
     }
@@ -108,7 +111,7 @@ export function SourcesPanel({
         {strict && (
           <p className="flex items-start gap-1.5 text-xs text-muted">
             <ShieldCheck size={13} className="mt-0.5 shrink-0 text-success" />
-            {t('이 자료는 내부 자료라 strict-local 모델만 읽습니다.')}
+            {t('이 자료는 내부 모델로만 처리합니다.')}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-1.5">
@@ -131,7 +134,7 @@ export function SourcesPanel({
         </div>
         {total > 0 && used === 0 && (
           <p role="status" className="rounded-control bg-warn/10 px-2.5 py-1.5 text-sm text-warn">
-            {t('자료를 모두 껐습니다. 다음 질문은 자료 없이 답합니다.')}
+            {t('모든 자료가 꺼져 있습니다. 다음 질문에는 자료 없이 답변합니다.')}
           </p>
         )}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
@@ -142,7 +145,7 @@ export function SourcesPanel({
           </p>
         )}
         {sources?.length === 0 && (
-          <p className="text-sm text-muted">{t('이 프로젝트에 자료가 없습니다. 프로젝트 화면에서 파일이나 웹 자료를 넣으세요.')}</p>
+          <p className="text-sm text-muted">{t('이 프로젝트에 자료가 없습니다. 프로젝트 화면에서 파일이나 웹 자료를 추가하세요.')}</p>
         )}
         <ul className="space-y-1">
           {shown.map((source) => {

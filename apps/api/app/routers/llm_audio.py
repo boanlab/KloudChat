@@ -1,6 +1,5 @@
-"""Speech for API keys, in the OpenAI shape: `/llm/v1/audio/transcriptions` (internal Whisper)
-and `/llm/v1/audio/speech` (strict-local speech models). Nothing goes to an outside model: the
-recording and the text stay inside the deployment, whatever model the caller names."""
+"""OpenAI-shaped speech for API keys: transcriptions (internal Whisper) and speech (self-hosted
+models). Recording and text never leave the deployment, whatever model the caller names."""
 
 from __future__ import annotations
 
@@ -25,7 +24,7 @@ router = APIRouter(prefix="/llm", tags=["llm"], include_in_schema=False)
 
 #: characters read in one request; a longer text is refused, not cut
 SPEECH_INPUT_MAX = 2000
-#: the transcript shapes this server gives (no subtitles: Whisper here gives no timings to keep)
+#: no subtitle formats: no timings kept
 _TEXT_FORMATS = ("json", "text", "verbose_json")
 
 
@@ -37,9 +36,7 @@ class SpeechRequest(BaseModel):
 
 
 async def _caller(request: Request):
-    """The key's account, or None (no key, an unknown one, or an account that cannot sign in).
-    Asked afresh each time: these calls run under the account's own gateway key, so a revoked
-    key would otherwise pass until the owner cache expires."""
+    """The key's account, or None. Uncached: a revoked key must fail at once."""
     return await super_api.caller_of(
         super_api.bearer_of(request.headers.get("authorization", "")), fresh=True
     )
@@ -59,8 +56,7 @@ async def transcriptions(
     prompt: str = Form("", max_length=500),
     response_format: str = Form("json"),
 ) -> Response:
-    """Audio → text by the internal Whisper; the recording is not kept. Any Whisper name is
-    accepted (`whisper-1` as the OpenAI SDK sends it); another model is refused."""
+    """Audio → text by internal Whisper, recording not kept; any Whisper model name accepted."""
     user = await _caller(request)
     if user is None:
         return _no_key()
@@ -111,7 +107,7 @@ async def transcriptions(
 @router.post("/v1/audio/speech")
 @router.post("/audio/speech")
 async def speech(payload: SpeechRequest, request: Request) -> Response:
-    """Text → WAV by a strict-local speech model the account may use; the clip is not kept."""
+    """Text → WAV by a self-hosted speech model the account may use; clip not kept."""
     user = await _caller(request)
     if user is None:
         return _no_key()
@@ -148,8 +144,7 @@ async def speech(payload: SpeechRequest, request: Request) -> Response:
             if db.is_modified(user):
                 db.add(user)
                 await db.commit()
-            # the account's own gateway key, as in the app: the issued key's calls are read back
-            # from the gateway's logs, and this one is settled here, so nothing counts twice
+            # account's own gateway key: billed here, not again from the gateway's logs
             base_url, api_key = await litellm_service.credentials_for(user)
             try:
                 audio = await audiogen.read_aloud(

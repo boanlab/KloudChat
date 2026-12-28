@@ -52,7 +52,7 @@ export function sizeLine(
       return t.n('{n}장', count('slides'), 'deck')
     case 'chart': {
       const table = data?.table as { rows?: unknown[] } | undefined
-      return t('데이터 {n}행').replace('{n}', String(table?.rows?.length ?? 0))
+      return t.n('데이터 {n}행', table?.rows?.length ?? 0)
     }
     case 'audio':
     case 'video':

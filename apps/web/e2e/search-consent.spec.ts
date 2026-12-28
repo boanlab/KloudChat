@@ -9,8 +9,8 @@ import { shellRead } from './shell-mocks'
 const sessionId = 'search-consent'
 const now = '2026-11-13T00:00:00.000Z'
 const question = '기존 연구들에서는 이런 기술을 쓴 논문이 없나?'
-const pause = '이 질문에 답하려면 외부 검색이 필요합니다. 아래 검색어만 밖으로 나갑니다. 프로젝트 자료 내용은 보내지 않습니다.'
-const model = 'strict-local/qwen3.8-flash'
+const pause = '이 질문에 답변하려면 외부 검색이 필요합니다. 아래 검색어만 외부로 전송되며, 프로젝트 자료의 내용은 전송되지 않습니다.'
+const model = 'local/qwen3.8-flash'
 const shots = process.env.SEARCH_CONSENT_SCREENSHOT_DIR
 
 const strictRouting = {
@@ -24,7 +24,7 @@ const card = {
     { text: 'federated learning batch normalization medical segmentation', masked: 0 },
     { text: '연합학습 의료영상 분할 선행연구', masked: 0 },
     { text: '본 연구는 연합학습 기반 의료영상 분할에서 클라이언트별 배치 정규화 통계를', masked: 0,
-      blocked: 'material', reason: '자료의 문장을 그대로 담고 있어 보내지 않습니다.' },
+      blocked: 'material', reason: '자료의 문장이 그대로 포함되어 보내지 않습니다.' },
   ],
 }
 const questionRow = { id: 'q1', role: 'user', content: question, attachments: [], createdAt: now,
@@ -166,10 +166,10 @@ test('카드는 나갈 검색어만 보여 주고, 자료 문장이 든 검색�
   await expect(shown).toBeVisible()
   await expect(shown.getByText(pause)).toBeVisible()
   await expect(shown.getByText('연합학습 의료영상 분할 선행연구')).toBeVisible()
-  await expect(shown.getByText('자료의 문장을 그대로 담고 있어 보내지 않습니다.')).toBeVisible()
+  await expect(shown.getByText('자료의 문장이 그대로 포함되어 보내지 않습니다.')).toBeVisible()
   // the paused sentence is the card's, not repeated as an answer
   await expect(page.getByText(pause)).toHaveCount(1)
-  await badge(page, 'strict-local로 보호됨 · 외부 검색 확인 대기')
+  await badge(page, '내부 모델로만 처리됨 · 외부 검색 확인 대기')
   await shot(page, 'card-desktop')
   // a reload while it waits: the card is on the stored answer
   await page.reload()
@@ -191,7 +191,7 @@ test('허용: 같은 질문을 다시 묻고 카드의 검색어만 보낸 뒤 �
     searchConsent: { messageId: 'a1', decision: 'allow' },
   })
   expect((state.posts[0].searchConsent as Record<string, unknown>).queries).toBeUndefined()
-  await badge(page, 'strict-local로 보호됨 · 외부 검색 2회(허용)')
+  await badge(page, '내부 모델로만 처리됨 · 외부 검색 2회(허용)')
   await shot(page, 'allowed-desktop')
   expect(state.unexpected).toEqual([])
 })
@@ -201,13 +201,13 @@ test('검색어 고치고 허용: 고친 검색어를 보내고, 이 대화에�
   await page.goto(`/s/${sessionId}`)
   const shown = consentCard(page)
   await shown.getByLabel('이 대화에서는 계속 허용').check()
-  await shown.getByRole('button', { name: '검색어 고치고 허용' }).click()
+  await shown.getByRole('button', { name: '검색어 수정 후 허용' }).click()
   // the withheld one opens empty: it is not sent as it was
   await expect(shown.getByLabel('검색어 3')).toHaveValue('')
-  await shown.getByRole('button', { name: '검색어 빼기' }).last().click()
+  await shown.getByRole('button', { name: '검색어 제거' }).last().click()
   await shown.getByLabel('검색어 2').fill('FedBN non-IID')
   await shot(page, 'editing-desktop')
-  await shown.getByRole('button', { name: '고친 검색어로 허용' }).click()
+  await shown.getByRole('button', { name: '수정한 검색어로 허용' }).click()
   await expect(page.getByText(/FedBN\(Li et al\., 2021\)/)).toBeVisible()
   expect(state.posts[0]).toMatchObject({
     retryOf: 'q1',
@@ -225,7 +225,7 @@ test('이번엔 자료만으로: 아무것도 보내지 않고 답이 그렇다�
   await consentCard(page).getByRole('button', { name: '이번엔 자료만으로' }).click()
   await expect(page.getByText('외부 검색 없이 자료만으로 답했습니다.')).toBeVisible()
   expect(state.posts[0]).toMatchObject({ retryOf: 'q1', searchConsent: { messageId: 'a1', decision: 'deny' } })
-  await badge(page, 'strict-local로 보호됨 · 외부 검색 안 함')
+  await badge(page, '내부 모델로만 처리됨 · 외부 검색 안 함')
   await shot(page, 'declined-desktop')
   expect(state.unexpected).toEqual([])
 })
@@ -251,8 +251,8 @@ test('예전 답의 배지는 strict-local 이동을 외부 전송이라고 하�
     messages: [questionRow, { ...pausedRow, content: '관련 연구 절에 따르면 …', routing: strictRouting }],
   } }))
   await page.goto(`/s/${sessionId}`)
-  await badge(page, 'strict-local로 보호됨')
-  await expect(page.getByText('확인 후 요청 원문은 외부 전송')).toHaveCount(0)
+  await badge(page, '내부 모델로만 처리됨')
+  await expect(page.getByText('확인 후 요청 원문 외부 전송')).toHaveCount(0)
   expect(state.unexpected).toEqual([])
 })
 
@@ -261,7 +261,7 @@ test('폰 너비에서도 카드와 버튼이 화면 안에 있다 @phone', asyn
   await page.goto(`/s/${sessionId}`)
   const shown = consentCard(page)
   await expect(shown).toBeVisible()
-  for (const name of ['허용', '검색어 고치고 허용', '이번엔 자료만으로']) {
+  for (const name of ['허용', '검색어 수정 후 허용', '이번엔 자료만으로']) {
     const button = shown.getByRole('button', { name, exact: true })
     await button.scrollIntoViewIfNeeded()
     const box = (await button.boundingBox())!

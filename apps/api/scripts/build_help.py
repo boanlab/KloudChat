@@ -26,9 +26,13 @@ _MAX = 1800
 
 _FRONT = re.compile(r"\A---\n.*?\n---\n", re.S)
 _TITLE = re.compile(r"^title:\s*(.+)$", re.M)
+_ANCHOR = re.compile(r"\s*\{#[^}]*\}\s*$")
 _IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
-_TAG = re.compile(r"</?[A-Za-z][^>\n]{0,200}>")
+#: HTML and MDX tags only: `<service-address>` in the text is a placeholder to keep
+_TAG = re.compile(
+    r"</?(?:a|b|br|code|details|div|em|figcaption|figure|i|img|kbd|li|ol|p|small|span|strong|sub"
+    r"|summary|sup|table|tbody|td|th|thead|tr|u|ul|video|source|[A-Z][A-Za-z]*)\b[^>\n]{0,200}>")
 _ADMONITION = re.compile(r"^:::\s{0,2}\w*.*$", re.M)
 _IMPORT = re.compile(r"^(?:import|export)\s.*$", re.M)
 
@@ -64,7 +68,7 @@ def sections() -> list[dict[str, str]]:
                 body = _clean(body)
                 if body:
                     out.append({"lang": lang, "path": rel, "title": title,
-                                "heading": heading.strip(), "text": body[:_MAX]})
+                                "heading": _ANCHOR.sub("", heading).strip(), "text": body[:_MAX]})
     return out
 
 

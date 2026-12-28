@@ -21,11 +21,11 @@ for (const viewport of [{ name: 'pc', width: 1280, height: 800 }, { name: 'phone
     await input.fill(prompt)
     await input.press('Enter')
 
-    const failure = page.getByText('서버 오류로 요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.')
+    const failure = page.getByText('서버 오류로 요청을 처리하지 못했습니다. 잠시 뒤 다시 시도하세요.')
     await expect(failure).toBeVisible({ timeout: 15_000 })
     // One message, not two: nothing in the composer area repeats it.
     await expect(failure).toHaveCount(1)
-    await expect(page.getByText('요청을 전송하지 못했습니다.')).toHaveCount(0)
+    await expect(page.getByText('요청을 보내지 못했습니다.')).toHaveCount(0)
     // The question is shown once (the thread's), and the box is empty again.
     await expect(page.getByText(prompt, { exact: true })).toHaveCount(1)
     await expect(input).toHaveValue('')
@@ -49,7 +49,7 @@ test('연결이 끊긴 전송도 질문과 실패 안내를 대화에 한 번만
   const input = page.getByLabel('프롬프트 입력')
   await input.fill(prompt)
   await input.press('Enter')
-  await expect(page.getByText('응답을 받지 못했습니다. 잠시 후 다시 시도하세요.')).toHaveCount(1, { timeout: 15_000 })
+  await expect(page.getByText('응답을 받지 못했습니다. 잠시 뒤 다시 시도하세요.')).toHaveCount(1, { timeout: 15_000 })
   await expect(page.getByText(prompt, { exact: true })).toHaveCount(1)
   await expect(input).toHaveValue('')
   await expect(page.getByRole('button', { name: '다시 시도' }).first()).toBeInViewport({ ratio: 1 })

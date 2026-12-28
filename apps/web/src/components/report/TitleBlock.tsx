@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import type { ReportTitleBlock } from '@/types'
-import { blankFor, draftRows, fieldRows, onePage, paperLineLabelled, titleBlockClass, titleKey } from '@/components/report/docFormats'
+import { draftRows, fieldRows, onePage, paperLineLabelled, titleBlockClass, titleKey } from '@/components/report/docFormats'
 import { useT } from '@/lib/useT'
-import { isBlank } from '@/lib/placeholders'
+import { blankFor, isBlank } from '@/lib/placeholders'
 
 /** Purpose head (`docFormats.ts`), same markup as `titleBlockHtml` (`TITLE_BLOCK_CSS` styles both); blank fields show 「[이름]」; `onChange` makes fields inputs. */
 export function TitleBlock({

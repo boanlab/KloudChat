@@ -19,6 +19,7 @@ from app.services import (
     model_retry,
     ratelimit,
     research,
+    saturation,
     settings_store,
     thinking,
     usage_fields,
@@ -110,7 +111,7 @@ async def _complete_once(
     model: str, messages: list[dict[str, str]], api_key: str, max_tokens: int
 ) -> tuple[str, dict[str, int]]:
     base, _ = await settings_store.litellm_config()
-    async with httpx.AsyncClient(
+    async with saturation.client(
         base_url=base.rstrip("/"),
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -135,7 +136,9 @@ async def _complete_once(
                         **thinking.switch(model),
                     },
                 )
-            if response.status_code != 429 or attempt == len(_BACKOFF):
+            if response.status_code != 429 or attempt == len(_BACKOFF) \
+                    or saturation.waited(response):
+                # a saturated model already waited for by the transport is not asked again
                 break
             # TPM 429 names its window reset
             delay = ratelimit.retry_delay(response.text, dict(response.headers), _BACKOFF[attempt])
@@ -147,7 +150,7 @@ async def _complete_once(
     # reasoning model may spend the whole ceiling thinking (`services/thinking.py`)
     if bigger := thinking.starved(payload, max_tokens):
         log.info("%s: answer starved by reasoning, re-asking with %s tokens", model, bigger)
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -423,13 +426,13 @@ async def write(
         )
 
     if approved_plan is None:
-        yield {"type": "step", "id": "outline", "label": "구성 잡는 중", "status": "running"}
+        yield {"type": "step", "id": "outline", "label": "구성 작성 중", "status": "running"}
         try:
             text, spent = await ask()
         except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
             log.warning("page outline failed: %s", exc)
-            yield {"type": "step", "id": "outline", "label": "구성 잡는 중", "status": "error"}
-            yield {"type": "error", "message": "구성을 만들지 못했습니다."}
+            yield {"type": "step", "id": "outline", "label": "구성 작성 중", "status": "error"}
+            yield {"type": "error", "message": "구성을 만들지 못했습니다. 잠시 뒤 다시 시도하세요."}
             yield {"type": "usage", **usage}
             return
 
@@ -464,10 +467,10 @@ async def write(
         if not plan:
             # raw answer logged: refusal vs malformed JSON
             log.warning("page outline unparseable for %s: %s", template.id, text[:300])
-            yield {"type": "step", "id": "outline", "label": "구성 잡는 중", "status": "error"}
+            yield {"type": "step", "id": "outline", "label": "구성 작성 중", "status": "error"}
             yield {
                 "type": "error",
-                "message": "구성을 만들지 못했습니다. 요청을 조금 더 구체적으로 적어 주세요.",
+                "message": "구성을 만들지 못했습니다. 요청을 더 구체적으로 입력하세요.",
             }
             yield {"type": "usage", **usage}
             return

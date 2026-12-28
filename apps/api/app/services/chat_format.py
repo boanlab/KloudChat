@@ -64,10 +64,10 @@ def unlink_local_targets(text: str, made: set[str] | frozenset[str] = frozenset(
         if m.group("bang"):
             if not known:
                 return words
-            return f"*그림 「{words}」: 답 아래 파일 {known}*" if words and words != known else (
-                f"*그림: 답 아래 파일 {known}*")
+            return (f"*이미지 「{words}」: 답변 아래 파일 {known}*" if words and words != known
+                    else f"*이미지: 답변 아래 파일 {known}*")
         if known and words != known:
-            return f"{words}(답 아래 파일 {known})"
+            return f"{words}(답변 아래 파일 {known})"
         return words or known
 
     out, at = [], 0
@@ -90,8 +90,7 @@ _RULE = re.compile(r"^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$")
 
 def draft_shape(content: str, request: str) -> str:
     """Chat-drafted document (보도자료, 공문, …) as delivered: genre name above the title, no
-    writing
-    notes."""
+    writing notes."""
     from app.services import doc_formats
 
     fmt = doc_formats.detect(request or "")

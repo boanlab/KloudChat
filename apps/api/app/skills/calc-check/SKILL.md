@@ -1,6 +1,6 @@
 ---
 name: 계산·단위 검증
-description: 글에 적힌 계산식·증감률·비중·단위 변환을 스크립트로 다시 계산해 적힌 값과 대조하고, 어긋난 곳을 알려 줍니다.
+description: 글에 있는 계산식·증감률·비중·단위 변환을 다시 계산해 적힌 값과 대조하고, 맞지 않는 곳을 알려 줍니다.
 when_to_use: 답이나 문서의 수치가 의사결정 근거가 되거나 단위 변환·증감률·비중이 여러 개 들어 있을 때.
 kinds: [chat, report, slides]
 required_tools: [run_skill_script]

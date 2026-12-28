@@ -29,27 +29,26 @@ export const model = (id: string, label: string, boundary: 'self_hosted' | 'hybr
 
 export const models = [
   model('local/flash', 'Mock · Flash', 'hybrid'),
-  model('strict-local/flash', 'Mock · Strict Flash', 'self_hosted'),
   model('external/deep', 'Mock · Deep', 'external', 40),
 ]
 
 const defaultRules = {
-  simple: { model: 'local/flash', strictModel: 'strict-local/flash', effort: 'none' },
-  chat: { model: 'local/flash', strictModel: 'strict-local/flash', effort: 'none' },
-  transform: { model: 'local/flash', strictModel: 'strict-local/flash', effort: 'none' },
-  calc: { model: 'external/deep', strictModel: 'strict-local/flash', effort: 'high' },
-  code: { model: 'external/deep', strictModel: 'strict-local/flash', effort: 'high' },
-  visual: { model: 'external/deep', strictModel: 'strict-local/flash', effort: 'high', strictEffort: 'none' },
-  current: { model: 'external/deep', strictModel: 'strict-local/flash', effort: 'none' },
-  long: { model: 'external/deep', strictModel: 'strict-local/flash', effort: 'high' },
-  reasoning: { model: 'external/deep', strictModel: 'strict-local/flash', effort: 'high' },
-  document: { model: 'local/flash', strictModel: 'strict-local/flash', effort: 'default' },
+  simple: { model: 'local/flash', strictModel: 'local/flash', effort: 'none' },
+  chat: { model: 'local/flash', strictModel: 'local/flash', effort: 'none' },
+  transform: { model: 'local/flash', strictModel: 'local/flash', effort: 'none' },
+  calc: { model: 'external/deep', strictModel: 'local/flash', effort: 'high' },
+  code: { model: 'external/deep', strictModel: 'local/flash', effort: 'high' },
+  visual: { model: 'external/deep', strictModel: 'local/flash', effort: 'high', strictEffort: 'none' },
+  current: { model: 'external/deep', strictModel: 'local/flash', effort: 'none' },
+  long: { model: 'external/deep', strictModel: 'local/flash', effort: 'high' },
+  reasoning: { model: 'external/deep', strictModel: 'local/flash', effort: 'high' },
+  document: { model: 'local/flash', strictModel: 'local/flash', effort: 'default' },
   material: { model: '', strictModel: '', effort: 'high' },
-  complex_document: { model: 'local/flash', strictModel: 'strict-local/flash', effort: 'high' },
-  document_plan: { model: 'external/deep', strictModel: 'strict-local/flash', effort: 'low' },
-  document_hard: { model: 'external/deep', strictModel: 'strict-local/flash', effort: 'default' },
-  document_repair: { model: 'external/deep', strictModel: 'strict-local/flash', effort: 'default' },
-  escalation: { model: 'external/deep', strictModel: 'strict-local/flash', effort: 'high' },
+  complex_document: { model: 'local/flash', strictModel: 'local/flash', effort: 'high' },
+  document_plan: { model: 'external/deep', strictModel: 'local/flash', effort: 'low' },
+  document_hard: { model: 'external/deep', strictModel: 'local/flash', effort: 'default' },
+  document_repair: { model: 'external/deep', strictModel: 'local/flash', effort: 'default' },
+  escalation: { model: 'external/deep', strictModel: 'local/flash', effort: 'high' },
 }
 
 export type State = {
@@ -94,7 +93,7 @@ export async function mockApp(
     retentionDays: 0,
     idleTimeoutMinutes: 0,
     adaptiveRoutingEnabled: false,
-    adaptiveClassifierModelId: 'strict-local/flash',
+    adaptiveClassifierModelId: 'local/flash',
     adaptiveEconomyModelIds: [],
     adaptiveQualityEnabled: false,
     adaptiveQualityModelIds: [],
@@ -144,7 +143,7 @@ export async function mockApp(
         litellmAvailable: true,
         defaultChatModel: 'local/flash',
         autoRouting: {
-          enabled: true, available: true, reason: null, classifierModelId: 'strict-local/flash',
+          enabled: true, available: true, reason: null, classifierModelId: 'local/flash',
           economyModelIds: ['local/flash'], qualityAvailable: true, qualityReason: null,
           qualityModelIds: ['external/deep'],
         },
@@ -183,10 +182,10 @@ export async function mockApp(
   await page.route(/\/api\/admin\/settings$/, (r) =>
     r.fulfill({
       json: {
-        litellm: { baseUrl: 'http://litellm:4000', baseUrlSource: 'database', masterKeySet: true, masterKeyPreview: '1234', masterKeySource: 'database' },
+        litellm: { baseUrl: 'http://litellm:4000', baseUrlSource: 'database', kloudllmBaseUrl: '', kloudllmBaseUrlEffective: 'http://kloudllm:8080', appKeySet: true, appKeyPreview: '1234', appKeySource: 'database' },
         smtp: { host: '', port: '', security: 'starttls', username: '', from: '', appBaseUrl: '', passwordSet: false, passwordPreview: '', hostSource: 'environment', passwordResetEnabled: false },
         status: 'ok', brand: { name: 'KloudChat', logo: '' }, enabledKinds: ['chat'],
-        tools: { backendBaseUrl: '', features: [] }, credits: { perUsd: 1_000, budgetHeadroom: 1.1 }, unpricedModels: [],
+        tools: { toolsBaseUrl: '', features: [] }, credits: { perUsd: 1_000, budgetHeadroom: 1.1 }, unpricedModels: [],
       },
     }),
   )

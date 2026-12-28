@@ -11,14 +11,14 @@ export function gapProblems(rows: GapQuestion[]): Record<string, GapProblem> {
   const out: Record<string, GapProblem> = {}
   for (const q of rows) {
     const d = q.detector
-    if (!q.question.trim()) out[q.id] = { field: 'question', message: '「물어볼 것」을 적으세요.' }
+    if (!q.question.trim()) out[q.id] = { field: 'question', message: '「질문 내용」을 입력하세요.' }
     else if (d.type === 'keyword' && !(d.words ?? []).some((w) => w.trim()))
-      out[q.id] = { field: 'words', message: '답이 있다고 볼 낱말을 하나 이상 적으세요. 쉼표로 나눕니다.' }
-    else if (d.type === 'builtin' && !d.name) out[q.id] = { field: 'name', message: '찾을 것을 고르세요.' }
+      out[q.id] = { field: 'words', message: '자료에 답이 있는지 판단할 단어를 하나 이상 입력하세요. 쉼표로 구분합니다.' }
+    else if (d.type === 'builtin' && !d.name) out[q.id] = { field: 'name', message: '찾을 항목을 선택하세요.' }
     else if (d.type === 'regex' && (!(d.pattern ?? '').trim() || UNBOUNDED.test(d.pattern ?? '')))
       out[q.id] = {
         field: 'pattern',
-        message: (d.pattern ?? '').trim() ? '반복은 {0,10}처럼 횟수를 정해 씁니다. * 와 + 는 쓸 수 없습니다.' : '패턴을 적으세요.',
+        message: (d.pattern ?? '').trim() ? '반복은 {0,10}처럼 횟수를 지정하세요. *와 +는 사용할 수 없습니다.' : '패턴을 입력하세요.',
       }
   }
   return out

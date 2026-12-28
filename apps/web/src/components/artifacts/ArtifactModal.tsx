@@ -1,7 +1,7 @@
 import { FilePenLine, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArtifactPreview, CodePanel, MediaPanel } from '@/components/artifacts/ArtifactPanel'
+import { ArtifactPreview, CodePanel, MediaPanel, WaitingArtifact, useWholeArtifact } from '@/components/artifacts/ArtifactPanel'
 import { PanelControls, nextMode, type PanelMode } from '@/components/artifacts/PanelControls'
 import { ChartPanel } from '@/components/chart/ChartPanel'
 import { OfficeView } from '@/components/files/OfficeView'
@@ -79,8 +79,8 @@ function OfficeArtifactView({ artifact }: { artifact: Extract<Artifact, { kind: 
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <p className="min-w-0 flex-1 text-sm text-muted">
           {error ?? (artifact.sessionId
-            ? t('편집하면 만든 대화의 편집기에서 열립니다.')
-            : t('만든 대화가 없어 새 대화의 편집기에서 열립니다.'))}
+            ? t('편집을 시작하면 이 문서를 만든 대화의 편집기에서 열립니다.')
+            : t('이 문서를 만든 대화가 없어 새 대화의 편집기에서 열립니다.'))}
         </p>
         <Button size="sm" variant="primary" disabled={opening} onClick={() => void openInEditor()}>
           {opening ? <Loader2 size={14} className="animate-spin" /> : <FilePenLine size={14} />}
@@ -99,7 +99,7 @@ function OfficeArtifactView({ artifact }: { artifact: Extract<Artifact, { kind: 
             kind={kind}
             bytes={bytes}
             name={artifact.title}
-            onFail={() => setFailed(t('모양은 그리지 못해 글자만 보여 줍니다.'))}
+            onFail={() => setFailed(t('레이아웃을 표시할 수 없어 텍스트만 표시합니다.'))}
           />
         ) : (
           <LoadingState />
@@ -121,7 +121,8 @@ export function ArtifactModal({ id, onClose }: { id: string | null; onClose: () 
   useEffect(() => {
     if (id) void refreshArtifact(id)
   }, [id, refreshArtifact])
-  const preview = id ? (artifacts.find((a) => a.id === id) ?? null) : null
+  const { artifact: whole, waiting } = useWholeArtifact(id ? artifacts.find((a) => a.id === id) : undefined)
+  const preview = whole ?? null
   // a web report or deck shown as the file it was turned into (`WebDocumentAsFile`)
   const [asFile, setAsFile] = useState<{ from: string; file: Artifact } | null>(null)
   const file = asFile && asFile.from === id ? asFile.file : null
@@ -161,7 +162,9 @@ export function ArtifactModal({ id, onClose }: { id: string | null; onClose: () 
               </header>
             )}
             <div className="min-h-0 flex-1 overflow-hidden">
-              {preview.kind === 'report' || preview.kind === 'deck' ? (
+              {waiting ? (
+                <WaitingArtifact artifact={preview} failed={waiting === 'failed'} onClose={close} />
+              ) : preview.kind === 'report' || preview.kind === 'deck' ? (
                 file && isOffice(file) ? (
                   <OfficeArtifactView artifact={file} />
                 ) : (

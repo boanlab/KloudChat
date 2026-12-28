@@ -52,7 +52,7 @@ _LETTER = re.compile(r"[^\W\d_]")
 
 
 def _family(model_id: str) -> str:
-    """`strict-local/qwen3-tts` → `qwen3-tts`."""
+    """`local/qwen3-tts` → `qwen3-tts`."""
     return model_id.rsplit("/", 1)[-1].lower()
 
 
@@ -160,7 +160,7 @@ async def generate(
                 if response.status_code >= 400:
                     body = (await response.aread()).decode(errors="replace")[:200]
                     log.warning("audio generation %s: %s", response.status_code, body)
-                    raise AudioError("오디오를 만들지 못했습니다. 잠시 후 다시 시도하세요.")
+                    raise AudioError("오디오를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.")
                 async for line in response.aiter_lines():
                     if not line.startswith("data: "):
                         continue
@@ -201,7 +201,7 @@ async def generate(
         elif body[:4] == b"OggS":
             data, mime, extension = body, "audio/ogg", "ogg"
         else:
-            raise AudioError("오디오 형식을 알아보지 못했습니다.")
+            raise AudioError("오디오 형식을 인식하지 못했습니다.")
 
     return GeneratedAudio(
         data=data,
@@ -241,7 +241,7 @@ async def _speech(
         raise AudioError("오디오 생성 서버에 연결하지 못했습니다.") from exc
     if response.status_code >= 400:
         log.warning("speech generation answered %s", response.status_code)
-        raise AudioError("오디오를 만들지 못했습니다. 잠시 후 다시 시도하세요.")
+        raise AudioError("오디오를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.")
     body = response.content
     if body[:4] != b"RIFF":
         raise AudioError("오디오를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.")

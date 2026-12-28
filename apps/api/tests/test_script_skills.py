@@ -556,11 +556,11 @@ def test_a_strict_local_turn_writes_code_on_strict_local_models(monkeypatch):
     from app.services import super_agent
 
     rules = super_agent.normalise_rules({"code": {
-        "model": "openai/gpt-x", "strictModel": "strict-local/qwen3.8-27b"}})
+        "model": "openai/gpt-x", "strictModel": "local/qwen3.8-27b"}})
     monkeypatch.setattr(super_agent, "cached_rules", lambda: rules)
+    # code is written by a direct call: a `local/` model never leaves, strict turn or not
     assert sandbox_tools.code_models(False) == ["local/qwen3.8-27b", "local/qwen3.8-flash"]
-    assert sandbox_tools.code_models(True) == [
-        "strict-local/qwen3.8-27b", "strict-local/qwen3.8-flash"]
+    assert sandbox_tools.code_models(True) == ["local/qwen3.8-27b", "local/qwen3.8-flash"]
 
 
 async def test_execute_code_mounts_the_files_it_names(monkeypatch, chat):

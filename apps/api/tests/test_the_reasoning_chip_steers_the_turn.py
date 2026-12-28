@@ -36,8 +36,6 @@ PLAIN = _model("vendor/plain-model")
 CATALOGUE = [
     _model("local/qwen3.8-flash", boundary="hybrid"),
     _model("local/qwen3.8-27b", boundary="hybrid"),
-    _model("strict-local/qwen3.8-flash", boundary="self_hosted", strict=True),
-    _model("strict-local/qwen3.8-27b", boundary="self_hosted", strict=True),
     DEEPSEEK,
     GLM,
     PLAIN,
@@ -82,15 +80,15 @@ def test_only_models_with_levels_or_a_thinking_switch_can_be_steered() -> None:
     assert not reasoning_service.controllable(PLAIN["id"], None)
     assert not reasoning_service.controllable("x/only-none", {"efforts": ["none"]})
     # self-hosted: Qwen flash has a thinking switch, the 27B does not
-    assert reasoning_service.controllable("strict-local/qwen3.8-flash", None)
-    assert not reasoning_service.controllable("strict-local/qwen3.8-27b", None)
+    assert reasoning_service.controllable("local/qwen3.8-flash", None)
+    assert not reasoning_service.controllable("local/qwen3.8-27b", None)
     assert reasoning_service.controllable("local/deepseek-v4-flash", None)
 
 
 def test_deep_on_a_hand_picked_model_asks_for_its_highest_level() -> None:
     assert sa.reasoning_fields(DEEPSEEK["id"], sa.HIGHEST, DEEPSEEK) == {
         "reasoning": {"effort": "max"}}
-    assert sa.reasoning_fields("strict-local/qwen3.8-flash", sa.HIGHEST) == {
+    assert sa.reasoning_fields("local/qwen3.8-flash", sa.HIGHEST) == {
         "chat_template_kwargs": {"enable_thinking": True}, "thinking_token_budget": 2000}
 
 
@@ -136,7 +134,7 @@ def test_a_model_without_reasoning_control_is_not_pretended(mode: str) -> None:
     assert fields is None
     assert note == {"mode": mode, "effort": "default", "unsupported": True}
     fields, note = sessions_router._turn_reasoning_fields(
-        mode, _model("strict-local/qwen3.8-27b", boundary="self_hosted", strict=True), None)
+        mode, _model("local/qwen3.8-27b", boundary="self_hosted", strict=True), None)
     assert fields is None and note["unsupported"] is True
 
 
@@ -175,9 +173,9 @@ async def _route(text: str, *, mode: str, routing: RoutingMode = RoutingMode.sup
         (RoutingMode.super, GREETING, sa.DEEP, "deepseek/deepseek-v4.1-flash", "high"),
         (RoutingMode.super, ANALYSIS, sa.DEEP, "deepseek/deepseek-v4.1-flash", "high"),
         # strict-local: the same choices, never outside the boundary
-        (RoutingMode.super_strict, ARITHMETIC, sa.AUTO, "strict-local/qwen3.8-flash", "high"),
-        (RoutingMode.super_strict, ARITHMETIC, sa.FAST, "strict-local/qwen3.8-flash", "none"),
-        (RoutingMode.super_strict, GREETING, sa.DEEP, "strict-local/qwen3.8-flash", "high"),
+        (RoutingMode.super_strict, ARITHMETIC, sa.AUTO, "local/qwen3.8-flash", "high"),
+        (RoutingMode.super_strict, ARITHMETIC, sa.FAST, "local/qwen3.8-flash", "none"),
+        (RoutingMode.super_strict, GREETING, sa.DEEP, "local/qwen3.8-flash", "high"),
     ],
 )
 async def test_super_agent_routes_by_the_chip(routing, text, mode, model, effort) -> None:

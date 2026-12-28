@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button, Field, Input, RequiredNote, Switch, Textarea } from '@/components/ui'
 import { errorMessage } from '@/lib/api'
 import { missingMessage } from '@/lib/formCheck'
@@ -110,6 +110,15 @@ export function SkillForm({
   // Typed since the last save: in-app links and tab close ask first.
   const [touched, setTouched] = useState(false)
   useMarkUnsaved('skill-form', touched || serverDirty)
+  // The header's switch and the share dialog save on their own: this form follows them.
+  const enabled = current?.enabled
+  const visibility = current?.visibility
+  useEffect(() => {
+    if (enabled !== undefined) setDraft((d) => ({ ...d, enabled }))
+  }, [enabled])
+  useEffect(() => {
+    if (visibility) setDraft((d) => ({ ...d, visibility }))
+  }, [visibility])
   const edit = (patch: Partial<SkillDraft>) => {
     setDone(false)
     setTouched(true)
@@ -181,12 +190,12 @@ export function SkillForm({
           placeholder={t('예: 주간 현황 보고')}
         />
       </Field>
-      <Field label={t('설명')} hint={t('무엇을 하는지, 언제 쓰는지. 모델이 이 설명을 보고 스킬을 고릅니다.')}>
+      <Field label={t('설명')} hint={t('스킬의 기능과 사용 시점을 입력하세요. 모델이 이 설명을 보고 스킬을 선택합니다.')}>
         <Textarea
           rows={2}
           value={draft.description}
           onChange={(e) => edit({ description: e.target.value })}
-          placeholder={t('예: 지난주 작업을 성과·막힌 점·다음 할 일로 정리합니다. 진행 상황 요약을 부탁받았을 때 씁니다.')}
+          placeholder={t('예: 지난주 작업을 성과·장애 요인·다음 할 일로 정리합니다. 진행 상황 요약을 요청받았을 때 사용합니다.')}
         />
       </Field>
       <div className="space-y-1.5">
@@ -199,16 +208,16 @@ export function SkillForm({
           label={t('절차')}
           value={draft.body}
           onChange={(body) => edit({ body })}
-          placeholder={t('1. 입력 자료와 판단 기준을 확인한다\n2. 결과와 근거, 미확인 항목을 구분한다')}
+          placeholder={t('1. 입력 자료와 판단 기준을 확인합니다\n2. 결과와 근거, 미확인 항목을 구분합니다')}
           rows={current ? 14 : 16}
         />
         <p id={`${stepsId}-hint`} className="text-sm text-faint">
-          {t('한 줄에 한 단계씩 번호를 붙여 적습니다.')}
+          {t('한 줄에 한 단계씩 번호를 붙여 입력합니다.')}
         </p>
       </div>
 
-      <Group title={t('더 설정하기')} hint={current ? t('사용 시점, 필요한 도구') : t('사용 시점')}>
-        <Field label={t('사용 시점')} hint={t('비워 두면 설명을 그대로 씁니다.')}>
+      <Group title={t('추가 설정')} hint={current ? t('사용 시점, 필요한 도구') : t('사용 시점')}>
+        <Field label={t('사용 시점')} hint={t('비워 두면 설명을 그대로 사용합니다.')}>
           <Textarea
             rows={2}
             value={ownWhen ? draft.whenToUse : ''}
@@ -220,7 +229,7 @@ export function SkillForm({
           />
         </Field>
         {current && (
-          <Block label={t('필요한 도구')} hint={t('고른 도구를 지금 쓸 수 있을 때만 이 스킬을 실행합니다.')}>
+          <Block label={t('필요한 도구')} hint={t('선택한 도구를 사용할 수 있을 때만 이 스킬을 실행합니다.')}>
             <ToolPicker
               value={draft.requiredTools}
               onChange={(next) => edit({ requiredTools: next ?? [] })}
@@ -232,19 +241,19 @@ export function SkillForm({
       </Group>
 
       <Group
-        title={t('서버가 돌리는 점검')}
-        hint={t('기본 제공 스크립트로 답을 점검하거나, 검사 스킬로 쓰거나, 스크립트를 실행합니다.')}
+        title={t('자동 점검 및 스크립트')}
+        hint={t('기본 제공 스크립트로 답변을 점검하거나, 검사 스킬로 사용하거나, 스크립트를 실행합니다.')}
         testId="skill-server-group"
         open={serverDirty || !!current?.scriptFiles?.length || undefined}
       >
         {current?.review === 'pending' && (
           <p role="status" className="rounded-control border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn">
-            {t('스크립트가 있어 관리자가 승인한 뒤에 다른 사람에게 공유됩니다.')}
+            {t('스크립트가 포함되어 있어 관리자가 승인해야 다른 사용자에게 공유됩니다.')}
           </p>
         )}
         {current?.review === 'rejected' && (
           <p role="status" className="rounded-control border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">
-            {t('공유가 반려됐습니다.')} {current.reviewNote}
+            {t('공유 요청이 반려되었습니다.')} {current.reviewNote}
           </p>
         )}
         <SkillServerFields
@@ -263,13 +272,13 @@ export function SkillForm({
           <Switch
             checked={!draft.enabled}
             onChange={(v) => edit({ enabled: !v })}
-            label={t('초안으로 두기')}
+            label={t('초안으로 유지')}
             describedBy={`${stepsId}-draft`}
           />
           <span id={`${stepsId}-draft`} className="text-sm text-muted">
             {draft.enabled
-              ? t('초안 꺼짐 · 입력창에서 고를 수 있습니다')
-              : t('초안 켜짐 · 입력창에 나오지 않습니다')}
+              ? t('초안 꺼짐 · 입력창에서 선택할 수 있습니다')
+              : t('초안 켜짐 · 입력창에 표시되지 않습니다')}
           </span>
         </span>
         {done && current && (

@@ -30,7 +30,7 @@ test('the project list pages by screen width and a search starts again at the fi
   await expect(pager).toContainText(`${size + 1}–${size * 2} / 전체 60건`)
   await expect(rows).toHaveCount(size)
   const lastPage = Math.ceil(60 / size)
-  await pager.getByRole('button', { name: `${lastPage}쪽` }).click()
+  await pager.getByRole('button', { name: `${lastPage}페이지` }).click()
   await expect(rows).toHaveCount(60 - size * (lastPage - 1))
   await expect(pager.getByRole('button', { name: '다음 페이지' })).toBeDisabled()
   // the pager stays on one line's width
@@ -54,7 +54,7 @@ test('a change of page size keeps the first row on screen', async ({ page }, inf
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/projects')
   const pager = page.getByRole('navigation', { name: '프로젝트 목록 페이지' })
-  await pager.getByRole('button', { name: '2쪽' }).click()
+  await pager.getByRole('button', { name: '2페이지' }).click()
   await expect(pager).toContainText('16–30 / 전체 60건')
   // narrow: 10 a page; the row that opened page 2 (프로젝트 16) is still listed
   await page.setViewportSize({ width: 390, height: 844 })
@@ -77,7 +77,7 @@ test('the file box pages on the server by offset and keeps its page when a file 
   const rows = page.getByTestId('file-row')
   const pager = page.getByRole('navigation', { name: '파일 페이지' })
   await expect(rows).toHaveCount(15)
-  await pager.getByRole('button', { name: '2쪽' }).click()
+  await pager.getByRole('button', { name: '2페이지' }).click()
   await expect(rows).toHaveCount(3)
   expect(asked.some((q) => q.includes('offset=15') && q.includes('limit=15'))).toBe(true)
   // deleting the last page's files keeps the page, then falls back to the one before

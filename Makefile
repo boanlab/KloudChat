@@ -9,10 +9,13 @@ API := apps/api
 COMPOSE := docker compose
 BUILD := $(COMPOSE) -f docker-compose.yml -f docker-compose.build.yml
 DEV := $(BUILD) -f docker-compose.dev.yml
+# placeholders for the variables the tools file requires
+TOOLS_ENV := KCHAT_JWT_SECRET=x TOOLS_GATEWAY_KEY=x SCRAPER_API_KEY=x CODE_INTERPRETER_API_KEY=x \
+             CODE_INTERPRETER_MINIO_PASSWORD=x INDEX_DB_PASSWORD=x
 
 .DEFAULT_GOAL := help
-.PHONY: help up build dev down logs ps check lint-web build-web lint-api test-api \
-        lint-scripts config migrate revision e2e smoke clean
+.PHONY: help up build dev down logs ps check lint-web test-web build-web lint-api test-api \
+        test-tools lint-scripts config migrate revision e2e smoke clean
 
 help: ## List available targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -40,10 +43,13 @@ logs: ## Follow API logs
 
 ## ── Checks ─────────────────────────────────────────────────────────────────
 
-check: lint-web build-web lint-api test-api lint-scripts config ## Run every CI check
+check: lint-web test-web build-web lint-api test-api test-tools lint-scripts config ## Run every CI check
 
 lint-web: ## oxlint the web app
 	cd $(WEB) && npm run lint
+
+test-web: ## Unit and config tests of the web app
+	cd $(WEB) && npm run test:unit && npm run test:config
 
 build-web: ## Typecheck and bundle the web app
 	cd $(WEB) && npm run build
@@ -54,13 +60,18 @@ lint-api: ## ruff the API
 test-api: ## Unit tests for the API
 	cd $(API) && pytest -q
 
+test-tools: ## Unit tests of the tool services
+	set -e; for dir in tools/*/tests; do (cd "$${dir%/tests}" && python3 -m pytest -q tests); done
+
 lint-scripts: ## shellcheck the integration scripts
-	shellcheck --severity=error scripts/*.sh scripts/lib/*.sh
+	shellcheck --severity=error scripts/*.sh scripts/lib/*.sh .github/ci/*.sh
 
 config: ## Validate every compose file combination without starting anything
 	KCHAT_JWT_SECRET=placeholder $(COMPOSE) -f docker-compose.yml config -q
 	KCHAT_JWT_SECRET=placeholder $(BUILD) config -q
 	KCHAT_JWT_SECRET=placeholder $(DEV) config -q
+	$(TOOLS_ENV) $(COMPOSE) -f docker-compose.tools.yml --profile tools config -q
+	$(TOOLS_ENV) $(COMPOSE) -f docker-compose.yml -f docker-compose.tools.yml --profile tools config -q
 
 ## ── Database ───────────────────────────────────────────────────────────────
 

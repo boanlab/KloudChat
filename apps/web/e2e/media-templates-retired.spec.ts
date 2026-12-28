@@ -129,7 +129,7 @@ test('흐름도 칩은 서버의 도형 그림으로 가고 이미지 모델을 
   await page.getByRole('menuitemcheckbox', { name: '흐름도', exact: true }).click()
   // One picture a request: no count chip
   await expect(page.getByRole('button', { name: /^장수/ })).toHaveCount(0)
-  await expect(page.getByText('도식은 글 모델이 씁니다 · 이미지 요금이 아닙니다')).toBeVisible()
+  await expect(page.getByText('도식은 텍스트 모델이 생성합니다 · 이미지 요금 없음')).toBeVisible()
   await page.getByLabel('프롬프트 입력').fill('요청이 게이트웨이를 거쳐 모델로 간다')
   await page.getByLabel('프롬프트 입력').press('Enter')
   await expect.poll(() => seen.diagrams.length).toBe(1)
@@ -151,7 +151,7 @@ test('그릴 수 없는 도식은 그림 없이 안내만 남긴다', async ({ p
   await page.getByLabel('프롬프트 입력').press('Enter')
   await expect.poll(() => seen.diagrams.length).toBe(1)
   expect(seen.diagrams[0].figure).toBe('concept')
-  await expect(page.getByText('이 도식은 그릴 수 없습니다. 단계를 줄여 다시 시도해 주세요.')).toBeVisible()
+  await expect(page.getByText('이 도식은 그릴 수 없습니다. 단계를 줄여 다시 시도하세요.')).toBeVisible()
   expect(seen.images).toBe(0)
 })
 
@@ -160,8 +160,8 @@ test('바깥 이미지 모델을 고르면 그 모델이 그리고 도형 그림
   await page.goto('/new/image')
   await page.getByRole('button', { name: /^스타일/ }).click()
   await page.getByRole('menuitemcheckbox', { name: '구조도', exact: true }).click()
-  await expect(page.getByText('선택한 이미지 모델이 그립니다 · 예상 4 크레딧')).toBeVisible()
-  await expect(page.getByText('도식은 글 모델이 씁니다 · 이미지 요금이 아닙니다')).toHaveCount(0)
+  await expect(page.getByText('선택한 이미지 모델이 생성합니다 · 예상 4 크레딧')).toBeVisible()
+  await expect(page.getByText('도식은 텍스트 모델이 생성합니다 · 이미지 요금 없음')).toHaveCount(0)
   await page.getByLabel('프롬프트 입력').fill('요청이 게이트웨이를 거쳐 모델로 간다')
   await page.getByLabel('프롬프트 입력').press('Enter')
   await expect.poll(() => seen.images).toBe(1)

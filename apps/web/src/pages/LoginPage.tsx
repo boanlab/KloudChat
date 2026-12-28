@@ -19,20 +19,21 @@ type FieldKey = 'name' | 'email' | 'password'
 const ERRORS: Record<string, string> = {
   invalid_credentials: '이메일 또는 비밀번호가 올바르지 않습니다.',
   invalid_reset_token: '재설정 링크가 올바르지 않습니다. 다시 요청하세요.',
-  reset_token_used: '이미 사용한 링크입니다. 새 비밀번호로 로그인하거나 다시 요청하세요.',
+  reset_token_used: '이미 사용한 링크입니다. 새 비밀번호로 로그인하거나 링크를 다시 요청하세요.',
   reset_token_expired: '링크가 만료되었습니다. 다시 요청하세요.',
   email_unavailable: '이미 사용 중인 이메일입니다.',
   account_suspended: '정지된 계정입니다. 관리자에게 문의하세요.',
-  account_locked: '로그인에 여러 번 실패해 잠시 잠겼습니다. 잠시 뒤에 다시 시도하세요.',
-  signup_closed: '지금은 가입을 받지 않습니다. 관리자에게 문의하세요.',
-  signup_domain_not_allowed: '이 이메일 도메인으로는 가입할 수 없습니다. 허용된 주소를 쓰세요.',
-  invalid_verify_token: '확인 링크가 올바르지 않습니다. 로그인해서 확인 메일을 다시 받으세요.',
+  account_locked: '로그인에 여러 번 실패해 잠시 잠겼습니다. 잠시 뒤 다시 시도하세요.',
+  too_many_requests: '요청이 너무 많습니다. 잠시 뒤 다시 시도하세요.',
+  signup_closed: '현재 가입할 수 없습니다. 관리자에게 문의하세요.',
+  signup_domain_not_allowed: '이 이메일 도메인으로는 가입할 수 없습니다. 허용된 이메일 주소를 사용하세요.',
+  invalid_verify_token: '확인 링크가 올바르지 않습니다. 로그인한 뒤 확인 이메일을 다시 받으세요.',
   verify_token_used: '이미 확인한 링크입니다. 로그인하세요.',
-  verify_token_expired: '확인 링크가 만료되었습니다. 로그인해서 확인 메일을 다시 받으세요.',
-  network_error: '서버에 연결하지 못했습니다. 잠시 후 다시 시도하세요.',
+  verify_token_expired: '확인 링크가 만료되었습니다. 로그인한 뒤 확인 이메일을 다시 받으세요.',
+  network_error: '서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.',
 }
 
-const UNKNOWN_ERROR = '요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.'
+const UNKNOWN_ERROR = '요청을 처리하지 못했습니다. 잠시 뒤 다시 시도하세요.'
 
 export function LoginPage() {
   const t = useT()
@@ -117,7 +118,7 @@ export function LoginPage() {
         window.history.replaceState(null, '', '/')
         setVerifying(null)
         const code = err instanceof ApiError ? err.detail : ''
-        setLocalError(ERRORS[code] ?? t('주소를 확인하지 못했습니다. 로그인해서 확인 메일을 다시 받으세요.'))
+        setLocalError(ERRORS[code] ?? t('이메일 주소를 확인하지 못했습니다. 로그인한 뒤 확인 메일을 다시 받으세요.'))
       })
     // Once: a rerun would spend the token twice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -142,7 +143,7 @@ export function LoginPage() {
       await bootstrap()
     } catch (err) {
       const code = err instanceof ApiError ? err.detail : ''
-      setLocalError(ERRORS[code] ?? t('비밀번호를 바꾸지 못했습니다. 링크를 다시 요청하세요.'))
+      setLocalError(ERRORS[code] ?? t('비밀번호를 변경하지 못했습니다. 링크를 다시 요청하세요.'))
     } finally {
       setBusy(false)
     }
@@ -156,10 +157,13 @@ export function LoginPage() {
     if (missing) return
     setBusy(true)
     try {
-      await authConfig.forgotPassword(email).catch(() => null)
-    } finally {
+      await authConfig.forgotPassword(email)
       // Same outcome either way: no disclosure of registration.
       setSent(true)
+    } catch (err) {
+      const code = err instanceof ApiError ? err.detail : 'network_error'
+      setLocalError(ERRORS[code] ?? UNKNOWN_ERROR)
+    } finally {
       setBusy(false)
     }
   }
@@ -210,7 +214,7 @@ export function LoginPage() {
   const left = lockout.maxFailures - failures
   const lockWarning =
     mode === 'login' && authError === 'invalid_credentials' && failures >= 2 && left > 0
-      ? t('{n}번 더 틀리면 {m}분 동안 잠깁니다.')
+      ? t('{n}번 더 잘못 입력하면 {m}분 동안 로그인이 잠깁니다.')
           .replace('{n}', String(left))
           .replace('{m}', String(lockout.lockoutMinutes))
       : null
@@ -234,7 +238,7 @@ export function LoginPage() {
             {t('생성형 AI 워크스페이스')}
           </h1>
           <p className="mt-3 text-base leading-relaxed text-muted">
-            {t('자료와 지침을 프로젝트에 모으고, 그 위에서 대화·보고서·슬라이드를 만듭니다.')}
+            {t('프로젝트에 자료와 지침을 모아 대화, 보고서, 슬라이드에 활용하세요.')}
           </p>
           <ul className="mt-8 space-y-3">
             {(enabledKinds ?? []).map((kind) => {
@@ -273,22 +277,22 @@ export function LoginPage() {
           </h2>
           <p className="mt-1 text-base text-muted">
             {resetToken
-              ? t('새 비밀번호를 정하면 바로 로그인됩니다. 다른 기기의 로그인은 모두 해제됩니다.')
+              ? t('새 비밀번호를 설정하면 바로 로그인됩니다. 다른 기기에서는 모두 로그아웃됩니다.')
               : forgotOpen
-                ? t('가입한 이메일 주소로 재설정 링크를 보냅니다.')
+                ? t('가입한 이메일 주소로 재설정 링크를 보내 드립니다.')
                 : mode === 'login'
-                  ? t('등록된 계정으로 이어서 작업합니다.')
+                  ? t('로그인하고 하던 작업을 이어가세요.')
                   : signupPolicy?.emailVerification
-                    ? t('가입하면 확인 메일이 갑니다. 메일의 링크를 누르면 가입이 끝납니다.')
+                    ? t('가입하면 확인 메일을 보내 드립니다. 메일의 링크를 누르면 가입이 완료됩니다.')
                     : signupPolicy?.mode === 'open'
                       ? t('가입하면 바로 시작할 수 있습니다.')
-                      : t('관리자가 승인하면 쓸 수 있습니다.')}
+                      : t('관리자가 승인하면 사용할 수 있습니다.')}
           </p>
 
           {verifying && (
             <div className="mt-6 flex items-center gap-2 rounded-control border border-line bg-elevated px-3 py-2.5 text-base text-muted">
               <Loader2 size={14} className="animate-spin" />
-              <span>{t('가입한 주소를 확인하는 중…')}</span>
+              <span>{t('이메일 주소를 확인하는 중…')}</span>
             </div>
           )}
           {verified && (
@@ -296,8 +300,8 @@ export function LoginPage() {
               <CircleCheck size={14} className="mt-0.5 shrink-0" />
               <span>
                 {verified === 'active'
-                  ? t('주소를 확인했습니다. 로그인하세요.')
-                  : t('주소를 확인했습니다. 관리자가 승인하면 쓸 수 있습니다. 로그인하면 진행 상황이 보입니다.')}
+                  ? t('이메일 주소를 확인했습니다. 로그인하세요.')
+                  : t('이메일 주소를 확인했습니다. 관리자가 승인하면 사용할 수 있습니다. 로그인하면 승인 상태를 확인할 수 있습니다.')}
               </span>
             </div>
           )}
@@ -311,7 +315,7 @@ export function LoginPage() {
           {signedOutReason === 'expired' && !resetToken && !forgotOpen && (
             <div role="status" className="mt-5 flex items-start gap-2 rounded-control border border-line bg-elevated px-3 py-2.5 text-base text-muted">
               <Clock size={14} className="mt-0.5 shrink-0" />
-              <span>{t('로그인이 만료되었습니다. 다시 로그인하면 하던 화면으로 돌아갑니다.')}</span>
+              <span>{t('로그인이 만료되었습니다. 다시 로그인하면 이전 화면으로 돌아갑니다.')}</span>
             </div>
           )}
 
@@ -354,7 +358,7 @@ export function LoginPage() {
                 className="w-full"
                 aria-busy={busy || undefined}
               >
-                {busy ? <Loader2 size={16} className="animate-spin" /> : t('비밀번호 바꾸기')}
+                {busy ? <Loader2 size={16} className="animate-spin" /> : t('비밀번호 변경')}
               </Button>
             </form>
           )}
@@ -367,7 +371,7 @@ export function LoginPage() {
                   <div className="flex items-start gap-2 rounded-control border border-success/25 bg-success/5 px-3 py-2.5 text-base text-success">
                     <CircleCheck size={14} className="mt-0.5 shrink-0" />
                     <span>
-                      {t('해당 주소로 가입된 계정이 있다면 재설정 링크를 보냈습니다. 30분 안에 사용하세요.')}
+                      {t('입력한 주소로 가입된 계정이 있으면 재설정 링크를 보내 드립니다. 링크는 30분 동안 유효합니다.')}
                     </span>
                   </div>
                   <Button
@@ -417,7 +421,7 @@ export function LoginPage() {
           {resetDone && (
             <div className="mt-6 flex items-start gap-2 rounded-control border border-success/25 bg-success/5 px-3 py-2.5 text-base text-success">
               <CircleCheck size={14} className="mt-0.5 shrink-0" />
-              <span>{t('비밀번호를 바꿨습니다. 새 비밀번호로 로그인하세요.')}</span>
+              <span>{t('비밀번호를 변경했습니다. 새 비밀번호로 로그인하세요.')}</span>
             </div>
           )}
 
@@ -472,7 +476,7 @@ export function LoginPage() {
               error={errorFor('email')}
               hint={
                 mode === 'signup' && signupPolicy && signupPolicy.domains.length > 0
-                  ? `${t('가입 가능한 주소')}: ${signupPolicy.domains.map((d) => `@${d}`).join(', ')}`
+                  ? `${t('가입 가능한 이메일 주소')}: ${signupPolicy.domains.map((d) => `@${d}`).join(', ')}`
                   : undefined
               }
             >
@@ -530,7 +534,7 @@ export function LoginPage() {
               ) : (
                 resetEnabled === false && (
                   <p className="text-right text-sm text-faint">
-                    {t('비밀번호를 잊었다면 관리자에게 문의하세요.')}
+                    {t('비밀번호를 잊은 경우 관리자에게 문의하세요.')}
                   </p>
                 )
               ))}

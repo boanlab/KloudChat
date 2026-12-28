@@ -61,10 +61,12 @@ RUN curl -fsSL -o /tmp/elkjs.tgz "https://registry.npmjs.org/elkjs/-/elkjs-${ELK
     && tar -xzf /tmp/elkjs.tgz -C /opt/elk --strip-components=1 package/LICENSE.md \
     && rm /tmp/elkjs.tgz
 
+# pip removed after use: unused at run time, and it vendors an old setuptools.
 RUN pip install --no-cache-dir \
-      "fastapi==0.115.6" "uvicorn[standard]==0.34.0" "playwright==1.55.0" \
+      "fastapi==0.165.0" "uvicorn[standard]==0.54.0" "playwright==1.55.0" \
     && playwright install chromium-headless-shell \
-    && rm -rf /opt/playwright/ffmpeg-*
+    && rm -rf /opt/playwright/ffmpeg-* \
+    && pip uninstall -y pip
 
 COPY main.py ./
 

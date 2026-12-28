@@ -18,8 +18,8 @@ from app.services import agent, model_health
 from app.services import super_agent as sa
 from app.services.tools.base import Tool, ToolContext, ToolResult
 
-STRICT_DS = {**_model("strict-local/deepseek-v4-flash", boundary="self_hosted", strict=True,
-                      privacy_only=True), "contextWindow": 258_048}
+STRICT_DS = {**_model("local/deepseek-v4-flash", boundary="self_hosted", strict=True),
+             "contextWindow": 258_048}
 #: an admin's strict-local pick that is not flash (the built-in table names none)
 #: the admin filled the material row's strict column
 FILLED = Governance(external_data_guard=True, adaptive_classifier_model_id=STRICT_FLASH["id"],
@@ -29,8 +29,7 @@ MATERIAL_ASK = "첨부한 3분기 실적 자료에서 매출이 줄어든 이유
 
 @pytest.fixture(autouse=True)
 def _catalogue(monkeypatch):
-    monkeypatch.setattr(turns, "CATALOGUE", [FLASH, STRICT_FLASH, STRICT_27B, DEEPSEEK,
-                                             STRICT_DS])
+    monkeypatch.setattr(turns, "CATALOGUE", [FLASH, STRICT_27B, DEEPSEEK, STRICT_DS])
     model_health.reset()
     yield
     model_health.reset()
@@ -212,9 +211,9 @@ async def test_a_strict_turn_past_flashs_window_still_reaches_deepseek(monkeypat
 
 class _Response:
     def __init__(self, lines: list[str], status: int = 200, stall: float = 0.0,
-                 drop_after: int | None = None) -> None:
+                 drop_after: int | None = None, headers: dict[str, str] | None = None) -> None:
         self.status_code, self._lines, self._stall, self._drop = status, lines, stall, drop_after
-        self.headers: dict[str, str] = {}
+        self.headers: dict[str, str] = headers or {}
 
     async def __aenter__(self):
         return self
@@ -223,7 +222,7 @@ class _Response:
         return None
 
     async def aread(self) -> bytes:
-        return b'{"error": "strict_local_unavailable"}'
+        return b'{"error": {"type": "local_saturated", "code": "429"}}'
 
     async def aiter_lines(self):
         import httpx
@@ -303,8 +302,12 @@ def _text(events: list[dict]) -> str:
 
 @pytest.mark.asyncio
 async def test_a_busy_gateway_hands_the_turn_to_flash_at_once(monkeypatch) -> None:
-    # a 503 hands over without waiting: a long patience keeps a slow runner from timing out first
-    events, seen = await _run(monkeypatch, lambda _n: _Response([], status=503), patience=30.0)
+    # KloudLLM's 429 `local_saturated` hands over without waiting for room: a long patience keeps
+    # a slow runner from timing out first (and short waits keep a regression from hanging)
+    monkeypatch.setattr(agent, "_retry_after", lambda _headers: 0.01)
+    saturated = {"x-kloudllm-error": "local_saturated", "retry-after": "3"}
+    events, seen = await _run(
+        monkeypatch, lambda _n: _Response([], status=429, headers=saturated), patience=30.0)
     assert ANSWER in _text(events)
     switch = next(e for e in events if e["type"] == "writer_fallback")
     assert switch == {"type": "writer_fallback", "from": STRICT_DS["id"],
@@ -334,7 +337,7 @@ async def test_a_long_silence_hands_the_turn_to_flash(monkeypatch) -> None:
     assert next(e for e in events if e["type"] == "writer_fallback")["reason"] == "timeout"
     steps = [e for e in events if e.get("id") == "writer-thinking"]
     # the long think is announced while it runs, then said what happened
-    assert steps[0]["status"] == "running" and steps[-1]["label"] == "다른 모델로 이어 쓰기"
+    assert steps[0]["status"] == "running" and steps[-1]["label"] == "다른 모델로 이어서 작성"
     assert not model_health.healthy(STRICT_DS["id"])
 
 

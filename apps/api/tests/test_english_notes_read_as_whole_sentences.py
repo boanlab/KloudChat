@@ -5,7 +5,7 @@ from __future__ import annotations
 from app.services import deck
 
 TITLE = "Can Small On-Premise Models Replace Cloud APIs?"
-#: the round-11 T8 closing slide
+#: a closing slide
 TAKEAWAYS = {"layout": "bullets", "title": "Key Takeaways for Document Drafting",
              "bullets": ["Local is cheaper: $4 vs $38", "Long docs need cloud: 64% vs 91%"]}
 REQUEST = ("Create a 5-slide English presentation. cost per 1,000 documents was $4 vs $38, "

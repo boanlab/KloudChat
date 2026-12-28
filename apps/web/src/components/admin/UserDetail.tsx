@@ -82,7 +82,7 @@ export function UserDetail({
         [t('가입'), formatDate(user.createdAt)],
         [t('마지막 활동'), user.lastActiveAt ? <RelTime key="active" iso={user.lastActiveAt} /> : t('없음')],
         [t('다음 리필'), overview?.nextReset ? formatDate(overview.nextReset) : '—'],
-        [t('쓸 수 있는 모델'), user.allowedModels.length ? t('{n}개로 제한').replace('{n}', String(user.allowedModels.length)) : t('전체')],
+        [t('사용 가능한 모델'), user.allowedModels.length ? t('{n}개로 제한').replace('{n}', String(user.allowedModels.length)) : t('전체')],
         [t('대화'), overview ? overview.sessions.toLocaleString() : '…'],
         [t('프로젝트'), overview ? overview.projects.toLocaleString() : '…'],
         [t('파일'), overview ? overview.files.toLocaleString() : '…'],
@@ -125,7 +125,7 @@ export function UserDetail({
                       {t('관리자')}
                     </Badge>
                   )}
-                  {user.emailVerifiedAt === null && <Badge>{t('메일 미확인')}</Badge>}
+                  {user.emailVerifiedAt === null && <Badge>{t('이메일 미확인')}</Badge>}
                 </p>
                 <p className="flex min-w-0 items-center gap-0.5 text-sm text-muted">
                   <span className="truncate">{user.email}</span>

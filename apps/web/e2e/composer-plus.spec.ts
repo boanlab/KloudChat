@@ -21,9 +21,9 @@ test('「+」 holds the tools; nothing else sits beside the input', async ({ pag
   await page.goto(`/s/${chatId}`)
   await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
 
-  expect(await toolNames(page)).toEqual(['파일·사진 첨부', '파일함에서 고르기', '스킬', '웹 검색: 자동', 'MCP 서버 1개', '에이전트'])
+  expect(await toolNames(page)).toEqual(['파일·사진 첨부', '파일함에서 선택', '스킬', '웹 검색: 자동', 'MCP 서버 1개', '에이전트'])
   // No separate toolbar buttons, and no model comparison.
-  for (const gone of ['템플릿 고르기', '스킬', '모델 비교', '도구 더보기', '첨부', '@']) {
+  for (const gone of ['템플릿 선택', '스킬', '모델 비교', '도구 더보기', '첨부', '@']) {
     await expect(page.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
   }
   await expect(page.getByRole('button', { name: /^웹 검색/ })).toHaveCount(0)
@@ -40,7 +40,7 @@ test('no surface offers a template picker: structure comes from the request', as
   for (const kind of ['chat', 'report', 'slides', 'image']) {
     await page.goto(`/new/${kind}`)
     await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
-    expect((await toolNames(page)).includes('템플릿 고르기'), kind).toBe(false)
+    expect((await toolNames(page)).includes('템플릿 선택'), kind).toBe(false)
     await expect(page.getByTestId('template-chip')).toHaveCount(0)
   }
   expect(unexpected).toEqual([])
@@ -56,9 +56,9 @@ test('web search is a 자동·항상·끔 choice, sent as auto, true and false',
   await expect(radios).toHaveCount(3)
   await expect(page.getByRole('menuitemradio', { name: /^자동/ })).toHaveAttribute('aria-checked', 'true')
   // Each choice says what it does in one line.
-  await expect(page.getByText('최신 사실이나 날씨를 물으면 찾아봅니다')).toBeVisible()
-  await expect(page.getByText('매번 웹에서 찾아봅니다')).toBeVisible()
-  await expect(page.getByText('웹을 찾아보지 않습니다')).toBeVisible()
+  await expect(page.getByText('최신 정보나 날씨 등 필요한 질문에만 검색합니다.')).toBeVisible()
+  await expect(page.getByText('요청할 때마다 웹을 검색합니다.')).toBeVisible()
+  await expect(page.getByText('웹을 검색하지 않습니다.')).toBeVisible()
   await page.keyboard.press('Escape')
 
   await send(page, '자동으로 보내기')
@@ -78,7 +78,7 @@ test('web search is a 자동·항상·끔 choice, sent as auto, true and false',
   expect(sends[2].body.webSearch).toBe(false)
 
   // The chip's × goes back to 자동.
-  await page.getByRole('button', { name: '웹 검색 자동으로 되돌리기' }).click()
+  await page.getByRole('button', { name: '웹 검색을 자동으로 변경' }).click()
   await expect(page.getByText(/^웹 검색: /)).toHaveCount(0)
   await send(page, '다시 자동')
   await expect.poll(() => sends.length).toBe(4)
@@ -98,7 +98,7 @@ test('skills are found by name, and chips show and remove what is on', async ({ 
   await expect(page.getByRole('menuitemcheckbox')).toHaveCount(1)
   await page.getByRole('menuitemcheckbox', { name: /데이터 분석/ }).click()
   await find.fill('없는 이름')
-  await expect(page.getByText('맞는 스킬이 없습니다.')).toBeVisible()
+  await expect(page.getByText('일치하는 스킬이 없습니다.')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: '데이터 분석 제거' })).toBeVisible()
   // The menu row counts it.

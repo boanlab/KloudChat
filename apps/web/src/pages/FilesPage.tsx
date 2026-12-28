@@ -79,7 +79,7 @@ export function FilesPage() {
   const newSession = useStore((s) => s.newSession)
   const setImageEdit = useStore((s) => s.setImageEdit)
   const sessions = useStore((s) => s.sessions)
-  // 「이미지 고치기」: in the conversation the picture came from, else (none, or gone) a new image
+  // 「이미지 수정」: in the conversation the picture came from, else (none, or gone) a new image
   // conversation
   const editIn = async (row: FileRow, source: ImageEditSource) => {
     try {
@@ -88,7 +88,7 @@ export function FilesPage() {
       setImageEdit({ ...source, sessionId: id })
       navigate(`/s/${id}`)
     } catch (err) {
-      setError(errorMessage(err, t('이미지를 고치지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      setError(errorMessage(err, t('이미지를 수정하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     }
   }
   // scans and videos still being read follow their reading here too
@@ -155,7 +155,7 @@ export function FilesPage() {
       <PageBody>
         <PageHeader
           title={t('파일함')}
-          description={t('작업 문서와 올린 파일·만든 파일을 모아 둡니다.')}
+          description={t('작업 문서, 올린 파일, 만든 파일을 한곳에서 관리합니다.')}
           action={
             <>
               <input
@@ -205,7 +205,7 @@ export function FilesPage() {
         />
         {working && <WorkingDocs query={query} onCount={noteWorking} />}
         {!working && box.failed && <ReloadNotice empty={shown.length === 0} onRetry={() => void box.load()} />}
-        {!working && error && <p className="pt-3 text-base text-danger">{error}</p>}
+        {error && <p className="pt-3 text-base text-danger">{error}</p>}
         {!working && (
         <div className="pt-4">
           {box.loading ? (
@@ -213,13 +213,13 @@ export function FilesPage() {
           ) : box.failed && shown.length === 0 ? null : shown.length === 0 ? (
             <EmptyState
               icon={<FolderOpen size={18} />}
-              title={query ? t('찾는 파일이 없습니다') : origin === 'upload' ? t('올린 파일이 없습니다') : t('만든 파일이 없습니다')}
+              title={query ? t('일치하는 파일이 없습니다') : origin === 'upload' ? t('올린 파일이 없습니다') : t('만든 파일이 없습니다')}
               description={
                 query
-                  ? t('이름의 다른 부분으로 찾아보세요.')
+                  ? t('다른 파일 이름으로 검색하세요.')
                   : origin === 'upload'
-                    ? t('대화·프로젝트에 올린 파일이 여기 모입니다.')
-                    : t('대화에서 만든 이미지·오디오·동영상·파일입니다.')
+                    ? t('대화와 프로젝트에 올린 파일이 여기에 표시됩니다.')
+                    : t('대화에서 만든 이미지·오디오·파일입니다.')
               }
             />
           ) : (
@@ -230,7 +230,7 @@ export function FilesPage() {
                 onToggleAll={pick.toggleAll}
                 onClear={pick.clear}
                 title={t('파일')}
-                note={t('프로젝트 파일이면 프로젝트에서도 빠집니다.')}
+                note={t('프로젝트 파일은 프로젝트에서도 제거됩니다.')}
                 onDelete={async () => {
                   await remove(pick.ids)
                   pick.clear()
@@ -238,7 +238,7 @@ export function FilesPage() {
               />
               <PhoneSort
                 className="mb-2"
-                fields={FILE_SORT_FIELDS.map((f) => (f.id === 'created' && origin === 'generated' ? { ...f, label: '만든 때' } : f))}
+                fields={FILE_SORT_FIELDS.map((f) => (f.id === 'created' && origin === 'generated' ? { ...f, label: '만든 날짜' } : f))}
                 sort={sort}
                 onSort={sort.set}
               />
@@ -299,7 +299,7 @@ export function FilesPage() {
                           size="icon"
                           className="ml-1.5 max-sm:h-9 max-sm:w-9"
                           aria-label={t('{name} 삭제').replace('{name}', row.name)}
-                          title={t('이 파일을 삭제합니다')}
+                          title={t('이 파일 삭제')}
                           onClick={() => setConfirming(row)}
                         >
                           <Trash2 size={14} />
@@ -333,7 +333,7 @@ export function FilesPage() {
           onClose={() => setConfirming(null)}
           onConfirm={() => confirming && void remove([confirming.id])}
           title={t('{name} 삭제').replace('{name}', confirming?.name ?? '')}
-          description={t('되돌릴 수 없습니다. 프로젝트 파일이면 프로젝트에서도 빠집니다.')}
+          description={t('되돌릴 수 없습니다. 프로젝트 파일은 프로젝트에서도 제거됩니다.')}
         />
       </PageBody>
     </>

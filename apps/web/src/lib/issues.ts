@@ -26,13 +26,13 @@ export const STATUS_TONE: Record<IssueStatus, 'neutral' | 'accent' | 'success' |
 
 /** What the snapshot cut to fit; `{n}` is the count. */
 export const CUT_LABEL: Record<IssueCut['code'], string> = {
-  evidence: '단계 근거를 뺐습니다',
-  versions: '이전 판 본문을 뺐습니다',
-  steps: '도구 실행 기록을 뺐습니다',
+  evidence: '단계별 근거를 제외했습니다',
+  versions: '이전 버전의 본문을 제외했습니다',
+  steps: '도구 실행 기록을 제외했습니다',
   content: '긴 메시지 {n}개를 줄였습니다',
-  artifacts: '아티팩트 {n}개의 본문을 뺐습니다',
-  messages: '앞쪽 메시지 {n}개를 뺐습니다',
-  bodies: '본문을 앞부분만 남겼습니다',
+  artifacts: '아티팩트 {n}개의 본문을 제외했습니다',
+  messages: '앞부분 메시지 {n}개를 제외했습니다',
+  bodies: '본문의 앞부분만 남겼습니다',
 }
 
 export const SCREENSHOT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -41,13 +41,13 @@ export const MAX_BODY = 4000
 
 /** Server refusals the form says in words. */
 export const CREATE_ERROR: Record<string, string> = {
-  issue_rate_limited: '잠시 동안 신고를 너무 많이 보냈습니다. 몇 분 뒤 다시 보내 주세요.',
-  internal_data_confirm_required: '내부 자료가 포함된 대화입니다. 공유 확인에 체크해 주세요.',
-  screenshot_not_image: '스크린샷은 PNG, JPEG, GIF, WebP 그림만 올릴 수 있습니다.',
-  screenshot_too_large: '스크린샷은 5MB 이하로 올려 주세요.',
+  issue_rate_limited: '짧은 시간에 신고를 너무 많이 보냈습니다. 몇 분 뒤 다시 시도하세요.',
+  internal_data_confirm_required: '내부 자료가 포함된 대화입니다. 공유 확인란을 선택하세요.',
+  screenshot_not_image: '스크린샷은 PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다.',
+  screenshot_too_large: '스크린샷은 5MB 이하만 올릴 수 있습니다.',
   session_not_found: '이 대화를 찾을 수 없습니다.',
-  message_not_found: '고른 답변을 찾을 수 없습니다.',
-  artifact_not_found: '고른 아티팩트를 찾을 수 없습니다.',
+  message_not_found: '선택한 답변을 찾을 수 없습니다.',
+  artifact_not_found: '선택한 아티팩트를 찾을 수 없습니다.',
 }
 
 interface IssueTarget {

@@ -4,35 +4,35 @@ title: Users and credits
 
 # Users and credits
 
-This is the **Manage users** screen in the Manage menu. The top of the screen summarizes the total number of users, the number waiting for approval, this month's usage and allocation, and the next refill date. Below it are tabs by status (All, Waiting for approval, Active, Suspended) and a search by name and email. A column heading sorts by that column, and **Export CSV** downloads every page under the current tab, search and order with this month's credits (the export is recorded in the audit log).
+This is the **Manage users** screen in the Manage menu. The top shows the total number of users, the number pending approval, this month's usage and allocation, and the next refill date. Below are status tabs (All, Pending, Active, Suspended) and a search by name or email. Select a column heading to sort by that column. **Export CSV** downloads all pages with the current tab, search and sort order, along with this month's credits. The export is recorded in the audit log.
 
 ## Approving sign-ups
 
-If the sign-up method is **Use after approval**, new accounts build up as waiting for approval and the account menu shows "N waiting for approval". Press **Approve** on a row to approve the account immediately with the default plan credits. The model gateway user and key are created at that point. Handle accounts you will not approve with **Reject**. An account that has not completed email verification shows a **Mail not verified** badge. Approving the account counts the verification as complete. To handle several accounts at once, tick them with the checkboxes at the start of the rows and press **Approve selected** or **Reject selected** in the bar that appears (only the selected accounts awaiting approval are handled).
+If the sign-up mode is **Approval required**, new accounts are registered as pending and the account menu shows "N awaiting approval". Select **Approve** on a row to approve the account right away with the basic plan's credits. The model gateway user and key are created at that point. Use **Reject** for accounts you won't approve. Accounts that haven't completed email verification have an **Email not verified** badge. Approving such an account also marks its email as verified. To handle several accounts at once, select them with the checkboxes at the start of the rows, then select **Approve selected** or **Reject selected** above the list. Only the selected accounts that are pending approval are processed.
 
-## Management items per user
+## Managing individual users
 
-| Button | What it does |
+| Button | What you can do |
 |---|---|
-| Credits | Change the monthly limit. The gateway budget is adjusted by the same amount |
-| Model restriction | The models this account can use. Leave it empty for all of them. It applies to API keys too |
-| Edit details | Name and email, **Reset password** (a random password; saving it signs out all of the user's sessions) |
-| Key management | Reissue the gateway key (the existing key is discarded at once) or replace it. List and delete the API keys the user created |
-| Make admin / Remove admin | Grants or removes admin rights after a confirmation. Kept in the audit log. Your own account and the last admin cannot be removed |
-| Suspend / Unsuspend | Reversible, and a record is kept |
-| Delete | Deletes conversations, projects, artifacts, memory, credit records, and the gateway key. You choose whether to delete the uploaded files and the generated image and video files from disk |
+| Credits | Change the monthly limit. The gateway budget is adjusted too |
+| Limit models | Choose the models this account can use. Leave it empty to allow all models. The limit also applies to API keys |
+| Edit account | Edit the name and email, or generate a random password with **Reset password**. Saving signs the user out on all devices |
+| Manage keys | Reissue or replace the gateway key. Reissuing revokes the existing key immediately. You can also view and delete the API keys the user created |
+| Make admin / Remove admin | Grants or removes administrator rights after you confirm. This is recorded in the audit log. You can't remove your own rights or those of the last administrator |
+| Suspend / Reinstate | Can be undone, and is recorded |
+| Delete | Deletes conversations, projects, artifacts, memory, credit records, and the gateway key. You choose whether to delete the uploaded files and the generated image and audio files from disk |
 
-## Sharing review
+## Reviewing shared items
 
-Two review queues sit at the bottom of the page. Approve, or reject with a reason that the author sees as written.
+There are two review lists at the bottom of the screen. Approve the item, or reject it with a reason. The owner sees the reason exactly as you enter it.
 
-- **Process review**: A custom process or bundle that exports a file, has another model review, or calls another agent is used by others only after approval.
-- **Skill review**: A skill with uploaded scripts is copied by others only after approval. The scripts run only in the code execution sandbox.
+- **Process review**: A custom process or bundle that exports files, has another model review the work or calls another agent must be approved before others can use it.
+- **Skill review**: A skill with uploaded scripts must be approved before others can copy and use it. The scripts run only in the code execution sandbox.
 
 ## Credit policy
 
-The credits of an approved account reset to the allocation on the 1st of each month and do not carry over. In an environment that runs only free models, credits are not consumed, and the limit applies in practice only when external models or the image and video features are enabled.
+Credits for approved accounts reset to the allocated amount on the 1st of each month and don't carry over. If you run only free models, no credits are used. The limit matters only when you turn on external models or the image features.
 
 ## Cleaning up accounts
 
-Delete accounts created for verification or load testing once you are done with them. If you do not delete them, they are counted in the usage totals as well.
+Delete accounts created for testing or load tests when you're done with them. Otherwise, they're included in the usage totals.

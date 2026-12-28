@@ -48,7 +48,7 @@ export function MemoryPage({ embedded = false }: { embedded?: boolean } = {}) {
         <PageHeader
           embedded={embedded}
           title={t('메모리')}
-          description={t('저장한 사실 중 관련 있는 것을 다음 대화에서 참고합니다.')}
+          description={t('저장된 메모리 중 관련 있는 내용을 이후 대화에 활용합니다.')}
           action={
             <Button variant="primary" onClick={() => setDraft(emptyMemory())}>
               <Plus size={16} />
@@ -82,7 +82,7 @@ export function MemoryPage({ embedded = false }: { embedded?: boolean } = {}) {
             <EmptyState
               icon={<Brain size={18} />}
               title={t('저장된 메모리가 없습니다')}
-              description={t('자주 설명하는 것을 적어 두면 다시 말하지 않아도 됩니다.')}
+              description={t('자주 설명하는 내용을 저장해 두면 매번 다시 말하지 않아도 됩니다.')}
               action={
                 <Button variant="primary" onClick={() => setDraft(emptyMemory())}>
                   <Plus size={16} />
@@ -100,7 +100,7 @@ export function MemoryPage({ embedded = false }: { embedded?: boolean } = {}) {
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         onClick={() => setDraft(m)}
-                        title={t('이 기억을 엽니다')}
+                        title={t('이 메모리 열기')}
                         className="-my-2 py-2 font-mono text-sm text-accent hover:underline"
                       >
                         {m.name}
@@ -136,7 +136,7 @@ export function MemoryPage({ embedded = false }: { embedded?: boolean } = {}) {
                       variant="ghost"
                       size="icon"
                       aria-label={t('{name} 고정').replace('{name}', m.name)}
-                      title={t('고정하면 모든 대화에 먼저 전달됩니다')}
+                      title={t('고정한 메모리는 모든 대화에 항상 적용됩니다')}
                       className={cn(m.pinned && 'text-accent')}
                       onClick={() => togglePinMemory(m.id)}
                     >
@@ -146,7 +146,7 @@ export function MemoryPage({ embedded = false }: { embedded?: boolean } = {}) {
                       variant="ghost"
                       size="icon"
                       aria-label={t('{name} 삭제').replace('{name}', m.name)}
-                      title={t('이 기억을 삭제합니다')}
+                      title={t('이 메모리 삭제')}
                       onClick={() => setConfirming(m)}
                     >
                       <Trash2 size={14} />
@@ -165,7 +165,7 @@ export function MemoryPage({ embedded = false }: { embedded?: boolean } = {}) {
         onClose={() => setConfirming(null)}
         onConfirm={() => confirming && deleteMemory(confirming.id)}
         title={t('{name} 삭제').replace('{name}', confirming?.name ?? '')}
-        description={t('삭제한 뒤 몇 초 동안은 되돌릴 수 있습니다.')}
+        description={t('삭제 후 몇 초 동안 실행을 취소할 수 있습니다.')}
       />
 
       <MemoryEditor draft={draft} onDraft={setDraft} onClose={() => setDraft(null)} />

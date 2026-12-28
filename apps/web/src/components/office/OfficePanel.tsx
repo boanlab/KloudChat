@@ -14,7 +14,7 @@ import { documentUnits } from '@/lib/readUnits'
 import { useT } from '@/lib/useT'
 import { readOnlyAt, type Doc, type OfficeDocument } from './useOfficeDocument'
 
-/** Shared chrome of an office editor (title, versions, save, download, share, agent lock, unsaved-edit prompt); `children` is the editor area. */
+/** Office editor chrome; `children` is the editor area. */
 export function OfficePanel({
   kind,
   doc,
@@ -38,13 +38,12 @@ export function OfficePanel({
   phone: boolean
   /** Starts the editor again after it failed to (`failed`). */
   onRetry?: () => void
-  /** The download menu's items. */
   downloads: ReactNode
-  /** The editor's current file, kept when a save lost or a newer version came in. */
+  /** Downloads the editor's current file, kept after a lost save or a newer version. */
   onDownloadEdits: () => void
   onClose?: () => void
   onModeChange?: (mode: PanelMode) => void
-  /** The saved document's text as the server read it; with it the header offers 「읽어 주기」. */
+  /** Server-read text of the saved document; enables 「읽어 주기」. */
   readText?: string
   children: ReactNode
 }) {
@@ -54,7 +53,7 @@ export function OfficePanel({
   const shown = loaded ?? doc.version
   const cut = kind === 'xlsx' && state.cut
   const readOnly = readOnlyAt(phone, dirty) || cut
-  // the first load failed: nothing is shown, so it is offered again
+  // first load failed: nothing shown, offered again
   const reload = !failed && !notice && !!error && loaded === null
   const panel = { [`data-${kind}-panel`]: doc.id }
   return (
@@ -74,7 +73,7 @@ export function OfficePanel({
         downloads={downloads}
         downloadDisabled={!ready || loaded === null}
         artifact={{ id: doc.id, title: doc.title, version: doc.version }}
-        history={{ hasUnsavedChanges: dirty, onRestored: () => state.markDirty(false) }}
+        history={{ hasUnsavedChanges: dirty, onRestored: () => void state.load() }}
         extra={readText ? <ReadAloudButton id={`artifact:${doc.id}`} units={() => documentUnits(doc.title, readText)} compact={phone} /> : undefined}
         mode={width.mode}
         onCycle={phone ? undefined : width.cycle}
@@ -83,7 +82,7 @@ export function OfficePanel({
 
       <DocumentNotice
         notice={failed ? null : notice}
-        message={failed ? t('편집기를 띄우지 못했습니다: {reason}').replace('{reason}', failed) : error}
+        message={failed ? t('편집기를 열지 못했습니다: {reason}').replace('{reason}', failed) : error}
         onDownloadEdits={onDownloadEdits}
         onLoadLatest={() => void state.load()}
         action={
@@ -99,14 +98,14 @@ export function OfficePanel({
         <DocumentReadOnlyNote
           readOnly
           testId="sheet-cut-note"
-          text={t('칸이 아주 많아 일부만 보여 드립니다. 보이지 않는 칸이 어긋나지 않도록 읽기만 합니다. 고칠 내용은 대화에서 에이전트에게 부탁하세요.')}
+          text={t('셀이 너무 많아 일부만 표시합니다. 표시되지 않은 셀을 보호하기 위해 읽기 전용으로 열립니다. 수정이 필요하면 대화에서 에이전트에게 요청하세요.')}
         />
       )}
       {!cut && kind === 'xlsx' && dirty && (
         <DocumentReadOnlyNote
           readOnly={false}
           testId="sheet-unsaved-kinds-note"
-          text={t('행 높이·시트 순서·숨김·틀 고정을 바꾼 것은 이 편집기에서 저장되지 않습니다.')}
+          text={t('행 높이, 시트 순서, 숨김, 틀 고정의 변경 내용은 이 편집기에서 저장되지 않습니다.')}
         />
       )}
       {phone && !cut && <DocumentReadOnlyNote readOnly={readOnly} testId="office-read-only" />}

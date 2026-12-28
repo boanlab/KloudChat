@@ -31,7 +31,7 @@ export function SourceGuide({
     shelfApi
       .guide(projectId, subject)
       .then((found) => alive && setGuide(found))
-      .catch((err) => alive && setError(errorMessage(err, t('안내를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
+      .catch((err) => alive && setError(errorMessage(err, t('자료 안내를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
     return () => {
       alive = false
     }
@@ -76,7 +76,7 @@ export function SourceGuide({
       )}
       {!!guide?.questions.length && (
         <div className="space-y-1">
-          <p className="text-xs font-medium text-faint">{t('이렇게 물어보세요')}</p>
+          <p className="text-xs font-medium text-faint">{t('질문 예시')}</p>
           {guide.questions.map((question) => (
             <button
               key={question}
@@ -94,7 +94,7 @@ export function SourceGuide({
       {running && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted">
           <Loader2 size={13} className="animate-spin" />
-          {withNames(t('{guide} 만드는 중… (자료는 안에서만 읽습니다)'), t)}
+          {withNames(t('{guide} 만드는 중… 자료는 내부 모델로만 처리합니다.'), t)}
         </p>
       )}
       {guide?.state === 'failed' && (

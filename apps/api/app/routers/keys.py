@@ -78,7 +78,11 @@ async def revoke_key(key_id: str, request: Request, user: CurrentUser, db: DbSes
     if row is None or row.user_id != user.id or row.revoked_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="key_not_found")
 
-    await litellm_service.delete_key(settings_store.decrypt_secret(row.secret))
+    if not await litellm_service.retire_key(settings_store.decrypt_secret(row.secret)):
+        # the row stays live: the key still works at the gateway
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="litellm_unavailable"
+        )
     # revoked row kept for audit
     row.revoked_at = utcnow()
     db.add(row)

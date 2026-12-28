@@ -1,14 +1,8 @@
-"""A blank document nobody touched is dropped when its screen is left.
+"""Untouched 「빈 문서로 시작」 documents dropped with their empty conversation.
 
-「빈 문서로 시작」 makes a conversation with an empty office file open beside it. If the person
-leaves without doing anything, the file and its empty conversation go; one edit, one message, one
-share or one rename and they stay. The route marks a blank one on creation (`Artifact.data`
-keeps the title it was made with); a save rebuilds `data`, so the mark goes with any edit.
-
-Only a screen left inside the app asks for the drop. A reload, a closed tab or a phone sent to the
-background cannot be told from each other in the browser, so none asks: the sweep takes care of
-what is left. A tab that has the document open pings every minute (`ping`); another tab's recent
-ping keeps it from the drop, and from the sweep.
+Any edit, message, share or rename keeps them (a save rebuilds `Artifact.data`, clearing the
+blank mark). Only an in-app screen exit asks for the drop; reloads and closed tabs are left to
+the sweep. Open tabs ping every minute (`ping`), which keeps a document from both.
 """
 
 from __future__ import annotations
@@ -29,7 +23,6 @@ from app.models.workspace import (
     Artifact,
     ArtifactVersion,
     BlankDocSeen,
-    Job,
     Share,
     StoredFile,
 )
@@ -96,8 +89,6 @@ async def is_pristine(db: AsyncSession, artifact: Artifact, *, tab: str | None =
         return False
     if await count(StoredFile, col(StoredFile.session_id) == sid):
         return False
-    if await count(Job, col(Job.session_id) == sid):
-        return False
     if await count(Share, (col(Share.artifact_id) == artifact.id) | (col(Share.session_id) == sid)):
         return False
     if await count(ArtifactVersion, col(ArtifactVersion.artifact_id) == artifact.id):
@@ -112,10 +103,10 @@ async def is_pristine(db: AsyncSession, artifact: Artifact, *, tab: str | None =
 async def discard(
     db: AsyncSession, artifact: Artifact, *, tab: str | None = None, via: str = "route"
 ) -> bool:
-    """Deletes a pristine document and its empty conversation; False when it is not one.
-    `tab` is the one leaving: its own pings do not count. The row is locked while it is judged
-    and deleted, so a save arriving at the same moment waits and then finds it gone (or was
-    first, and the document stays). No audit row: nothing the person made is lost."""
+    """Delete a pristine document and its empty conversation; False when it is not one.
+
+    `tab`: the leaving tab, whose pings do not count. Row locked while judged, so a concurrent
+    save either wins or finds it gone. No audit row (nothing the person made is lost)."""
     artifact_id = artifact.id
     locked = await db.get(Artifact, artifact_id, with_for_update=True, populate_existing=True)
     if locked is None or not await is_pristine(db, locked, tab=tab):
@@ -144,12 +135,10 @@ async def discard(
 
 
 async def sweep(db: AsyncSession, *, older_than_hours: float) -> int:
-    """Pristine blank documents older than this, outside any project, open in no tab.
+    """Drop pristine blank documents older than this, outside any project, open in no tab.
 
-    Candidates are read in pages by (created_at, id), so a long run of other version-1 documents
-    never keeps the later ones from being looked at; a coarse text match on the mark leaves out
-    what was never blank. Each document is judged and dropped on its own: one that moved
-    underneath (another replica, a save) is skipped and the rest go on."""
+    Keyset pages by (created_at, id); each document judged and dropped on its own, so one that
+    changed underneath is skipped."""
     now = utcnow()
     cutoff = now - timedelta(hours=older_than_hours)
     await db.exec(delete(BlankDocSeen).where(col(BlankDocSeen.seen_at) < now - _PING_KEEP))

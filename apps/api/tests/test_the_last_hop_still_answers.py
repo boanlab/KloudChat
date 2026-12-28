@@ -138,9 +138,9 @@ async def test_a_link_no_tool_returned_is_named_as_unverified(monkeypatch) -> No
         )
     ]
     text = "".join(e["text"] for e in events if e["type"] == "delta")
-    assert "검색·열람한 결과에 없던" in text
-    assert "2208.04691" in text.split("없던")[1]
-    assert "2106.09685" not in text.split("없던")[1]
+    assert "이번 검색 결과에 없으며" in text
+    assert "2208.04691" in text.split("이번 검색 결과에 없으며")[1]
+    assert "2106.09685" not in text.split("이번 검색 결과에 없으며")[1]
 
 
 @pytest.mark.asyncio
@@ -388,7 +388,7 @@ async def test_a_looping_answer_is_cut_and_told(monkeypatch, lead) -> None:
     assert seen[1]["presence_penalty"] == agent._LOOP_RETRY_PRESENCE
     if lead:
         assert text.startswith(lead)
-        assert "되풀이되어 여기서 멈췄습니다" in text
+        assert "반복되어 답변을 중단했습니다" in text
         assert text.count("역발행은 공급받는 자가") == 1
     else:
         assert text == ""
@@ -402,6 +402,7 @@ async def test_a_rate_limit_is_retried_before_it_is_reported(monkeypatch) -> Non
 
     class _Limited(_Response):
         status_code = 429
+        headers: dict[str, str] = {}
 
         async def aread(self) -> bytes:
             return b"rate limited"
@@ -432,6 +433,49 @@ async def test_a_rate_limit_is_retried_before_it_is_reported(monkeypatch) -> Non
     ]
     assert "".join(e["text"] for e in events if e["type"] == "delta") == "답"
     assert len(seen) == 2 and waited == [agent._RETRY_AFTER[0]]
+
+
+async def test_a_saturated_self_hosted_model_is_waited_for_without_spending_retries(
+    monkeypatch,
+) -> None:
+    """KloudLLM's `local_saturated` 429 is waited out at its Retry-After, more times than the
+    rate-limit retries allow; LiteLLM's own limits keep their retries."""
+    seen: list[dict] = []
+    waited: list[float] = []
+
+    class _Saturated(_Response):
+        status_code = 429
+        headers = {"x-kloudllm-error": "local_saturated", "retry-after": "3"}
+
+        async def aread(self) -> bytes:
+            return b'{"error": {"type": "local_saturated", "code": "429"}}'
+
+    class _Busy(_Client):
+        def stream(self, _method: str, _path: str, *, json: dict) -> _Response:
+            self._seen.append(json)
+            if len(self._seen) <= 4:
+                return _Saturated([])
+            return _Response(['data: {"choices":[{"delta":{"content":"답"}}]}', "data: [DONE]"])
+
+    async def client(*_args, **_kwargs):
+        return _Busy(seen)
+
+    async def sleep(seconds: float) -> None:
+        waited.append(seconds)
+
+    monkeypatch.setattr(agent, "_client", client)
+    monkeypatch.setattr(agent.asyncio, "sleep", sleep)
+    events = [
+        event
+        async for event in agent.run_turn(
+            "local/model",
+            [{"role": "user", "content": "안녕"}],
+            [],
+            ToolContext(user_id="user", session_id="session", api_key="key"),
+        )
+    ]
+    assert "".join(e["text"] for e in events if e["type"] == "delta") == "답"
+    assert len(seen) == 5 and waited == [3.0] * 4
 
 
 #: a pasted press release, an empty search, an answer made of the release

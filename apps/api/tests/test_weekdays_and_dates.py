@@ -196,6 +196,6 @@ def test_a_weekday_the_person_gives_against_the_calendar_is_kept_and_flagged_not
     assert again == "10월 21일 화요일(확인 필요: 달력상 수요일) 10시"
     assert weekdays.fix_weekdays(again, context=memo, today=today) == (again, [])
     assert weekdays.fix_weekdays(fixed, context=memo, today=today) == (fixed, [])
-    # A weekday that matches the calendar, and other days, are as before.
+    # A weekday that matches the calendar, and other days, left unchanged.
     assert weekdays.fix_weekdays("10월 14일(수)", context=memo, today=today)[1] == []
     assert weekdays.fix_weekdays("10월 22일(수)", context=memo, today=today)[0] == "10월 22일(목)"

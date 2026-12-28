@@ -1,8 +1,4 @@
-/**
- * How a cell's value is written for reading: the number formats a sheet most often holds
- * (`#,##0`, `0.0%`, `yyyy-mm-dd`, a currency sign), applied to the value the model carries.
- * A format this does not know shows the value as it is; the file keeps the real format.
- */
+/** Display text for common number formats (`#,##0`, `0.0%`, `yyyy-mm-dd`, currency); unknown formats show the raw value. */
 
 const EPOCH = Date.UTC(1899, 11, 30)
 

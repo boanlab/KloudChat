@@ -9,7 +9,7 @@ import type { ConditionStep, GraphCatalogue, GraphProblem, GraphStep } from '@/t
 import { problemText } from './stepInfo'
 
 /** What a palette item adds: a step, or (a skill) an agent draft made from it. */
-export type PaletteMake =
+type PaletteMake =
   | { step: Omit<PipelineStep, 'id'> | Omit<ConditionStep, 'id'> }
   | { skill: string }
   | { start: true }
@@ -22,7 +22,7 @@ export interface PaletteItem {
   make: PaletteMake
 }
 
-export const newCondition = (): Omit<ConditionStep, 'id'> => ({
+const newCondition = (): Omit<ConditionStep, 'id'> => ({
   kind: 'condition',
   name: '',
   mode: 'rule',

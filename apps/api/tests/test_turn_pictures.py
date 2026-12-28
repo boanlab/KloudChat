@@ -1,4 +1,4 @@
-"""Pictures attached to a turn: which rasters travel, seen only by strict-local vision."""
+"""Pictures attached to a turn: which rasters travel, seen only by vision models that run inside."""
 
 from __future__ import annotations
 
@@ -41,12 +41,19 @@ def test_an_empty_file_is_not_a_picture():
 # ── which turns may look ───────────────────────────────────────────────
 
 
-def test_only_a_model_that_says_so_and_cannot_leave_reads_pictures():
+def test_only_a_model_that_says_so_and_runs_inside_reads_pictures():
     strict = {"supportsVision": True, "strictLocal": True}
     assert reads_pictures(strict)
 
     # External models never see pictures; a model must declare vision, not be tried.
     assert not reads_pictures({"supportsVision": True, "strictLocal": False})
+    # a `local/` model that may hand over reads them; its picture turn stays off the twin
+    assert reads_pictures({"id": "local/qwen", "supportsVision": True, "strictLocal": False,
+                           "dataBoundary": "hybrid"})
+    assert not reads_pictures({"id": "qwen/qwen", "supportsVision": True, "strictLocal": False,
+                               "dataBoundary": "hybrid"})
+    assert not reads_pictures({"id": "local/qwen", "supportsVision": False,
+                               "dataBoundary": "hybrid"})
     assert not reads_pictures({"supportsVision": False, "strictLocal": True})
     assert not reads_pictures({"strictLocal": True})
     assert not reads_pictures({})
@@ -110,3 +117,46 @@ def test_no_picture_leaves_the_transcript_exactly_as_it_was():
 def test_a_transcript_with_nobody_to_attach_to_is_left_alone():
     messages = [{"role": "system", "content": "규칙"}]
     assert with_pictures(messages, [URI]) == messages
+
+
+# ── a turn that carries them ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize("attached", [True, False], ids=["picture", "no-picture"])
+@pytest.mark.asyncio
+async def test_a_hybrid_local_model_reads_the_picture_and_the_turn_stays_off_its_twin(
+        monkeypatch, attached):
+    import test_privacy
+    import test_strict_local_reads_the_persons_words_unmasked as chat_turn
+
+    from app.models.chat import ChatSession
+    from app.models.governance import Governance
+    from app.routers import sessions as sessions_router
+    from app.services import models as model_service
+    from app.services.workspace_context import TurnPicture, WorkspaceContext
+
+    hybrid = {**test_privacy._external_model("local/qwen"), "dataBoundary": "hybrid",
+              "strictLocal": False, "openrouterTwin": "qwen/qwen", "supportsVision": True}
+    twin = {**test_privacy._external_model("qwen/qwen"), "dataBoundary": "external"}
+    picture = TurnPicture("shot.png", "image/png", "data:image/png;base64,AAAA")
+
+    async def context(*_args, **kwargs):
+        shown = (picture,) if attached and kwargs.get("vision") else ()
+        return WorkspaceContext((), (), pictures=shown)
+
+    async def patched(mp, **kwargs):
+        await test_privacy._patch_guard_dependencies(mp, **kwargs)
+        mp.setattr(sessions_router, "assemble", context)
+
+    monkeypatch.setattr(chat_turn, "_patch_guard_dependencies", patched)
+    captured, _db = await chat_turn._send(
+        monkeypatch, session=ChatSession(user_id="u-pic", model="local/qwen"),
+        models=[hybrid, twin], policy=Governance(external_data_guard=True),
+        content="이 사진에 뭐가 보여?")
+    if attached:
+        assert "data:image/png;base64,AAAA" in str(captured["messages"])
+        assert captured["twin_writer"] is None
+        assert model_service.TURN_MAY_LEAVE.get() is False
+    else:
+        assert captured["twin_writer"]["id"] == "qwen/qwen"
+        assert model_service.TURN_MAY_LEAVE.get() is True

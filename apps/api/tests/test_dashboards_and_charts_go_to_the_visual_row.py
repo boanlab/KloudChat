@@ -4,7 +4,7 @@ a chart that asks for nothing built stays."""
 from __future__ import annotations
 
 import pytest
-from test_super_agent_turns import DEEPSEEK, FLASH, STRICT_FLASH, _turn
+from test_super_agent_turns import DEEPSEEK, FLASH, _turn
 
 from app.schemas.admin import GovernanceIn
 from app.services import super_agent as sa
@@ -20,10 +20,10 @@ def _class(text: str, **kwargs) -> sa.Decision:
 def test_the_visual_row_sits_beside_code_in_every_list() -> None:
     assert sa.CLASSES.index("visual") == sa.CLASSES.index("code") + 1
     assert sa.DEFAULT_RULES["visual"] == {
-        "model": "deepseek/deepseek-v4.1-flash", "strictModel": "strict-local/qwen3.8-flash",
+        "model": "deepseek/deepseek-v4.1-flash", "strictModel": "local/qwen3.8-flash",
         "effort": "high", "strictEffort": "none"}
     assert sa.DEFAULT_RULES["code"] == {
-        "model": "local/qwen3.8-flash", "strictModel": "strict-local/qwen3.8-flash",
+        "model": "local/qwen3.8-flash", "strictModel": "local/qwen3.8-flash",
         "effort": "none"}
     # an ordinary class row: not an override row, and an admin may change it
     assert "visual" not in sa.OVERRIDE_ROWS
@@ -137,13 +137,14 @@ def test_the_classifiers_code_for_a_request_that_draws_data_becomes_visual() -> 
 
 def test_the_visual_row_picks_deepseek_outside_and_flash_without_thinking_inside() -> None:
     rules = sa.normalise_rules({})
-    catalogue = [FLASH, STRICT_FLASH, DEEPSEEK]
+    catalogue = [FLASH, DEEPSEEK]
     model, how = sa.pick(rules, "visual", catalogue, kind="chat", strict=False, allowed=set())
     assert (model["id"], how) == (DEEPSEEK["id"], "rule")
     decision = sa.Decision("visual", "rule", "visual_request")
     assert sa.steer(rules, decision, sa.AUTO) == ("visual", "high")
+    # the same local flash, seen strict-local on a strict turn
     model, how = sa.pick(rules, "visual", catalogue, kind="chat", strict=True, allowed=set())
-    assert (model["id"], how) == (STRICT_FLASH["id"], "rule")
+    assert (model["id"], how, model["strictLocal"]) == (FLASH["id"], "rule", True)
     assert sa.steer(rules, decision, sa.AUTO, strict=True) == ("visual", "none")
     # code runs on flash without thinking in both columns
     code = sa.Decision("code", "rule", "code_markers")
@@ -183,5 +184,5 @@ async def test_the_classifiers_code_moves_a_dashboard_ask_to_the_visual_row(monk
 @pytest.mark.asyncio
 async def test_the_strict_entry_writes_a_dashboard_inside_without_thinking(monkeypatch) -> None:
     out = await _turn(monkeypatch, "월별 매출 표로 대시보드 만들어줘", mode="super_strict")
-    assert out["calls"][0]["model"] == STRICT_FLASH["id"]
+    assert out["calls"][0]["model"] == FLASH["id"]
     assert out["route"]["taskClass"] == "visual" and out["route"]["effort"] == "none"

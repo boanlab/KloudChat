@@ -94,7 +94,7 @@ async function openSavedSession(page: Page, name: string) {
   const close = page.locator('button[aria-label="사이드바 닫기"]')
   const narrow = await close.count() > 0
   if (narrow && await close.getAttribute('aria-hidden') === 'true') {
-    await page.getByRole('button', { name: '사이드바 토글', exact: true }).click()
+    await page.getByRole('button', { name: '사이드바 열기·닫기', exact: true }).click()
   }
   await expect(button).toBeInViewport()
   await button.click()
@@ -122,7 +122,7 @@ for (const mode of ['super', 'super_strict'] as const) {
       if (search === '끔') await setWebSearch(page, '끔')
       await page.getByRole('button', { name: /Fixture base/ }).click()
       await page.getByRole('menuitemradio', {
-        name: mode === 'super' ? /^Super Agent 사용 가능/ : /Super Agent \(strict-local\)/ }).click()
+        name: mode === 'super' ? /^Super Agent 사용 가능/ : /Super Agent \(내부 전용\)/ }).click()
       // the client names the new conversation
       await expect(page).toHaveURL(/\/s\/[0-9a-f]{32}$/)
       const held = page.url()

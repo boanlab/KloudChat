@@ -67,12 +67,12 @@ test('링크를 받은 사람은 무엇이 이 결과를 만들었는지 읽고,
   await expect(guest.getByText('읽기 전용')).toBeVisible({ timeout: 20_000 })
 
   // The three names, in the same sentences the conversation's owner was shown.
-  await expect(guest.getByText('이 대화가 가지고 시작하는 것')).toBeVisible()
+  await expect(guest.getByText('이 대화에 적용된 설정')).toBeVisible()
   await expect(guest.getByText(`감사 담당 ${stamp}`)).toBeVisible()
-  await expect(guest.getByText('이 에이전트가 답합니다')).toBeVisible()
+  await expect(guest.getByText('이 에이전트가 답변합니다')).toBeVisible()
   await expect(guest.getByText(`2분기 감사 ${stamp}`)).toBeVisible()
   await expect(guest.getByText('한 장 요약')).toBeVisible()
-  await expect(guest.getByText('아티팩트가 이 템플릿으로 나옵니다')).toBeVisible()
+  await expect(guest.getByText('이 템플릿으로 아티팩트를 만듭니다')).toBeVisible()
 
   // Nothing behind them, read off the response: an unrendered body still left the workspace.
   const payload = await guest.request.get(`/api/shared/${link}`)
@@ -102,7 +102,7 @@ test('가지고 시작한 것이 없으면 공유 화면은 그 자리를 비워
   const guest = await stranger.newPage()
   await guest.goto(`/share/${link}`)
   await expect(guest.getByText('읽기 전용')).toBeVisible({ timeout: 20_000 })
-  await expect(guest.getByText('이 대화가 가지고 시작하는 것')).toHaveCount(0)
+  await expect(guest.getByText('이 대화에 적용된 설정')).toHaveCount(0)
 
   await stranger.close()
 })

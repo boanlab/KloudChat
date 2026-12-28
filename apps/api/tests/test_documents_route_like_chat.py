@@ -14,8 +14,10 @@ def _model(model_id: str, **extra) -> dict:
             "dataBoundary": "hybrid", "strictLocal": False, **extra}
 
 
-HYBRID = _model("local/qwen")
-STRICT = _model("strict-local/qwen", dataBoundary="self_hosted", strictLocal=True)
+#: a local model with an OpenRouter twin
+HYBRID = _model("local/qwen", openrouterTwin="qwen/qwen")
+#: a local model without a twin
+STRICT = _model("local/qwen-27b", dataBoundary="self_hosted", strictLocal=True)
 EXTERNAL = _model("vendor/big", dataBoundary="external")
 USER = User(id="u-doc", email="person@example.test", password_hash="hash", name="Person")
 
@@ -36,7 +38,8 @@ async def test_a_document_with_an_attachment_is_written_strict_local():
             catalogue=[HYBRID, STRICT, EXTERNAL], model=HYBRID, blocks=blocks,
             attachments=["f1"], history=[], request="첨부 자료로 보고서를 써 줘",
         )
-        assert model["id"] == "strict-local/qwen" and strict
+        # the conversation's own local model, used strictly (never moved to its twin)
+        assert model["id"] == HYBRID["id"] and model["strictLocal"] and strict
         assert note["action"] == "internal_strict_local"
 
 
@@ -78,3 +81,42 @@ async def test_an_auto_document_without_internal_material_goes_through_the_lane(
 
 def test_auto_is_accepted_for_reports_and_decks():
     assert {SessionKind.report, SessionKind.slides} <= sessions._AUTO_KINDS
+
+
+@pytest.mark.asyncio
+async def test_a_document_over_personal_data_stays_on_its_writers_strict_view():
+    """Guard on, personal data found: never the twin; the same local model, used strictly."""
+    for kind in (SessionKind.report, SessionKind.slides):
+        model, strict, note = await sessions._document_route(
+            db=None, user=USER, session=_session(kind),
+            policy=Governance(external_data_guard=True, internal_data_strict_local=False),
+            catalogue=[HYBRID, STRICT, EXTERNAL], model=HYBRID, blocks=[], attachments=None,
+            history=[], request="보고서", personal_data=True,
+        )
+        assert model["id"] == HYBRID["id"] and model["strictLocal"] and strict
+        assert note["action"] == "route_strict_local"
+    # an outside writer has no strict view: left as picked, for the caller to mask
+    model, strict, note = await sessions._document_route(
+        db=None, user=USER, session=_session(), policy=Governance(external_data_guard=True),
+        catalogue=[HYBRID, STRICT, EXTERNAL], model=EXTERNAL, blocks=[], attachments=None,
+        history=[], request="보고서", personal_data=True,
+    )
+    assert model["id"] == EXTERNAL["id"] and not strict and note is None
+
+
+@pytest.mark.asyncio
+async def test_a_super_agent_document_over_personal_data_moves_a_hybrid_pick_inside(monkeypatch):
+    async def route(**_kwargs):
+        return HYBRID, {"mode": "super"}, "low"
+
+    monkeypatch.setattr(sessions, "_super_route", route)
+    monkeypatch.setattr(sessions, "_document_stage_ids", lambda **_kwargs: [])
+    session = _session(mode=next(iter(sessions._SUPER_MODES)))
+    model, strict, note = await sessions._document_route(
+        db=None, user=USER, session=session,
+        policy=Governance(external_data_guard=True, internal_data_strict_local=False),
+        catalogue=[HYBRID, STRICT, EXTERNAL], model=HYBRID, blocks=[], attachments=None,
+        history=[], request="보고서", personal_data=True,
+    )
+    assert model["id"] == HYBRID["id"] and model["strictLocal"] and strict
+    assert note["superAgent"]["strictReason"] == "personal_data"

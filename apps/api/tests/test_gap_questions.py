@@ -128,9 +128,9 @@ def test_the_judge_must_quote_the_material():
     usage: dict = {}
     got = asyncio.run(gap_questions.judged(
         asked, request="계획서 써 줘", material="예산은 300만 원 이내로 한다.",
-        complete=complete, model="strict-local/judge", api_key="k", usage=usage))
+        complete=complete, model="local/judge", api_key="k", usage=usage))
     # The second quote is not in the material: that question is asked.
-    assert got == {"budget": True, "owner": False} and calls == ["strict-local/judge"]
+    assert got == {"budget": True, "owner": False} and calls == ["local/judge"]
     assert usage["inputTokens"] == 3
     found = check_skills.gaps(("gap-check",), questions=asked, request="계획서 써 줘",
                               material="", judged=got)
@@ -152,29 +152,34 @@ def test_the_card_stage_judges_with_the_turn_s_model(monkeypatch):
         return json.dumps({"answers": [{"id": "budget", "evidence": ""}]}), {}
 
     monkeypatch.setattr(report, "_complete", complete)
-    card = _card(asked, "계획서 써 줘", judge=("strict-local/judge", "k"))
+    card = _card(asked, "계획서 써 줘", judge=("local/judge", "k"))
     assert [q["fact"] for q in card] == ["budget"]
 
 
 def test_the_gap_judge_model_stays_in_the_boundary():
     user = User(email="x@example.test", name="X", password_hash="h")
-    models = [{"id": "cloud/big", "kinds": ["chat"], "strictLocal": False, "creditCost": 1},
-              {"id": "strict-local/judge", "kinds": ["chat"], "strictLocal": True,
-               "creditCost": 1}]
-    assert sessions._gap_judge_model(user, models, models[0]) == "strict-local/judge"
+    models = [{"id": "cloud/big", "kinds": ["chat"], "dataBoundary": "external",
+               "strictLocal": False, "creditCost": 1},
+              {"id": "local/judge", "kinds": ["chat"], "dataBoundary": "self_hosted",
+               "strictLocal": True, "creditCost": 1}]
+    assert sessions._gap_judge_model(user, models, models[0]) == "local/judge"
     assert sessions._gap_judge_model(user, models[:1], models[0]) == ""
 
 
-def test_the_gap_judge_is_the_turns_own_or_the_first_strict_local_model():
+def test_the_gap_judge_is_the_turns_own_or_the_first_local_model():
     user = User(email="x@example.test", name="X", password_hash="h")
-    models = [{"id": "local/big", "kinds": ["chat"], "strictLocal": False, "creditCost": 0},
-              {"id": "strict-local/big", "kinds": ["chat"], "strictLocal": True, "creditCost": 0},
-              {"id": "strict-local/other", "kinds": ["chat"], "strictLocal": True,
-               "creditCost": 0}]
-    # Otherwise the first strict-local model judges.
-    assert sessions._gap_judge_model(user, models, models[0]) == "strict-local/big"
-    # The turn's own strict-local model comes first.
-    assert sessions._gap_judge_model(user, models, models[2]) == "strict-local/other"
+    # KloudLLM's chat models have OpenRouter twins: `hybrid` in an ordinary conversation, but
+    # the judge is called directly, so they judge inside
+    models = [{"id": "cloud/big", "kinds": ["chat"], "dataBoundary": "external",
+               "strictLocal": False, "creditCost": 1},
+              {"id": "local/big", "kinds": ["chat"], "dataBoundary": "hybrid",
+               "strictLocal": False, "creditCost": 0},
+              {"id": "local/other", "kinds": ["chat"], "dataBoundary": "hybrid",
+               "strictLocal": False, "creditCost": 0}]
+    # Otherwise the first local model judges.
+    assert sessions._gap_judge_model(user, models, models[0]) == "local/big"
+    # The turn's own local model comes first.
+    assert sessions._gap_judge_model(user, models, models[2]) == "local/other"
 
 
 # ── the agent form ─────────────────────────────────────────────────────

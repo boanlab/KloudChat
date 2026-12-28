@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from app.services import super_agent as sa
 
-DS = "strict-local/deepseek-v4-flash"
+DS = "local/deepseek-v4-flash"
 
 
 def test_low_is_a_level_of_its_own_on_a_self_hosted_deepseek() -> None:

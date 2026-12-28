@@ -135,7 +135,7 @@ class Normalize(Base):
             bundle.document.kept_steps = [
                 row for row in bundle.document.kept_steps if row.get("id") != "hotline_fix"
             ] + [{"category": "thinking", "id": "hotline_fix", "status": "done",
-                  "label": "위기 상담 번호를 공식 번호로 고침", "detail": ", ".join(lines)[:300]}]
+                  "label": "위기 상담 번호를 공식 번호로 수정", "detail": ", ".join(lines)[:300]}]
         bundle.document.answer = normalized
 
 
@@ -174,7 +174,7 @@ class TextFit(Base):
 
         req, doc = bundle.request, bundle.document
         yield {"type": "step", "category": "thinking", "id": "text_fit",
-               "label": "글자 수 재는 중", "status": "running"}
+               "label": "글자 수 확인 중", "status": "running"}
         try:
             fitted = await cover_letter.post_process(
                 doc.answer, request=req.text, material=bundle.material.given,
@@ -248,7 +248,7 @@ class UrgentLead(Base):
             return
         doc.answer = led
         step = {"category": "thinking", "id": "urgent_lead", "status": "done",
-                "label": "응급 안내를 답 맨 앞에 둠"}
+                "label": "응급 안내를 답변 맨 앞에 표시"}
         doc.kept_steps = [row for row in doc.kept_steps if row.get("id") != "urgent_lead"] + [
             step]
         yield {"type": "step", **step}
@@ -333,7 +333,7 @@ class GuideEcho(Base):
             return
         doc.answer = echoes.text
         step = {"category": "thinking", "id": "guide_echo", "status": "done",
-                "label": "스킬 예시·지시문을 답에서 뺌", "detail": echoes.note()[:300]}
+                "label": "답변에서 스킬 예시·지시문 제거", "detail": echoes.note()[:300]}
         doc.kept_steps = [row for row in doc.kept_steps if row.get("id") != "guide_echo"] + [step]
         yield {"type": "step", **step}
 
@@ -387,7 +387,7 @@ class Coverage(Base):
         bundle.document.answer = (bundle.document.answer.rstrip() + "\n\n"
                                   + coverage.note(left, len(items)))
         yield {"type": "step", "id": "coverage",
-               "label": f"자료 {len(items)}건 중 {len(left)}건 빠짐", "status": "done",
+               "label": f"자료 {len(items)}건 중 {len(left)}건 누락", "status": "done",
                "detail": ", ".join(item.shown for item in left)}
 
 

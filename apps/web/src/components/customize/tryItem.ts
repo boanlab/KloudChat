@@ -7,7 +7,7 @@ import { useT } from '@/lib/useT'
 import { useStore } from '@/store/useStore'
 import type { HubItem } from './hubItems'
 
-/** 「바로 쓰기」 (conversation with the item) and 「+」 (copy into 내 항목); failures via the shell notice. */
+/** 「지금 사용」 (conversation with the item) and 「+」 (copy into 내 항목); failures via the shell notice. */
 export function useItemActions(onChanged?: () => void) {
   const t = useT()
   const navigate = useNavigate()
@@ -49,10 +49,10 @@ export function useItemActions(onChanged?: () => void) {
         const copy = held.find((s) => s.originId === item.skill?.id) ?? held.find((s) => !before.has(s.id))
         if (!copy) return
         setToast({
-          text: t('바로 쓸 수 있게 내 스킬에 추가했습니다'),
+          text: t('바로 사용할 수 있도록 내 스킬에 추가했습니다'),
           action: before.has(copy.id)
             ? undefined
-            : { label: t('빼기'), run: () => void deleteSkill(copy.id) },
+            : { label: t('제거'), run: () => void deleteSkill(copy.id) },
         })
         onChanged?.()
         await chatWithSkill(copy.id)

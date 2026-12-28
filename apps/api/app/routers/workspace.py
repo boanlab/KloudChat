@@ -601,12 +601,8 @@ async def page_files(
     limit: int = paging.Limit,
     offset: int = paging.Offset,
 ):
-    """Paged `/files`: newest first unless `sort`/`dir`, ties by id; `box` excludes agents'
-    knowledge, `q` matches the name.
-
-    `total` counts the whole filter, `counts` each origin; the whole box also returns `working`
-    (「작업 문서」 documents matching the title).
-    """
+    """Paged `/files`, ties by id; `box` excludes agents' knowledge, `q` matches the name.
+    `total` counts the filter, `counts` each origin; the whole box adds `working` (작업 문서)."""
     copies = select(Agent.id).where(col(Agent.snapshot_of).is_not(None),
                                     Agent.owner_id == user.id)
     conds = [
@@ -685,6 +681,8 @@ async def upload_file(
     data = await upload_bytes(file)
     if project_id:
         await _own(db, Project, "user_id", user, project_id)
+    if session_id:
+        await _own(db, ChatSession, "user_id", user, session_id)
     stored = await store_bytes(db, user.id, file.filename or "file", file.content_type, data,
                                project_id=project_id, session_id=session_id)
     return FileOut.of(stored)
@@ -757,7 +755,7 @@ async def reindex_session_files(db: DbSession, user_id: str, session: ChatSessio
         if stored.index_collection and not await index_client.forget_document(
             collection=stored.index_collection, doc_id=stored.id
         ):
-            # old entry not removed: record kept pointing at it, no second copy
+            # stale entry kept: record stays pointing at it, no second copy
             log.warning(
                 "file %s stays in %s: index delete failed", stored.id, stored.index_collection
             )
@@ -896,8 +894,7 @@ _OFFICE_KINDS = (ArtifactKind.hwp, ArtifactKind.docx, ArtifactKind.pptx, Artifac
 
 @router.get("/files/{file_id}/documents", response_model=list[ArtifactOut])
 async def file_documents(file_id: str, user: CurrentUser, db: DbSession):
-    """The office documents (HWP, Word, PowerPoint) opened from this file, newest first:
-    the file box offers to reopen one rather than make another copy."""
+    """Office documents opened from this file, newest first (for 「다시 열기」)."""
     stored = await _own(db, StoredFile, "user_id", user, file_id)
     rows = (
         await db.exec(
@@ -980,10 +977,35 @@ async def delete_session_files(db: DbSession, session_ids: list[str]) -> int:
     rows = (await db.exec(select(StoredFile).where(
         col(StoredFile.session_id).in_(session_ids), col(StoredFile.project_id).is_(None),
         col(StoredFile.agent_id).is_(None)))).all()
+    elsewhere = await _attached_elsewhere(db, rows, session_ids)
+    gone = 0
     for stored in rows:
+        if other := elsewhere.get(stored.id):
+            # another conversation attached it too: the file is that one's now
+            stored.session_id = other
+            db.add(stored)
+            continue
         shelf = await shelf_of(db, stored) if stored.ocr_state else None
         await _drop_file(db, stored, shelf)
-    return len(rows)
+        gone += 1
+    return gone
+
+
+async def _attached_elsewhere(db: DbSession, files: list[StoredFile],
+                              leaving: list[str]) -> dict[str, str]:
+    """File id → a conversation outside `leaving` whose messages carry it."""
+    ids = {f.id for f in files}
+    if not ids:
+        return {}
+    rows = (await db.exec(
+        select(Message.session_id, Message.attachments)
+        .join(ChatSession, col(ChatSession.id) == col(Message.session_id))
+        .where(ChatSession.user_id == files[0].user_id,
+               col(Message.session_id).not_in(leaving),
+               col(Message.attachments).is_not(None)))).all()
+    return {str(item["id"]): session_id for session_id, attachments in rows
+            for item in attachments or []
+            if isinstance(item, dict) and item.get("id") in ids}
 
 
 # ══ artifacts ══
@@ -1003,9 +1025,7 @@ async def list_artifacts(
     before_at: datetime | None = None,
     before_id: str | None = None,
 ):
-    """Artifact cards, newest first, every kind (a picture for a slide, a project's results);
-    `q` matches title; `kind` may be a comma list. An old inline code block (`snippet`) is
-    never listed. The 아티팩트 page reads `GET /artifacts/gallery`."""
+    """Artifact cards, newest first; `q` matches title, `kind` one or a comma list."""
     # keyset pagination on (before_at, before_id)
     query = select(Artifact).where(Artifact.user_id == user.id, Artifact.section != "snippet")
     if kind:
@@ -1035,7 +1055,7 @@ async def list_artifacts(
 
 @router.get("/artifacts/counts")
 async def artifact_counts(user: CurrentUser, db: DbSession, q: str | None = None):
-    """Per-kind artifact counts, old inline code blocks aside."""
+    """Per-kind artifact counts, `snippet` excluded."""
     query = (
         select(Artifact.kind, func.count())
         .where(Artifact.user_id == user.id, Artifact.section != "snippet")
@@ -1048,8 +1068,7 @@ async def artifact_counts(user: CurrentUser, db: DbSession, q: str | None = None
     return {"counts": counts, "total": sum(counts.values())}
 
 
-#: what the file box's 「작업 문서」 tab lists: documents edited as a whole, in an editor or
-#: by chat — HWP, Word and PowerPoint files, web reports and web slides
+#: kinds listed in the file box's 「작업 문서」 tab
 WORKING_KINDS = (
     ArtifactKind.hwp, ArtifactKind.docx, ArtifactKind.pptx, ArtifactKind.xlsx, ArtifactKind.report,
     ArtifactKind.deck,
@@ -1159,14 +1178,8 @@ async def page_gallery(
     limit: int = paging.Limit,
     offset: int = paging.Offset,
 ):
-    """Paged 아티팩트 list: HTML pages, code files, charts and diagrams (`section`: one or comma
-    list).
-
-    Newest edit first unless `sort`/`dir`, ties by id; `q` matches the title. Reports and decks
-    belong to 작업 문서, media to 만든 파일. `counts` has each section over the search, ignoring the
-    section
-    filter.
-    """
+    """Paged 아티팩트 list (pages, code, charts, diagrams), ties by id; `counts` per section
+    over the search, ignoring the section filter."""
     conds = [Artifact.user_id == user.id, col(Artifact.section).in_(list(GALLERY))]
     if q and q.strip():
         conds.append(col(Artifact.title).ilike(f"%{_like(q.strip()[:80])}%", escape="\\"))
@@ -1206,12 +1219,8 @@ async def page_working_documents(
     limit: int = paging.Limit,
     offset: int = paging.Offset,
 ):
-    """Paged working documents, one row per document (versions counted, not listed).
-
-    Newest edit first unless `sort`/`dir`, ties by id; `kind` is one kind or a comma list, `q`
-    matches the title. `total` counts the filter, `counts` each kind over the search. A cursor is
-    valid only for its sort and direction.
-    """
+    """Paged working documents, one row per document, ties by id; a cursor is valid only for
+    its sort and direction."""
     conds = _working_conds(user.id, q)
     by_kind = dict((await db.exec(
         select(Artifact.kind, func.count()).where(*conds).group_by(col(Artifact.kind))
@@ -1272,6 +1281,10 @@ async def create_artifact(payload: ArtifactIn, user: CurrentUser, db: DbSession)
             detail=f"{payload.kind.value}_needs_its_file",
         )
     fields = payload.model_dump()
+    if fields.get("session_id"):
+        await _own(db, ChatSession, "user_id", user, fields["session_id"])
+    if fields.get("project_id"):
+        await _own(db, Project, "user_id", user, fields["project_id"])
     # reports are stored as Markdown only
     if payload.kind is ArtifactKind.report:
         fields["data"] = _clean_report_data(fields.get("data"))
@@ -1290,9 +1303,8 @@ async def get_artifact(artifact_id: str, user: CurrentUser, db: DbSession):
 def _clean_report_data(
     data: dict[str, Any] | None, previous: dict[str, Any] | None = None
 ) -> dict[str, Any] | None:
-    """Report data as stored: every section Markdown (HTML from an older client, a template
-    or an import is converted, its styling dropped). A section whose text changed from
-    `previous` loses its fact-check, whose verdicts point at the old sentences."""
+    """Report data with every section Markdown (HTML converted, styling dropped); a section
+    changed from `previous` loses its fact-check."""
     if not data or not isinstance(data.get("sections"), list):
         return data
     before = {
@@ -1337,6 +1349,27 @@ def _relint(kind: ArtifactKind, data: dict) -> dict:
 _STALE_ARTIFACT = (
     "이 아티팩트는 다른 곳에서 이미 수정되었습니다. 최신 내용을 받은 뒤 다시 저장하세요."
 )
+
+
+async def _current(db: DbSession, artifact: Artifact) -> None:
+    """The artifact as stored now, locked until the commit: an edit may have been saved while a
+    model ran."""
+    await db.refresh(artifact, with_for_update=True)
+
+
+def _with_note(artifact: Artifact, field: str, part_id: str, read: dict, note: Any) -> bool:
+    """Puts `factCheck` on one section or slide of the current body; False when the part was
+    changed or removed since `read`."""
+    data = dict(artifact.data or {})
+    parts = [dict(row) for row in (data.get(field) or [])]
+    now = next((row for row in parts if row.get("id") == part_id), None)
+    plain = {k: v for k, v in read.items() if k != "factCheck"}
+    if now is None or {k: v for k, v in now.items() if k != "factCheck"} != plain:
+        return False
+    now["factCheck"] = note
+    data[field] = parts
+    artifact.data = data
+    return True
 
 
 async def _next_version(db: DbSession, artifact: Artifact, expected: int, summary: str) -> None:
@@ -1414,13 +1447,10 @@ async def _edit_model(
     searches: bool = False,
     own_file: bool = False,
 ) -> dict:
-    """The model a document edit may use, inside the chat turn's data boundary.
-
-    Internal material, a strict-local conversation or personal data stay on
-    strict-local models, refused when there is none; the account's allowlist holds.
-    A web fact-check sends its claims to search engines, so it is refused inside.
-    `listing`: `list_models()`, whose admin defaults apply, or its bare model rows.
-    """
+    """Model for a document edit, inside the chat turn's data boundary: internal material,
+    strict-local conversations and personal data stay on strict-local models (refused when
+    none), account allowlist kept; web fact-check refused inside.
+    `listing`: `list_models()` or bare model rows."""
     from app.routers import sessions as chat
 
     catalogue = listing["models"] if isinstance(listing, dict) else listing
@@ -1440,9 +1470,6 @@ async def _edit_model(
         )
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="factcheck_needs_web")
     asked = (session.model or "") if session is not None and follow_session else ""
-    if boundary.strict and asked.startswith("local/"):
-        # the same model's strict-local entry, when the account may use it
-        asked = "strict-local/" + asked.split("/", 1)[1]
     model = chat._media_model(
         user, catalogue, kind=kind, boundary=boundary, asked=asked, defaults=defaults
     )
@@ -1498,9 +1525,8 @@ async def factcheck_slide(
     _, api_key = await litellm_service.credentials_for(user)
 
     verdicts, usage = await factcheck.check_slide(slide=target, model=model["id"], api_key=api_key)
-    target["factCheck"] = verdicts
-    data["slides"] = slides
-    artifact.data = data
+    await _current(db, artifact)
+    noted = _with_note(artifact, "slides", payload.slide_id, target, verdicts)
     artifact.updated_at = utcnow()
     db.add(artifact)
     # no version snapshot: annotation only
@@ -1516,6 +1542,8 @@ async def factcheck_slide(
         surface="slides",
     )
     await db.commit()
+    if not noted:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_STALE_ARTIFACT)
     await db.refresh(artifact)
     return ArtifactOut.of(artifact)
 
@@ -1533,6 +1561,7 @@ async def store_diagram(
         # embedded `data:` only; never fetched
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_embedded")
 
+    await _current(db, artifact)
     data = dict(artifact.data or {})
     sections = [dict(row) for row in (data.get("sections") or [])]
     target = next((row for row in sections if row.get("id") == payload.section_id), None)
@@ -1595,9 +1624,8 @@ async def factcheck_section(
         model=model["id"],
         api_key=api_key,
     )
-    target["factCheck"] = verdicts
-    data["sections"] = sections
-    artifact.data = data
+    await _current(db, artifact)
+    noted = _with_note(artifact, "sections", payload.section_id, target, verdicts)
     artifact.updated_at = utcnow()
     db.add(artifact)
     # no version snapshot: annotation only
@@ -1613,6 +1641,8 @@ async def factcheck_section(
         surface="report",
     )
     await db.commit()
+    if not noted:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_STALE_ARTIFACT)
     await db.refresh(artifact)
     return ArtifactOut.of(artifact)
 
@@ -1685,10 +1715,12 @@ async def critique_artifact(artifact_id: str, user: CurrentUser, db: DbSession, 
             status_code=status.HTTP_502_BAD_GATEWAY, detail="critique_failed"
         ) from exc
 
-    data = dict(artifact.data or {})
-    # no version snapshot: annotation only
-    data["critique"] = {**result, "model": model["id"], "at": utcnow().isoformat()}
-    artifact.data = data
+    await _current(db, artifact)
+    # no version snapshot: annotation only, and only on the text that was reviewed
+    noted = _reviewable(artifact)[0] == body
+    if noted:
+        artifact.data = {**(artifact.data or {}), "critique": {
+            **result, "model": model["id"], "at": utcnow().isoformat()}}
     artifact.updated_at = utcnow()
     db.add(artifact)
 
@@ -1703,6 +1735,8 @@ async def critique_artifact(artifact_id: str, user: CurrentUser, db: DbSession, 
         surface="slides" if artifact.kind == ArtifactKind.deck else "report",
     )
     await db.commit()
+    if not noted:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_STALE_ARTIFACT)
     await db.refresh(artifact)
     return ArtifactOut.of(artifact)
 
@@ -1798,7 +1832,9 @@ async def add_slide_image(artifact_id: str, payload: SlideImage, user: CurrentUs
         # hand-placed picture replaces deck's own figure
         target.pop("diagram", None)
 
-    await _next_version(db, artifact, artifact.version, f"{target.get('title') or ''} 에 그림 넣음")
+    await _next_version(
+        db, artifact, artifact.version, f"이미지 추가 · {target.get('title') or ''}"
+    )
     data["slides"] = slides
     artifact.data = data
     artifact.updated_at = utcnow()
@@ -1887,7 +1923,7 @@ async def add_block_image(artifact_id: str, payload: BlockImage, user: CurrentUs
     )
 
     await _next_version(
-        db, artifact, artifact.version, f"{blocks[payload.index].get('title')} 에 그림 넣음"
+        db, artifact, artifact.version, f"이미지 추가 · {blocks[payload.index].get('title')}"
     )
     # same sanitiser as model output
     blocks[payload.index]["html"] = design_templates.sanitise(
@@ -1926,13 +1962,13 @@ async def add_section_image(
     mime, blob = await _picture_bytes(db, user, payload.artifact_id)
     src = f"data:{mime};base64,{base64.b64encode(blob).decode('ascii')}"
     caption = payload.caption.strip()
-    # an older HTML section becomes Markdown first; alt text = exported caption
+    # HTML section → Markdown first; alt text = exported caption
     body = str(richtext.markdown_section(target).get("content") or "").rstrip()
     target["content"] = f"{body}\n\n![{caption}]({src})\n"
     target["format"] = "markdown"
 
     await _next_version(
-        db, artifact, artifact.version, f"{target.get('heading') or '절'} 에 그림 넣음"
+        db, artifact, artifact.version, f"이미지 추가 · {target.get('heading') or '절'}"
     )
     data["sections"] = sections
     artifact.data = data
@@ -2003,7 +2039,7 @@ async def rewrite_block(
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="rewrite_empty")
 
     await _next_version(
-        db, artifact, artifact.version, f"{blocks[payload.index].get('title')} 다시 씀"
+        db, artifact, artifact.version, f"다시 작성 · {blocks[payload.index].get('title')}"
     )
     # embedded pictures survive the rewrite
     blocks[payload.index]["html"] = fragment + design_templates.pictures_in(
@@ -2096,7 +2132,7 @@ async def rewrite_section(
     if not body.strip():
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="rewrite_empty")
 
-    await _next_version(db, artifact, artifact.version, f"{target.get('heading')} 다시 씀")
+    await _next_version(db, artifact, artifact.version, f"다시 작성 · {target.get('heading')}")
     target["content"] = pictures.drop_broken(hangul.tidy_spacing(hangul.read_back(body)[0]))
     # model output is Markdown
     target["format"] = "markdown"
@@ -2171,7 +2207,7 @@ async def rewrite_slide(
             status_code=status.HTTP_502_BAD_GATEWAY, detail="rewrite_failed"
         ) from exc
 
-    await _next_version(db, artifact, artifact.version, f"{target.get('title')} 다시 씀")
+    await _next_version(db, artifact, artifact.version, f"다시 작성 · {target.get('title')}")
     slides[slides.index(target)] = written
     data["slides"] = slides
     artifact.data = data
@@ -2247,8 +2283,8 @@ async def restore_artifact(
 
     source = office_doc.source_of(artifact.data)
     base = artifact.version if expected is None else expected
-    await _next_version(db, artifact, base, f"v{payload.version} 로 되돌리기 전")
-    # an HTML-era version comes back as Markdown
+    await _next_version(db, artifact, base, f"v{payload.version}로 되돌리기 전")
+    # HTML sections → Markdown
     artifact.data = (
         _clean_report_data(target.data) if artifact.kind is ArtifactKind.report else target.data
     )
@@ -2289,9 +2325,8 @@ class BlankTab(Wire):
 @router.post("/artifacts/{artifact_id}/discard-if-blank")
 async def discard_if_blank(artifact_id: str, user: CurrentUser, db: DbSession,
                            payload: BlankTab | None = None):
-    """The screen of a blank document was left: it goes, with its empty conversation, only if
-    nothing was done to it (`blank_docs.is_pristine`) and no other tab has it open. Another's or a
-    missing one answers the same as one that stays, so this tells nothing and repeats harmlessly."""
+    """Deletes an untouched blank document and its empty conversation unless another tab has it
+    open; same answer for another's or a missing one (no existence leak)."""
     artifact = await db.get(Artifact, artifact_id)
     if artifact is None or artifact.user_id != user.id:
         return {"discarded": False}
@@ -2301,8 +2336,7 @@ async def discard_if_blank(artifact_id: str, user: CurrentUser, db: DbSession,
 
 @router.post("/artifacts/{artifact_id}/open-ping", status_code=status.HTTP_204_NO_CONTENT)
 async def ping_blank(artifact_id: str, payload: BlankTab, user: CurrentUser, db: DbSession):
-    """A tab has this blank document open (every minute); it keeps another tab's leaving from
-    dropping it. Anything that is not a blank document of the caller's is ignored."""
+    """Per-minute open-tab heartbeat for a blank document; others ignored."""
     artifact = await db.get(Artifact, artifact_id)
     if artifact is not None and artifact.user_id == user.id and payload.tab:
         await blank_docs.ping(db, artifact, payload.tab)
@@ -2509,6 +2543,7 @@ async def create_skill(payload: SkillIn, user: CurrentUser, db: DbSession):
         ),
         **values,
     )
+    _check_skill_share(skill, {"visibility": skill.visibility})
     db.add(skill)
     await db.commit()
     await db.refresh(skill)
@@ -2909,7 +2944,7 @@ async def install_agent(agent_id: str, user: CurrentUser, db: DbSession):
     # missing-knowledge note in editable description
     description = origin.description
     if await _agent_has_knowledge(db, origin.owner_id, origin.id):
-        note = "지식 문서는 원본 소유자의 것이라 함께 오지 않습니다. 직접 올려 주세요."
+        note = "지식 문서는 원본 소유자의 것이므로 복사되지 않습니다. 필요한 문서를 직접 올리세요."
         description = f"{description} · {note}" if description else note
 
     # sealed: no prompt copied; original's read at run time
@@ -3045,6 +3080,15 @@ async def patch_agent(agent_id: str, payload: AgentIn, user: CurrentUser, db: Db
     return out
 
 
+async def _drop_agent_files(db: DbSession, user: User, agent_ids: list[str]) -> None:
+    """An agent's shelf goes with it: the file box shows no such file, so none could be removed
+    later. The index collection is dropped whole by the caller."""
+    for stored in (await db.exec(select(StoredFile).where(
+            StoredFile.user_id == user.id, col(StoredFile.agent_id).in_(agent_ids)))).all():
+        file_service.delete_blob(stored.storage_key)
+        await db.delete(stored)
+
+
 @router.delete("/agents/{agent_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_agent(agent_id: str, user: CurrentUser, db: DbSession,
                        request: Request = None):  # type: ignore[assignment]
@@ -3055,6 +3099,7 @@ async def delete_agent(agent_id: str, user: CurrentUser, db: DbSession,
     key = agent.index_key
     await user_pipelines.drop_processes(db, [agent.id])
     forms = {v for v in (agent.form_files or {}).values() if isinstance(v, str)}
+    await _drop_agent_files(db, user, [agent.id])
     await db.delete(agent)
     if forms:
         await db.flush()
@@ -3076,6 +3121,7 @@ async def delete_agents(payload: BulkDelete, user: CurrentUser, db: DbSession,
     keys = [row.index_key for row in rows if row.index_key]
     await user_pipelines.drop_processes(db, [row.id for row in rows])
     forms = {v for row in rows for v in (row.form_files or {}).values() if isinstance(v, str)}
+    await _drop_agent_files(db, user, [row.id for row in rows])
     for row in rows:
         await db.delete(row)
     if forms:
@@ -3299,9 +3345,8 @@ async def export_artifact(artifact_id: str, user: CurrentUser, db: DbSession, fo
 
 @router.post("/artifacts/{artifact_id}/as-file", response_model=ArtifactOut)
 async def web_document_as_file(artifact_id: str, user: CurrentUser, db: DbSession):
-    """A web report as a 한글 file, a web deck as a PowerPoint file, opened in their editors in its
-    place: a new document in the same conversation and project, which becomes the conversation's.
-    Asked again, the same file is answered (`convertedTo`); the web document is kept as it was."""
+    """Web report → 한글 file, web deck → PowerPoint file, as the conversation's new document;
+    idempotent via `convertedTo`, the web document kept."""
     artifact = await _own(db, Artifact, "user_id", user, artifact_id)
     if artifact.kind not in (ArtifactKind.report, ArtifactKind.deck):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_a_web_document")

@@ -52,7 +52,7 @@ MAX_IMAGE_STYLE = 200
 #: brand-agnostic craft rules; kinds = target surfaces
 CRAFT: dict[str, dict] = {
     "restraint": {
-        "label": "군더더기 덜기",
+        "label": "군더더기 줄이기",
         "kinds": (SessionKind.chat, SessionKind.report, SessionKind.slides),
         "text": (
             "- 이모지를 쓰지 않는다.\n"
@@ -61,7 +61,7 @@ CRAFT: dict[str, dict] = {
         ),
     },
     "typography": {
-        "label": "글의 결 맞추기",
+        "label": "강조·제목 형식 통일",
         "kinds": (SessionKind.report, SessionKind.slides),
         "text": (
             "- 강조는 한 가지 방법으로만 한다. 굵게·따옴표·밑줄을 겹쳐 쓰지 않는다.\n"

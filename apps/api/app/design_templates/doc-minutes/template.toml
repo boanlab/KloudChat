@@ -9,7 +9,7 @@ skills = []
 # Run by the server before and after writing (app/skills/README.md).
 check_skills = ["gap-check", "grounding-check"]
 name = "회의록"
-description = "결정·할 일·담당·기한을 남기는 회의록 · 촘촘한 회색 머리"
+description = "결정 사항·할 일·담당·기한을 정리하는 회의록 · 간결한 표 구성"
 category = "업무"
 fills = ["회의 이름", "일시와 참석자", "다룬 안건"]
 example_prompt = "회의록을 정리해 줘. 정해진 것과 아직 정해지지 않은 것을 나누고, 실행 항목에는 담당자와 기한을 적어 줘.\n\n회의와 참석자: "
@@ -20,7 +20,7 @@ layouts = ["cover", "section"]
 # the instructions the model follows stay Korean, because the surfaces
 # they belong to answer in Korean by default.
 name_en = "Meeting minutes"
-description_en = "Decisions, actions, owners, dates · compact"
+description_en = "Decisions, action items, owners, and due dates in a compact layout"
 category_en = "Work"
 fills_en = ["Meeting", "Date and attendees", "Agenda"]
 example_prompt_en = "Write these minutes up. Separate what was decided from what is still open, and give every action an owner and a due date.\n\nMeeting and attendees: "
@@ -36,7 +36,7 @@ block = '<section><h2>{title}</h2>{body}</section>'
 id = "meeting_date"
 label = "회의 일시"
 question = "회의를 언제 했나요? (연도 포함)"
-why = "자료에 회의 날짜가 없습니다. ‘다음 주 금요일’ 같은 기한을 날짜로 풀고 머리의 일시를 채우려면 필요합니다."
+why = "자료에 회의 날짜가 없습니다. ‘다음 주 금요일’ 같은 기한을 날짜로 계산하고 회의 일시를 입력하는 데 필요합니다."
 placeholder = "[회의 일자]"
 detector = { type = "builtin", name = "meeting_date" }
 
@@ -44,7 +44,7 @@ detector = { type = "builtin", name = "meeting_date" }
 id = "attendees"
 label = "참석자"
 question = "참석자는 누구였나요?"
-why = "자료에 참석자 목록이 없습니다. 회의록의 참석·불참 칸에 들어갑니다."
+why = "자료에 참석자 목록이 없습니다. 회의록의 참석·불참 항목에 사용됩니다."
 placeholder = "[참석자]"
 detector = { type = "builtin", name = "attendees" }
 

@@ -7,7 +7,7 @@ import { FileBoxFilter, FileLine } from './FileBoxList'
 import { useFileBox, type FileOrigin } from './fileBox'
 import { ListSkeleton } from '@/components/ui/Skeleton'
 
-/** 「파일함에서 고르기」: files already in the account attached again, nothing uploaded. */
+/** 「파일함에서 선택」: files already in the account attached again, nothing uploaded. */
 export function FileBoxPicker({
   open,
   onClose,
@@ -24,7 +24,7 @@ export function FileBoxPicker({
   const [origin, setOrigin] = useState<FileOrigin>('upload')
   const [query, setQuery] = useState('')
   const box = useFileBox(open, origin, query)
-  // kept whole: a search or another tab may no longer list them
+  // Kept whole: a search or another tab may no longer list them.
   const [picked, setPicked] = useState<Map<string, FileRow>>(new Map())
   const shown = box.rows
   const close = () => {
@@ -45,8 +45,8 @@ export function FileBoxPicker({
     <Modal
       open={open}
       onClose={close}
-      title={t('파일함에서 고르기')}
-      description={t('올렸거나 만든 파일을 이 메시지에 붙입니다.')}
+      title={t('파일함에서 선택')}
+      description={t('올렸거나 만든 파일을 이 메시지에 첨부합니다.')}
       width="max-w-2xl"
       footer={
         <>
@@ -59,7 +59,7 @@ export function FileBoxPicker({
               close()
             }}
           >
-            {chosen.length ? t('{n}개 붙이기').replace('{n}', String(chosen.length)) : t('붙이기')}
+            {chosen.length ? t.n('{n}개 첨부', chosen.length) : t('첨부')}
           </Button>
         </>
       }
@@ -71,7 +71,7 @@ export function FileBoxPicker({
           <ListSkeleton rows={5} />
         ) : shown.length === 0 ? (
           <p className="py-6 text-center text-base text-muted">
-            {query ? t('찾는 파일이 없습니다') : t('아직 파일이 없습니다')}
+            {query ? t('일치하는 파일이 없습니다') : t('아직 파일이 없습니다')}
           </p>
         ) : (
           shown.map((row) => {
@@ -86,7 +86,7 @@ export function FileBoxPicker({
                       type="checkbox"
                       checked={already || picked.has(row.id)}
                       disabled={already}
-                      aria-label={t('{name} 고르기').replace('{name}', row.name)}
+                      aria-label={t('{name} 선택').replace('{name}', row.name)}
                       className="size-4 cursor-pointer accent-[var(--color-accent)]"
                       onChange={() => toggle(row)}
                     />

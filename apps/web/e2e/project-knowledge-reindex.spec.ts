@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { shellRead } from './shell-mocks'
 
-/** Project 지식: an unindexed document shows 색인 안 됨; 색인하기 posts `POST /projects/{id}/knowledge/reindex`. */
+/** Project 지식: an unindexed document shows 색인되지 않음; 색인하기 posts `POST /projects/{id}/knowledge/reindex`. */
 
 test.use({ serviceWorkers: 'block' })
 
@@ -78,11 +78,11 @@ const row = (page: Page, id: string) => page.locator(`[data-knowledge="${id}"]`)
 
 test('색인하기 sends the unindexed documents and the marks clear', async ({ page }, info) => {
   const state = await fixture(page, info, 'ok')
-  await expect(row(page, 'f1')).toContainText('색인 안 됨')
-  await expect(row(page, 'f2')).not.toContainText('색인 안 됨')
+  await expect(row(page, 'f1')).toContainText('색인되지 않음')
+  await expect(row(page, 'f2')).not.toContainText('색인되지 않음')
   await page.getByRole('button', { name: '색인하기' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '1/1개 문서를 색인했습니다.' })).toBeVisible()
-  await expect(row(page, 'f1')).not.toContainText('색인 안 됨')
+  await expect(page.getByRole('status').filter({ hasText: '문서 1개 중 1개를 색인했습니다.' })).toBeVisible()
+  await expect(row(page, 'f1')).not.toContainText('색인되지 않음')
   // Nothing left to send: the button goes.
   await expect(page.getByRole('button', { name: '색인하기' })).toHaveCount(0)
   // Only what is missing, not everything again.
@@ -93,8 +93,8 @@ test('색인하기 sends the unindexed documents and the marks clear', async ({ 
 test('an unreachable index service says so, and the marks stay', async ({ page }, info) => {
   const state = await fixture(page, info, 'unavailable')
   await page.getByRole('button', { name: '색인하기' }).click()
-  await expect(page.getByRole('alert')).toContainText('검색 색인 서비스에 연결할 수 없습니다')
-  await expect(row(page, 'f1')).toContainText('색인 안 됨')
+  await expect(page.getByRole('alert')).toContainText('검색 색인 서비스에 연결하지 못했습니다')
+  await expect(row(page, 'f1')).toContainText('색인되지 않음')
   await expect(page.getByRole('button', { name: '색인하기' })).toBeEnabled()
   expect(state.unexpected).toEqual([])
 })

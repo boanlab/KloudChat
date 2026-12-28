@@ -68,7 +68,7 @@ export function Pager({
               size="sm"
               variant={p === page ? 'primary' : 'ghost'}
               aria-current={p === page ? 'page' : undefined}
-              aria-label={t('{n}쪽').replace('{n}', String(p))}
+              aria-label={t('{n}페이지').replace('{n}', String(p))}
               onClick={() => onPage(p)}
               className="min-w-8 tabular-nums"
             >

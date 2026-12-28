@@ -10,7 +10,7 @@ lucide-react · react-markdown.
 
 ```bash
 npm ci
-npm run dev        # Vite on :5173, proxying /api to API_BASE_URL
+npm run dev        # Vite, proxying /api to API_BASE_URL
 npm run lint       # oxlint
 npm run test:unit  # vitest, beside the sources
 npm run test:config  # the Vite config; every e2e spec in one CI surface or live
@@ -34,9 +34,9 @@ src/
 ├── components/
 │   ├── artifacts/      ArtifactPanel (branching by kind), ribbon, lint and fact-check results, version history, gallery
 │   ├── chat/           Composer, MessageItem, StepTimeline, ModelPicker, Markdown
-│   ├── report/         ReportPanel (TOC, section streaming, sources, export), DocumentEditor, block renderers
-│   ├── slides/         DeckPanel (renderer, thumbnail grid, per-slide editing), slide patterns, type scale
-│   ├── hwp/ · docx/ · pptx/ · office/   HWP, Word and PowerPoint editors, and the shared office-document state
+│   ├── hwp/ · docx/ · pptx/ · office/   HWP, Word and PowerPoint editors (reports and decks), and the shared office-document state
+│   ├── report/ · slides/   Web report and web slide panels (documents opened from the file box), mind map
+│   ├── sheet/          Sheet surface
 │   ├── chart/          Chart, underlying-data tab, PNG/SVG/CSV
 │   ├── media/          Generation card (progress → result), image versions and edit
 │   ├── files/          File box: list, picker, preview, delete choice
@@ -51,7 +51,7 @@ src/
 │   └── ui/index.tsx    Button, Modal, Dropdown, Badge, …
 ├── lib/
 │   ├── api.ts          the single backend seam
-│   ├── kinds.ts        single source of truth for the five surfaces
+│   ├── kinds.ts        single source of truth for the six surfaces
 │   ├── i18n.ts         dictionary keyed on the Korean source string
 │   ├── useT.ts         hook translating into the current language
 │   ├── shortcuts.ts    keyboard shortcuts and their help list
@@ -77,7 +77,7 @@ keyed on the Korean source string. A new string needs an English entry;
 without one it renders as the Korean original, which is the intended fallback.
 
 **`lib/kinds.ts` decides what a surface is.** Icon, label, route, default
-model, whether an artifact panel opens — all of it. Adding a sixth surface
+model, whether an artifact panel opens — all of it. A new surface
 starts there and at `SessionKind` in `types.ts`.
 
 **Media elements fetch with `?t=<token>`.** `<img>`, `<audio>` and `<video>`
@@ -130,9 +130,8 @@ npx playwright test --project=desktop e2e/chat.spec.ts
 ```
 
 It pins `workers: 1`; do not override it. Every spec signs in as the same account
-and several pick "the most recent X". Some specs spend real credits (roughly
-4,400 for an image, 1,000 for audio; a video spec stops at the quote, since a clip costs about 12,000); exclude them with
-`--grep-invert` while iterating.
+and several pick "the most recent X". The image, audio and video specs spend
+real credits; exclude them with `--grep-invert` while iterating.
 
 `tests/vite-config.test.mjs` (`npm run test:config`) checks that the Vite config
 resolves source aliases in workspace paths with spaces and non-ASCII characters; the

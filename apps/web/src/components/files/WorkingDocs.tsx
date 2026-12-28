@@ -28,7 +28,7 @@ const KIND_LABEL: Record<WorkingKind, string> = {
 const SORT_FIELDS: SortField<WorkingSort>[] = [
   { id: 'title', label: '제목', first: 'asc' },
   { id: 'kind', label: '형식', first: 'asc' },
-  { id: 'version', label: '판 수', first: 'desc' },
+  { id: 'version', label: '버전 수', first: 'desc' },
   { id: 'updated', label: '마지막 수정', first: 'desc' },
 ]
 
@@ -54,7 +54,6 @@ function useOpenInEditor() {
       return
     }
     if (row.kind === 'report' || row.kind === 'deck') {
-      // its panel, over the file box
       navigate(`/files?tab=working&doc=${row.id}`)
       return
     }
@@ -78,7 +77,6 @@ function DocPlace({ row }: { row: WorkingDocRow }) {
         </Link>
       )}
       {row.sessionId ? (
-        // a conversation named like its document says nothing more; the chat icon opens it
         (row.sessionTitle || '') !== row.title && (
         <Link to={`/s/${row.sessionId}`} className="inline-block max-w-full truncate align-middle leading-6 hover:text-fg hover:underline">
           {row.sessionTitle || t('제목 없는 대화')}
@@ -123,7 +121,7 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
     }
   }
 
-  // the store's copy (an open panel, the artifacts page) follows what changed here
+  // Keeps the store's copy in step.
   const forget = (ids: string[]) =>
     useStore.setState((s) => ({ artifacts: s.artifacts.filter((a) => !ids.includes(a.id)) }))
 
@@ -201,11 +199,11 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
         ) : docs.failed ? null : shown.length === 0 ? (
           <EmptyState
             icon={<FileStack size={18} />}
-            title={query.trim() || kind ? t('찾는 문서가 없습니다') : t('작업 문서가 없습니다')}
+            title={query.trim() || kind ? t('일치하는 문서가 없습니다') : t('작업 문서가 없습니다')}
             description={
               query.trim() || kind
-                ? t('제목의 다른 부분이나 다른 형식으로 찾아보세요.')
-                : t('보고서와 슬라이드가 형식에 상관없이 모입니다.')
+                ? t('제목의 다른 단어나 다른 형식으로 검색하세요.')
+                : t('형식에 관계없이 모든 보고서와 슬라이드가 표시됩니다.')
             }
           />
         ) : (
@@ -288,8 +286,8 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label={t('{name} 대화로 가기').replace('{name}', row.title)}
-                        title={t('대화로 가기')}
+                        aria-label={t('{name} 대화로 이동').replace('{name}', row.title)}
+                        title={t('대화로 이동')}
                         onClick={() => navigate(`/s/${row.sessionId}`)}
                       >
                         <MessageSquare size={14} />
@@ -307,8 +305,6 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                       <Download size={14} />
                     </Button>
                     {(row.kind === 'report' || row.kind === 'deck') ? (
-                      // 이걸로 새로 시작 · 새 대화에 첨부, as beside a chat; they read the id, kind
-                      // and title only
                       <Dropdown
                         align="right"
                         trigger={() => (
@@ -320,7 +316,7 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                         <ReuseItems artifact={row as unknown as Artifact} />
                       </Dropdown>
                     ) : (
-                      // keeps the icon columns lined up with the rows that have the menu
+                      // Placeholder keeping icon columns aligned.
                       <span className="size-8 shrink-0" aria-hidden />
                     )}
                     <Button
@@ -339,7 +335,7 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                       variant="ghost"
                       size="icon"
                       aria-label={t('{name} 삭제').replace('{name}', row.title)}
-                      title={t('이 문서를 삭제합니다')}
+                      title={t('이 문서를 삭제할까요?')}
                       onClick={() => setConfirming(row)}
                     >
                       <Trash2 size={14} />

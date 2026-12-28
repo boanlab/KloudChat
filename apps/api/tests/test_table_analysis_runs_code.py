@@ -20,7 +20,7 @@ _ASK = "월별 이용 통계야. 학기 중이랑 방학의 평균을 비교하�
 async def _turn(monkeypatch, *, question=_ASK, files=("library.csv",), run_code=True):
     user = User(email="table@example.test", name="Learner", password_hash="hash")
     model = {
-        **_external_model("strict-local/synthetic"),
+        **_external_model("local/synthetic"),
         "supportsTools": True,
         "contextWindow": 64_000,
         "dataBoundary": "self_hosted",

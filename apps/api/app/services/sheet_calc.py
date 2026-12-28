@@ -1,13 +1,8 @@
-"""Calculates the formulas of an `.xlsx` in process, to keep each formula cell's cached value true.
+"""In-process formula calculation of an `.xlsx`, so readers without an engine (shared page,
+`xlsx_read`, previewers) see true cached values.
 
-A workbook the agent writes or edits has no cached values (or stale ones, once an input cell
-changed), and everything that reads the file without a calculation engine (the shared page, the
-agent's own `xlsx_read`, a previewer) shows what is cached. The editor's grid and Excel recalculate
-on their own; this is for the rest.
-
-Only what is exact is calculated: arithmetic, comparisons, `&`, cell and range references (also on
-other sheets) and the common functions below. A formula that uses anything else keeps the value it
-had, and nothing is guessed.
+Only exact results: arithmetic, comparisons, `&`, references (also across sheets) and the
+functions below. A formula using anything else keeps its cached value; nothing is guessed.
 """
 
 from __future__ import annotations

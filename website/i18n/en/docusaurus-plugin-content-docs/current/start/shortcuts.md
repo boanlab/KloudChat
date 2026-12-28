@@ -4,22 +4,22 @@ title: Keyboard shortcuts
 
 # Keyboard shortcuts
 
-Press `Ctrl+/` anywhere on the screen to see the full list. On macOS, use `⌘` instead of `Ctrl` and `⌥` instead of `Alt`. Shortcuts are not available on the mobile screen.
+Press `Ctrl+/` anywhere to see the full list. On macOS, use `⌘` instead of `Ctrl` and `⌥` instead of `Alt`. Shortcuts aren't available on mobile.
 
 ![Shortcut list](/img/guide/shortcuts.png)
 
-## Global shortcuts
+## General shortcuts {#global-shortcuts}
 
 | Action | Shortcut |
 |---|---|
 | Open a new conversation | `Alt+Shift+N` |
-| Move to the composer | `/` (outside a text field) |
+| Go to the composer | `/` (outside a text field) |
 | Search conversations and artifacts | `Ctrl+K` |
 | Collapse or expand the sidebar | `Ctrl+Shift+S` |
 | Copy the last answer | `Alt+Shift+C` |
 | Copy the last code block | `Ctrl+Shift+;` |
 | Open personalization settings | `Alt+Shift+P` |
-| Start or stop dictation | `Ctrl+Shift+M` |
+| Start or stop voice input | `Ctrl+Shift+M` |
 | Delete the conversation | `Ctrl+Shift+⌫` |
 | Show the shortcut list | `Ctrl+/` |
 
@@ -29,7 +29,7 @@ Press `Ctrl+/` anywhere on the screen to see the full list. On macOS, use `⌘` 
 |---|---|
 | Send | `Enter` |
 | New line | `Shift+Enter` |
-| Dictate | In an empty composer, hold `Space` while you speak. Release it to type the words into the box (with **Hold Space to dictate** on in Preferences) |
+| Voice input | Hold `Space` in an empty composer while you speak, then release it to enter the text (when **Dictate with the Space bar** is on in Preferences) |
 
 ## Presentation mode (HTML slides)
 

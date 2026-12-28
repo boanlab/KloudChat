@@ -358,7 +358,7 @@ def schedules(request: str) -> list[Schedule]:
 
 def gantt_rows(s: Schedule) -> list[list[str]]:
     """The schedule as a slide table in time order: each run, what the process has left or,
-    when it finishes, its waiting time worked out, then the average (Claude's RR table)."""
+    when it finishes, its waiting time worked out, then the average."""
     left = {p.name: p.burst for p in s.procs}
     by_name = {p.name: p for p in s.procs}
     rows = [["구간", "실행", "남은 시간 · 대기"]]

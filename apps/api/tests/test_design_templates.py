@@ -772,20 +772,6 @@ def test_a_cover_that_came_back_empty_is_still_a_cover():
 # ── the project's own formats ──────────────────────────────────────────
 
 
-class _Rows:
-    """A db double serving `get` only."""
-
-    def __init__(self, rows: dict):
-        self.rows = rows
-
-    async def get(self, _model, row_id):
-        return self.rows.get(row_id)
-
-
-def _project(**kwargs) -> Project:
-    return Project(id="p1", user_id="u1", name="공문 프로젝트", **kwargs)
-
-
 def test_a_project_starts_with_no_format_of_its_own():
     """`render_templates` defaults to None."""
     assert Project(user_id="u1", name="p").render_templates is None

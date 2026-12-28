@@ -1,5 +1,6 @@
-"""Report HTML to Markdown: template-drawn blocks, imported documents and sections
-stored as `format: "html"` before reports became Markdown-only; input already `sanitise`d."""
+"""Report HTML (template blocks, imported documents, `format: "html"` sections) to Markdown.
+
+Input already `sanitise`d."""
 
 from __future__ import annotations
 
@@ -523,14 +524,14 @@ def as_markdown(section: dict) -> str:
 
 
 def normalise(sections: list[dict]) -> list[dict]:
-    """Sections as Markdown, whatever an older copy stored."""
+    """Sections as Markdown, whatever format each stored."""
     return [
         {**section, "content": as_markdown(section), "format": "markdown"} for section in sections
     ]
 
 
 def markdown_section(section: dict) -> dict:
-    """A report section as stored: HTML (an older save, a template block, an import) becomes
+    """A report section as stored: HTML (a template block, an import) becomes
     Markdown through `sanitise` and `to_markdown`; styling has no Markdown and is dropped."""
     if section.get("format") != "html":
         return section

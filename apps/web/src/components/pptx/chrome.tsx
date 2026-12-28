@@ -7,10 +7,7 @@ import {
 import { useT } from '@/lib/useT'
 import './slides.css'
 
-/**
- * Chrome of `SlidesEditor`: toolbar, thumbnail rail, notes pane.
- * Kept light so the web slides do not load the PowerPoint editor chunk.
- */
+/** Toolbar, thumbnail rail and notes of `SlidesEditor`; kept free of the PowerPoint editor chunk. */
 
 /** Keeps toolbar clicks from taking the text editor's selection. */
 export const keep = (event: ReactMouseEvent) => event.preventDefault()
@@ -103,7 +100,7 @@ export const Sep = () => <span className="kc-sep" aria-hidden="true" />
 
 // ── thumbnail rail ──
 
-export interface RailProps {
+interface RailProps {
   count: number
   active: number
   /** A stable key per slide. */
@@ -241,7 +238,7 @@ export function SlideRail({
           </button>
           <button type="button" role="menuitem" className="kc-item" disabled={menu.i === count - 1}
             onClick={close(() => onMove(menu.i, menu.i + 1))}>
-            <ArrowDown size={14} />{t('아래로 이동')}
+            <ArrowDown size={14} />{t('아래로 옮기기')}
           </button>
           <button type="button" role="menuitem" className="kc-item danger" disabled={count < 2}
             onClick={close(() => onDelete(menu.i))}>

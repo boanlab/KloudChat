@@ -3,7 +3,7 @@ import { E2E_ADMIN, openAndSeedReport } from './helpers'
 
 async function enterPageEditor(page: import('@playwright/test').Page) {
   const home = page.locator('[data-panel="artifact"] header, [role="dialog"] header').first()
-  await home.getByRole('button', { name: '페이지뷰' }).click()
+  await home.getByRole('button', { name: '페이지 보기' }).click()
   // A toggle, not a destination button: only press it if editing is actually off.
   const edit = home.getByRole('button', { name: '편집', exact: true })
   if ((await edit.getAttribute('data-variant')) !== 'primary') await edit.click()
@@ -43,7 +43,7 @@ test('커서 위치의 쪽 나누기를 표시·삭제·복원하고 저장한�
   const editor = page.locator('.ProseMirror').first()
   await editor.click()
   await page.keyboard.press('Control+End')
-  await page.getByRole('button', { name: '쪽 나누기' }).click()
+  await page.getByRole('button', { name: '페이지 나누기' }).click()
   const pageBreak = editor.locator('[data-page-break="true"]')
   await expect(pageBreak).toHaveCount(1)
   // Tiptap groups transactions within 500ms into one undo unit.
@@ -125,7 +125,7 @@ test('선택한 보고서 서식을 저장하고 DOCX·PDF·HWPX로 내보낸다
   await paragraph.selectText()
   await page.getByLabel('글자색 빠른 선택').selectOption('#cc0000')
   await page.getByRole('button', { name: '가운데 맞춤' }).click()
-  await page.getByLabel('줄간격').selectOption('1.5')
+  await page.getByLabel('줄 간격').selectOption('1.5')
   await saveReport(page)
 
   const result = await page.evaluate(
@@ -155,7 +155,7 @@ test('선택 문장에 검토 메모를 달고 해결·다시 열기 상태를 �
   await enterPageEditor(page)
   const paragraph = page.locator('.ProseMirror').first().locator('p').first()
   await paragraph.selectText()
-  await page.getByRole('button', { name: '선택한 문장에 메모' }).click()
+  await page.getByRole('button', { name: '선택한 문장에 메모 추가' }).click()
   const comments = page.getByRole('complementary', { name: '검토 메모' })
   await expect(comments).toBeVisible()
   await page.getByLabel('메모 내용').fill('수치의 출처를 다시 확인하세요.')
@@ -168,7 +168,7 @@ test('선택 문장에 검토 메모를 달고 해결·다시 열기 상태를 �
   await enterPageEditor(page)
   await page.getByRole('button', { name: '검토 메모' }).click()
   await expect(page.getByRole('complementary', { name: '검토 메모' })).toContainText('수치의 출처를 다시 확인하세요.')
-  await page.getByRole('button', { name: '해결로 표시' }).click()
+  await page.getByRole('button', { name: '해결됨으로 표시' }).click()
   await expect(page.getByRole('button', { name: '검토 메모' })).toContainText('검토 0')
   await page.getByRole('button', { name: '다시 열기' }).click()
   await expect(page.getByRole('button', { name: '검토 메모' })).toContainText('검토 1')
@@ -222,18 +222,18 @@ test('보고서에서 인용·표·절 구조를 직접 고치고 다시 열 수
   const editor = page.locator('.ProseMirror').first()
   await editor.click()
 
-  await page.getByLabel('출처 인용 넣기').selectOption('1')
+  await page.getByLabel('출처 인용 삽입').selectOption('1')
   await expect(editor).toContainText('[1]')
 
-  await page.getByRole('button', { name: '표 넣기' }).click()
+  await page.getByRole('button', { name: '표 삽입' }).click()
   await expect(editor.locator('table')).toHaveCount(1)
   await expect(editor.locator('tr')).toHaveCount(3)
   await page.getByRole('button', { name: '현재 행 삭제' }).click()
   await expect(editor.locator('tr')).toHaveCount(2)
   await expect(page.getByRole('button', { name: '현재 열 삭제' })).toBeVisible()
   await expect(page.getByRole('button', { name: '선택한 셀 병합' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '셀 나누기' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '첫 행을 머리글로 전환' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '셀 분할' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '첫 행을 머리글로 설정' })).toBeVisible()
 
   await saveReport(page)
   await page.reload()
@@ -241,7 +241,7 @@ test('보고서에서 인용·표·절 구조를 직접 고치고 다시 열 수
   await expect(page.locator('.ProseMirror').first()).toContainText('[1]')
   await expect(page.locator('.ProseMirror').first().locator('tr')).toHaveCount(2)
 
-  await page.locator('[data-panel="artifact"] header, [role="dialog"] header').first().getByRole('button', { name: '웹뷰' }).click()
+  await page.locator('[data-panel="artifact"] header, [role="dialog"] header').first().getByRole('button', { name: '웹 보기' }).click()
   const sectionMenu = page.getByRole('button', { name: /절 편집/ }).first()
   await sectionMenu.click()
   await page.getByRole('menuitem', { name: '이 절 복제' }).click()

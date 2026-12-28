@@ -95,7 +95,7 @@ _SURFACE_OF_REASON = {
     "deck": "slides",
     "image": "image",
     "audio": "av",
-    "video": "av",
+    "video": "av",  # clips made before; no longer offered
 }
 
 
@@ -166,7 +166,15 @@ def _apply_credit_deltas(session: Session, _context, _instances) -> None:
             update(User)
             .where(User.id == user_id)  # type: ignore[arg-type]
             .values(credits_used=User.credits_used + credits)
+            # `settle` already moved the loaded row
+            .execution_options(synchronize_session=False)
         )
+
+
+@event.listens_for(Session, "after_rollback")
+def _drop_credit_deltas(session: Session) -> None:
+    """A rolled-back charge takes its queued increment along, as it does its ledger row."""
+    session.info.pop(_DELTAS, None)
 
 
 #: web search ledger reason: zero credits, `units` searches

@@ -309,7 +309,7 @@ def five_forces(args: dict, ck: Checker) -> str:
     for key, value in (args.get("forces") or {}).items():
         name = _canon(key, FORCES, FORCE_ALIASES)
         if name is None:
-            ck.add("unknown_factor", key, "5 Forces 의 힘이 아닙니다")
+            ck.add("unknown_factor", key, "5 Forces 요인이 아닙니다")
             continue
         given[name] = value if isinstance(value, dict) else {"items": value}
     summary = ["| 힘 | 강도 | 핵심 근거 | 출처·날짜 |", "|---|---|---|---|"]
@@ -463,7 +463,7 @@ def run(args: dict) -> dict:
     }.get(key, key)
     ck = Checker(args)
     if key not in RENDER:
-        ck.add("unknown_framework", key, "framework 는 pestel·five_forces·segments 중 하나입니다")
+        ck.add("unknown_framework", key, "framework는 pestel·five_forces·segments 중 하나입니다")
         return {
             "ok": False,
             "findings": ck.findings,
@@ -492,7 +492,7 @@ def main(argv: list[str]) -> int:
         options = json.loads(argv[1]) if len(argv) > 1 else {}
         result = run(options if isinstance(options, dict) else {})
     except json.JSONDecodeError as exc:
-        print(json.dumps({"ok": False, "error": f"인자 JSON 오류: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     if result.get("markdown"):
         print(result["markdown"])

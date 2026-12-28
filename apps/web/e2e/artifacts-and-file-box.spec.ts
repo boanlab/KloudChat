@@ -107,12 +107,12 @@ test('the 아티팩트 page lists pages, code files, charts and diagrams, by tab
   await expect.poll(() => asked.at(-1)?.get('section')).toBe('chart')
   await expect(rows).toHaveCount(1)
   await page.getByLabel('아티팩트 검색').fill('없는 제목')
-  await expect(page.getByText('찾는 아티팩트가 없습니다')).toBeVisible()
+  await expect(page.getByText('일치하는 아티팩트가 없습니다')).toBeVisible()
 
   // 원래 대화로: the conversation, its artifact open beside it
   await page.getByLabel('아티팩트 검색').fill('')
   await page.getByRole('tab', { name: /^HTML/ }).click()
-  await page.getByRole('button', { name: '출석 체크 페이지 원래 대화로' }).click()
+  await page.getByRole('button', { name: '출석 체크 페이지: 원래 대화 열기' }).click()
   await expect(page).toHaveURL(new RegExp(`/s/${chatId}`))
   expect(unexpected).toEqual([])
 })

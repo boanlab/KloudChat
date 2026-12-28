@@ -121,7 +121,7 @@ async def test_a_revision_of_another_slide_goes_on_top_of_the_hand_save(maker, m
     slides = artifact.data["slides"]
     assert slides[1]["bullets"] == ["손으로 고친 줄"]
     assert slides[2]["bullets"] == ["에이전트가 고친 줄"]
-    assert "v2" in reply.content and "합쳐" in reply.content
+    assert "v2" in reply.content and "병합해" in reply.content
     assert any(e.get("type") == "artifact" and e["artifactId"] == artifact_id for e in events)
 
 
@@ -141,7 +141,7 @@ async def test_a_revision_of_the_same_slide_is_kept_apart_as_a_draft(maker, monk
     [draft] = drafts
     assert draft.title == "3분기 실적 보고 (수정안)"
     assert draft.data["slides"][2]["bullets"] == ["에이전트가 고친 줄"]
-    assert "덮어쓰지 않았습니다" in reply.content and "(수정안)" in reply.content
+    assert "덮어쓰지 않고" in reply.content and "(수정안)" in reply.content
     assert any(e.get("type") == "artifact" and e["artifactId"] == draft.id for e in events)
 
 

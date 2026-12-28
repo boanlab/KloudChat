@@ -24,7 +24,7 @@ interface Option {
   tech?: string
 }
 
-/** 「기본값 따르기」 / 「직접 고르기」 as pressed-button pair. */
+/** 「기본값 사용」 / 「사용자 지정」 as pressed-button pair. */
 function ModeSwitch({
   inherit,
   labels,
@@ -204,7 +204,7 @@ function ChosenChips({ options, chosen, onRemove }: { options: Option[]; chosen:
             {title}
             <button
               type="button"
-              aria-label={t('{name} 빼기').replace('{name}', title)}
+              aria-label={t('{name} 제거').replace('{name}', title)}
               onClick={() => onRemove(id)}
               className="grid size-5 place-items-center rounded-full hover:bg-accent/15"
             >
@@ -272,20 +272,20 @@ export function ToolPicker({
       {inheritable && (
         <ModeSwitch
           inherit={value === null}
-          labels={[t('기본값 따르기'), t('직접 고르기')]}
+          labels={[t('기본값 사용'), t('직접 설정')]}
           onInherit={() => onChange(null)}
           onPick={() => onChange(value ?? [])}
         />
       )}
       {inheritable && value === null && (
-        <p className="text-sm text-faint">{t('이 대화에서 쓸 수 있는 도구를 그대로 씁니다.')}</p>
+        <p className="text-sm text-faint">{t('이 대화에서 사용할 수 있는 도구를 그대로 사용합니다.')}</p>
       )}
       {picking && (
         <>
           <ChosenChips options={options} chosen={chosen} onRemove={toggle} />
-          {inheritable && chosen.length === 0 && <p className="text-sm text-faint">{t('도구를 쓰지 않습니다.')}</p>}
+          {inheritable && chosen.length === 0 && <p className="text-sm text-faint">{t('도구를 사용하지 않습니다.')}</p>}
           <PickerPanel
-            label={t('도구 고르기')}
+            label={t('도구 선택')}
             options={options}
             chosen={chosen}
             onToggle={toggle}
@@ -317,7 +317,7 @@ export function OffSurfaceNote({ ids, skills, surfaces }: { ids: string[]; skill
     <ul role="status" data-testid="skill-surface-warning" className="space-y-1 rounded-control border border-warn/30 bg-warn/10 px-3 py-2 text-sm text-warn">
       {off.map((s) => (
         <li key={s.id}>
-          {t('「{name}」 스킬은 {skill} 화면 전용이라 이 에이전트({agent})에서는 쓰이지 않습니다. 고급 › 사용할 화면에 {skill} 화면을 더하거나 스킬을 빼세요.')
+          {t('「{name}」 스킬은 {skill} 화면 전용이므로 이 에이전트({agent})에서는 사용되지 않습니다. 고급 › 사용할 화면에서 {skill} 화면을 추가하거나 스킬을 제거하세요.')
             .replace('{name}', s.name)
             .replaceAll('{skill}', words(s.kinds))
             .replace('{agent}', words(surfaces))}
@@ -327,8 +327,7 @@ export function OffSurfaceNote({ ids, skills, surfaces }: { ids: string[]; skill
   )
 }
 
-/** Kept-on skills that run on one of the agent's screens but not the one it opens on: said
- * there, since a new conversation would start where they do nothing. */
+/** Kept-on skills idle on the agent's opening screen. */
 export function StartSurfaceNote({
   ids,
   skills,
@@ -363,7 +362,7 @@ export function StartSurfaceNote({
                 .replace('{name}', s.name)
                 .replace('{skill}', words(s.kinds))
                 .replace('{start}', t(kindMeta[start].label))
-            : t('「{name}」 스킬은 {skill} 화면에서만 작동해, {start} 화면에서 시작하는 새 대화에서는 쓰이지 않습니다. 고급 › 처음 여는 화면을 {skill}{로} 바꾸세요.')
+            : t('「{name}」 스킬은 {skill} 화면에서만 작동하므로, {start} 화면에서 시작하는 새 대화에서는 사용되지 않습니다. 고급 › 처음 여는 화면을 {skill}{로} 변경하세요.')
                 .replace('{name}', s.name)
                 .replaceAll('{skill}', words(s.kinds))
                 .replace('{로}', directionParticle(words(s.kinds)))
@@ -375,8 +374,8 @@ export function StartSurfaceNote({
 }
 
 /** Kept-on skills per agent, and their estimated tokens together (`workspace_context.py`). */
-export const AGENT_SKILL_MAX = 6
-export const AGENT_SKILL_TOKENS = 8000
+const AGENT_SKILL_MAX = 6
+const AGENT_SKILL_TOKENS = 8000
 
 /** Nothing to add: where skills come from. */
 function NoSkills() {
@@ -577,7 +576,7 @@ function AddSkillPanel({
 }
 
 /** The agent's skills, each 「항상 적용」 (`activeSkillIds`, every turn) or 「필요할 때」 (offered to
- * the model through use_skill). 「직접 고르기」 makes the list the agent's allowlist (`skillIds`). */
+ * the model through use_skill). 「사용자 지정」 makes the list the agent's allowlist (`skillIds`). */
 export function AgentSkillList({
   skillIds,
   activeSkillIds,
@@ -595,7 +594,7 @@ export function AgentSkillList({
   onInstall: (storeId: string) => Promise<string | null>
 }) {
   const t = useT()
-  // 「필요할 때」 rows under 「기본값 따르기」: shown while editing, every skill is offered anyway.
+  // 「필요할 때」 rows under 「기본값 사용」: shown while editing, every skill is offered anyway.
   const [loose, setLoose] = useState<string[]>([])
   const inherit = skillIds === null
   const ids = [...new Set([...activeSkillIds, ...(skillIds ?? []), ...(inherit ? loose : [])])]
@@ -603,9 +602,9 @@ export function AgentSkillList({
   const pinnedTokens = activeSkillIds.reduce((sum, id) => sum + tokensOf(id), 0)
   const pinWhy = (id: string) =>
     activeSkillIds.length >= AGENT_SKILL_MAX
-      ? t.n('항상 적용은 {n}개까지입니다.', AGENT_SKILL_MAX)
+      ? t.n('「항상 적용」은 최대 {n}개까지 설정할 수 있습니다.', AGENT_SKILL_MAX)
       : activeSkillIds.length > 0 && pinnedTokens + tokensOf(id) > AGENT_SKILL_TOKENS
-        ? t.n('항상 적용 스킬은 합계 약 {n} 토큰까지입니다.', AGENT_SKILL_TOKENS)
+        ? t.n('항상 적용할 스킬은 합계 약 {n} 토큰까지 추가할 수 있습니다.', AGENT_SKILL_TOKENS)
         : ''
   const listWith = (id: string) => (skillIds === null || skillIds.includes(id) ? skillIds : [...skillIds, id])
   const pin = (id: string) => {
@@ -623,7 +622,7 @@ export function AgentSkillList({
       activeSkillIds: activeSkillIds.filter((x) => x !== id),
     })
   }
-  // Under 「기본값 따르기」 an added skill is one to keep on (all are offered when needed already).
+  // Under 「기본값 사용」 an added skill is one to keep on (all are offered when needed already).
   const add = (id: string) => {
     if (ids.includes(id)) return
     if (inherit && !pinWhy(id)) pin(id)
@@ -635,16 +634,16 @@ export function AgentSkillList({
     <div className="space-y-3" data-testid="agent-skill-list">
       <ModeSwitch
         inherit={inherit}
-        labels={[t('기본값 따르기'), t('직접 고르기')]}
+        labels={[t('기본값 사용'), t('직접 설정')]}
         onInherit={() => onChange({ skillIds: null, activeSkillIds })}
         onPick={() => onChange({ skillIds: skillIds ?? ids, activeSkillIds })}
       />
       <p className="text-sm text-faint">
-        {t('항상 적용은 매 턴 쓰고, 필요할 때는 모델이 골라 씁니다.')}
+        {t('「항상 적용」은 모든 요청에 사용하고, 「필요할 때」는 모델이 판단해 사용합니다.')}
       </p>
       {inherit ? (
         <p className="text-sm text-faint" data-testid="skill-mode-hint">
-          {t('내 스킬은 모두 필요할 때 씁니다. 늘 쓸 스킬만 더하세요.')}
+          {t('내 스킬은 모두 필요할 때 사용합니다. 항상 사용할 스킬만 추가하세요.')}
         </p>
       ) : (
         <p
@@ -652,8 +651,8 @@ export function AgentSkillList({
           className={cn('text-sm', ids.length === 0 ? 'rounded-control border border-warn/30 bg-warn/10 px-3 py-2 text-warn' : 'text-faint')}
         >
           {ids.length === 0
-            ? t('스킬을 하나도 두지 않으면 입력창에서 골라도 쓰지 않습니다.')
-            : t('이 목록의 스킬만 씁니다. 입력창에서도 이 스킬만 고를 수 있습니다.')}
+            ? t('목록에 스킬이 없으면 입력창에서 선택해도 사용하지 않습니다.')
+            : t('이 목록의 스킬만 사용하며, 입력창에서도 이 스킬만 선택할 수 있습니다.')}
         </p>
       )}
       {ids.length > 0 && (
@@ -670,7 +669,7 @@ export function AgentSkillList({
                   <ApplyToggle name={name} pinned={pinned} pinWhy={pinWhy(id)} onPin={() => pin(id)} onUnpin={() => unpin(id)} />
                   <button
                     type="button"
-                    aria-label={t('{name} 빼기').replace('{name}', name)}
+                    aria-label={t('{name} 제거').replace('{name}', name)}
                     onClick={() => remove(id)}
                     className="grid size-7 shrink-0 place-items-center rounded-control text-faint hover:bg-elevated hover:text-fg"
                   >
@@ -679,11 +678,11 @@ export function AgentSkillList({
                 </div>
                 <p className="mt-1 text-sm text-faint">
                   {found?.pending && <span className="text-accent">{t('저장하면 내 스킬에 설치됩니다.')} </span>}
-                  {t('약 {n} 토큰').replace('{n}', tokensOf(id).toLocaleString())}
+                  {t.n('약 {n} 토큰', tokensOf(id))}
                 </p>
                 {body && (
                   <details className="mt-1 text-sm">
-                    <summary className="cursor-pointer text-muted select-none hover:text-fg">{t('본문 미리 보기')}</summary>
+                    <summary className="cursor-pointer text-muted select-none hover:text-fg">{t('내용 미리 보기')}</summary>
                     <div className="mt-1 max-h-40 overflow-y-auto rounded-control bg-elevated px-2 py-1.5 text-muted" data-testid="skill-body-preview">
                       <Markdown className="text-sm leading-relaxed">{body.length > 1200 ? `${body.slice(0, 1200)}…` : body}</Markdown>
                     </div>

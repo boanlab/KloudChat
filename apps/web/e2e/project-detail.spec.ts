@@ -51,7 +51,7 @@ test('프로젝트에 올린 지식 파일이 목록과 새로고침에 남는�
   await expect(page.getByText('참고 파일이 없습니다')).toBeVisible()
 
   const filename = `연구노트-${stamp()}.md`
-  await page.getByLabel('지식 파일 선택').setInputFiles({
+  await page.getByLabel('참고 파일 선택').setInputFiles({
     name: filename,
     mimeType: 'text/markdown',
     buffer: Buffer.from('# 실험 조건\n\n표본 수는 240, 반복은 3회.\n'),
@@ -109,12 +109,12 @@ test('웹페이지를 프로젝트 자료로 보관하고 읽힌 내용을 확�
   await page.getByRole('button', { name: '웹 자료' }).click()
   const modal = page.getByRole('dialog', { name: '웹 자료 추가' })
   await modal.getByLabel('웹페이지 주소').fill(url)
-  await modal.getByRole('button', { name: '읽어서 보관' }).click()
+  await modal.getByRole('button', { name: '내용 저장' }).click()
 
   const row = page.locator('[data-knowledge="web-snapshot-1"]')
-  await expect(row).toContainText('웹페이지 스냅샷')
+  await expect(row).toContainText('웹페이지 저장본')
   await expect(row).toContainText('930 토큰')
-  await row.getByRole('button', { name: '읽은 내용 확인' }).click()
+  await row.getByRole('button', { name: '저장된 내용 보기' }).click()
   await expect(row.getByTestId('knowledge-preview')).toContainText('조사 표본 1,240건')
   await expect(row.getByRole('link', { name: /원문 열기/ })).toHaveAttribute('href', url)
 })

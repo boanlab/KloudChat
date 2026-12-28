@@ -56,6 +56,6 @@ detector = { type = "regex", pattern = '''(?:\d\s{0,2}분기|Q[1-4]|\d{1,2}\s{0,
 id = "targets"
 label = "목표치"
 question = "비교할 목표치(계획 값)가 있나요?"
-why = "목표 대비 실적 장에 들어갑니다. 없으면 전기 대비로만 씁니다."
+why = "목표 대비 실적 장에 들어갑니다. 없으면 이전 기간과의 비교만 표시합니다."
 placeholder = "[목표치]"
 detector = { type = "keyword", words = ["목표", "계획", "target", "plan", "예산"] }

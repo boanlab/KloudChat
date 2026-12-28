@@ -18,7 +18,7 @@ from app.services import push as push_service
 
 router = APIRouter(prefix="/push", tags=["push"])
 
-#: devices per account; the oldest goes when a new one joins
+#: devices per account; oldest dropped first
 MAX_DEVICES = 20
 
 
@@ -30,7 +30,7 @@ class SubscriptionKeys(Wire):
 class SubscriptionIn(Wire):
     endpoint: str = Field(min_length=12, max_length=1000)
     keys: SubscriptionKeys
-    #: the screen's language on this device; notices to the account are worded in it
+    #: UI language for notice wording
     language: Literal["ko", "en"] | None = None
 
 
@@ -123,7 +123,7 @@ async def subscribe(payload: SubscriptionIn, request: Request, user: CurrentUser
             device=label,
         )
     else:
-        # same browser, maybe another account signed in now: it follows the current one
+        # same browser, another account: follows the signed-in one
         row.user_id = user.id
         row.p256dh = payload.keys.p256dh
         row.auth = payload.keys.auth
@@ -180,7 +180,7 @@ async def unsubscribe(payload: EndpointIn, user: CurrentUser, db: DbSession):
 
 @router.post("/test")
 async def send_test(user: CurrentUser):
-    """A test notice to every device of the account; counts devices that took it."""
+    """Test notice to every device of the account; returns the delivered count."""
     sent = await push_service.deliver(
         user.id,
         push_service.Notice(

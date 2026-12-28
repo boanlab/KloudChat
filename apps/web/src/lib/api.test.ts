@@ -81,7 +81,7 @@ describe('call', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     const err = await pending
     expect(err).toBeInstanceOf(RequestTimeoutError)
-    expect((err as ApiError).detail).toBe('응답이 늦어 요청을 멈췄습니다. 잠시 뒤 다시 시도하세요.')
+    expect((err as ApiError).detail).toBe('응답이 지연되어 요청을 중단했습니다. 잠시 뒤 다시 시도하세요.')
   })
 
   it('keeps the read limit running while the body is read', async () => {

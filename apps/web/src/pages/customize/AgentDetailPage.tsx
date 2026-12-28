@@ -11,6 +11,7 @@ import { agentItem } from '@/components/customize/hubItems'
 import { ShareDialog } from '@/components/customize/ShareDialog'
 import { useItemActions } from '@/components/customize/tryItem'
 import { Badge, ConfirmDialog, EmptyState, LoadingState, Switch } from '@/components/ui'
+import { errorMessage } from '@/lib/api'
 import { startFailure } from '@/lib/failures'
 import { agentStartKind } from '@/lib/kinds'
 import { shareBadge } from '@/lib/publishing'
@@ -33,7 +34,7 @@ export function AgentDetailPage() {
   const upsertAgent = useStore((s) => s.upsertAgent)
   const deleteAgent = useStore((s) => s.deleteAgent)
   const newSession = useStore((s) => s.newSession)
-  const send = useStore((s) => s.send)
+  const send = useStore((s) => s.sendOrSay)
   const setNotice = useStore((s) => s.setNotice)
   const { tryItem, addItem } = useItemActions()
   const [sharing, setSharing] = useState(false)
@@ -54,7 +55,7 @@ export function AgentDetailPage() {
           {workspaceLoading || agents.length === 0 ? (
             <LoadingState label={t('에이전트를 불러오는 중…')} />
           ) : (
-            <EmptyState icon={<Bot size={18} />} title={t('이 에이전트를 찾을 수 없습니다')} description={t('삭제되었거나 볼 수 없는 에이전트입니다.')} />
+            <EmptyState icon={<Bot size={18} />} title={t('이 에이전트를 찾을 수 없습니다')} description={t('삭제되었거나 볼 권한이 없는 에이전트입니다.')} />
           )}
         </PageBody>
       </>
@@ -80,7 +81,7 @@ export function AgentDetailPage() {
 
   const menu: MenuAction[] = []
   if (editable) menu.push({ label: '공유', icon: <Share2 size={14} />, run: () => setSharing(true) })
-  // Own chat agent, publishable as a bot (공개 챗봇).
+  // Own chat agent, publishable as a bot (공유 챗봇).
   const chatAgent = (agent.surface ?? agent.kinds[0] ?? 'chat') === 'chat'
   // Publishing: the owner's main button; once published, the 챗봇 section manages it.
   const canPublish = editable && chatAgent && !agent.publication
@@ -133,7 +134,8 @@ export function AgentDetailPage() {
           mine && (
             <Switch
               checked={agent.enabled}
-              onChange={(v) => void upsertAgent({ ...agent, enabled: v })}
+              onChange={(v) => void upsertAgent({ ...agent, enabled: v }).catch((err: unknown) =>
+                setNotice(errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.'))))}
               label={t('{name} 활성화').replace('{name}', t(agent.name))}
             />
           )
@@ -171,7 +173,7 @@ export function AgentDetailPage() {
             </Link>
           )}
           {!agent.description && !agent.guide && agent.starters.length === 0 && (
-            <p className="text-base text-faint">{t('설명이 아직 없습니다.')}</p>
+            <p className="text-base text-faint">{t('아직 설명이 없습니다.')}</p>
           )}
         </DetailSection>
 
@@ -182,7 +184,7 @@ export function AgentDetailPage() {
                 {shareBadge(agent.publication, t)}
               </Badge>
               <span className="min-w-0 flex-1 truncate text-base text-muted">
-                {t('공유한 판에 물어볼 수 있습니다.')}
+                {t('공유한 버전에 질문할 수 있습니다.')}
               </span>
               <a href={`/b/${agent.publication.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
                 <ExternalLink size={13} aria-hidden />
@@ -198,25 +200,25 @@ export function AgentDetailPage() {
 
         {/* Editable 지시 lives in the form below; not repeated. */}
         {!editable && (
-        <DetailSection title={t('지시')}>
+        <DetailSection title={t('지침')}>
           {hidden ? (
             <p className="flex items-center gap-2 rounded-card border border-line bg-elevated px-4 py-3 text-base text-muted">
               <Lock size={14} aria-hidden />
-              {t('내용 비공개')} · {t('내용은 작성자만 봅니다. 가져간 복사본은 편집할 수 없고 원본의 지침으로 동작합니다.')}
+              {t('내용 비공개')} · {t('내용은 만든 사람만 볼 수 있습니다. 가져간 복사본은 수정할 수 없으며 원본의 지침으로 동작합니다.')}
             </p>
           ) : agent.systemPrompt.trim() ? (
             <div className="max-h-[28rem] overflow-y-auto rounded-card border border-line bg-panel px-4 py-3">
               <Markdown>{agent.systemPrompt}</Markdown>
             </div>
           ) : (
-            <p className="text-base text-faint">{t('지시가 비어 있습니다.')}</p>
+            <p className="text-base text-faint">{t('아직 지침이 없습니다.')}</p>
           )}
         </DetailSection>
         )}
 
         {editable && (
           <DetailSection id="settings" title={t('설정')}>
-            <AgentForm key={`${agent.id}:${agent.visibility}:${agent.shareMode}`} initial={agent} creating={false} onSaved={() => undefined} aboveBottomBar />
+            <AgentForm key={agent.id} initial={agent} creating={false} onSaved={() => undefined} aboveBottomBar />
           </DetailSection>
         )}
       </DetailLayout>
@@ -238,7 +240,7 @@ export function AgentDetailPage() {
           navigate('/customize?tab=agents')
         }}
         title={t('{name} 삭제').replace('{name}', t(agent.name))}
-        description={t('삭제 직후에만 실행 취소할 수 있습니다. 대화는 남습니다.')}
+        description={t('삭제한 직후에만 실행 취소할 수 있습니다. 대화는 유지됩니다.')}
       />
     </>
   )

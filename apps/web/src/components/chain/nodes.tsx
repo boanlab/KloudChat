@@ -88,7 +88,7 @@ function SkillChips({ agent, skills }: { agent: Agent; skills: Skill[] }) {
   const rows = ids.map((id) => skills.find((s) => s.id === id)).filter((s): s is Skill => !!s)
   if (!rows.length) return null
   return (
-    <ul className="mt-1 flex w-[168px] flex-col items-center gap-1 border-t border-dashed border-line-strong pt-1.5" aria-label={t('붙은 스킬')}>
+    <ul className="mt-1 flex w-[168px] flex-col items-center gap-1 border-t border-dashed border-line-strong pt-1.5" aria-label={t('연결된 스킬')}>
       {rows.slice(0, 4).map((s) => {
         const on = active.includes(s.id)
         return (

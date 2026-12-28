@@ -66,7 +66,7 @@ function ActiveSessions() {
         if (res.items.length === 0 && page > last) return setPage(last)
         setData(res)
       })
-      .catch((err) => live && setError(errorMessage(err, t('로그인 목록을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
+      .catch((err) => live && setError(errorMessage(err, t('로그인된 기기를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
     return () => {
       live = false
     }
@@ -99,14 +99,11 @@ function ActiveSessions() {
       <Heading title={t('로그인된 기기')} total={total} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="text-base text-muted">
-          {t('지금 로그인된 브라우저입니다. 모르는 항목은 바로 종료하세요.')}
+          {t('현재 로그인된 기기입니다. 모르는 기기가 있으면 바로 로그아웃하세요.')}
           {idleTimeoutMinutes > 0 && (
             <>
               {' '}
-              {t('{n}분 동안 사용하지 않으면 자동으로 로그아웃됩니다.').replace(
-                '{n}',
-                String(idleTimeoutMinutes),
-              )}
+              {t.n('{n}분 동안 사용하지 않으면 자동으로 로그아웃됩니다.', idleTimeoutMinutes)}
             </>
           )}
         </p>
@@ -117,7 +114,7 @@ function ActiveSessions() {
             disabled={busy !== null}
           >
             <LogOut size={13} />
-            {t('다른 기기 모두 로그아웃')}
+            {t('다른 모든 기기에서 로그아웃')}
           </Button>
         )}
       </div>
@@ -193,13 +190,13 @@ function ActiveSessions() {
       <ConfirmDialog
         open={confirming !== null}
         onClose={() => setConfirming(null)}
-        title={confirming === 'others' ? t('다른 기기 모두 로그아웃') : t('이 로그인 종료')}
+        title={confirming === 'others' ? t('다른 모든 기기에서 로그아웃') : t('이 기기에서 로그아웃')}
         description={
           confirming === 'others'
-            ? t('현재 기기를 제외한 모든 로그인이 해제됩니다.')
+            ? t('현재 기기를 제외한 모든 기기에서 로그아웃됩니다.')
             : confirming?.current
-              ? t('현재 사용 중인 기기입니다. 종료하면 이 화면에서도 로그아웃됩니다.')
-              : t('해당 브라우저의 로그인이 즉시 해제됩니다.')
+              ? t('현재 사용 중인 기기입니다. 계속하면 이 화면에서도 로그아웃됩니다.')
+              : t('해당 기기에서 즉시 로그아웃됩니다.')
         }
         confirmLabel={t('로그아웃')}
         onConfirm={() => {
@@ -238,7 +235,7 @@ function AccessLog() {
     <section className="space-y-3" data-testid="access-log">
       <Heading title={t('접속 기록')} total={data?.total ?? null} />
       <p className="text-base text-muted">
-        {t('접속과 보안 변경 기록입니다. 모르는 접속이 있으면 비밀번호를 바꾸세요.')}
+        {t('로그인과 보안 설정 변경 기록입니다. 모르는 접속이 있으면 비밀번호를 변경하세요.')}
       </p>
       {error ? (
         <Card className="p-8 text-center text-base text-danger">{error}</Card>
@@ -248,7 +245,7 @@ function AccessLog() {
         </Card>
       ) : rows.length === 0 ? (
         <Card className="p-10 text-center text-base text-muted">
-          {t('아직 기록이 없습니다.')}
+          {t('접속 기록이 없습니다.')}
         </Card>
       ) : (
         <Card className="overflow-hidden">

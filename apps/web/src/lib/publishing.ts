@@ -10,14 +10,14 @@ import type { Translator } from '@/lib/useT'
 
 /** Why an agent cannot be published as it stands. */
 export const PROBLEM_LABEL: Record<string, string> = {
-  no_local_model: '이 기관에서 쓸 수 있는 내부 모델이 없어 공유할 수 없습니다. 관리자에게 문의하세요.',
-  not_chat: '대화로 답하는 에이전트만 챗봇으로 공유할 수 있습니다.',
-  sealed: '봉인된 사본은 공유할 수 없습니다.',
-  own_process: '직접 구성한 진행 과정을 쓰는 에이전트는 챗봇으로 공유할 수 없습니다.',
+  no_local_model: '사용할 수 있는 내부 모델이 없어 공유할 수 없습니다. 관리자에게 문의하세요.',
+  not_chat: '대화로 답변하는 에이전트만 챗봇으로 공유할 수 있습니다.',
+  sealed: '지침이 비공개인 사본은 공유할 수 없습니다.',
+  own_process: '직접 구성한 진행 과정을 사용하는 에이전트는 챗봇으로 공유할 수 없습니다.',
   credits: '남은 크레딧이 없어 공유할 수 없습니다.',
-  account: '계정이 활성 상태가 아니어서 공유할 수 없습니다.',
+  account: '계정이 활성 상태가 아니므로 공유할 수 없습니다.',
   retired: '더 이상 제공하지 않는 에이전트입니다.',
-  not_owner: '내 에이전트만 공개할 수 있습니다.',
+  not_owner: '내 에이전트만 공유할 수 있습니다.',
 }
 
 /** What a published bot does not use, whatever the agent has. */
@@ -27,10 +27,10 @@ export const DISABLED_LABEL: Record<string, string> = {
   files: '내 다른 파일·프로젝트',
   connectors: 'MCP 서버',
   web: '웹 검색',
-  documents: '문서·발표 만들기',
-  tools: '자료 찾기·계산 외 도구',
+  documents: '문서·슬라이드 만들기',
+  tools: '자료 찾기·계산을 제외한 도구',
   skills: '스킬',
-  questions: '쓰기 전에 묻는 질문',
+  questions: '작성 전 질문',
   own_checks: '직접 만든 검사 스킬',
 }
 
@@ -46,21 +46,21 @@ export const STATUS_LABEL: Record<PublicationStatus, string> = {
   draft: '준비 중',
   pending: '승인 대기',
   approved: '공유 중',
-  paused: '일시 중지',
-  rejected: '반려',
+  paused: '일시 중지됨',
+  rejected: '반려됨',
   revoked: '닫힘',
 }
 
 export const PAUSE_LABEL: Record<string, string> = {
-  owner: '만든 사람이 멈췄습니다.',
-  admin: '관리자가 멈췄습니다.',
-  credits: '만든 사람의 크레딧이 다 떨어져 멈췄습니다. 크레딧이 다시 채워지면 열립니다.',
-  account: '만든 사람의 계정을 쓸 수 없어 멈췄습니다.',
-  model: '답할 내부 모델을 쓸 수 없어 멈췄습니다. 새 판으로 다시 공개하세요.',
+  owner: '만든 사람이 일시 중지했습니다.',
+  admin: '관리자가 일시 중지했습니다.',
+  credits: '만든 사람의 크레딧이 소진되어 일시 중지되었습니다. 크레딧이 충전되면 다시 열립니다.',
+  account: '만든 사람의 계정을 사용할 수 없어 일시 중지되었습니다.',
+  model: '답변에 사용하는 내부 모델을 이용할 수 없어 일시 중지되었습니다. 새 버전으로 다시 공유하세요.',
 }
 
 export const SHOW_PROCESS_LABEL: Record<ShowProcess, string> = {
-  none: '보여 주지 않음',
+  none: '숨김',
   summary: '단계 이름만',
   full: '자세히',
 }
@@ -77,9 +77,9 @@ export const VISIBILITY_LABEL: Record<BotVisibility, string> = {
 }
 
 export const VISIBILITY_HINT: Record<BotVisibility, string> = {
-  internal: '구성원이 「공유된 에이전트」에서 찾아 씁니다. 바로 열립니다.',
-  link: '로그인 없이 씁니다. 목록에는 나오지 않습니다. 관리자 승인이 필요합니다.',
-  external: '공개 목록과 검색에 나옵니다. 관리자 승인이 필요합니다.',
+  internal: '구성원이 「공유된 에이전트」에서 찾아 사용할 수 있습니다. 승인 없이 바로 공유됩니다.',
+  link: '링크가 있으면 로그인 없이 사용할 수 있습니다. 목록에는 표시되지 않습니다. 관리자 승인이 필요합니다.',
+  external: '공개 목록과 검색에 표시됩니다. 관리자 승인이 필요합니다.',
 }
 
 /** Daily credit cap a share dialog starts with when the scope needs approval. */
@@ -102,7 +102,7 @@ const SCOPE_SHORT: Record<BotVisibility, string> = { internal: '우리 조직', 
 
 /** The one badge a shared agent wears: where it is open and, when asked, where it waits. */
 export function shareBadge(pub: AgentPublication, t: Translator): string {
-  if (pub.status === 'paused') return t('일시 중지')
+  if (pub.status === 'paused') return t('일시 중지됨')
   const open = t(VISIBILITY_LABEL[pub.visibility])
   if (pub.reviewState === 'pending' && pub.requestedVisibility) {
     return `${open} · ${t('{scope} 승인 대기').replace('{scope}', t(SCOPE_SHORT[pub.requestedVisibility]))}`
@@ -114,13 +114,13 @@ export function shareBadge(pub: AgentPublication, t: Translator): string {
 export function reviewLine(pub: Publication, t: Translator): string {
   const asked = pub.requestedVisibility ? t(VISIBILITY_LABEL[pub.requestedVisibility]) : ''
   if (pub.reviewState === 'pending') {
-    if (asked && pub.pendingVersionId) return t('관리자가 공유 범위({scope})와 새 판을 확인하고 있습니다.').replace('{scope}', asked)
-    if (asked) return t('관리자가 공유 범위({scope})를 확인하고 있습니다. 그동안 지금 범위로 답합니다.').replace('{scope}', asked)
-    if (pub.requestedChannels && !pub.pendingVersionId) return t('채널 요청을 관리자가 확인하고 있습니다. 그동안 지금 열린 채널만 씁니다.')
-    return t('새 판을 관리자가 확인하고 있습니다. 그동안 승인된 판이 답합니다.')
+    if (asked && pub.pendingVersionId) return t('관리자가 공유 범위({scope})와 새 버전을 검토하고 있습니다.').replace('{scope}', asked)
+    if (asked) return t('관리자가 공유 범위({scope})를 검토하고 있습니다. 승인되기 전에는 현재 범위로 운영됩니다.').replace('{scope}', asked)
+    if (pub.requestedChannels && !pub.pendingVersionId) return t('관리자가 채널 요청을 검토하고 있습니다. 승인되기 전에는 지금 열린 채널만 사용할 수 있습니다.')
+    return t('관리자가 새 버전을 검토하고 있습니다. 승인되기 전에는 기존 승인 버전이 답변합니다.')
   }
   if (pub.reviewState === 'rejected') {
-    const what = asked ? t('{scope} 요청이 반려되었습니다.').replace('{scope}', asked) : t('새 판이 반려되었습니다.')
+    const what = asked ? t('{scope} 요청이 반려되었습니다.').replace('{scope}', asked) : t('새 버전이 반려되었습니다.')
     return pub.reviewNote ? `${what} ${t('사유: {reason}').replace('{reason}', pub.reviewNote)}` : what
   }
   return ''
@@ -131,13 +131,14 @@ export function noticeLines(view: 'off' | 'on', days: number, t: Translator, sig
   const lines =
     view === 'on'
       ? [
-          t('입력 내용은 이 챗봇을 만든 사람 계정으로 처리·기록됩니다.'),
-          t.n('이 챗봇을 만든 사람이 대화 내용을 볼 수 있습니다. {n}일 뒤 삭제됩니다.', days),
+          t('입력 내용은 이 챗봇을 만든 사람의 계정으로 처리되고 기록됩니다.'),
+          t.n('이 챗봇을 만든 사람이 대화 내용을 볼 수 있습니다. 대화는 {n}일 뒤 삭제됩니다.', days),
         ]
-      : [t('입력 내용은 이 챗봇을 만든 사람 계정으로 처리·기록됩니다(개선을 위해 개인정보를 가린 통계로만 보입니다).')]
+      : [t('입력 내용은 이 챗봇을 만든 사람의 계정으로 처리되고 기록됩니다. 만든 사람에게는 챗봇 개선을 위해 개인정보를 가린 통계만 표시됩니다.')]
+  lines.push(t('AI가 생성한 답변이며, 이용량에 따라 외부 AI 서비스를 통해 제공될 수 있습니다.'))
   if (!signedIn) {
-    if (view !== 'on') lines.push(t.n('대화는 마지막 질문 뒤 {n}일이 지나면 삭제됩니다.', days))
-    lines.push(t('로그인하지 않으면 이 브라우저에서만 대화를 이어 볼 수 있습니다. 쿠키를 지우면 대화를 다시 열 수 없습니다.'))
+    if (view !== 'on') lines.push(t.n('마지막 질문 후 {n}일이 지나면 대화가 삭제됩니다.', days))
+    lines.push(t('로그인하지 않으면 이 브라우저에서만 대화를 이어갈 수 있습니다. 쿠키를 지우면 대화를 다시 열 수 없습니다.'))
   }
   lines.push(t('개인정보를 입력하지 마세요.'))
   return lines
@@ -146,8 +147,8 @@ export function noticeLines(view: 'off' | 'on', days: number, t: Translator, sig
 /** The one line above the question box, in place of the whole notice; 「자세히」 opens `noticeLines`. */
 export function consentLine(view: 'off' | 'on', days: number, t: Translator): string {
   return view === 'on'
-    ? t.n('대화는 만든 사람의 계정으로 처리되고, 만든 사람이 볼 수 있으며, {n}일 뒤 삭제됩니다. 개인정보는 입력하지 마세요.', days)
-    : t.n('대화는 만든 사람의 계정으로 처리되고 {n}일 뒤 삭제됩니다. 개인정보는 입력하지 마세요.', days)
+    ? t.n('대화는 만든 사람의 계정으로 처리되며 만든 사람이 볼 수 있습니다. {n}일 뒤 삭제됩니다. 개인정보를 입력하지 마세요.', days)
+    : t.n('대화는 만든 사람의 계정으로 처리되고 {n}일 뒤 삭제됩니다. 개인정보를 입력하지 마세요.', days)
 }
 
 /** On the owner's preview: why the address is not open to people outside yet; empty once it is. */
@@ -158,12 +159,12 @@ export function previewReason(
   if (bot.visibility !== 'internal') return ''
   const asked = bot.requestedVisibility ? t(VISIBILITY_LABEL[bot.requestedVisibility]) : ''
   if (asked && bot.reviewState === 'pending') {
-    return t('「{scope}」 범위가 승인 대기 중입니다. 승인되기 전에는 우리 조직 구성원만 열 수 있습니다.').replace('{scope}', asked)
+    return t('「{scope}」 공유가 승인 대기 중입니다. 승인되기 전에는 우리 조직 구성원만 열 수 있습니다.').replace('{scope}', asked)
   }
   if (asked && bot.reviewState === 'rejected') {
-    return t('「{scope}」 요청이 반려되었습니다. 지금은 우리 조직 구성원만 열 수 있습니다.').replace('{scope}', asked)
+    return t('「{scope}」 공유 요청이 반려되었습니다. 지금은 우리 조직 구성원만 열 수 있습니다.').replace('{scope}', asked)
   }
-  return t('우리 조직 구성원만 열 수 있습니다. 로그인하지 않은 사람에게는 열리지 않습니다.')
+  return t('우리 조직 구성원만 로그인한 뒤 열 수 있습니다.')
 }
 
 /** A refused question, in words a visitor can act on. */
@@ -174,34 +175,34 @@ export function botErrorMessage(err: unknown, t: Translator, maxChars?: number):
     case 'visitor_rate_limited':
       // The minute's limit says how long is left; a day's says tomorrow.
       return wait && wait <= 120
-        ? t.n('질문을 너무 자주 보냈습니다. {n}초 뒤에 다시 보내 주세요.', wait)
-        : t('질문을 너무 자주 보냈습니다. 잠시 뒤 다시 보내 주세요.')
+        ? t.n('질문을 너무 자주 보냈습니다. {n}초 뒤에 다시 시도하세요.', wait)
+        : t('질문을 너무 자주 보냈습니다. 잠시 뒤 다시 시도하세요.')
     case 'visitor_daily_limit':
-      return t('오늘 보낼 수 있는 질문을 다 보냈습니다. 내일 다시 이용해 주세요.')
+      return t('오늘 보낼 수 있는 질문을 모두 사용했습니다. 내일 다시 이용하세요.')
     case 'daily_credits_reached':
-      return t('오늘 이 챗봇이 쓸 수 있는 양을 다 썼습니다. 내일 다시 이용해 주세요.')
+      return t('이 챗봇의 오늘 크레딧 한도에 도달했습니다. 내일 다시 이용하세요.')
     case 'visitor_cookie_required':
-      return t('브라우저가 쿠키를 막고 있어 대화를 시작할 수 없습니다. 쿠키를 허용한 뒤 다시 열어 주세요.')
+      return t('브라우저가 쿠키를 차단하고 있어 대화를 시작할 수 없습니다. 쿠키를 허용한 뒤 다시 여세요.')
     case 'bot_rate_limited':
     case 'bot_busy':
-      return t('지금 이 챗봇에 질문이 몰려 있습니다. 잠시 뒤 다시 보내 주세요.')
+      return t('지금 이 챗봇의 이용량이 많습니다. 잠시 뒤 다시 시도하세요.')
     case 'daily_turns_reached':
     case 'daily_tokens_reached':
-      return t('오늘 이 챗봇이 답할 수 있는 양을 다 썼습니다. 내일 다시 이용해 주세요.')
+      return t('이 챗봇의 오늘 이용 한도에 도달했습니다. 내일 다시 이용하세요.')
     case 'conversation_full':
-      return t('이 대화가 길어졌습니다. 새 대화를 시작해 주세요.')
+      return t('대화가 너무 길어졌습니다. 새 대화를 시작하세요.')
     case 'too_long':
-      return t('질문이 너무 깁니다. {n}자 안으로 줄여 주세요.').replace('{n}', String(maxChars ?? ''))
+      return t('질문이 너무 깁니다. {n}자 이내로 줄이세요.').replace('{n}', String(maxChars ?? ''))
     case 'bot_paused':
-      return t('지금은 이 챗봇을 쓸 수 없습니다.')
+      return t('지금은 이 챗봇을 사용할 수 없습니다.')
     case 'consent_required':
-      return t('안내를 다시 확인해 주세요.')
+      return t('이용 안내를 다시 확인하세요.')
     case 'published_model_unavailable':
-      return t('지금은 답할 내부 모델을 쓸 수 없습니다. 잠시 뒤 다시 시도해 주세요.')
+      return t('지금은 답변할 수 없습니다. 잠시 뒤 다시 시도하세요.')
     case 'visitor_blocked':
-      return t('이 챗봇을 쓸 수 없습니다.')
+      return t('이 챗봇을 사용할 수 없습니다.')
     default:
-      return t('답을 받지 못했습니다. 다시 시도해 주세요.')
+      return t('답변을 받지 못했습니다. 다시 시도하세요.')
   }
 }
 
@@ -216,22 +217,22 @@ export function botUrl(slug: string): string {
 export const CHANNELS: BotChannel[] = ['embed', 'api', 'mcp']
 
 export const CHANNEL_LABEL: Record<BotChannel, string> = {
-  embed: '다른 사이트에 넣기',
+  embed: '다른 사이트에 삽입',
   api: 'API',
   mcp: 'MCP',
 }
 
 export const CHANNEL_HINT: Record<BotChannel, string> = {
-  embed: '내 사이트에 대화창을 넣습니다. 누구나일 때 씁니다.',
-  api: '내 프로그램에서 OpenAI 호환 방식으로 부릅니다. 링크를 아는 사람이나 누구나일 때 씁니다.',
-  mcp: 'AI 도구에 이 챗봇을 도구로 연결합니다. 링크를 아는 사람이나 누구나일 때 씁니다.',
+  embed: '내 사이트에 대화창을 삽입합니다. 공유 범위가 「누구나」일 때 사용할 수 있습니다.',
+  api: '내 프로그램에서 OpenAI 호환 API로 호출합니다. 공유 범위가 「링크를 아는 사람」 또는 「누구나」일 때 사용할 수 있습니다.',
+  mcp: 'AI 앱에 이 챗봇을 도구로 연결합니다. 공유 범위가 「링크를 아는 사람」 또는 「누구나」일 때 사용할 수 있습니다.',
 }
 
 export const CHANNEL_ERROR: Record<string, string> = {
-  bad_origin: '사이트 주소는 https://로 시작하는 주소만 쓸 수 있습니다. 경로 없이 적어 주세요.',
-  origins_required: '넣을 사이트 주소를 하나 이상 적어 주세요.',
-  channel_needs_audience: '이 채널은 지금 공유 범위에서 쓸 수 없습니다. 공유 범위를 먼저 넓혀 주세요.',
-  credits_cap_required: '채널을 열려면 하루 최대 크레딧을 정해야 합니다.',
+  bad_origin: 'https://로 시작하는 사이트 주소를 경로 없이 입력하세요.',
+  origins_required: '삽입할 사이트 주소를 하나 이상 입력하세요.',
+  channel_needs_audience: '현재 공유 범위에서는 이 채널을 사용할 수 없습니다. 먼저 공유 범위를 넓히세요.',
+  credits_cap_required: '채널을 열려면 하루 최대 크레딧을 설정하세요.',
   revoked: '닫힌 챗봇입니다.',
 }
 
@@ -266,9 +267,9 @@ export function embedSnippet(slug: string): string {
 
 /** The owner's refusals on the audience, in words. */
 export const SCOPE_ERROR: Record<string, string> = {
-  credits_cap_required: '조직 밖으로 공유하려면 하루 최대 크레딧을 정해야 합니다.',
+  credits_cap_required: '조직 밖으로 공유하려면 하루 최대 크레딧을 설정하세요.',
   revoked: '닫힌 챗봇입니다.',
-  no_change: '지난 판과 달라진 것이 없어 새 판을 만들지 않았습니다.',
+  no_change: '이전 버전에서 변경된 내용이 없어 새 버전을 만들지 않았습니다.',
 }
 
 interface BotAttention {
@@ -291,7 +292,7 @@ export const useBotAttention = create<BotAttention>((set) => ({
   },
 }))
 
-/** Where members find agents others shared or published to them; old `/bots` links land here. */
+/** Where members find agents others shared or published to them; `/bots` lands here. */
 export const SHARED_AGENTS_PATH = '/customize?tab=agents&view=explore'
 
 interface SharedBots {

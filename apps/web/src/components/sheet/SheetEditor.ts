@@ -1,10 +1,4 @@
-/**
- * The Univer grid on one element: it shows the server's model, tells when the person changes
- * something, and says what changed since it was shown (`sheetData.diffWorkbook`).
- *
- * Own chunk (the panel is lazy). The community packages only; the app's content security policy
- * leaves the page nothing to call out to.
- */
+/** Univer grid showing the server's model and reporting edits (`sheetData.diffWorkbook`); community packages only, CSP-safe. */
 import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core'
 import SheetsEnUS from '@univerjs/preset-sheets-core/locales/en-US'
 import SheetsKoKR from '@univerjs/preset-sheets-core/locales/ko-KR'

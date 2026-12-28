@@ -95,7 +95,7 @@ export function AgentKnowledge({
       return (
         <div className="space-y-2">
           <p className="text-sm text-faint">
-            {t('파일을 붙이면 에이전트가 먼저 저장됩니다.')}
+            {t('파일을 첨부하면 에이전트가 먼저 저장됩니다.')}
           </p>
           <input
             ref={fileInput}
@@ -109,16 +109,16 @@ export function AgentKnowledge({
           />
           <Button size="sm" disabled={busy !== null} onClick={() => fileInput.current?.click()}>
             {busy === 'file' ? <Loader2 size={13} className="animate-spin" /> : <Paperclip size={13} />}
-            {t('파일 붙이기')}
+            {t('파일 첨부')}
           </Button>
           {error && <p role="status" className="text-sm text-danger">{error}</p>}
         </div>
       )
     }
     return (
-      <Field label={t('자료')} hint={t('에이전트를 저장하면 자료를 붙일 수 있습니다')}>
+      <Field label={t('자료')} hint={t('에이전트를 저장하면 자료를 첨부할 수 있습니다')}>
         <p className="text-base text-faint">
-          {t('파일이나 URL을 붙이면, 이 에이전트가 그 안에서 찾아 답합니다.')}
+          {t('파일이나 URL을 첨부하면 에이전트가 그 내용을 검색해 답변합니다.')}
         </p>
       </Field>
     )
@@ -206,12 +206,12 @@ export function AgentKnowledge({
   return (
     <Field
       label={t('자료')}
-      hint={t('에이전트가 이 자료에서 먼저 찾아 답합니다.')}
+      hint={t('에이전트가 이 자료를 먼저 검색해 답변합니다.')}
     >
       <div className="relative space-y-2" {...dropHandlers}>
         {savedNote && (
           <p role="status" className="text-sm text-muted" data-testid="agent-saved-for-file">
-            {t('자료를 붙이려고 에이전트를 저장했습니다.')}
+            {t('자료를 첨부하기 위해 에이전트를 저장했습니다.')}
           </p>
         )}
         {dragging && (
@@ -272,7 +272,7 @@ export function AgentKnowledge({
             </button>
           </p>
         ) : rows.length === 0 ? (
-          <p className="text-base text-faint">{t('아직 붙인 자료가 없습니다.')}</p>
+          <p className="text-base text-faint">{t('아직 첨부한 자료가 없습니다.')}</p>
         ) : (
           <ul className="space-y-1">
             {rows.map((f) => (
@@ -299,7 +299,7 @@ export function AgentKnowledge({
                 ) : (
                   <button
                     onClick={() => void openFile(f.id, f.name)}
-                    title={t('원본 파일을 내려받습니다')}
+                    title={t('원본 파일 내려받기')}
                     className="min-w-0 flex-1 truncate text-left text-accent hover:underline"
                   >
                     {f.name}
@@ -331,11 +331,11 @@ export function AgentKnowledge({
                     {/* Un-indexed rows: word search only. */}
                     {f.indexed === false && !isReading(f) && (
                       <span
-                        title={t('낱말 검색으로는 찾지만, 뜻으로 찾는 검색에는 아직 안 들어갔습니다')}
+                        title={t('단어 검색은 가능하지만 의미 기반 검색에는 아직 포함되지 않았습니다')}
                         className="flex shrink-0 items-center gap-1 text-xs text-faint"
                       >
                         <CircleAlert size={11} />
-                        {t('색인 안 됨')}
+                        {t('색인되지 않음')}
                       </span>
                     )}
                     <span className="shrink-0 text-xs text-faint tabular-nums">
@@ -359,7 +359,7 @@ export function AgentKnowledge({
           <div className="flex flex-wrap items-center gap-2">
             <p className="flex min-w-0 flex-1 max-sm:basis-32 items-center gap-1.5 text-xs text-faint">
               <Paperclip size={10} />
-              {t('URL은 추가한 때의 내용으로 저장됩니다.')}
+              {t('URL은 추가한 시점의 내용으로 저장됩니다.')}
             </p>
             {rows.some((f) => f.indexed === false && !f.error) && (
               <Button size="sm" disabled={busy !== null} onClick={() => void reindex()}>

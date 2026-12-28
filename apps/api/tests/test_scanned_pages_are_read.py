@@ -44,19 +44,22 @@ def _jsonb_on_sqlite(type_, compiler, **kw) -> str:
     return "JSON"
 
 
-VISION = "strict-local/vision-27b"
+VISION = "local/vision-27b"
 CATALOGUE = {
     "litellmAvailable": True,
     "models": [
-        {"id": VISION, "strictLocal": True, "supportsVision": True, "kinds": ["chat"]},
+        {"id": VISION, "dataBoundary": "self_hosted", "strictLocal": True, "supportsVision": True,
+         "kinds": ["chat"]},
         {
-            "id": "strict-local/text-only",
+            "id": "local/text-only",
+            "dataBoundary": "self_hosted",
             "strictLocal": True,
             "supportsVision": False,
             "kinds": ["chat"],
         },
         {
             "id": "openai/outside-vision",
+            "dataBoundary": "external",
             "strictLocal": False,
             "supportsVision": True,
             "kinds": ["chat"],
@@ -65,8 +68,8 @@ CATALOGUE = {
 }
 
 
-CONTAINED = {"kchat_data_boundary": "self_hosted", "kchat_strict_local": True}
-#: What LiteLLM holds under each name; the vision alias has one contained deployment.
+CONTAINED = {"mode": "chat"}
+#: What LiteLLM holds under each name; the vision alias is served.
 DEPLOYMENTS = [{"model_name": VISION, "model_info": CONTAINED}]
 
 
@@ -113,7 +116,7 @@ class Readers:
 
     async def engine_read(self, cfg, data, page, *, want_image):
         if self.refuse:
-            raise ocr.OcrRefused("쪽 수가 너무 많아 글자를 읽지 못했습니다.")
+            raise ocr.OcrRefused("페이지 수가 너무 많아 텍스트를 인식하지 못했습니다.")
         if self.fail_engine:
             self.fail_engine -= 1
             raise ocr.OcrError("engine down")
@@ -305,7 +308,7 @@ async def test_both_readers_are_used_when_both_are_there(configured):
 async def test_the_preferred_model_is_used_when_listed_else_the_first(configured, monkeypatch):
     from app.core.config import settings as env_settings
 
-    monkeypatch.setattr(env_settings, "ocr_vision_model", "strict-local/not-served")
+    monkeypatch.setattr(env_settings, "ocr_vision_model", "local/not-served")
     assert (await ocr.config()).vision_model == VISION
     monkeypatch.setattr(env_settings, "ocr_vision_model", VISION)
     assert (await ocr.config()).vision_model == VISION
@@ -317,7 +320,7 @@ async def test_only_a_strict_local_vision_model_can_be_chosen(configured):
     configured[settings_store.OCR_VISION_MODEL] = "openai/outside-vision"
     cfg = await ocr.config()
     assert cfg.vision_model == "" and cfg.mode == "engine"
-    configured[settings_store.OCR_VISION_MODEL] = "strict-local/text-only"
+    configured[settings_store.OCR_VISION_MODEL] = "local/text-only"
     assert (await ocr.config()).vision_model == ""
 
 
@@ -384,7 +387,8 @@ async def test_the_vision_call_is_refused_when_the_model_stopped_being_strict_lo
         return {
             "litellmAvailable": True,
             "models": [
-                {"id": VISION, "strictLocal": False, "supportsVision": True, "kinds": ["chat"]}
+                {"id": VISION, "dataBoundary": "external", "strictLocal": False,
+                 "supportsVision": True, "kinds": ["chat"]}
             ],
         }
 
@@ -504,7 +508,7 @@ async def test_a_document_the_reader_refuses_fails_at_once(db, configured, reade
     readers.refuse = True
     assert await ocr_jobs.run_one()
     failed, _ = await _reload(db, row.id)
-    assert failed.ocr_state == "failed" and "쪽 수" in failed.error and failed.ocr_attempts == 1
+    assert failed.ocr_state == "failed" and "페이지 수" in failed.error and failed.ocr_attempts == 1
 
 
 async def test_a_fresh_claim_is_left_alone_and_a_stale_one_taken_over(db, configured, readers):
@@ -585,7 +589,7 @@ def test_the_reading_state_is_known_to_the_step_detail():
     step = _file_context_step(
         "context-attachments", "첨부 파일", (ContextFile("scan.pdf", "reading", 0, 0),)
     )
-    assert "글자 읽는 중" in step["label"] and "빠짐" not in step["label"]
+    assert "텍스트 인식 중" in step["label"] and "제외" not in step["label"]
     assert workspace_context.ContextFile is ContextFile
 
 
@@ -667,7 +671,7 @@ def test_the_migration_adds_and_drops_what_ocr_needs_on_sqlite():
     ("field", "value", "detail"),
     [
         ("ocr_vision_model", "openai/outside-vision", "ocr_vision_model_not_strict_local"),
-        ("ocr_vision_model", "strict-local/text-only", "ocr_vision_model_not_strict_local"),
+        ("ocr_vision_model", "local/text-only", "ocr_vision_model_not_strict_local"),
         ("ocr_mode", "cloud", "ocr_mode_invalid"),
         ("ocr_max_pages", "0", "ocr_max_pages_invalid"),
         ("ocr_max_pages", "99999", "ocr_max_pages_invalid"),
@@ -720,16 +724,19 @@ def test_pages_read_count_as_free_work_in_usage():
 
     assert {"ocr.engine", "ocr.vision"} <= set(UNIT_REASONS)
     assert _unit_of("ocr-engine") == _unit_of("ocr-vision") == "pages"
-    assert _unit_of("strict-local/qwen3.8-27b") == ""
+    assert _unit_of("local/qwen3.8-27b") == ""
 
 
 # ── after review: limits, every deployment, the claim, the index ──────
 
 
-async def test_an_alias_with_an_outside_deployment_is_never_shown_a_page(configured, monkeypatch):
+async def test_an_alias_the_gateway_no_longer_serves_is_never_shown_a_page(
+    configured, monkeypatch
+):
+    # the boundary is the `local/` name (KloudLLM never sends one out); one it does not serve
+    # any more is not called on the strength of a stale catalogue
     cfg = await ocr.config()
-    twin = {"model_name": VISION, "model_info": {"kchat_data_boundary": "external"}}
-    monkeypatch.setattr(ocr_test_module(), "DEPLOYMENTS", [*DEPLOYMENTS, twin])
+    monkeypatch.setattr(ocr_test_module(), "DEPLOYMENTS", [])
     sent: list[object] = []
 
     async def record(self, request):  # pragma: no cover — must not be reached

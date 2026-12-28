@@ -290,6 +290,7 @@ function PagePresent({ artifact }: { artifact: CodeArtifact }) {
 /** HTML export menu; never a `blob:` tab, which would run model markup under this origin. */
 function PageExport({ artifact }: { artifact: CodeArtifact }) {
   const t = useT()
+  const setNotice = useStore((s) => s.setNotice)
   const [busy, setBusy] = useState<string | null>(null)
   const isDeck = useIsDeck(artifact)
 
@@ -297,6 +298,8 @@ function PageExport({ artifact }: { artifact: CodeArtifact }) {
     setBusy(format)
     try {
       await downloadArtifact(artifact.id, format, artifact.title || 'document')
+    } catch (err) {
+      setNotice(errorMessage(err, t('내려받지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setBusy(null)
     }
@@ -363,7 +366,7 @@ function RewriteBlock({ artifact }: { artifact: CodeArtifact }) {
       setTarget(null)
       setNote('')
     } catch (err) {
-      setError(mediaFailure(err, t('다시 쓰지 못했습니다.'), t))
+      setError(mediaFailure(err, t('다시 작성하지 못했습니다.'), t))
     } finally {
       setBusy(false)
     }
@@ -376,11 +379,11 @@ function RewriteBlock({ artifact }: { artifact: CodeArtifact }) {
         trigger={() => (
           <Button variant="secondary" size="sm">
             <RefreshCw size={13} />
-            {t('다시 쓰기')}
+            {t('다시 작성')}
           </Button>
         )}
       >
-        <MenuLabel>{t('어느 부분을 다시 쓸까요?')}</MenuLabel>
+        <MenuLabel>{t('다시 작성할 부분')}</MenuLabel>
         {blocks.map((block, index) => (
           <MenuItem
             key={`${block.title}-${index}`}
@@ -399,18 +402,18 @@ function RewriteBlock({ artifact }: { artifact: CodeArtifact }) {
       <Modal
         open={target !== null}
         onClose={() => setTarget(null)}
-        title={t('{name} 다시 쓰기').replace(
+        title={t('{name} 다시 작성').replace(
           '{name}',
           (target !== null && blocks[target]?.title) || '',
         )}
-        description={t('무엇을 고칠지 적으면 그것만 반영합니다. 비워 두면 그냥 다시 씁니다.')}
+        description={t('변경할 내용을 입력하면 그 내용만 반영합니다. 비워 두면 전체를 새로 작성합니다.')}
         footer={
           <>
             <Button onClick={() => setTarget(null)} disabled={busy}>
               {t('취소')}
             </Button>
             <Button variant="primary" onClick={() => void rewrite()} disabled={busy}>
-              {busy ? t('다시 쓰는 중…') : t('다시 쓰기')}
+              {busy ? t('다시 작성하는 중…') : t('다시 작성')}
             </Button>
           </>
         }
@@ -419,7 +422,7 @@ function RewriteBlock({ artifact }: { artifact: CodeArtifact }) {
           rows={3}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          aria-label={t('고칠 내용')}
+          aria-label={t('수정할 내용')}
           placeholder={t('예: 숫자를 빼고 무엇을 결정해야 하는지만 남겨 주세요.')}
         />
         {error && <p className="mt-2 text-base text-danger">{error}</p>}
@@ -452,7 +455,7 @@ function AddBlockImage({ artifact }: { artifact: CodeArtifact }) {
       setPicked(null)
       setCaption('')
     } catch (err) {
-      setError(errorMessage(err, t('그림을 넣지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      setError(errorMessage(err, t('이미지를 추가하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setBusy(false)
     }
@@ -465,11 +468,11 @@ function AddBlockImage({ artifact }: { artifact: CodeArtifact }) {
         trigger={() => (
           <Button variant="secondary" size="sm">
             <ImagePlus size={13} />
-            {t('그림 넣기')}
+            {t('이미지 추가')}
           </Button>
         )}
       >
-        <MenuLabel>{t('어느 자리에 넣을까요?')}</MenuLabel>
+        <MenuLabel>{t('추가할 위치를 선택하세요')}</MenuLabel>
         {blocks.map((block, index) => (
           <MenuItem
             key={`img-${block.title}-${index}`}
@@ -489,18 +492,18 @@ function AddBlockImage({ artifact }: { artifact: CodeArtifact }) {
       <Modal
         open={target !== null}
         onClose={() => setTarget(null)}
-        title={t('{name}에 그림 넣기').replace(
+        title={t('이미지 추가: {name}').replace(
           '{name}',
           (target !== null && blocks[target]?.title) || '',
         )}
-        description={t('새로 만들거나 이미 만든 이미지를 고릅니다.')}
+        description={t('새 이미지를 만들거나 기존 이미지를 선택하세요.')}
         footer={
           <>
             <Button onClick={() => setTarget(null)} disabled={busy}>
               {t('취소')}
             </Button>
             <Button variant="primary" onClick={() => void insert()} disabled={busy || !picked}>
-              {busy ? t('넣는 중…') : t('넣기')}
+              {busy ? t('추가하는 중…') : t('삽입')}
             </Button>
           </>
         }
@@ -823,6 +826,50 @@ function defaultPanelWidth(mode: PanelMode, selfWide: boolean): number {
   return Math.round(Math.min(panelMax(), css))
 }
 
+/** Kinds whose body the gallery's listing cuts short (`partial`); office files and media load their own. */
+const CUT_KINDS = new Set(['report', 'deck', 'chart'])
+
+/** The artifact as the server holds it: a listing's card is never shown as the document, since a save
+ *  would write the cut body back. One already on screen stays there while its newer version is fetched. */
+export function useWholeArtifact(found: Artifact | undefined): { artifact: Artifact | undefined; waiting: 'loading' | 'failed' | null } {
+  const refreshArtifact = useStore((s) => s.refreshArtifact)
+  const whole = useRef<Artifact | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const cut = !!found?.partial && CUT_KINDS.has(found.kind)
+  if (found && !cut) whole.current = found
+  const key = cut ? `${found.id}:${found.version}` : ''
+  useEffect(() => {
+    if (!key) return
+    setFailed(null)
+    void refreshArtifact(key.slice(0, key.lastIndexOf(':'))).then((row) => {
+      if (!row) setFailed(key)
+    })
+  }, [key, refreshArtifact])
+  if (!cut) return { artifact: found, waiting: null }
+  if (whole.current?.id === found.id) return { artifact: whole.current, waiting: null }
+  return { artifact: found, waiting: failed === key ? 'failed' : 'loading' }
+}
+
+/** A document still being fetched, or 다시 시도. */
+export function WaitingArtifact({ artifact, failed, onClose }: { artifact: Artifact; failed: boolean; onClose: () => void }) {
+  const t = useT()
+  const refreshArtifact = useStore((s) => s.refreshArtifact)
+  const [busy, setBusy] = useState(false)
+  if (!failed && !busy) return <PanelLoading />
+  return (
+    <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+      <p className="text-base text-muted">{t('문서를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')}</p>
+      <div className="flex gap-2">
+        <Button disabled={busy} onClick={() => {
+          setBusy(true)
+          void refreshArtifact(artifact.id).finally(() => setBusy(false))
+        }}>{t('다시 시도')}</Button>
+        <Button variant="ghost" onClick={onClose}>{t('닫기')}</Button>
+      </div>
+    </div>
+  )
+}
+
 export function ArtifactPanel() {
   const t = useT()
   // Narrower: panel overlays the chat.
@@ -832,7 +879,8 @@ export function ArtifactPanel() {
   const [sharing, setSharing] = useState(false)
   const split = useSplit(!narrow)
   const { artifacts, openArtifactId, openArtifact } = useStore()
-  const artifact = artifacts.find((a) => a.id === openArtifactId)
+  const found = artifacts.find((a) => a.id === openArtifactId)
+  const { artifact, waiting } = useWholeArtifact(found)
   if (!artifact) return null
 
   const selfWide =
@@ -883,7 +931,7 @@ export function ArtifactPanel() {
           aria-valuemax={panelMax()}
           aria-valuenow={split.width ?? defaultPanelWidth(mode, selfWide)}
           aria-label={t('패널 너비 조절')}
-          title={t('끌어서 너비를 조절합니다. 두 번 누르면 기본값으로 돌아갑니다.')}
+          title={t('끌어서 너비를 조절합니다. 두 번 클릭하면 기본값으로 돌아갑니다.')}
           tabIndex={0}
           onPointerDown={(e) => {
             e.preventDefault()
@@ -934,7 +982,7 @@ export function ArtifactPanel() {
               variant="ghost"
               size="icon"
               aria-label={t('내려받기')}
-              title={t('원본 파일을 내려받습니다')}
+              title={t('원본 파일 내려받기')}
               href={fileUrl(artifact.src)}
               download={artifact.title}
             >
@@ -961,7 +1009,9 @@ export function ArtifactPanel() {
 
       {selfChrome && (
         <div className="min-h-0 flex-1">
-          {artifact.kind === 'report' || artifact.kind === 'deck' ? (
+          {waiting ? (
+            <WaitingArtifact artifact={artifact} failed={waiting === 'failed'} onClose={() => openArtifact(null)} />
+          ) : artifact.kind === 'report' || artifact.kind === 'deck' ? (
             // a web document from before documents were files: opened as its file
             <WebDocumentAsFile key={artifact.id} artifact={artifact} onClose={() => openArtifact(null)} />
           ) : artifact.kind === 'chart' ? (

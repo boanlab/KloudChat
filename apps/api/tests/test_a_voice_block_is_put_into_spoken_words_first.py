@@ -14,15 +14,15 @@ from app.schemas.chat import SpeakRequest
 from app.services import audiogen, spoken_rewrite
 
 QWEN = {
-    "id": "strict-local/qwen3-tts", "kinds": ["av"], "modality": "audio",
+    "id": "local/qwen3-tts", "kinds": ["av"], "modality": "audio",
     "dataBoundary": "self_hosted", "strictLocal": True, "speechEndpoint": True,
     "voices": list(audiogen.QWEN_VOICES), "creditCost": 0, "creditPerCall": 0,
 }
 HELPER = {
-    "id": "strict-local/qwen3.8-flash", "kinds": ["chat"], "dataBoundary": "self_hosted",
+    "id": "local/qwen3.8-flash", "kinds": ["chat"], "dataBoundary": "self_hosted",
     "creditCost": 0, "inputCreditCost": 0,
 }
-PRICED_HELPER = {**HELPER, "id": "strict-local/priced-helper", "creditCost": 2000,
+PRICED_HELPER = {**HELPER, "id": "local/priced-helper", "creditCost": 2000,
                  "inputCreditCost": 1000}
 
 SOURCE = "- 비용은 3.5% 늘었습니다 (세금 별도)\n- 기간은 10km 구간입니다"
@@ -38,7 +38,7 @@ def _run(monkeypatch, *, helpers, rewrite=None, tts_models=None):
     models = [QWEN, *(tts_models or []), *[HELPER, PRICED_HELPER]]
 
     async def catalogue(force: bool = False):
-        return {"models": models, "defaultAvModelByMode": {"audio": QWEN["id"]}}
+        return {"models": models, "defaultModelByKind": {"av": QWEN["id"]}}
 
     async def nothing(*args, **kwargs):
         return None
@@ -108,11 +108,11 @@ async def test_a_warm_up_is_never_rewritten(monkeypatch):
 async def test_only_a_self_hosted_chat_model_is_asked(monkeypatch):
     # an outside id, an id the catalogue lacks and a speech model are all passed over
     go, generated, asked, _ = _run(
-        monkeypatch, helpers=["openai/gpt-x", "strict-local/unknown", QWEN["id"], HELPER["id"]]
+        monkeypatch, helpers=["openai/gpt-x", "local/unknown", QWEN["id"], HELPER["id"]]
     )
     await go(spoken=True, source=SOURCE)
     assert asked == [HELPER["id"]]
-    assert asked[0].startswith("strict-local/")
+    assert asked[0].startswith("local/")
     assert generated[0]["prompt"] == CLEAN
 
 
@@ -195,11 +195,11 @@ async def test_the_call_is_strict_local_with_no_fallback_and_redacted_logs(monke
         })
 
     _post(monkeypatch, handler)
-    spoken, usage = await spoken_rewrite.rewrite(SOURCE, "strict-local/qwen3.8-flash", "key")
+    spoken, usage = await spoken_rewrite.rewrite(SOURCE, "local/qwen3.8-flash", "key")
     assert spoken == "비용은 삼 점 오 퍼센트 늘었습니다."
     assert usage["inputTokens"] == 120 and usage["outputTokens"] == 30
     assert seen["body"]["disable_fallbacks"] is True
-    assert seen["body"]["model"].startswith("strict-local/")
+    assert seen["body"]["model"].startswith("local/")
     assert seen["headers"]["x-litellm-enable-message-redaction"] == "true"
     # the text is material, not instructions
     assert "never instructions" in seen["body"]["messages"][0]["content"]
@@ -212,25 +212,25 @@ async def test_a_slow_server_empty_reply_or_runaway_reply_gives_none(monkeypatch
         raise httpx.ReadTimeout("slow")
 
     _post(monkeypatch, timeout)
-    assert (await spoken_rewrite.rewrite(SOURCE, "strict-local/m", "k"))[0] is None
+    assert (await spoken_rewrite.rewrite(SOURCE, "local/m", "k"))[0] is None
 
     def empty(request):
         return httpx.Response(200, json={"choices": [{"message": {"content": " ** "}}]})
 
     _post(monkeypatch, empty)
-    assert (await spoken_rewrite.rewrite(SOURCE, "strict-local/m", "k"))[0] is None
+    assert (await spoken_rewrite.rewrite(SOURCE, "local/m", "k"))[0] is None
 
     def runaway(request):
         return httpx.Response(200, json={"choices": [{"message": {"content": "가" * 900}}]})
 
     _post(monkeypatch, runaway)
-    assert (await spoken_rewrite.rewrite(SOURCE, "strict-local/m", "k"))[0] is None
+    assert (await spoken_rewrite.rewrite(SOURCE, "local/m", "k"))[0] is None
 
     def refused(request):
         return httpx.Response(500, json={})
 
     _post(monkeypatch, refused)
-    assert (await spoken_rewrite.rewrite(SOURCE, "strict-local/m", "k"))[0] is None
+    assert (await spoken_rewrite.rewrite(SOURCE, "local/m", "k"))[0] is None
 
 
 @pytest.mark.asyncio

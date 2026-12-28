@@ -100,7 +100,7 @@ def test_an_answer_that_reached_five_of_21_names_the_other_16():
     assert len(left) == 16
     assert [item.shown for item in left][:3] == ["1강", "5강", "6강"]
     note = coverage.note(left, len(items))
-    assert note.startswith("※ 자료 21건 중 16건은 이 답에서 다루지 못했습니다: 1강, 5강")
+    assert note.startswith("※ 자료 21건 중 16건은 이 답변에서 다루지 못했습니다: 1강, 5강")
     # 「13강」 is not 「3강」
     assert not coverage.reached(coverage.Item("x.pdf", "3강"), "13강 장애 감지")
 
@@ -146,9 +146,12 @@ def test_a_model_answer_becomes_a_capped_digest():
 
 
 _CATALOGUE = {"models": [
-    {"id": "openai/gpt-x", "strictLocal": False, "kinds": ["chat"]},
-    {"id": "strict-local/qwen3.8-27b", "strictLocal": True, "kinds": ["chat"]},
-    {"id": "strict-local/qwen3.8-flash", "strictLocal": True, "kinds": ["chat"]},
+    {"id": "openai/gpt-x", "dataBoundary": "external", "strictLocal": False, "kinds": ["chat"]},
+    {"id": "local/qwen3.8-27b", "dataBoundary": "self_hosted", "strictLocal": True,
+     "kinds": ["chat"]},
+    # a twin outside: the digest's direct call never goes there, so it is used as strict
+    {"id": "local/qwen3.8-flash", "dataBoundary": "hybrid", "strictLocal": False,
+     "kinds": ["chat"]},
 ]}
 
 
@@ -157,11 +160,12 @@ async def test_digests_are_made_by_a_strict_local_model_only(monkeypatch):
         return _CATALOGUE
 
     monkeypatch.setattr(model_service, "list_models_for_egress", egress)
-    monkeypatch.setattr(settings, "knowledge_digest_model", "strict-local/qwen3.8-flash")
-    assert (await file_digest.model_for())["id"] == "strict-local/qwen3.8-flash"
+    monkeypatch.setattr(settings, "knowledge_digest_model", "local/qwen3.8-flash")
+    chosen = await file_digest.model_for()
+    assert chosen["id"] == "local/qwen3.8-flash" and chosen["strictLocal"] is True
     # an outside model configured by mistake is never used: a strict-local flash stands in
     monkeypatch.setattr(settings, "knowledge_digest_model", "openai/gpt-x")
-    assert (await file_digest.model_for())["id"] == "strict-local/qwen3.8-flash"
+    assert (await file_digest.model_for())["id"] == "local/qwen3.8-flash"
 
     async def outside_only():
         return {"models": [_CATALOGUE["models"][0]]}
@@ -208,7 +212,7 @@ async def db(monkeypatch):
 def digest_model(monkeypatch):
     """The flash model, answering with a digest; records what it was sent."""
     sent: list[tuple[str, str]] = []
-    flash = {"id": "strict-local/qwen3.8-flash", "strictLocal": True, "kinds": ["chat"],
+    flash = {"id": "local/qwen3.8-flash", "strictLocal": True, "kinds": ["chat"],
              "creditCost": 0, "inputCreditCost": 0}
 
     async def model_for():
@@ -245,7 +249,7 @@ async def test_a_queued_file_gets_its_digest_and_a_usage_row(db, digest_model):
         ledger = (await s.exec(select(CreditLedger))).all()
     assert [r.digest_state for r in rows] == ["done"] * 3
     assert all(r.digest_model == flash["id"] for r in rows)
-    assert {m for m, _ in sent} == {"strict-local/qwen3.8-flash"}
+    assert {m for m, _ in sent} == {"local/qwen3.8-flash"}
     first = file_digest.stored_digest(rows[0])
     assert (first.label, first.title) == ("1강", "분산 시스템 개요")
     # a self-hosted side call: no credits, its tokens on the ledger
@@ -498,7 +502,7 @@ async def _report(monkeypatch, most: int | None = None) -> tuple[list[dict], lis
     monkeypatch.setattr(report.httpx, "AsyncClient", _Writer(posts, most))
     context, _ = await _context(REQUEST)
     events = [e async for e in report.write(
-        request=REQUEST, model="strict-local/qwen3.8-flash", api_key="k", web_search=False,
+        request=REQUEST, model="local/qwen3.8-flash", api_key="k", web_search=False,
         approved_plan={"title": "분산 시스템 강의계획서",
                        "sections": ["교과목 개요", "주차별 강의 계획", "평가 방법"]},
         trusted_context=list(context.trusted), untrusted_context=list(context.untrusted),
@@ -519,16 +523,17 @@ async def test_a_21_file_course_plan_gets_21_rows(monkeypatch):
     assert len(rows) == 21
     assert [r.split("|")[1].strip() for r in rows] == [f"{n}강" for n in LECTURES]
     step = next(e for e in events if e.get("id") == "coverage")
-    assert step["label"] == "자료 21건 모두 다룸"
+    assert step["label"] == "자료 21건 모두 반영"
 
 
 async def test_a_plan_that_reached_five_lectures_says_which_16_it_left_out(monkeypatch):
     events, _ = await _report(monkeypatch, most=5)
     assert len(_rows(events)) == 5
     step = next(e for e in events if e.get("id") == "coverage")
-    assert step["label"] == "자료 21건 중 16건 빠짐"
+    assert step["label"] == "자료 21건 중 16건 누락"
     sections = [e for e in events if e["type"] == "report"][-1]["sections"]
-    assert "※ 자료 21건 중 16건은 이 답에서 다루지 못했습니다: 6강, 7강" in sections[-1]["content"]
+    assert ("※ 자료 21건 중 16건은 이 답변에서 다루지 못했습니다: 6강, 7강"
+            in sections[-1]["content"])
 
 
 async def test_a_chat_answer_that_skipped_files_says_so():
@@ -543,9 +548,9 @@ async def test_a_chat_answer_that_skipped_files_says_so():
     assert stage.skip(bundle) == ""
     events = [e async for e in stage.run(bundle, None)]
     assert bundle.document.answer.endswith(
-        "※ 자료 21건 중 2건은 이 답에서 다루지 못했습니다: 22강, 23강. "
-        "필요하면 그 자료를 지정해 다시 요청해 주세요.")
-    assert events[0]["label"] == "자료 21건 중 2건 빠짐"
+        "※ 자료 21건 중 2건은 이 답변에서 다루지 못했습니다: 22강, 23강. "
+        "필요하면 해당 자료를 지정해 다시 요청하세요.")
+    assert events[0]["label"] == "자료 21건 중 2건 누락"
 
 
 # ── the cover title and the format ────────────────────────────────────

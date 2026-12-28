@@ -95,7 +95,7 @@ export function ProjectsPage() {
       setDraft({ name: '', description: '', instructions: '' })
       navigate(`/projects/${id}`)
     } catch (err) {
-      setCreateError(errorMessage(err, t('프로젝트를 만들지 못했습니다. 잠시 후 다시 시도하세요.')))
+      setCreateError(errorMessage(err, t('프로젝트를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setCreating(false)
     }
@@ -107,7 +107,7 @@ export function ProjectsPage() {
       <PageBody>
         <PageHeader
           title={t('프로젝트')}
-          description={t('지침과 자료를 묶어 여러 대화에서 함께 씁니다.')}
+          description={t('지침과 자료를 모아 여러 대화에서 함께 사용합니다.')}
           action={
             <Button variant="primary" onClick={() => setOpen(true)}>
               <Plus size={16} />
@@ -124,7 +124,7 @@ export function ProjectsPage() {
           <EmptyState
             icon={<Boxes size={18} />}
             title={t('아직 프로젝트가 없습니다')}
-            description={t('위의 새 프로젝트로 자주 하는 작업을 묶어 두면 매번 설명하지 않아도 됩니다.')}
+            description={t('위의 「새 프로젝트」에서 자주 하는 작업을 묶으면 매번 설명하지 않아도 됩니다.')}
           />
         ) : (
           <>
@@ -151,7 +151,7 @@ export function ProjectsPage() {
             onToggleAll={pick.toggleAll}
             onClear={pick.clear}
             title={t('프로젝트')}
-            note={t('붙여 둔 자료도 함께 삭제됩니다. 대화는 남고, 프로젝트에서만 빠집니다.')}
+            note={t('추가한 자료도 함께 삭제됩니다. 대화는 삭제되지 않고 프로젝트에서만 제거됩니다.')}
             onDelete={async () => {
               await deleteMany('projects', pick.ids)
               pick.clear()
@@ -203,7 +203,7 @@ export function ProjectsPage() {
         open={open}
         onClose={() => setOpen(false)}
         title={t('새 프로젝트')}
-        description={t('이 프로젝트의 모든 대화에 적용될 지침을 정합니다.')}
+        description={t('이 프로젝트의 모든 대화에 적용할 지침을 설정합니다.')}
         footer={
           <>
             <Button onClick={() => setOpen(false)}>{t('취소')}</Button>
@@ -238,18 +238,18 @@ export function ProjectsPage() {
           <Input
             value={draft.description}
             onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-            placeholder={t('한 줄로 무엇에 대한 프로젝트인지')}
+            placeholder={t('프로젝트를 한 줄로 설명하세요')}
           />
         </Field>
         <Field
           label={t('프로젝트 지침')}
-          hint={t('말투, 지킬 것, 기본 전제를 적으세요.')}
+          hint={t('말투, 규칙, 기본 전제를 입력하세요.')}
         >
           <Textarea
             rows={5}
             value={draft.instructions}
             onChange={(e) => setDraft((d) => ({ ...d, instructions: e.target.value }))}
-            placeholder={t('예: 모든 코드는 PyTorch 2.x 기준으로 작성한다. 수식은 LaTeX로.')}
+            placeholder={t('예: 모든 코드는 PyTorch 2.x 기준으로 작성한다. 수식은 LaTeX로 표기한다.')}
           />
         </Field>
         {createError && (

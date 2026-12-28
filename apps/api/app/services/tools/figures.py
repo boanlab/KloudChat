@@ -15,6 +15,7 @@ from app.core.db import SessionLocal
 from app.models.workspace import StoredFile
 from app.services import files as file_service
 from app.services import pdf_figures as cuts
+from app.services import sandbox
 from app.services.tools.base import Tool, ToolContext, ToolResult
 
 log = logging.getLogger(__name__)
@@ -35,12 +36,12 @@ def _wanted(raw: Any) -> set[tuple[str, int]]:
 
 async def _pdf(ctx: ToolContext, name: str) -> StoredFile | None:
     """The PDF `name` (or id) among the project's files and this conversation's own."""
-    scope = [StoredFile.session_id == ctx.session_id] if ctx.session_id else []
-    if ctx.project_id:
-        scope.append(StoredFile.project_id == ctx.project_id)
-    if not scope:
+    if not (ctx.session_id or ctx.project_id):
         return None
     async with SessionLocal() as db:
+        scope = [await sandbox.in_conversation(db, ctx.session_id)] if ctx.session_id else []
+        if ctx.project_id:
+            scope.append(StoredFile.project_id == ctx.project_id)
         rows = (await db.exec(
             select(StoredFile)
             .where(StoredFile.user_id == ctx.user_id, or_(*scope))

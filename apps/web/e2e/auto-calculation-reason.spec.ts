@@ -6,8 +6,8 @@ const sessionId = 'auto-calculation-reason'
 const now = '2026-09-12T00:00:00.000Z'
 const prompt = '17 * 23은 얼마야? 계산식과 답만 짧게 써줘.'
 const answer = '17 × 23 = 391'
-const reason = 'Auto · 계산 도구 사용을 위해 품질 모델 유지'
-const englishReason = 'Auto · Keeping the quality model for calculation tools'
+const reason = 'Auto · 계산 도구를 사용하기 위해 품질 모델 유지'
+const englishReason = 'Auto · Kept the quality model to use calculation tools'
 const costRouting: CostRouting = {
   mode: 'auto', decision: 'bypassed', reasonCode: 'calculation_required',
   requestedModel: 'fixture/base', selectedModel: 'fixture/base', executedModel: 'fixture/base',
@@ -120,7 +120,7 @@ for (const viewport of [
       const badge = page.getByText(`${reason} · 요청 모델: 검증 모델 · 선택 모델: 검증 모델 · 실행 모델: 검증 모델`, { exact: true })
       await expect(badge).toBeVisible()
       await expect(badge).toBeInViewport()
-      await expect(page.getByText(/Auto · 난이도 판정을 생략하고 품질 모델 유지/)).toHaveCount(0)
+      await expect(page.getByText(/Auto · 난이도 분류를 생략하고 품질 모델 유지/)).toHaveCount(0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
       const box = await badge.boundingBox()
       expect(box).not.toBeNull()

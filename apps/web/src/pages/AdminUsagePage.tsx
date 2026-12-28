@@ -111,7 +111,7 @@ export function AdminUsagePage() {
     try {
       const done = await usageApi.reclaimStorage()
       setReclaimed(
-        t('삭제했습니다: 파일 {files}개, {size}')
+        t('파일을 삭제했습니다: {files}개, {size}')
           .replace('{files}', done.freedFiles.toLocaleString())
           .replace('{size}', bytes(done.freedBytes)),
       )
@@ -126,7 +126,7 @@ export function AdminUsagePage() {
   const cr = (v: number) => `${v.toLocaleString()} cr`
   // Charges outside a conversation: no kind entry.
   const surface = (kind: string) =>
-    kind === 'bot' ? t('공개 챗봇') : kind === 'api' ? t('API 키') : kind in kindMeta ? t(kindMeta[kind as SessionKind].label) : t('기타')
+    kind === 'bot' ? t('공유 챗봇') : kind === 'api' ? t('API 키') : kind in kindMeta ? t(kindMeta[kind as SessionKind].label) : t('기타')
   // Free models bill nothing: zero credits → plot requests.
   const byCredits = (usage?.totals.credits ?? 0) > 0
   const daily = (usage?.daily ?? []).map((d) => ({
@@ -267,12 +267,12 @@ export function AdminUsagePage() {
         )}
 
         {!usage ? (
-          <Card className="p-10 text-center text-base text-muted">{t('집계를 불러오는 중입니다…')}</Card>
+          <Card className="p-10 text-center text-base text-muted">{t('사용량을 불러오는 중…')}</Card>
         ) : usage.totals.requests === 0 ? (
           <Card className="p-10 text-center">
             <p className="text-base font-medium">{t('이 기간에 기록된 응답이 없습니다')}</p>
             <p className="mt-1 text-base text-muted">
-              {t('누군가 대화를 시작하면 여기에 모델별·화면별 사용량이 쌓입니다.')}
+              {t('대화가 시작되면 모델별·화면별 사용량이 여기에 표시됩니다.')}
             </p>
           </Card>
         ) : (
@@ -280,14 +280,14 @@ export function AdminUsagePage() {
             <div className="mb-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <Stat label={t('사용 크레딧')} value={usage.totals.credits.toLocaleString()} />
               <Stat
-                label={t('배정 대비')}
+                label={t('배정량 대비')}
                 // Active roster only.
                 value={
                   usage.totals.allocatedCredits > 0
                     ? `${((usage.totals.credits / usage.totals.allocatedCredits) * 100).toFixed(2)}%`
                     : '—'
                 }
-                hint={t('활성 계정 배정 {n} cr').replace('{n}', usage.totals.allocatedCredits.toLocaleString())}
+                hint={t.n('활성 계정 배정량 {n}크레딧', usage.totals.allocatedCredits)}
               />
               <Stat label={t('응답 수')} value={usage.totals.requests.toLocaleString()} />
               <Stat
@@ -299,7 +299,7 @@ export function AdminUsagePage() {
                   (usage.totals.searches / Math.max(1, usage.totals.requests)).toFixed(1),
                 )}
               />
-              <Stat label={t('사용한 사람')} value={String(usage.totals.activeUsers)} />
+              <Stat label={t('사용자 수')} value={String(usage.totals.activeUsers)} />
             </div>
 
             <Card className="mb-4 p-4">
@@ -308,7 +308,7 @@ export function AdminUsagePage() {
                 {t('일별')} {byCredits ? t('크레딧') : t('응답 수')}
                 {!byCredits && (
                   <span className="font-normal text-faint">
-                    — {t('이 기간에는 과금되는 모델을 쓰지 않았습니다')}
+                    — {t('이 기간에는 크레딧이 차감되는 모델을 사용하지 않았습니다')}
                   </span>
                 )}
               </p>
@@ -323,7 +323,7 @@ export function AdminUsagePage() {
                       <div
                         className="w-full rounded-t bg-accent"
                         style={{ height: d.value > 0 ? `${Math.max(3, (d.value / maxDaily) * 100)}%` : 0 }}
-                        title={`${t('{n}건').replace('{n}', String(d.requests))} · ${d.credits.toLocaleString()} cr · ${t('웹 검색 {n}회').replace('{n}', String(d.searches))}`}
+                        title={`${t('{n}건').replace('{n}', String(d.requests))} · ${d.credits.toLocaleString()} cr · ${t.n('웹 검색 {n}회', d.searches)}`}
                       />
                     </div>
                     {/* Overflows rather than truncates: `MM-DD` wider than a column. */}
@@ -344,15 +344,15 @@ export function AdminUsagePage() {
                     value: m.credits,
                     sub: [
                       t.n('{n}회', m.requests),
-                      t('{n}명').replace('{n}', String(m.users)),
+                      t.n('{n}명', m.users),
                       m.units && m.unit === 'seconds'
-                        ? t.n('{n}초 받아씀', m.units)
+                        ? t.n('{n}초 전사', m.units)
                         : m.units && m.unit === 'spoken'
-                          ? t.n('{n}초 읽어 줌', m.units)
+                          ? t.n('{n}초 낭독', m.units)
                         : m.units && m.unit === 'chunks'
-                          ? t.n('{n}청크 색인', m.units)
+                          ? t.n('청크 {n}개 색인', m.units)
                           : m.units && m.unit === 'pages'
-                            ? t.n('{n}쪽 글자 읽음', m.units)
+                            ? t.n('{n}페이지 텍스트 인식', m.units)
                             : '',
                     ]
                       .filter(Boolean)
@@ -385,7 +385,7 @@ export function AdminUsagePage() {
                   <>
                     <div className="flex items-baseline justify-between text-base">
                       <span>
-                        {t('올린 파일과 만든 이미지·클립')}{' '}
+                        {t('올린 파일과 만든 이미지·오디오')}{' '}
                         <span className="text-faint">· {t.n('{n}개', storage.files)}</span>
                       </span>
                       <span className="tabular-nums">{bytes(storage.usedBytes)}</span>
@@ -413,7 +413,7 @@ export function AdminUsagePage() {
                           {' '}
                           · {t.n('{n}개', storage.orphanFiles)}
                           {storage.reclaimAt > 0 &&
-                            ` · ${t('디스크가 {pct}% 차면 오래된 것부터 자동으로 삭제합니다').replace('{pct}', String(Math.round(storage.reclaimAt * 100)))}`}
+                            ` · ${t('디스크 사용률이 {pct}%가 되면 오래된 파일부터 자동 삭제').replace('{pct}', String(Math.round(storage.reclaimAt * 100)))}`}
                         </span>
                       </span>
                       <Button
@@ -422,14 +422,14 @@ export function AdminUsagePage() {
                         disabled={reclaiming || storage.orphanFiles === 0}
                         title={
                           reclaiming
-                            ? t('정리가 끝날 때까지 기다려 주세요')
+                            ? t('정리가 끝날 때까지 기다리세요')
                             : storage.orphanFiles === 0
-                              ? t('정리할 고아 파일이 없습니다')
+                              ? t('정리할 파일이 없습니다')
                               : undefined
                         }
                         onClick={() => void reclaim()}
                       >
-                        {reclaiming ? t('정리하는 중…') : t('고아 파일 정리')}
+                        {reclaiming ? t('정리 중…') : t('남은 파일 정리')}
                       </Button>
                     </div>
                     {reclaimed && <p className="mt-1 text-xs text-success">{reclaimed}</p>}
@@ -445,7 +445,7 @@ export function AdminUsagePage() {
                 <p className="text-base font-medium">
                   {t('사용자별')}{' '}
                   <span className="text-sm font-normal text-faint tabular-nums">
-                    {t('{n}명').replace('{n}', perUser.length.toLocaleString())}
+                    {t.n('{n}명', perUser.length)}
                   </span>
                 </p>
                 <ListSearch value={userQuery} onChange={setUserQuery} label={t('사용자 검색')} className="w-56" />

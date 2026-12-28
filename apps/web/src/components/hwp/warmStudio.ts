@@ -1,7 +1,4 @@
-/**
- * Prefetches the HWP editor's files (page, script, ~27 MB WebAssembly) into the browser cache.
- * Once per page; nothing is run, and a failure only means the editor fetches them itself.
- */
+/** Prefetches the HWP editor's files (~27 MB WebAssembly) into the browser cache once per page; failure is harmless. */
 
 /** The studio's path, as `STUDIO_URL` in HwpPanel (not imported: that module carries the SDK). */
 const STUDIO = '/rhwp/'

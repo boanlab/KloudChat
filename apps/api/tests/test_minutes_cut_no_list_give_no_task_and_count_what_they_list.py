@@ -1,6 +1,5 @@
 """Minutes cut an agreement word without cutting the list it heads, give no memo person a task
-the memo never gives them, and count what the list after a count holds. Shapes from the
-round 16 re-verify (reverify-x tc, tc2)."""
+the memo never gives them, and count what the list after a count holds."""
 
 from __future__ import annotations
 

@@ -371,7 +371,7 @@ async def test_governance_read_failure_fails_closed_even_with_stale_guard_off(
         value=Governance(
             external_data_guard=False,
             allow_user_raw_external=True,
-            privacy_safe_model_ids=["strict-local/known"],
+            privacy_safe_model_ids=["local/known"],
         ),
     )
     monkeypatch.setattr(governance, "SessionLocal", BrokenSession)
@@ -383,7 +383,7 @@ async def test_governance_read_failure_fails_closed_even_with_stale_guard_off(
 
     assert policy.external_data_guard is True
     assert policy.allow_user_raw_external is False
-    assert policy.privacy_safe_model_ids == ["strict-local/known"]
+    assert policy.privacy_safe_model_ids == ["local/known"]
 
 
 @pytest.mark.asyncio
@@ -396,7 +396,7 @@ async def test_governance_read_failure_fails_closed_even_with_stale_guard_off(
             pii_masking=False,
             intent_filter=False,
             allow_user_raw_external=True,
-            privacy_safe_model_ids=["strict-local/stale"],
+            privacy_safe_model_ids=["local/stale"],
         ),
     ],
     ids=["cold-worker", "hot-stale-worker"],
@@ -504,34 +504,31 @@ async def test_egress_policy_denies_raw_immediately_after_other_worker_revokes_i
     assert "send_raw_external" not in contract["allowedActions"]
 
 
-def test_model_boundary_uses_only_explicit_proxy_metadata() -> None:
+def test_model_boundary_comes_from_the_kloudllm_name() -> None:
+    """KloudLLM never sends a `local/` model out; a twin makes it `hybrid` (KloudChat may
+    move a saturated turn there). Old self-declared boundary fields are not read."""
     strict = _shape(
-        {
-            "model_name": "strict-local/qwen",
-            "model_info": {
-                "mode": "chat",
-                "litellm_provider": "hosted_vllm",
-                "kchat_data_boundary": "self_hosted",
-                "kchat_strict_local": True,
-                "kchat_privacy_only": True,
-            },
-            "litellm_params": {"api_base": "http://vllm:8000"},
-        }
-    )
-    misleading = _shape(
         {
             "model_name": "local/qwen",
             "model_info": {"mode": "chat", "litellm_provider": "hosted_vllm"},
             "litellm_params": {"api_base": "http://vllm:8000"},
         }
     )
-    malformed = _shape(
+    twinned = _shape(
         {
-            "model_name": "malformed/model",
+            "model_name": "local/qwen-flash",
+            "model_info": {"mode": "chat", "litellm_provider": "hosted_vllm",
+                           "kloudllm_openrouter_twin": "openrouter/qwen/qwen-flash"},
+            "litellm_params": {"api_base": "http://vllm:8000"},
+        }
+    )
+    misleading = _shape(
+        {
+            "model_name": "vendor/qwen",
             "model_info": {
                 "mode": "chat",
                 "litellm_provider": "hosted_vllm",
-                "kchat_data_boundary": ["self_hosted"],
+                "kchat_data_boundary": "self_hosted",
                 "kchat_strict_local": True,
             },
             "litellm_params": {"api_base": "http://vllm:8000"},
@@ -539,15 +536,12 @@ def test_model_boundary_uses_only_explicit_proxy_metadata() -> None:
     )
 
     assert strict is not None
-    assert strict["dataBoundary"] == "self_hosted"
-    assert strict["strictLocal"] is True
-    assert strict["privacyOnly"] is True
+    assert (strict["dataBoundary"], strict["strictLocal"]) == ("self_hosted", True)
+    assert twinned is not None
+    assert (twinned["dataBoundary"], twinned["strictLocal"]) == ("hybrid", False)
+    assert twinned["openrouterTwin"] == "openrouter/qwen/qwen-flash"
     assert misleading is not None
-    assert misleading["dataBoundary"] == "unknown"
-    assert misleading["strictLocal"] is False
-    assert malformed is not None
-    assert malformed["dataBoundary"] == "unknown"
-    assert malformed["strictLocal"] is False
+    assert (misleading["dataBoundary"], misleading["strictLocal"]) == ("external", False)
 
 
 @pytest.mark.asyncio
@@ -555,7 +549,9 @@ async def test_egress_catalogue_rechecks_hot_strict_alias_and_denies_remap(
     monkeypatch,
 ) -> None:
     """A display-cache hit cannot authorize a privacy-only route."""
-    alias = "strict-local/qwen"
+    # a stale cache row that says strict; the live gateway serves the name outside
+    # (only a `local/` name is inside)
+    alias = "vendor/qwen"
     cached_strict = {
         **_external_model(alias),
         "dataBoundary": "self_hosted",
@@ -571,8 +567,6 @@ async def test_egress_catalogue_rechecks_hot_strict_alias_and_denies_remap(
                     "litellm_provider": "openrouter",
                     "input_cost_per_token": 0.000001,
                     "output_cost_per_token": 0.000002,
-                    "kchat_data_boundary": "external",
-                    "kchat_strict_local": False,
                 },
                 "litellm_params": {"custom_llm_provider": "openrouter"},
             }
@@ -703,7 +697,7 @@ async def test_egress_catalogue_rechecks_hot_strict_alias_and_denies_remap(
 async def test_egress_catalogue_fails_closed_when_live_gateway_is_unavailable(
     monkeypatch,
 ) -> None:
-    alias = "strict-local/qwen"
+    alias = "local/qwen"
     cached_strict = {
         **_external_model(alias),
         "dataBoundary": "self_hosted",
@@ -750,7 +744,7 @@ async def test_decision_token_binds_retry_to_same_envelope_and_models(monkeypatc
         "kinds": ["chat"],
     }
     strict = {
-        "id": "strict-local/model",
+        "id": "local/model",
         "label": "Strict",
         "dataBoundary": "self_hosted",
         "strictLocal": True,
@@ -921,12 +915,12 @@ async def test_safe_route_priority_follows_the_admin_order(monkeypatch) -> None:
     session = ChatSession(user_id=user.id)
     external = _external_model("external/model")
     strict_a = {
-        **_external_model("strict-local/a"),
+        **_external_model("local/a"),
         "dataBoundary": "self_hosted",
         "strictLocal": True,
     }
     strict_b = {
-        **_external_model("strict-local/b"),
+        **_external_model("local/b"),
         "dataBoundary": "self_hosted",
         "strictLocal": True,
     }
@@ -1007,10 +1001,10 @@ def _request() -> Request:
             Governance(
                 external_data_guard=False,
                 allow_user_raw_external=True,
-                privacy_safe_model_ids=["strict-local/model"],
+                privacy_safe_model_ids=["local/model"],
             ),
             sessions_router.SessionKind.chat,
-            "strict-local/model",
+            "local/model",
         ),
         (
             Governance(pii_masking=True, intent_filter=True),
@@ -1244,7 +1238,7 @@ async def test_auto_privacy_refusal_precedes_classifier_key_and_write(monkeypatc
     )
     quality = {**_external_model("external/quality"), "inputCreditCost": 10}
     classifier = {
-        **_external_model("strict-local/classifier"),
+        **_external_model("local/classifier"),
         "dataBoundary": "self_hosted",
         "strictLocal": True,
         "privacyOnly": True,
@@ -1448,7 +1442,7 @@ async def test_auto_no_candidate_skips_classifier_and_key(monkeypatch) -> None:
         "contextWindow": 32_000,
     }
     classifier = {
-        **_external_model("strict-local/classifier"),
+        **_external_model("local/classifier"),
         "dataBoundary": "self_hosted",
         "strictLocal": True,
         "privacyOnly": True,
@@ -1524,7 +1518,7 @@ async def test_auto_routed_economy_turn_strips_exposed_tools_and_fallback(
         "supportsTools": True,
     }
     classifier = {
-        **_external_model("strict-local/classifier"),
+        **_external_model("local/classifier"),
         "dataBoundary": "self_hosted",
         "strictLocal": True,
         "privacyOnly": True,
@@ -1845,7 +1839,7 @@ async def test_auto_requires_persisted_quality_model_instead_of_agent_fallback(
 async def test_auto_rejects_privacy_only_quality_model_at_send(monkeypatch) -> None:
     user = User(email="person@example.test", password_hash="hash", name="Person")
     reserved = {
-        **_external_model("strict-local/classifier-only"),
+        **_external_model("local/classifier-only"),
         "dataBoundary": "self_hosted",
         "strictLocal": True,
         "privacyOnly": True,
@@ -2325,7 +2319,7 @@ async def test_strict_privacy_route_does_not_persist_over_requested_session_mode
     external = _external_model("external/requested")
     external["supportsTools"] = True
     strict = {
-        **_external_model("strict-local/safe"),
+        **_external_model("local/safe"),
         "dataBoundary": "self_hosted",
         "strictLocal": True,
         "supportsTools": True,
@@ -2403,7 +2397,7 @@ async def test_strict_local_turn_admits_it_could_not_search(monkeypatch) -> None
     external = _external_model("external/requested")
     external["supportsTools"] = True
     strict = {
-        **_external_model("strict-local/safe"),
+        **_external_model("local/safe"),
         "dataBoundary": "self_hosted",
         "strictLocal": True,
         "supportsTools": True,
@@ -2524,7 +2518,7 @@ async def test_strict_local_never_exposes_network_backed_code_or_vector_tools(
     events = [
         event
         async for event in agent.run_turn(
-            "strict-local/model",
+            "local/model",
             [{"role": "user", "content": "person@example.com"}],
             filtered,
             ToolContext(user_id="user", session_id="session", api_key="key"),
@@ -2553,7 +2547,7 @@ async def test_strict_route_revalidates_selected_skill_after_tools_are_removed(
         "supportsTools": True,
     }
     strict = {
-        **_external_model("strict-local/safe"),
+        **_external_model("local/safe"),
         "dataBoundary": "self_hosted",
         "strictLocal": True,
         "supportsTools": True,
@@ -2780,7 +2774,7 @@ async def test_title_and_auto_memory_mask_every_prompt_and_harden_strict_calls(
     monkeypatch.setattr(auto_memory.settings_store, "litellm_config", config)
 
     title, _ = await chat.generate_title(
-        "strict-local/model",
+        "local/model",
         "current person@example.com",
         "reply +1 (415) 555-2671",
         "key",
@@ -2802,7 +2796,7 @@ async def test_title_and_auto_memory_mask_every_prompt_and_harden_strict_calls(
         user_message="current person@example.com",
         assistant_message="reply +44 20 7183 8750",
         api_key="key",
-        model="strict-local/model",
+        model="local/model",
         masker=governance.mask,
         strict_local=True,
     )
@@ -2883,6 +2877,7 @@ async def test_sensitive_tool_result_is_masked_before_followup_and_enables_redac
         *,
         strict_local=False,
         redact_logging=False,
+        wait_saturated=True,
     ):
         calls.append((redact_logging, [dict(message) for message in messages]))
         acc = agent._Accumulator()
@@ -2918,7 +2913,7 @@ async def test_sensitive_tool_result_is_masked_before_followup_and_enables_redac
             [{"role": "user", "content": "clean"}],
             [tool],
             ToolContext(user_id="user", session_id="session", api_key="key"),
-            sanitize_tool_output=governance.mask,
+            sanitize_tool_output=lambda text, _tool="": governance.mask(text),
         )
     ]
 
@@ -2949,6 +2944,7 @@ async def test_strict_tool_detail_is_masked_for_storage_but_raw_result_stays_loc
         *,
         strict_local=False,
         redact_logging=False,
+        wait_saturated=True,
     ):
         calls.append((redact_logging, [dict(message) for message in messages]))
         acc = agent._Accumulator()
@@ -2977,12 +2973,12 @@ async def test_strict_tool_detail_is_masked_for_storage_but_raw_result_stays_loc
     events = [
         event
         async for event in agent.run_turn(
-            "strict-local/model",
+            "local/model",
             [{"role": "user", "content": "clean"}],
             [tool],
             ToolContext(user_id="user", session_id="session", api_key="key"),
             sanitize_step_detail=governance.mask,
-            classify_tool_output=lambda value: [
+            classify_tool_output=lambda value, _tool="": [
                 row.wire() for row in governance.findings({"tool_output": value})
             ],
             strict_local=True,
@@ -3044,11 +3040,11 @@ async def test_a_masked_turn_masks_the_step_code_and_output(monkeypatch, hook) -
     events = [
         event
         async for event in agent.run_turn(
-            "strict-local/model",
+            "local/model",
             [{"role": "user", "content": "go"}],
             [tool],
             ToolContext(user_id="user", session_id="session", api_key="key"),
-            **{hook: governance.mask},
+            **{hook: lambda text, _tool="": governance.mask(text)},
             strict_local=hook == "sanitize_step_detail",
         )
     ]
@@ -3064,7 +3060,7 @@ async def test_a_masked_turn_masks_the_step_code_and_output(monkeypatch, hook) -
     events = [
         event
         async for event in agent.run_turn(
-            "strict-local/model",
+            "local/model",
             [{"role": "user", "content": "go"}],
             [plain],
             ToolContext(user_id="user", session_id="session", api_key="key"),
@@ -3622,8 +3618,10 @@ async def test_internal_material_moves_a_turn_to_the_strict_local_twin():
     session = ChatSession(
         id="s1", user_id=user.id, kind=sessions.SessionKind.chat, model="local/qwen"
     )
-    hybrid = {**_external_model("local/qwen"), "dataBoundary": "hybrid"}
-    strict = {**_external_model("strict-local/qwen"), "dataBoundary": "self_hosted",
+    hybrid = {**_external_model("local/qwen"), "dataBoundary": "hybrid",
+              "openrouterTwin": "qwen/qwen"}
+    # a local model without a twin, strict everywhere
+    strict = {**_external_model("local/qwen-27b"), "dataBoundary": "self_hosted",
               "strictLocal": True}
     policy = Governance(external_data_guard=False, internal_data_strict_local=True)
     blocks = [ContextBlock(source="attachment", text="사내 매출표", trusted=False)]
@@ -3633,9 +3631,11 @@ async def test_internal_material_moves_a_turn_to_the_strict_local_twin():
         decision_token=None,
         internal_data=sessions._internal_data_present(session, blocks),
     )
-    assert [m["id"] for m in resolved.models] == ["strict-local/qwen"]
+    # the same local model, seen as a local-only turn sees it: it keeps its id, loses its twin
+    assert [m["id"] for m in resolved.models] == ["local/qwen"]
+    assert resolved.models[0]["strictLocal"] and resolved.models[0]["dataBoundary"] == "self_hosted"
     assert resolved.action == "internal_strict_local" and resolved.strict_local
-    assert resolved.routing["routedModels"] == ["strict-local/qwen"]
+    assert resolved.routing["routedModels"] == ["local/qwen"]
     # Nothing internal in the turn: the chosen model stands.
     plain = await sessions._resolve_privacy(
         user=user, session=session, policy=policy, catalogue=[hybrid, strict],
@@ -3654,14 +3654,14 @@ async def test_internal_material_moves_a_turn_to_the_strict_local_twin():
     # With a privacy-safe model configured, that model takes the turn instead.
     safe_policy = Governance(
         external_data_guard=False, internal_data_strict_local=True,
-        privacy_safe_model_ids=["strict-local/qwen"],
+        privacy_safe_model_ids=["local/qwen-27b"],
     )
     routed = await sessions._resolve_privacy(
         user=user, session=session, policy=safe_policy, catalogue=[external, strict],
         requested=[external], sources={"current_input": "요약"}, explicit_action=None,
         decision_token=None, internal_data=True,
     )
-    assert [m["id"] for m in routed.models] == ["strict-local/qwen"]
+    assert [m["id"] for m in routed.models] == ["local/qwen-27b"]
     # The switch off: the rule does nothing.
     off = Governance(external_data_guard=False, internal_data_strict_local=False)
     kept = await sessions._resolve_privacy(
@@ -3693,12 +3693,72 @@ def test_a_turn_internal_material_can_move_gets_its_strict_tools_ready():
     from app.routers import sessions
 
     user = User(id="u-tools", email="tools@example.test", password_hash="hash", name="Tools")
-    hybrid = {**_external_model("local/qwen"), "dataBoundary": "hybrid"}
-    strict = {**_external_model("strict-local/qwen"), "dataBoundary": "self_hosted",
+    hybrid = {**_external_model("local/qwen"), "dataBoundary": "hybrid",
+              "openrouterTwin": "qwen/qwen"}
+    strict = {**_external_model("local/qwen-27b"), "dataBoundary": "self_hosted",
               "strictLocal": True}
+    external = _external_model("vendor/model")
     on = Governance(internal_data_strict_local=True)
-    off = Governance(internal_data_strict_local=False)
+    off = Governance(internal_data_strict_local=False, external_data_guard=False)
     assert sessions._strict_route_possible(hybrid, [hybrid, strict], on, user, auto_turn=False)
     assert not sessions._strict_route_possible(hybrid, [hybrid, strict], off, user, auto_turn=False)
-    assert not sessions._strict_route_possible(hybrid, [hybrid], on, user, auto_turn=False)
+    # a local model with a twin runs strict by itself (no twin for the turn)
+    assert sessions._strict_route_possible(hybrid, [hybrid], on, user, auto_turn=False)
+    # an external writer with nothing local to move to
+    assert not sessions._strict_route_possible(external, [external], on, user, auto_turn=False)
     assert sessions._strict_route_possible(strict, [strict], off, user, auto_turn=False)
+
+
+def test_a_personal_data_turn_that_goes_strict_keeps_its_tools():
+    """Personal data on a local pick moves to the strict view; search_knowledge must be ready."""
+    from app.routers import sessions
+
+    user = User(id="u-bot", email="bot@example.test", password_hash="hash", name="Bot")
+    hybrid = {**_external_model("local/qwen"), "dataBoundary": "hybrid",
+              "openrouterTwin": "qwen/qwen"}
+    guard = Governance(external_data_guard=True, internal_data_strict_local=False)
+    unguarded = Governance(external_data_guard=False, internal_data_strict_local=False)
+    assert sessions._strict_route_possible(hybrid, [hybrid], guard, user, auto_turn=False)
+    assert not sessions._strict_route_possible(hybrid, [hybrid], unguarded, user, auto_turn=False)
+
+
+@pytest.mark.asyncio
+async def test_a_local_only_conversation_is_kept_inside_whatever_the_policy():
+    from app.routers import sessions
+
+    user = User(id="u-lo", email="person@example.test", password_hash="hash", name="Person")
+    session = ChatSession(id="s-lo", user_id=user.id, kind=sessions.SessionKind.chat,
+                          model="vendor/model", local_only=True)
+    policy = Governance(external_data_guard=False, internal_data_strict_local=False)
+    assert sessions._kept_inside(policy, session, [], None, [])
+    assert not sessions._kept_inside(
+        policy, ChatSession(id="s", user_id="u", kind=sessions.SessionKind.chat), [], None, [])
+    external = _external_model("vendor/model")
+    hybrid = {**_external_model("local/qwen"), "dataBoundary": "hybrid",
+              "openrouterTwin": "qwen/qwen"}
+    # an outside model picked in a local-only conversation: a local model answers instead,
+    # with no privacy-safe list configured
+    resolved = await sessions._resolve_privacy(
+        user=user, session=session, policy=policy, catalogue=[external, hybrid],
+        requested=[external], sources={"current_input": "안녕"}, explicit_action=None,
+        decision_token=None, internal_data=True, force_strict_local=True,
+    )
+    assert [m["id"] for m in resolved.models] == ["local/qwen"]
+    assert resolved.strict_local and resolved.models[0]["strictLocal"]
+    # no local model at all: refused, never sent out
+    refused = await sessions._resolve_privacy(
+        user=user, session=session, policy=policy, catalogue=[external],
+        requested=[external], sources={"current_input": "안녕"}, explicit_action=None,
+        decision_token=None, internal_data=True, force_strict_local=True,
+    )
+    assert refused.status_code == 409
+
+
+def test_a_local_only_document_stays_inside():
+    from app.routers import sessions
+
+    policy = Governance(internal_data_strict_local=False)
+    session = ChatSession(id="d", user_id="u", kind=sessions.SessionKind.report,
+                          model="vendor/model", local_only=True)
+    assert sessions._document_stays_inside(session, _external_model("vendor/model"), policy,
+                                           [], None, [])

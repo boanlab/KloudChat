@@ -61,7 +61,7 @@ async def upload_logo(
     if mime not in ALLOWED:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="PNG, JPG, WebP 만 올릴 수 있습니다.",
+            detail="PNG, JPG, WebP만 올릴 수 있습니다.",
         )
     data = await file.read()
     if not data:

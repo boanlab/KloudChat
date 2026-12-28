@@ -14,7 +14,7 @@ const templateFixture = JSON.parse(readFileSync(new URL('./template-fixture.json
 export const at = '2026-10-08T07:00:00.000Z'
 const older = '2026-09-01T07:00:00.000Z'
 const ME = 'fixture-user'
-export const newSessionId = 'b5555555555555555555555555555555'
+const newSessionId = 'b5555555555555555555555555555555'
 
 export function agentRow(id: string, name: string, extra: Record<string, unknown> = {}) {
   return {
@@ -68,47 +68,47 @@ const serverCatalogue = {
 const gapDetectors = [
   { name: 'meeting_date', label: '회의 날짜(연도까지)' },
   { name: 'attendees', label: '참석자' },
-  { name: 'prices', label: '비용으로 고를 때 대안별 금액' },
+  { name: 'prices', label: '비용 기준으로 선택할 때 대안별 금액' },
 ]
 
 /** The shipped 묶음, as `GET /agent-bases` sends them (`app/bundles/*.toml`). */
 const targets = (report: string | null, chat: string | null) => ({ report, chat })
 const shippedBundles = [
-  { ref: 'prepare', name: '쓰기 전에 준비하기', description: '빠진 정보를 먼저 묻고, 날짜·금액을 미리 계산해 둡니다.', shipped: true,
+  { ref: 'prepare', name: '쓰기 전에 준비하기', description: '빠진 정보를 먼저 질문하고 날짜·금액을 미리 계산합니다.', shipped: true,
     ownerId: null, visibility: 'org', review: '', risky: false, items: [
       { id: 'ask', kind: 'check', ref: 'gap-check', settings: {}, label: '빠진 정보 먼저 묻기', default: true, targets: targets('check', 'check') },
-      { id: 'dates', kind: 'skill', ref: 'date-calc', settings: {}, label: '날짜 미리 계산하기', default: true, targets: targets('flow', 'before') },
-      { id: 'amounts', kind: 'skill', ref: 'quote-calc', settings: {}, label: '금액·합계 미리 계산하기', default: true, targets: targets('flow', 'before') },
+      { id: 'dates', kind: 'skill', ref: 'date-calc', settings: {}, label: '날짜 미리 계산', default: true, targets: targets('flow', 'before') },
+      { id: 'amounts', kind: 'skill', ref: 'quote-calc', settings: {}, label: '금액·합계 미리 계산', default: true, targets: targets('flow', 'before') },
     ] },
-  { ref: 'review', name: '다 쓴 뒤 검토하기', description: '자료에 없는 값과 형식에 어긋난 곳을 찾아 고치고 다시 확인합니다.', shipped: true,
+  { ref: 'review', name: '다 쓴 뒤 검토하기', description: '자료에 없는 값과 형식 오류를 찾아 수정한 뒤 다시 확인합니다.', shipped: true,
     ownerId: null, visibility: 'org', review: '', risky: false, items: [
-      { id: 'ground', kind: 'check', ref: 'grounding-check', settings: {}, label: '자료에 없는 내용이 없는지 근거 확인하기', default: true, targets: targets('check', 'check') },
+      { id: 'ground', kind: 'check', ref: 'grounding-check', settings: {}, label: '모든 내용의 자료 근거 확인', default: true, targets: targets('check', 'check') },
       { id: 'numbers', kind: 'option', ref: 'tool_numbers', settings: {}, label: '수치는 도구로 계산한 결과에서만 인정', default: false, targets: targets('option', 'option') },
       { id: 'titles', kind: 'option', ref: 'titles', settings: {}, label: '직함·제품명까지 근거 확인', default: false, targets: targets('option', 'option') },
       { id: 'format', kind: 'flow', ref: 'format-checks', settings: {}, label: '형식 검사', default: true, targets: targets('flow', null) },
-      { id: 'repair', kind: 'flow', ref: 'repair', settings: {}, label: '어긋난 곳 고치고 다시 확인하기', default: true, targets: targets('flow', 'flow') },
+      { id: 'repair', kind: 'flow', ref: 'repair', settings: {}, label: '오류 수정 후 다시 확인', default: true, targets: targets('flow', 'flow') },
     ] },
-  { ref: 'finish', name: '마무리하기', description: '상투적인 표현을 걷어내고, 다 쓰면 파일로 내보냅니다.', shipped: true,
+  { ref: 'finish', name: '마무리하기', description: '상투적인 표현을 제거하고, 작성이 끝나면 파일로 내보냅니다.', shipped: true,
     ownerId: null, visibility: 'org', review: '', risky: false, items: [
-      { id: 'plain', kind: 'check', ref: 'generic-language-killer', settings: {}, label: '상투적인 표현 걷어내기', default: true, targets: targets('check', 'check') },
+      { id: 'plain', kind: 'check', ref: 'generic-language-killer', settings: {}, label: '상투적인 표현 제거', default: true, targets: targets('check', 'check') },
       // A 공문-family document (개조식 included) goes out as HWPX, anything else as DOCX.
       { id: 'export', kind: 'export', ref: '', settings: { formats: ['docx'], by_format: { internal_draft: 'hwpx', official: 'hwpx', event_plan: 'hwpx', result_report: 'hwpx', gaejo: 'hwpx' } },
-        label: '다 쓰면 파일로 내보내기', default: true, targets: targets('after', null) },
+        label: '작성 후 파일로 내보내기', default: true, targets: targets('after', null) },
     ] },
 ]
 const officialBundles = [{ bundle: 'prepare', items: {} }, { bundle: 'review', items: {} }, { bundle: 'finish', items: { export: false } }]
 export const bases = [
   { key: 'gaejo-report', name: '개조식 보고', description: '긴 메모를 1쪽 개조식 요약 보고로', surface: 'report', docFormat: 'gaejo',
     template: 'doc-gaejo-report', steps: ['올린 자료를 읽습니다', '빠진 정보가 있으면 먼저 물어봅니다', '날짜·견적·인력 수치를 계산해 둡니다',
-      '정해진 네 부분으로 개조식 보고를 씁니다', '개조식 문체와 한 쪽 분량을 확인합니다'], draft: false, custom: true,
+      '정해진 네 부분으로 개조식 보고서를 작성합니다', '개조식 문체와 한 페이지 분량을 확인합니다'], draft: false, custom: true,
     bundles: officialBundles, formatChecks: ['개조식 문체 확인', '날짜 확인'], asks: true, templateName: '개조식 보고서' },
   { key: 'minutes', name: '회의록', description: '회의·인터뷰·강의 기록', surface: 'report', docFormat: 'minutes', template: 'doc-minutes',
-    steps: ['올린 녹음 기록·메모를 읽습니다', '회의 날짜처럼 빠진 정보가 있으면 먼저 물어봅니다',
-      '「다음 주 금요일」 같은 날짜를 회의일 기준으로 계산해 둡니다', '회의록을 씁니다', '할 일마다 담당자·기한과 근거를 확인합니다'],
-    draft: false, custom: true, bundles: officialBundles, formatChecks: ['할 일의 담당자·기한 확인', '날짜 확인'], asks: true,
+    steps: ['올린 녹음 전사본·메모를 읽습니다', '회의 날짜 등 빠진 정보가 있으면 먼저 질문합니다',
+      '「다음 주 금요일」 같은 날짜를 회의일 기준으로 계산합니다', '회의록을 작성합니다', '할 일별 담당자·기한과 근거를 확인합니다'],
+    draft: false, custom: true, bundles: officialBundles, formatChecks: ['실행 항목의 담당자·기한 확인', '날짜 확인'], asks: true,
     templateName: '회의록' },
   { key: 'data-analysis', name: '자료 추출·집계', description: '엑셀·CSV에서 열을 뽑아 집계', surface: 'chat', docFormat: null, template: null,
-    steps: ['빠진 정보가 있으면 먼저 물어봅니다', '답의 표기를 다듬습니다', '답의 수치가 도구로 계산한 결과에 있는지 확인합니다'],
+    steps: ['빠진 정보가 있으면 먼저 물어봅니다', '답변의 표기를 다듬습니다', '답변의 수치가 도구로 계산한 결과와 일치하는지 확인합니다'],
     draft: false, custom: true, asks: true, formatChecks: [],
     bundles: [{ bundle: 'prepare', items: { dates: false, amounts: false } }, { bundle: 'review', items: { numbers: true } }] },
 ]
@@ -132,7 +132,7 @@ export const myAgents = [
     guide: '논문 PDF 를 첨부하고 학회 이름을 알려 주세요.', starters: ['첨부한 논문을 리뷰어 관점에서 검토해 줘'],
     kinds: ['chat', 'report'], runs: 12, visibility: 'org', baseKey: 'gaejo-report', bundles: officialBundles,
     process: { mode: 'base', base: 'gaejo-report', bundles: officialBundles, review: '', needsReview: false,
-      chain: ['올린 자료를 읽습니다', '빠진 정보가 있으면 먼저 물어봅니다', '정해진 네 부분으로 개조식 보고를 씁니다'] },
+      chain: ['올린 자료를 읽습니다', '빠진 정보가 있으면 먼저 물어봅니다', '정해진 네 부분으로 개조식 보고서를 작성합니다'] },
   }),
   agentRow('a2222222222222222222222222222222', '회의록 정리', { enabled: false, runs: 0 }),
 ]
@@ -163,10 +163,10 @@ export const storeSkills = [
 
 const myPipelines = [pipelineRow('p1111111111111111111111111111111', '비교 → 요약', { review: 'pending' })]
 export const tools = [
-  { name: 'web_search', label: '웹 검색', available: true, group: '기본 도구', title: '웹 검색', description: '웹에서 최신 자료를 찾아 출처와 함께 답합니다.' },
+  { name: 'web_search', label: '웹 검색', available: true, group: '기본 도구', title: '웹 검색', description: '웹에서 최신 자료를 찾아 출처와 함께 답변합니다.' },
   { name: 'calculate', label: '수치 계산', available: true, group: '기본 도구', title: '수치 계산', description: '사칙연산과 거듭제곱을 정확히 계산합니다.' },
   { name: 'mcp__github__list_open_issues', label: 'GitHub · list open issues', available: true, group: 'GitHub', title: 'list open issues', description: 'Lists open issues in a repository.' },
-  { name: 'search_knowledge', label: '에이전트 지식이 있을 때 검색', available: false, group: '기본 도구', title: '자료 찾기', description: '에이전트에 붙여 둔 자료에서 찾습니다.' },
+  { name: 'search_knowledge', label: '에이전트 지식이 있을 때 검색', available: false, group: '기본 도구', title: '자료 찾기', description: '에이전트에 추가한 자료에서 검색합니다.' },
 ]
 
 const templates = [

@@ -26,7 +26,7 @@ export const overMediaLimit = (file: { size: number }) => file.size > mediaMb * 
 
 /** The sentence for a file over the limit, sent or not; `mb` when the server named its own. */
 export function tooLargeMessage(mb = maxMb): string {
-  return translate(currentLang(), '파일이 너무 큽니다. 한 파일에 {n}MB까지 올릴 수 있습니다.').replace(
+  return translate(currentLang(), '파일이 너무 큽니다. 파일당 {n}MB까지 올릴 수 있습니다.').replace(
     '{n}',
     String(mb),
   )

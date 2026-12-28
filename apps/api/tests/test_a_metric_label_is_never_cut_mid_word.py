@@ -9,7 +9,7 @@ from app.services import deck, deck_export
 
 
 def test_an_english_metric_label_is_kept_whole_or_cut_between_words():
-    # the round-11 T8 slide: 「Local accuracy a」
+    # 「Local accuracy a」
     metrics = deck._clean_metrics([["64%", "Local accuracy above 20 pages"],
                                    ["91%", "Cloud accuracy above 20 pages"]])
     assert metrics == [["64%", "Local accuracy above 20 pages"],

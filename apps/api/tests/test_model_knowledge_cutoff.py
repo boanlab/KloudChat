@@ -105,12 +105,6 @@ def test_metadata_does_not_change_price_capabilities_or_execution_boundary():
     assert shaped == previous
 
 
-def test_adapter_models_do_not_claim_a_training_cutoff():
-    entries = models._adapter_entries()
-    assert entries
-    assert all(entry["knowledgeCutoff"] is None for entry in entries)
-
-
 @pytest.mark.parametrize(
     ("additional_info", "expected"),
     [

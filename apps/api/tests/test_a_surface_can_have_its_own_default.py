@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from catalogue_fakes import serve
 
 from app.services import models as model_service
 
@@ -24,7 +25,7 @@ def _catalogue(*ids: str) -> list[dict]:
 def served(monkeypatch):
     def use(*ids: str) -> list[dict]:
         rows = _catalogue(*ids)
-        monkeypatch.setattr(model_service, "_adapter_entries", lambda: rows)
+        serve(monkeypatch, rows)
         return rows
 
     return use
@@ -75,57 +76,36 @@ def test_a_default_naming_a_model_the_install_does_not_serve_is_dropped(monkeypa
 @pytest.mark.asyncio
 async def test_the_picture_surface_defaults_to_a_model_that_keeps_the_ratio(monkeypatch) -> None:
     """The image default is published only when the install serves that model."""
-    from app.services import litellm
-
-    async def proxy_down():
-        raise litellm.LiteLLMError("down")
-
-    monkeypatch.setattr(litellm, "model_info", proxy_down)
     monkeypatch.setattr(model_service.settings, "default_chat_model", "local/small")
     monkeypatch.setattr(
         model_service.settings, "default_image_model", "google/gemini-2.5-flash-image"
     )
     rows = _catalogue("local/small")
     picture = {**rows[0], "id": "openai/gpt-5-image-mini", "kinds": ["image"], "modality": "image"}
-    monkeypatch.setattr(model_service, "_adapter_entries", lambda: rows + [picture])
+    serve(monkeypatch, rows + [picture])
 
     by_kind = (await model_service.list_models(force=True))["defaultModelByKind"]
     assert "image" not in by_kind, "an image default the install does not serve is dropped"
 
     gemini = {**picture, "id": "google/gemini-2.5-flash-image"}
-    monkeypatch.setattr(model_service, "_adapter_entries", lambda: rows + [picture, gemini])
+    serve(monkeypatch, rows + [picture, gemini])
     by_kind = (await model_service.list_models(force=True))["defaultModelByKind"]
     assert by_kind["image"] == "google/gemini-2.5-flash-image"
 
 
 @pytest.mark.asyncio
-async def test_sound_and_clips_each_have_a_default_and_neither_is_the_other(monkeypatch) -> None:
-    """Audio and video each have a default of their own modality; the av surface opens on video."""
-    from app.services import litellm
-
-    async def proxy_down():
-        raise litellm.LiteLLMError("down")
-
-    monkeypatch.setattr(litellm, "model_info", proxy_down)
+async def test_the_audio_surface_opens_on_the_audio_default_when_it_is_served(monkeypatch) -> None:
     monkeypatch.setattr(model_service.settings, "default_chat_model", "local/small")
     monkeypatch.setattr(model_service.settings, "default_audio_model", "openai/gpt-audio-mini")
-    monkeypatch.setattr(model_service.settings, "default_video_model", "google/veo-3.1-lite")
     rows = _catalogue("local/small")
     speech = {**rows[0], "id": "openai/gpt-audio-mini", "kinds": ["av"], "modality": "audio"}
-    clips = {**rows[0], "id": "google/veo-3.1-lite", "kinds": ["av"], "modality": "video"}
-    monkeypatch.setattr(model_service, "_adapter_entries", lambda: rows + [speech, clips])
-
+    serve(monkeypatch, [*rows, speech])
     result = await model_service.list_models(force=True)
-    assert result["defaultAvModelByMode"] == {
-        "audio": "openai/gpt-audio-mini",
-        "video": "google/veo-3.1-lite",
-    }
-    assert result["defaultModelByKind"]["av"] == "google/veo-3.1-lite"
+    assert result["defaultModelByKind"]["av"] == "openai/gpt-audio-mini"
 
-    # A default of the wrong modality is dropped.
-    monkeypatch.setattr(model_service.settings, "default_video_model", "openai/gpt-audio-mini")
+    # a chat model is no audio default
+    monkeypatch.setattr(model_service.settings, "default_audio_model", "local/small")
     result = await model_service.list_models(force=True)
-    assert result["defaultAvModelByMode"] == {"audio": "openai/gpt-audio-mini"}
     assert "av" not in result["defaultModelByKind"]
 
 
@@ -145,24 +125,18 @@ def test_an_image_model_says_which_ratios_it_can_draw() -> None:
 @pytest.mark.asyncio
 async def test_the_catalogue_names_the_strict_local_picture_default(monkeypatch) -> None:
     """z-image-turbo when served, else the first strict-local picture model, else blank."""
-    from app.services import litellm
-
-    async def proxy_down():
-        raise litellm.LiteLLMError("down")
-
-    monkeypatch.setattr(litellm, "model_info", proxy_down)
     rows = _catalogue("local/small")
     base = {**rows[0], "kinds": ["image"], "modality": "image", "strictLocal": True,
             "dataBoundary": "self_hosted"}
-    qwen = {**base, "id": "strict-local/qwen-image-2512"}
-    zimage = {**base, "id": "strict-local/z-image-turbo"}
+    qwen = {**base, "id": "local/qwen-image-2512"}
+    zimage = {**base, "id": "local/z-image-turbo"}
     outside = {**base, "id": "openai/gpt-5-image-mini", "strictLocal": False,
                "dataBoundary": "external"}
 
     async def picture_default(entries):
-        monkeypatch.setattr(model_service, "_adapter_entries", lambda: rows + entries)
+        serve(monkeypatch, rows + entries)
         return (await model_service.list_models(force=True))["strictImageDefault"]
 
-    assert await picture_default([qwen, zimage, outside]) == "strict-local/z-image-turbo"
-    assert await picture_default([qwen, outside]) == "strict-local/qwen-image-2512"
+    assert await picture_default([qwen, zimage, outside]) == "local/z-image-turbo"
+    assert await picture_default([qwen, outside]) == "local/qwen-image-2512"
     assert await picture_default([outside]) == ""

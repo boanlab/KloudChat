@@ -33,12 +33,12 @@ def dates() -> ModuleType:
 
 
 def quotes() -> ModuleType:
-    """Quote sums, a server module of its own (it was a catalogue skill's script)."""
+    """Quote sums (a server module)."""
     return importlib.import_module("app.services.quote_engine")
 
 
 def text_fit() -> ModuleType:
-    """Cover-letter length counts, a server module of its own."""
+    """Cover-letter length counts (a server module)."""
     return importlib.import_module("app.services.text_fit")
 
 

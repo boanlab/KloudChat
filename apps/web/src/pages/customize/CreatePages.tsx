@@ -45,7 +45,7 @@ function useSessionDraft(): {
         if (draft.distilled !== 'pending')
           setDecided({ id: sessionId, state: draft.distilled ?? (draft.systemPrompt ? 'ok' : 'empty'), prompt: '' })
       })
-      .catch((err) => current && setState({ id: sessionId, draft: null, error: errorMessage(err, t('대화를 읽어 오지 못했습니다. 잠시 뒤 다시 시도하세요.')) }))
+      .catch((err) => current && setState({ id: sessionId, draft: null, error: errorMessage(err, t('대화를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')) }))
     return () => {
       current = false
     }
@@ -80,7 +80,7 @@ function DraftNotice({ decided, onRetry }: { decided: Decided; onRetry: () => vo
     return (
       <div className={`${box} flex flex-wrap items-center gap-2 border-warn/40 bg-warn/10`} data-testid="draft-notice" data-state="failed" role="status">
         <span className="min-w-0 flex-1">
-          {t('이 대화에서 정한 것을 정리하지 못했습니다. 나머지는 채워 두었습니다. 다시 시도하거나 지시를 직접 적어 주세요.')}
+          {t('이 대화에서 정한 내용을 정리하지 못했습니다. 나머지 항목은 입력해 두었습니다. 다시 시도하거나 지침을 직접 입력하세요.')}
         </span>
         <button type="button" onClick={onRetry} className="rounded-control border border-line bg-panel px-2.5 py-1 text-sm font-medium hover:bg-elevated">
           {t('다시 시도')}
@@ -89,10 +89,10 @@ function DraftNotice({ decided, onRetry }: { decided: Decided; onRetry: () => vo
     )
   const text =
     decided.state === 'pending'
-      ? t('나머지는 채워 두었습니다. 이 대화에서 정한 것을 정리하는 중이며, 끝나면 지시에 더합니다.')
+      ? t('이 대화에서 정한 내용을 정리하는 중입니다. 완료되면 지침에 추가됩니다. 나머지 항목은 입력해 두었습니다.')
       : decided.state === 'empty'
-        ? t('이 대화에서 따로 정한 규칙은 찾지 못했습니다. 지시를 확인하고 저장해야 에이전트가 만들어집니다.')
-        : t('이 대화에서 정한 것을 채워 두었습니다. 고친 뒤 저장해야 에이전트가 만들어집니다.')
+        ? t('이 대화에서 따로 정한 규칙을 찾지 못했습니다. 지침을 확인하고 저장하면 에이전트가 만들어집니다.')
+        : t('이 대화에서 정한 내용을 입력해 두었습니다. 내용을 확인하고 저장하면 에이전트가 만들어집니다.')
   return (
     <p className={`${box} border-accent/30 bg-accent-soft/40`} data-testid="draft-notice" data-state={decided.state} role="status">
       {text}
@@ -201,13 +201,13 @@ export function AgentCreatePage() {
         <h1 className="mb-1 text-2xl font-semibold tracking-tight">{t('새 에이전트')}</h1>
         {source.skill ? (
           <p className="mb-6 rounded-control border border-accent/30 bg-accent-soft/40 px-3 py-2 text-base text-fg" data-testid="skill-draft-notice" role="status">
-            {t('「{name}」 스킬로 채워 두었습니다. 이름을 확인하고 저장하세요.').replace('{name}', t(source.skill.name))}
+            {t('「{name}」 스킬의 내용을 입력해 두었습니다. 이름을 확인하고 저장하세요.').replace('{name}', t(source.skill.name))}
             {source.store && ` ${t('저장하면 이 스킬이 내 스킬에 설치됩니다.')}`}
           </p>
         ) : draft ? (
           <DraftNotice decided={decided} onRetry={retry} />
         ) : (
-          <p className="mb-6 text-base text-muted">{t('이름과 지시만 있으면 됩니다. 나머지는 나중에 바꿔도 됩니다.')}</p>
+          <p className="mb-6 text-base text-muted">{t('이름과 지침만 입력하면 만들 수 있습니다. 나머지는 나중에 변경할 수 있습니다.')}</p>
         )}
         {error && <p role="alert" className="mb-4 text-sm text-danger">{error}</p>}
         {source.skill === null && source.asked && (
@@ -225,7 +225,7 @@ export function AgentCreatePage() {
             onCancel={() => navigate('/customize?tab=agents')}
           />
         ) : (
-          <LoadingState label={source.asked ? t('스킬을 읽는 중입니다') : t('대화를 읽는 중입니다')} />
+          <LoadingState label={source.asked ? t('스킬을 불러오는 중입니다') : t('대화를 불러오는 중입니다')} />
         )}
         </div>
       </PageBody>
@@ -248,7 +248,7 @@ export function SkillCreatePage() {
         <div className="mx-auto max-w-3xl">
         <BackLink tab="skills" label="스킬" />
         <h1 className="mb-1 text-2xl font-semibold tracking-tight">{t('새 스킬')}</h1>
-        <p className="mb-6 text-base text-muted">{t('모델이 따를 절차를 적습니다.')}</p>
+        <p className="mb-6 text-base text-muted">{t('모델이 따를 절차를 입력하세요.')}</p>
         <SkillForm
           onSaved={(saved) => navigate(`/customize/skills/${saved.id}`, { replace: true })}
           onCancel={() => navigate('/customize?tab=skills')}

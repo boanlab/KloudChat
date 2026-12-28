@@ -36,9 +36,9 @@ GROUPS: tuple[str, ...] = (SELF_HOSTED, SMALL_EXTERNAL, STRONG_EXTERNAL)
 
 
 def self_hosted(model: str | None) -> bool:
-    """True for the self-hosted models (`local/`, `strict-local/`) and for no model."""
+    """True for the self-hosted models (`local/`) and for no model."""
     name = (model or "").strip().lower()
-    return not name or name.startswith(("local/", "strict-local/"))
+    return not name or name.startswith("local/")
 
 
 def group(model: str | None) -> str:

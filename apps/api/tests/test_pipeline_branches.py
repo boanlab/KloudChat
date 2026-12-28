@@ -105,7 +105,7 @@ def test_a_branch_with_nothing_after_it_is_a_dead_end():
     steps, edges = _graph(*_branched_steps()[:3], edges=_BRANCHED[:2])
     verdict = compose.validate(steps, agents=_AGENTS, edges=edges)
     assert _codes(verdict) == [("if", "branch_dead_end")]
-    assert "「아니오」 갈래 뒤에 이어질 단계가 없습니다" in verdict.problems[0].message
+    assert "「아니오」 분기 뒤에 연결된 단계가 없습니다" in verdict.problems[0].message
 
 
 def test_a_step_no_line_reaches_is_unreachable():
@@ -118,10 +118,10 @@ def test_a_step_no_line_reaches_is_unreachable():
 
 def test_an_incomplete_condition_is_named_with_what_it_lacks():
     cases = {
-        "규칙이 읽을 값을 이 조건 앞 단계에서 골라 주세요.": {"step": "chk"},
-        "그 단계가 남기지 않는 값입니다. 다른 값을 골라 주세요.": {"value": "mood"},
-        "비교 방법과 기준을 채워 주세요.": {"target": ""},
-        "「보다 크면」은 숫자 값과 숫자 기준에만 쓸 수 있습니다.": {"target": "많이"},
+        "규칙에 사용할 값을 이 조건의 앞 단계에서 선택하세요.": {"step": "chk"},
+        "선택한 단계에서 제공하지 않는 값입니다. 다른 값을 선택하세요.": {"value": "mood"},
+        "비교 방법과 기준을 입력하세요.": {"target": ""},
+        "「보다 크면」은 숫자 값과 숫자 기준에만 사용할 수 있습니다.": {"target": "많이"},
     }
     for said, change in cases.items():
         rule = {**_RULE["rule"], **change}
@@ -163,7 +163,7 @@ def test_only_a_condition_may_lead_to_two_steps():
 
 def test_the_catalogue_lists_only_values_steps_leave_behind():
     values = compose.catalogue()["condition_values"]
-    assert {"step_kind": "check", "key": "found", "label": "찾은 곳 수",
+    assert {"step_kind": "check", "key": "found", "label": "발견한 항목 수",
             "type": "number"} in values
     assert {v["step_kind"] for v in values} == {"request", "agent", "skill", "check", "review",
                                                 "human"}
@@ -176,6 +176,8 @@ def test_a_rule_compares_numbers_text_and_emptiness():
     assert compose.rule_holds({"op": "gt", "target": "2"}, 3)
     assert not compose.rule_holds({"op": "gt", "target": "3"}, 3)
     assert compose.rule_holds({"op": "eq", "target": "document"}, "Document")
+    for said in ("답변", "답"):
+        assert compose.rule_holds({"op": "eq", "target": said}, "answer")
     assert compose.rule_holds({"op": "contains", "target": "PDF"}, "docx, pdf")
     assert compose.rule_holds({"op": "empty", "target": ""}, 0)
     assert not compose.rule_holds({"op": "empty", "target": ""}, "있음")
@@ -195,7 +197,7 @@ async def test_a_rule_reading_a_value_no_step_left_takes_the_no_branch():
     out = [e async for e in compose.ConditionStep(1, spec, "조건").run(work, Context())]
     assert work.wire["branches"] == {"if": "no"}
     assert out[-1]["branch"]["missing"] is True
-    assert "읽을 값이 없어" in out[-1]["branch"]["reason"]
+    assert "확인할 값이 없습니다" in out[-1]["branch"]["reason"]
 
 
 async def test_an_ai_condition_asks_the_judge_and_keeps_its_reason(monkeypatch):
@@ -261,7 +263,7 @@ async def test_a_run_follows_only_the_branch_its_rule_picks(wired, writers):
     assert [(r["name"], r["status"]) for r in records] == [
         ("1:agent", "done"), ("2:condition", "done"), ("3:check", "done"),
         ("4:review", "skipped"), ("save", "done")]
-    assert records[1]["summary"] == "「예」 갈래로"
+    assert records[1]["summary"] == "「예」 조건으로 진행"
     assert records[3]["reason"] == compose.OTHER_BRANCH
     assert not [c for c in writers["complete"] if "independent reviewer" in c[1]]
 
@@ -270,7 +272,7 @@ async def test_a_run_follows_only_the_branch_its_rule_picks(wired, writers):
     assert [(r["name"], r["status"]) for r in records] == [
         ("1:agent", "done"), ("2:condition", "done"), ("3:check", "skipped"),
         ("4:review", "done"), ("save", "done")]
-    assert records[1]["summary"] == "「아니오」 갈래로"
+    assert records[1]["summary"] == "「아니오」 조건으로 진행"
 
     async with wired.local() as db:
         runs = await up.list_runs(yes.id, p.me, db)
@@ -288,7 +290,8 @@ async def test_a_run_follows_only_the_branch_its_rule_picks(wired, writers):
         assert steps["if"]["branch_taken"] == "yes" and steps["if"]["status"] == "done"
         assert steps["if"]["input_summary"] == "「비교 보고서」 절 1개 작성"
         assert steps["chk"]["status"] == "done" and steps["chk"]["branch_taken"] is None
-        assert (steps["rev"]["status"], steps["rev"]["note"]) == ("skipped", "다른 갈래라 건너뜀")
+        assert (steps["rev"]["status"], steps["rev"]["note"]) == (
+            "skipped", "다른 조건 분기여서 건너뜀")
         assert set(steps["w"]) >= {"step_id", "status", "started_at", "ended_at",
                                    "input_summary", "output_summary", "note", "branch_taken"}
         one = await up.get_run(run["id"], p.me, db)
@@ -341,7 +344,7 @@ async def test_an_agents_process_saves_and_loads_its_edges(wired):
 def test_a_bundle_cannot_hold_a_condition():
     steps = compose.normalize([_RULE])
     assert [x["message"] for x in up._bundle_problems(steps, {}, set())] == [
-        "1번: 묶음에는 조건 단계를 넣을 수 없습니다."]
+        "1번: 묶음에는 조건 단계를 추가할 수 없습니다."]
 
 
 # ── the migration ──────────────────────────────────────────────────────
@@ -389,7 +392,7 @@ async def test_a_rule_says_which_value_it_read():
     work.wire["values"] = {"w": {"sections": 3}}
     spec = compose.normalize([_RULE])[0]
     out = [e async for e in compose.ConditionStep(1, spec, "조건").run(work, Context())]
-    assert out[-1]["branch"]["reason"] == "쓴 장 수 3 → 예"
+    assert out[-1]["branch"]["reason"] == "작성한 절 수 3 → 예"
 
 
 async def test_the_judge_picks_by_number_and_never_sees_the_branch_keys(monkeypatch):
@@ -415,5 +418,5 @@ def test_a_step_the_server_refuses_says_how_to_fix_it():
     agents = {"c": compose.AgentInfo(id="c", name="즉답", output="answer")}
     said = [p.message for p in compose.validate([
         {"kind": "agent", "ref": "c"}, {"kind": "human", "ref": "gaps"}], agents=agents).problems]
-    assert said == ["2번 사람 확인(확인 질문): 뒤에 에이전트 단계가 있어야 합니다. "
-                    "받은 답으로 쓸 에이전트를 이 단계 뒤에 이으세요."]
+    assert said == ["2번 사람 확인(확인 질문): 뒤에 에이전트 단계가 필요합니다. "
+                    "답변을 사용할 에이전트를 이 단계 다음에 연결하세요."]

@@ -15,7 +15,7 @@ from app.core.config import settings
 
 log = logging.getLogger(__name__)
 
-_FLASH = {"strictModel": "strict-local/qwen3.8-flash", "effort": "none",
+_FLASH = {"strictModel": "local/qwen3.8-flash", "effort": "none",
           "model": "deepseek/deepseek-v4.1-flash"}
 _FLASH_THINKING = {**_FLASH, "effort": "high"}
 
@@ -31,17 +31,17 @@ DEFAULTS: dict[str, dict[str, str]] = {
     "quiz": dict(_FLASH_THINKING),
     "flashcards": dict(_FLASH_THINKING),
     #: source guides: short summaries of one file, many of them; no thinking needed
-    "guide": {"strictModel": "strict-local/qwen3.8-flash", "effort": "none",
-              "model": "strict-local/qwen3.8-flash"},
+    "guide": {"strictModel": "local/qwen3.8-flash", "effort": "none",
+              "model": "local/qwen3.8-flash"},
     #: whether a suggested question is answered in its passages (two judges with the guide)
     "answerable": dict(_FLASH_THINKING),
     #: per-sentence wording verdicts beside the writer's own
-    "proofread": {"strictModel": "strict-local/qwen3.8-flash", "effort": "none",
-                  "model": "strict-local/qwen3.8-flash"},
+    "proofread": {"strictModel": "local/qwen3.8-flash", "effort": "none",
+                  "model": "local/qwen3.8-flash"},
 }
 
 #: next strict-local picks when a kind's model is not served or not allowed
-STRICT_FALLBACKS = ("strict-local/qwen3.8-flash", "strict-local/qwen3.8-27b")
+STRICT_FALLBACKS = ("local/qwen3.8-flash", "local/qwen3.8-27b")
 
 
 def table() -> dict[str, dict[str, str]]:

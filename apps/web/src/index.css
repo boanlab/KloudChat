@@ -43,7 +43,7 @@
 :root {
   color-scheme: light;
 
-  --bg: #fafbfd;
+  --bg: #ffffff;
   --panel: #ffffff;
   --elevated: #ebeff8;
   --sidebar: #e7ecf6;
@@ -551,8 +551,7 @@ body {
 .dark .hljs-deletion { color: #f0736a; background: rgb(240 115 106 / 0.12); }
 .dark .hljs-addition { background: rgb(79 191 140 / 0.12); }
 
-/* The Word editor's stacked ribbon buttons (잘라내기·복사·서식 복사) have a fixed 24px height, and the icon sat on its own
-   line above the label, so the label was cut off. Put icon and label in one row. */
+/* The Word editor's stacked ribbon buttons are 24px tall: icon and label share one row so the label fits. */
 .odx-toolbar.odx-toolbar .odx-col > button {
   display: flex;
   flex-direction: row;

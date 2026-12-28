@@ -1,7 +1,5 @@
-"""Detect a requested program or page the model wrote but never saved as an artifact.
-
-Covers a program left in a fenced block without `create_artifact`, or run via `execute_code` and
-then described in prose. After the turn, a file is owed only when all hold:
+"""Requested program or page the model wrote (fenced block or `execute_code` run) but never
+saved as an artifact. A file is owed only when all hold:
 
 1. the user asked to make something (creation verb) and pasted no code of their own;
 2. the text is file-shaped: a full HTML document, or code in a known language of at least
@@ -9,8 +7,8 @@ then described in prose. After the turn, a file is owed only when all hold:
    `MIN_NAMED_LINES` lines when the request itself names code, script, program, file, class or app;
 3. the turn made no artifact, document or chart.
 
-The source is the largest such fenced block of the answer, else the largest program a successful
-`execute_code` run used this turn. The answer text is never rewritten."""
+Source: the answer's largest such fenced block, else the largest successful `execute_code`
+program. The answer text is never rewritten."""
 
 from __future__ import annotations
 
@@ -159,10 +157,7 @@ def _largest(candidates: list[tuple[str, str]], request: str) -> tuple[str, str]
 
 
 def file_owed(request: str, answer: str, code_runs: list[str]) -> CodeFile | None:
-    """The file this turn owed the person, or None when nothing in it was one.
-
-    `code_runs` are the programs `execute_code` ran without failing this turn.
-    """
+    """The file this turn owed, or None. `code_runs`: programs `execute_code` ran successfully."""
     if not asks_for_a_program(request):
         return None
     pick = _largest(fenced_blocks(answer), request)

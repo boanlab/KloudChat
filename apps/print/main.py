@@ -20,7 +20,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Response
-from playwright.async_api import Browser, BrowserContext, Error as PlaywrightError, async_playwright
+from playwright.async_api import Browser, BrowserContext, Error as PlaywrightError
+from playwright.async_api import TimeoutError as PlaywrightTimeout, async_playwright
 from pydantic import BaseModel, Field
 
 #: Well past any real document; bounds this container's memory.
@@ -186,8 +187,10 @@ async def pdf(job: Job) -> Response:
         page.set_default_timeout(TIMEOUT_MS)
         await page.set_content(job.html, wait_until="load")
         # The seed's `@page` rule sets the paper; without this Chromium uses Letter.
-        out = await page.pdf(print_background=True, prefer_css_page_size=True)
-    except asyncio.TimeoutError as err:  # pragma: no cover - pathological input
+        # `pdf()` takes no timeout: a script looping after load would hold it for good
+        out = await asyncio.wait_for(
+            page.pdf(print_background=True, prefer_css_page_size=True), TIMEOUT_MS / 1000)
+    except (asyncio.TimeoutError, PlaywrightTimeout) as err:
         raise HTTPException(status_code=504, detail="print_timeout") from err
     finally:
         await context.close()
@@ -203,9 +206,13 @@ async def layout(job: LayoutJob) -> dict[str, list[dict]]:
         raise HTTPException(status_code=413, detail="layout_too_large")
     page = await chromium.elk_page()
     try:
-        out = await page.evaluate(
+        # `set_default_timeout` does not bound a script; a heavy graph would hold the shared page
+        out = await asyncio.wait_for(page.evaluate(
             "graphs => Promise.all(graphs.map(g => new ELK().layout(g)))", job.graphs
-        )
+        ), LAYOUT_TIMEOUT_MS / 1000)
+    except TimeoutError as exc:
+        await chromium.drop_elk()
+        raise HTTPException(status_code=504, detail="layout_timeout") from exc
     except PlaywrightError as exc:
         # a graph ELK rejects, or the page gone: a fresh page for the next request
         await chromium.drop_elk()

@@ -302,9 +302,8 @@ export function SlideView({
   const px = (n: number) => `${n * scale}px`
   // Type size only, never under 12pt; `deck_export` applies the same factor and floor.
   const type = (n: number) => `${Math.max(n * (slide.textScale ?? 1), units(FLOOR_PT)) * scale}px`
-  // A size from the shared table, in points.
   const pt = (points: number) => type(units(points))
-  // The title keeps its own size: 26pt; a long one wraps to a second line.
+  // Title size fixed regardless of `textScale`; a long one wraps.
   const titleSize = `${units(titlePt(slide.title ?? '')) * scale}px`
   // Tint percentages match `deck_export._mix`.
   const tint = look.tint ? `color-mix(in srgb, ${accent} ${look.tint}%, ${look.bg})` : '#f2f2f2'
@@ -328,8 +327,7 @@ export function SlideView({
   const pairs = (paired ? (slide[paired] ?? []) : []).filter(
     ([left, right]) => left?.trim() && right?.trim(),
   )
-  // How a card row fills its cards, as `deck_export._card_style`: 'marked' (number, larger
-  // words) at three lines or fewer, 'large' while larger words still fit the 100-unit card.
+  // Card fill as `deck_export._card_style`: 'marked' at ≤3 lines, 'large' while larger words fit.
   const cardSpan = (400 - 2 * PAD_X - 8 * (pairs.length - 1)) / Math.max(pairs.length, 1) - 14
   const cardScale = slide.textScale ?? 1
   const cardText = units(TYPE.cardTextShort) * cardScale
@@ -536,7 +534,7 @@ export function SlideView({
       style={{
         background: look.bg,
         color: look.ink,
-        // Title at 24; the body box ends at `BODY_BOTTOM`, above the foot rule.
+        // Body box ends at `BODY_BOTTOM`, above the foot rule.
         paddingTop: px(24),
         paddingLeft: px(look.ornament === 'gutter' ? 40 : PAD_X),
         paddingRight: px(PAD_X),
@@ -992,7 +990,7 @@ export function SlideView({
               )}
               {pending && !slide.image && (
                 <p style={{ fontSize: type(12), color: '#aaa', marginTop: px(6) }}>
-                  {writing ? t('쓰는 중…') : t('내용이 비었습니다 — 텍스트 수정으로 채워 주세요.')}
+                  {writing ? t('작성 중…') : t('내용이 없습니다.')}
                 </p>
               )}
             </div>
@@ -1016,7 +1014,7 @@ export function SlideView({
                     {slide.image?.renderer === 'pptx' && slide.image.src ? (
                       <img
                         src={slide.image.src}
-                        alt={slide.image.caption || slide.diagram?.caption || t('그림')}
+                        alt={slide.image.caption || slide.diagram?.caption || t('이미지')}
                         className="max-h-full min-h-0 w-full object-contain"
                       />
                     ) : (
@@ -1026,7 +1024,7 @@ export function SlideView({
                 ) : slide.image?.src ? (
                   <img
                     src={slide.image.src}
-                    alt={slide.image.caption || t('그림')}
+                    alt={slide.image.caption || t('이미지')}
                     className={cn(
                       'min-h-0 w-full',
                       slide.image.fit === 'cover' ? 'flex-1 object-cover' : 'max-h-full object-contain',
@@ -1291,8 +1289,8 @@ export function PresentStage({
             timerStart.current = Date.now()
             setElapsed(0)
           }}
-          aria-label={t('발표 시간 다시 시작')}
-          title={t('누르면 발표 시간을 0으로 되돌립니다')}
+          aria-label={t('발표 시간 초기화')}
+          title={t('누르면 발표 시간이 0으로 초기화됩니다')}
           className="rounded-control px-2 py-1 font-mono text-sm tabular-nums transition-colors hover:bg-white/10"
         >
           {clock}
@@ -1371,7 +1369,7 @@ export function PresentStage({
         >
           <ChevronLeft size={18} />
         </button>
-        <span className="text-sm phone:hidden">{t('← →로 넘기고 Esc로 끝냅니다')}</span>
+        <span className="text-sm phone:hidden">{t('← →로 이동하고 Esc로 종료합니다')}</span>
         <button
           onClick={() => onIndex(Math.min(index + 1, count - 1))}
           disabled={index >= count - 1}

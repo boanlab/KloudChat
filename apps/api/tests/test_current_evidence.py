@@ -209,7 +209,7 @@ async def test_failed_search_is_still_masked_before_the_next_model_hop(monkeypat
     events = await _turn(
         [_tool("web_search", ToolResult(content="SYNTHETIC_PRIVATE_VALUE", failed=True))],
         preset_call=("web_search", {"query": "synthetic"}),
-        sanitize_tool_output=lambda text: (
+        sanitize_tool_output=lambda text, _tool="": (
             text.replace("SYNTHETIC_PRIVATE_VALUE", "[MASKED]"),
             text.count("SYNTHETIC_PRIVATE_VALUE"),
         ),

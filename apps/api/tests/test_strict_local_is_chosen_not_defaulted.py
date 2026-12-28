@@ -11,7 +11,7 @@ def _model(model_id: str, *, cost: float = 0.0, strict: bool = False) -> dict:
 
 def test_the_plain_model_wins_a_tie_with_the_restricted_one() -> None:
     catalogue = [
-        _model("strict-local/qwen3.8-27b", strict=True),
+        _model("local/inside", strict=True),
         _model("local/qwen3.8-27b"),
     ]
 
@@ -21,7 +21,7 @@ def test_the_plain_model_wins_a_tie_with_the_restricted_one() -> None:
 def test_the_plain_model_wins_whichever_comes_first() -> None:
     catalogue = [
         _model("local/qwen3.8-27b"),
-        _model("strict-local/qwen3.8-27b", strict=True),
+        _model("local/inside", strict=True),
     ]
 
     assert sorted(catalogue, key=model_service.fallback_order)[0]["id"] == "local/qwen3.8-27b"
@@ -36,12 +36,12 @@ def test_price_does_not_decide_between_two_ordinary_models() -> None:
 
 def test_a_restricted_model_is_still_used_when_it_is_the_only_one() -> None:
     """A strict-local model is still chosen when it is the only one."""
-    catalogue = [_model("strict-local/only", strict=True)]
+    catalogue = [_model("local/only", strict=True)]
 
-    assert sorted(catalogue, key=model_service.fallback_order)[0]["id"] == "strict-local/only"
+    assert sorted(catalogue, key=model_service.fallback_order)[0]["id"] == "local/only"
 
 
 def test_a_free_restricted_model_does_not_beat_a_paid_ordinary_one() -> None:
-    catalogue = [_model("strict-local/free", strict=True), _model("paid", cost=12)]
+    catalogue = [_model("local/free", strict=True), _model("paid", cost=12)]
 
     assert sorted(catalogue, key=model_service.fallback_order)[0]["id"] == "paid"

@@ -203,7 +203,7 @@ def test_every_layout_exports_at_both_ends_of_the_scale() -> None:
 
 
 def test_the_title_holds_still_at_every_scale() -> None:
-    """The heading is 32pt in the file whatever the body's step, as in the panel."""
+    """Heading size in the file independent of the body's step, as in the panel."""
     from pptx import Presentation
 
     def title_size(scale: float) -> float:

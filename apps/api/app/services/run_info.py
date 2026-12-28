@@ -1,8 +1,6 @@
-"""What an answer ran on: provider, quantization, fallback and the call's settings.
+"""Public run details under an answer (「이번 답」): provider, quantization, fallback, settings.
 
-Public details under an answer (「이번 답」): the model's declared facts (`ModelInfo.runInfo`), the
-provider the gateway reported, and the sampling settings sent. The system prompt appears only as a
-short hash.
+The system prompt appears only as a short hash.
 """
 
 from __future__ import annotations

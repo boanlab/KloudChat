@@ -20,7 +20,7 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
-from app.services import settings_store
+from app.services import saturation, settings_store
 
 log = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ SUPER = "super"
 SUPER_STRICT = "super_strict"
 MODES = frozenset({SUPER, SUPER_STRICT})
 
-#: Task classes, cheapest first in spirit. `document` is a report or deck turn.
+#: Task classes, roughly cheapest first. `document` is a report or deck turn.
 CLASSES: tuple[str, ...] = (
     "simple",
     "chat",
@@ -74,62 +74,62 @@ HIGHEST = "highest"
 #: `strictEffort` (optional): the strict column's effort, else `effort`. An unserved or
 #: disallowed pick falls back along `_FALLBACKS`, then to the surface default.
 DEFAULT_RULES: dict[str, dict[str, str]] = {
-    # flash answers short and everyday turns as well as the larger models (8.4 of 10)
+    # flash answers short and everyday turns as well as the larger models
     "simple": {
         "model": "local/qwen3.8-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "none",
     },
     "chat": {
         "model": "local/qwen3.8-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "none",
     },
     "transform": {
         "model": "local/qwen3.8-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "none",
     },
     # hard turns: DeepSeek V4.1 Flash with reasoning high (searches and cites best)
     "calc": {
         "model": "deepseek/deepseek-v4.1-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "high",
     },
     # code and artifacts: self-hosted flash without reasoning (data-drawing ones: `visual` row)
     "code": {
         "model": "local/qwen3.8-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "none",
     },
     # code or artifacts that draw data (dashboards, charts, graphs): the kind flash handles
     # worst; the strict column stays on flash without reasoning, as `code`
     "visual": {
         "model": "deepseek/deepseek-v4.1-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "high",
         "strictEffort": "none",
     },
     "current": {
         "model": "deepseek/deepseek-v4.1-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "high",
     },
     "long": {
         "model": "deepseek/deepseek-v4.1-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "high",
     },
     "reasoning": {
         "model": "deepseek/deepseek-v4.1-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "high",
     },
     # body of a report or deck: flash without reasoning (strict column: stages flash low with a
     # 500-token thinking budget)
     "document": {
         "model": "local/qwen3.8-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "none",
     },
     # turns over attached, project or agent files: both columns empty, so they keep their
@@ -140,39 +140,39 @@ DEFAULT_RULES: dict[str, dict[str, str]] = {
         "effort": "high",
     },
     # complex document work (form followed, many sources, tool-heavy decks, long source):
-    # flash with reasoning high and a 2000-token thinking budget; the 27B follows forms unreliably
+    # flash with reasoning high and a 2000-token thinking budget
     "complex_document": {
         "model": "local/qwen3.8-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "high",
         "strictEffort": "high",
     },
     # Staged routing: the upper model takes the outline/storyline, hard sections and failed
     # checks; the `document` row writes the rest. The strict column stays on flash with reasoning
     # low (500-token thinking budget, `stage_pick`). The outline model cannot switch reasoning
-    # off, so the row sends `low` explicitly (no field: up to 35k thinking tokens).
+    # off, so the row sends `low` explicitly (unset, its thinking is unbounded).
     "document_plan": {
         "model": "z-ai/glm-5.3-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "low",
         "strictEffort": "low",
     },
     "document_hard": {
         "model": "z-ai/glm-5.3",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "default",
         "strictEffort": "low",
     },
     "document_repair": {
         "model": "z-ai/glm-5.3",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "default",
         "strictEffort": "low",
     },
     # reasoning-on model; strict column: flash with reasoning high, 2000-token thinking budget
     "escalation": {
         "model": "deepseek/deepseek-v4.1-flash",
-        "strictModel": "strict-local/qwen3.8-flash",
+        "strictModel": "local/qwen3.8-flash",
         "effort": "high",
         "strictEffort": "high",
     },
@@ -195,8 +195,8 @@ _FALLBACKS: tuple[str, ...] = (
     "local/qwen3.8-27b",
 )
 _STRICT_FALLBACKS: tuple[str, ...] = (
-    "strict-local/qwen3.8-flash",
-    "strict-local/qwen3.8-27b",
+    "local/qwen3.8-flash",
+    "local/qwen3.8-27b",
 )
 
 #: Row an escalation ("다시", "더 자세히", an empty or cut answer) moves to.
@@ -225,8 +225,8 @@ LONG_MATERIAL_CHARS = 6_000
 # --- complex document turns ---
 # Thresholds of `complexity`: a report/deck turn is complex when ANY holds; else it stays on
 # `document`.
-#: A form (양식) is being followed: PowerPoint, Word or HWPX. The writer must keep the form's
-#: labels, cells and layout, which the 27B did unreliably.
+#: A form (양식) is being followed: PowerPoint, Word or HWPX; the writer must keep its labels,
+#: cells and layout.
 COMPLEX_FORM_KINDS = frozenset({"pptx", "docx", "hwpx"})
 #: Coverage: an each-item request (`coverage.asks_each`: 「각 강」, 「모든 자료」) over at least
 #: this many source files (the `Coverage` stage's own floor: it skips fewer than two) ...
@@ -314,13 +314,10 @@ HELPER_CODE_ROW = "code"
 HELPER_TIEBREAK_ROW = "document_hard"
 
 
-def _internal_twin(model_id: str, strict: bool) -> str:
-    """`model_id` as a self-hosted id for the turn's boundary; "" when it runs outside."""
+def _self_hosted(model_id: str) -> str:
+    """`model_id` when self-hosted (`local/`), else ""; a direct `local/` call stays inside."""
     model_id = (model_id or "").strip()
-    name = model_id.split("/", 1)[1] if model_id.startswith(("local/", "strict-local/")) else ""
-    if not name:
-        return ""
-    return ("strict-local/" if strict else "local/") + name
+    return model_id if model_id.startswith("local/") and model_id != "local/" else ""
 
 
 def helper_models(
@@ -328,13 +325,12 @@ def helper_models(
 ) -> list[str]:
     """Self-hosted models for helper work, best first: the row's own pick (its strict column
     when the `super` column names an outside model), then the built-in fallbacks. Never an
-    outside model, so helper calls cannot carry conversation text out; a strict-local turn
-    gets `strict-local/` ids only."""
+    outside model, so helper calls cannot carry conversation text out."""
     rule = rules.get(row) or rules[HELPER_ROW]
     out: list[str] = []
     for wanted in (rule.get("model", ""), rule.get("strictModel", ""),
                    *(_STRICT_FALLBACKS if strict else _FALLBACKS)):
-        model = _internal_twin(wanted, strict)
+        model = _self_hosted(wanted)
         if model and model not in out:
             out.append(model)
     return out
@@ -590,7 +586,7 @@ def classify(turn: Turn) -> Decision:
         # pasted material without an obvious verb: answering from it
         return Decision("chat", "rule", "material_question", signals=signals, ambiguous=True)
     if previous and len(text) <= 120:
-        # a short follow-up leans on the conversation: same class and model as before
+        # a short follow-up leans on the conversation: same class and model as the last turn
         task = str(previous.get("taskClass") or "chat")
         return Decision(task if task in CLASSES else "chat", "sticky", "short_followup")
     if _GREETING.match(text) and len(text) <= 80:
@@ -657,13 +653,15 @@ async def classify_with_model(
         return None
     started = time.monotonic()
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base_url.rstrip("/"),
             headers={
                 "Authorization": f"Bearer {api_key}",
                 "x-litellm-enable-message-redaction": "true",
             },
             timeout=httpx.Timeout(settings.auto_routing_classifier_timeout_sec, connect=4.0),
+            # a short helper call: skipped, not waited for, while the model is full
+            wait_saturated=False,
         ) as client:
             response = await client.post(
                 "/v1/chat/completions",
@@ -759,7 +757,12 @@ def pick(
     skip: frozenset[str] = frozenset(),
 ) -> tuple[dict[str, Any] | None, str]:
     """`(model, how)`: the class's rule model, else a fallback, else the surface default.
-    `skip`: models that failed lately (`model_health`), passed over like unserved ones."""
+    `skip`: models that failed lately (`model_health`), passed over like unserved ones. In the
+    strict column a `local/` model runs strict-local (no twin fallback)."""
+    if strict:
+        from app.services import models as model_service
+
+        catalogue = model_service.local_only_models(catalogue)
     by_id = {str(m.get("id")): m for m in catalogue if str(m.get("id")) not in skip}
     rule = rules.get(task_class) or rules["chat"]
     wanted = rule["strictModel"] if strict else rule["model"]
@@ -790,7 +793,9 @@ def strict_fallback(
 ) -> dict[str, Any] | None:
     """Strict-local model to continue a turn when `writer` fails mid-turn: the first usable
     `_STRICT_FALLBACKS` model ahead of the writer; None when the writer is already it."""
-    by_id = {str(m.get("id")): m for m in catalogue}
+    from app.services import models as model_service
+
+    by_id = {str(m.get("id")): m for m in model_service.local_only_models(catalogue)}
     for model_id in _STRICT_FALLBACKS:
         if model_id == writer.get("id"):
             return None
@@ -816,6 +821,10 @@ def complex_fallback(
     long for a slot: the `document` row's pick in the column; None when that is the writer or
     nothing serves."""
     wanted = rules["document"]["strictModel" if strict else "model"]
+    if strict:
+        from app.services import models as model_service
+
+        catalogue = model_service.local_only_models(catalogue)
     model = next((m for m in catalogue if m.get("id") == wanted), None)
     if (model is None or model.get("id") == writer.get("id") or model.get("id") in skip
             or not usable_for(model, kind=kind, strict=strict, allowed=allowed, context_bytes=0,
@@ -939,6 +948,10 @@ def stage_pick(
     same = wanted == writer.get("id") and rule_effort(row, strict) in ("default", "none")
     if not wanted or same or wanted in skip:
         return None
+    if strict:
+        from app.services import models as model_service
+
+        catalogue = model_service.local_only_models(catalogue)
     model = next((m for m in catalogue if str(m.get("id")) == wanted), None)
     if not usable_for(model, kind=kind, strict=strict, allowed=allowed, context_bytes=0,
                       needs_tools=False, needs_vision=False):
@@ -1054,12 +1067,11 @@ def reasoning_fields(model_id: str, effort: str, model: dict[str, Any] | None = 
 
     if effort == "default":
         return {}
-    self_hosted = model_id.startswith(("local/", "strict-local/"))
+    self_hosted = model_id.startswith("local/")
     on = effort in ("low", "high", HIGHEST)
     if self_hosted:
         if "deepseek" in model_id:
-            # `low` is a level of its own on the server (about a third of the thinking of the
-            # default); the other levels are the template's switch, as before
+            # `low` is a server-side level; the others are the template's switch
             fields: dict[str, Any] = {"thinking": on}
             if effort == "low":
                 fields["reasoning_effort"] = "low"

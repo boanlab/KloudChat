@@ -13,8 +13,6 @@ def _entry(info=None, model_id="local/deepseek-v4-flash"):
             "litellm_provider": "hosted_vllm",
             "supports_function_calling": True,
             "max_input_tokens": 127000,
-            "kchat_data_boundary": "self_hosted",
-            "kchat_strict_local": True,
             **(info or {}),
         },
     }
@@ -26,22 +24,22 @@ def test_a_model_with_no_declaration_has_no_run_info():
 
 def test_a_self_hosted_model_declares_its_weights_cache_and_engine():
     shaped = models._shape(_entry({
-        "kchat_quantization": "NVFP4", "kchat_kv_cache": "fp8", "kchat_engine": "vLLM 0.33.0"}))
+        "kloudllm_quantization": "NVFP4", "kloudllm_kv_cache": "fp8",
+        "kloudllm_engine": "vLLM 0.33.0"}))
     assert shaped["runInfo"] == {"quantization": "NVFP4", "kvCache": "fp8", "engine": "vLLM 0.33.0"}
 
 
 def test_an_external_model_declares_its_pin_quantization_and_zdr():
     shaped = models._shape(_entry({
-        "kchat_data_boundary": "external", "kchat_strict_local": False,
-        "kchat_provider_pinned": "Wafer", "kchat_quantization": "unknown",
-        "kchat_zdr": True, "kchat_run_policy": "open_weight_strict"}, "moonshotai/kimi-k3"))
+        "kloudllm_provider_pinned": "Wafer", "kloudllm_quantization": "unknown",
+        "kloudllm_zdr": True, "kloudllm_run_policy": "open_weight_strict"}, "moonshotai/kimi-k3"))
     assert shaped["runInfo"] == {"quantization": "unknown", "providerPinned": "Wafer", "zdr": True,
                                  "policy": "open_weight_strict"}
 
 
 def test_malformed_declarations_are_dropped():
-    shaped = models._shape(_entry({"kchat_quantization": 4, "kchat_zdr": "yes",
-                                   "kchat_engine": "x" * 200}))
+    shaped = models._shape(_entry({"kloudllm_quantization": 4, "kloudllm_zdr": "yes",
+                                   "kloudllm_engine": "x" * 200}))
     assert shaped["runInfo"] == {"engine": "x" * 60}
 
 

@@ -243,10 +243,8 @@ def _weekday_year(text: str, today: dt.date) -> int | None:
 
 def meeting_date(request: str, material: str, today: dt.date | None = None) -> dt.date | None:
     """Meeting date from the person or material header: the day in the clause naming the meeting
-    (not a deadline's or the next meeting's); a yearless day is resolved by its weekday, the year
-    other weekdays fix, or the next such day for a meeting still to come. A request naming the
-    record by day (「11월 10일 회의록」) dates that meeting, its year from the material's files or
-    else the latest such day passed."""
+    (not a deadline's or the next meeting's). Yearless days resolved by weekday, by the year other
+    weekdays fix, or as the next such day for a meeting to come."""
     from app.services import source_focus
 
     if (named := source_focus.named_day(request)) and _MEETING.search(named[3]) and (
@@ -327,8 +325,8 @@ _DAYS_BACK = {"오늘": 0, "금일": 0, "어제": 1, "어저께": 1, "그저께"
 def meeting_base(request: str, material: str, today: dt.date | None,
                  nearest: bool = False) -> tuple[dt.date | None, str]:
     """Relative-date base and source: text, file name, or 'today/yesterday' (KST); never handover
-    day. With `nearest` (the year question already asked or skipped), a yearless meeting day takes
-    the year nearest today when that is clear. English days (「Oct 19」) read as numbers."""
+    day. `nearest` (year question asked or skipped): a yearless meeting day takes the year nearest
+    today when clear."""
     from app.services import weekdays
 
     request, material = weekdays.english_days(request), weekdays.english_days(material)
@@ -1042,9 +1040,8 @@ def _count_alternatives(unit: str) -> str:
 
 
 def priced_per_unit(count: Any, text: str) -> bool:
-    """Whether a price is multiplied by `count` in the material: a count of things (「4장」)
-    needs a per-unit price there (「대당」「1인」「/명」「× 40명」); a hourly price for 「A100
-    4장」 is the whole instance's. Counts of usage (「2,000시간」) or unwritten stand."""
+    """Whether a price is multiplied by `count`: a count of things (「4장」) only with a per-unit
+    price (「대당」「1인」「× 40명」); counts of usage (「2,000시간」) or unwritten counts stand."""
     plain = _plain(count)
     try:
         number = float(plain) if plain is not None else 1.0
@@ -1250,8 +1247,7 @@ def year_amount(item: dict, year: int) -> Decimal | None:
     elif per in _MONTH:
         months = _plain(raw.get("months"))
         if months is not None and Decimal(str(months)) <= 12:
-            # a monthly fee read with the comparison's 12 months recurs the next year too, not
-            # 0원
+            # monthly fee over the comparison's 12 months: recurs the next year too
             left = Decimal(str(months))
         else:
             left = Decimal(12) if months is None else max(
@@ -1650,7 +1646,7 @@ def _cost_data(result: dict) -> str:
 
 Complete = Callable[..., Any]
 
-#: thinking settle-read time cap and token budget (Flash+thinking: 150 s median on costs; outlines hit 6,400)
+#: thinking settle-read time cap (seconds) and token budget
 DELIBERATE_SEC = 360.0
 DELIBERATE_TOKENS = 12000
 
@@ -2157,11 +2153,9 @@ def _item_name(before: str, per: str) -> str:
 
 
 def price_lines_reading(request: str, material: str) -> dict | None:
-    """Cost reading taken by code from plainly written price lines (「1인당 월 14,000원 × 40명」,
-    「1회 300만원」), in the shape of `_COST_PROMPT`. `None` unless every amount under every
-    option is read (a usage price, two amounts in one clause, a stray discount or an amount
-    outside the options leaves it to the model). Request and material are read apart; both
-    giving options, they must name the same ones."""
+    """Code cost reading of plainly written price lines, shaped as `_COST_PROMPT`; `None` unless
+    every amount under every option is read. Request and material giving options must name the
+    same ones."""
     found = [r for r in (_price_lines(request, request), _price_lines(material, request)) if r]
     if len(found) == 2 and ({_option_key(o["name"]) for o in found[0]["options"]}
                             != {_option_key(o["name"]) for o in found[1]["options"]}):
@@ -5355,10 +5349,9 @@ def _day_of(m: re.Match, year: int) -> dt.date | None:
 
 
 def duration_limit(must: dict, text: str, today: dt.date | None = None) -> dict | None:
-    """A duration must's limit in days by code from the request and material: the limit as
-    written with its unit (「4주 이내」), a lead-time limit (「납품 6주 이내」), or a deadline counted
-    from a written contract day. `None` when the text settles none; the reading's own number is
-    never the limit."""
+    """A duration must's limit in days, by code from the request and material (「4주 이내」, a
+    deadline from a written contract day); `None` when the text settles none. The reading's own
+    number is never the limit."""
     unit = str(must.get("unit") or "").strip().lower()
     unit = _EN_UNIT.get(unit, unit)
     limit = _plain(must.get("limit"))
@@ -5530,9 +5523,8 @@ def _judge_duration(option: str, names: list[str], must: dict, limit: dict, raw:
                     material: str, failed: list[str], unknown: list[str],
                     conditional: list[str]) -> None:
     """One duration must for one option, in days: the material's duration under the must's word,
-    else the reading's number only where the option's text writes it with the must's unit; a
-    range across the limit is open; a longer period sold as an extension meets a minimum,
-    said with its cost."""
+    else the reading's number only when the option's text writes it with that unit. A range
+    across the limit is open; an extension meets a minimum, said with its cost."""
     value = option_duration(option, names, must, material)
     if value is None:
         plain = _plain(raw.get("value") if isinstance(raw, dict) else raw)
@@ -6026,17 +6018,17 @@ def model_checks(pre: Prepass | None, *, complete: Complete | None, judge: str,
 
 LABELS = {
     "quote_total": "견적 합계가 계산과 다름",
-    "minutes_row": "실행 항목 칸(담당·기한)",
+    "minutes_row": "실행 항목의 담당·기한",
     "comparison_blank": "비교표 빈칸",
     "comparison_score": "점수가 계산과 다름",
     "career_number": "자료에 없는 숫자",
-    "ungrounded_value": "근거 없는 값 → 확인 필요",
+    "ungrounded_value": "근거 없는 값(확인 필요로 표시)",
     "career_total": "총 경력이 계산과 다름",
-    "requirement_missing": "빠진 요구 ID",
+    "requirement_missing": "누락된 요구사항 ID",
     "validity_missing": "견적 유효기간 없음",
     "conflict_missing": "자료 충돌 값 누락",
     "unverified_missing": "조건 미확인 대안 누락",
-    "page_over": "요청 쪽수 초과",
+    "page_over": "요청 페이지 수 초과",
     "schedule_over": "일정이 사업 기간을 넘음",
     "client_name": "표지 고객사명",
     "gaejo_prose": "개조식 본문의 줄글 문단",
@@ -6044,9 +6036,9 @@ LABELS = {
     "summary_missing": "핵심 두 줄 없음",
     "summary_lines": "핵심이 두 줄이 아님",
     "minutes_columns": "실행 항목 출처·비고 열 없음",
-    "minutes_due": "풀린 기한이 「미정」·「[기한]」으로 남음",
+    "minutes_due": "계산된 기한이 「미정」·「[기한]」으로 남음",
     "minutes_meeting_day": "자료에 없는 회의 날짜",
-    "minutes_undated_due": "회의 일자 없이 날짜로 푼 기한",
+    "minutes_undated_due": "회의 날짜 없이 계산한 기한",
     "minutes_owner": "자료에 없는 담당",
     "minutes_spec": "자료에 없는 수치",
     "minutes_unsourced": "자료에 없는 회의 내용·실행 항목",
@@ -6054,17 +6046,17 @@ LABELS = {
     "recommend_mismatch": "권고가 필수 조건·점수와 어긋남",
     "status_missing": "탈락·조건 미확인 표시 없음",
     "lead_time_date": "납기 날짜·기한 판정이 계산과 다름",
-    "lead_date_missing": "납기를 날짜로 풀지 않음",
+    "lead_date_missing": "납기를 날짜로 계산하지 않음",
     "placeholder_answerable": "자료에 있는 값을 빈칸으로 둠",
-    "staff_headcount": "투입 MM을 인원으로 씀",
-    "count_label": "지적 건수가 다른 대상에 붙음",
+    "staff_headcount": "투입 MM을 인원수로 표기",
+    "count_label": "지적 건수가 다른 대상에 연결됨",
 }
 #: judge findings (E5): shown for review, not counted as repairs
 MODEL_LABELS = {
-    "owner_change": "담당 변경 미반영 후보(확인 필요)",
-    "number_binding": "다른 대상에 붙은 숫자 후보(확인 필요)",
-    "experience_repeat": "같은 경험 반복 후보(확인 필요)",
-    "rule_broken": "검토 규칙 위반 후보(확인 필요)",
+    "owner_change": "반영되지 않은 담당 변경(확인 필요)",
+    "number_binding": "다른 대상에 연결된 숫자(확인 필요)",
+    "experience_repeat": "반복된 경험(확인 필요)",
+    "rule_broken": "검토 규칙 위반(확인 필요)",
     "section_missing": "템플릿의 절 없음(확인 필요)",
     "section_order": "템플릿과 다른 절 순서(확인 필요)",
     "table_missing": "템플릿이 정한 표 없음(확인 필요)",

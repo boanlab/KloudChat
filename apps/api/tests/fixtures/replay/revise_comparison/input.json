@@ -4,8 +4,8 @@
  "run": "comparison-report-4__r1",
  "now": "2026-10-08T16:00:00+09:00",
  "revise": {
-  "model": "strict-local/qwen3.8-27b",
-  "planner": "strict-local/qwen3.5-122b",
+  "model": "local/qwen3.8-27b",
+  "planner": "local/qwen3.5-122b",
   "title": "LMS 도입 대안 비교 및 선정",
   "request": "LMS 세 개 중에 가성비 좋은 걸로 골라 줘. 보고서로.\n\n- 런큐브: 연 18,000,000원(300명까지), 모바일 앱 있음, SCORM 지원, 도입 사례 공공기관 12곳\n- 에듀노트: 1인 월 4,800원, 모바일 웹만, SCORM 지원, 무료 체험 30일\n- 클래스온: 견적 요청 중(다음 주 회신), 모바일 앱 있음, SCORM 미지원, 사내 HR 시스템 연동 기본 제공\n우리 직원 300명.",
   "instruction": "SCORM은 필수야. 그리고 비용 50, 모바일 앱 30, HR 연동 20으로 다시 봐 줘.",

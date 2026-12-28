@@ -150,7 +150,7 @@ export function SheetTable({
       </div>
       {cut && (
         <p className="pt-2 text-xs text-faint" data-testid="shared-sheet-cut">
-          {t('앞부분만 보여 줍니다. 전체는 내려받아 확인하세요.')}
+          {t('앞부분만 표시됩니다. 전체 내용은 파일을 내려받아 확인하세요.')}
         </p>
       )}
     </div>

@@ -1,6 +1,4 @@
-"""Background work of 지식 서가: a guide or studio output is written after the request returns, on
-its
-own DB session; the row is `running` until done.
+"""Background 지식 서가 work on its own DB session; the row stays `running` until done.
 
 A `running` row older than `STALE` (replica stopped) counts as failed so the user can retry."""
 

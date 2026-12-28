@@ -8,12 +8,8 @@ import pytest
 from app.core.config import Settings
 from app.services import transcribe
 
-WHISPER = "http://whisper.internal"
-
-
-class _Tools:
-    def __init__(self, stt: str) -> None:
-        self.stt = stt
+#: KloudLLM's LiteLLM, where the internal Whisper (`settings.stt_model`) is served
+WHISPER = "https://llm.example/litellm"
 
 
 class _Response:
@@ -28,7 +24,7 @@ class _Response:
 
 @pytest.fixture
 def outbound(monkeypatch):
-    """Every HTTP request any client makes, with a model gateway that looks reachable."""
+    """Every HTTP request any client makes."""
     seen: list[str] = []
     answer = {"status": 200}
 
@@ -46,21 +42,28 @@ def outbound(monkeypatch):
             seen.append(str(url))
             return _Response(answer["status"], {"text": "안녕하세요", "language": "ko"})
 
-    async def litellm_config() -> tuple[str, str]:
-        return "https://llm.example/litellm", "sk-master"
-
     monkeypatch.setattr(httpx, "AsyncClient", _Client)
-    monkeypatch.setattr(transcribe.settings_store, "litellm_config", litellm_config)
     # A leftover setting from the removed outside-model fallback must change nothing.
     monkeypatch.setenv("STT_OR_MODEL", "openrouter/voxtral")
     return seen, answer
 
 
 def _with_whisper(monkeypatch, url: str) -> None:
-    async def tools_config():
-        return _Tools(url)
+    """KloudLLM at `url` with KloudChat's key; "" is no gateway configured."""
+    async def litellm_config() -> tuple[str, str]:
+        return (url, "sk-app") if url else ("", "")
 
-    monkeypatch.setattr(transcribe.settings_store, "tools_config", tools_config)
+    monkeypatch.setattr(transcribe.settings_store, "litellm_config", litellm_config)
+    _serving(monkeypatch, [transcribe.settings.stt_model] if url else [])
+
+
+def _serving(monkeypatch, transcribers: list[str]) -> None:
+    from app.services import models as model_service
+
+    async def listed(force: bool = False):
+        return {"models": [], "transcriptionModels": transcribers}
+
+    monkeypatch.setattr(model_service, "list_models", listed)
 
 
 def test_there_is_no_outside_model_setting(monkeypatch):
@@ -97,3 +100,21 @@ async def test_without_whisper_nothing_is_sent_and_dictation_is_off(monkeypatch,
     with pytest.raises(transcribe.TranscribeError, match="Whisper"):
         await transcribe.transcribe(b"\x00" * 64, "회의.wav")
     assert seen == []
+
+
+async def test_an_outside_transcription_model_is_never_called(monkeypatch, outbound):
+    seen, _ = outbound
+    _with_whisper(monkeypatch, WHISPER)
+    monkeypatch.setattr(transcribe.settings, "stt_model", "openai/whisper-1")
+
+    assert not await transcribe.available()
+    with pytest.raises(transcribe.TranscribeError):
+        await transcribe.transcribe(b"\x00" * 64, "회의.wav")
+    assert seen == []
+
+
+async def test_a_gateway_without_a_whisper_model_turns_dictation_off(monkeypatch):
+    _with_whisper(monkeypatch, WHISPER)
+    _serving(monkeypatch, ["local/another-whisper"])
+    # The microphone would show and every recording would fail.
+    assert not await transcribe.available()

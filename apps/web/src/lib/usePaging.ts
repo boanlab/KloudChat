@@ -2,8 +2,8 @@ import { useCallback, useState, useSyncExternalStore } from 'react'
 import { pageCount } from '@/lib/paging'
 
 /** Rows per page of a card or row list: fewer on a narrow screen, where each row is taller. */
-export const LIST_PAGE_DESKTOP = 15
-export const LIST_PAGE_PHONE = 10
+const LIST_PAGE_DESKTOP = 15
+const LIST_PAGE_PHONE = 10
 const NARROW = '(max-width: 639px)'
 
 function subscribe(onChange: () => void) {
@@ -13,7 +13,7 @@ function subscribe(onChange: () => void) {
 }
 
 /** The page size for the screen's width now. */
-export function useListPageSize(): number {
+function useListPageSize(): number {
   return useSyncExternalStore(
     subscribe,
     () => (window.matchMedia(NARROW).matches ? LIST_PAGE_PHONE : LIST_PAGE_DESKTOP),

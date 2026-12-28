@@ -26,17 +26,17 @@ export function ocrNote(
   const done = file.ocrDone ?? 0
   if (isReading(file)) {
     return {
-      text: t('글자 읽는 중 {done}/{total}쪽')
+      text: t('텍스트 인식 중 {done}/{total}페이지')
         .replace('{done}', String(done))
         .replace('{total}', String(total)),
       tone: 'busy',
     }
   }
   if (file.ocrState !== 'done') return null
-  const parts = [t('OCR로 읽음')]
-  if (done < total) parts.push(t.n('앞 {n}쪽까지', done))
+  const parts = [t('OCR로 인식')]
+  if (done < total) parts.push(t.n('앞 {n}페이지까지', done))
   if (file.ocrReview) {
-    parts.push(t.n('확인 필요 {n}쪽', file.ocrReview))
+    parts.push(t.n('확인 필요 {n}페이지', file.ocrReview))
     return { text: parts.join(' · '), tone: 'warn' }
   }
   return { text: parts.join(' · '), tone: 'quiet' }

@@ -9,7 +9,7 @@ from app.pipeline import revise_stages
 from app.pipeline.stage import Context
 from app.services import deck, revise
 
-#: reverify-za kd4 6장: the steps drawn as a flow, no item list
+#: 6장: the steps drawn as a flow, no item list
 FLOW = {"id": "s6", "body": "", "title": "파드 생성 요청 처리 과정", "layout": "bullets",
         "bullets": [],
         "diagram": {"key": "25fc88b4c798d8fe", "figure": "flow",
@@ -37,9 +37,9 @@ def test_a_slide_split_into_slides_is_still_a_new_structure(linear_scan):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("ask, said", [
-    ("6장 단계를 두 개로 나눠줘", "6장은 항목 목록 없이 흐름도만 있어 그대로 두었습니다."),
+    ("6장 단계를 두 개로 나눠줘", "6장은 항목 목록 없이 흐름도만 있어 변경하지 않았습니다."),
     ("Split the items on slide 6 into two",
-     "Slide 6 shows only a figure, no list of items to join or split, so it was kept as it was."),
+     "Slide 6 shows only a figure, no list of items to join or split, so it was left unchanged."),
 ])
 async def test_steps_drawn_only_as_a_flow_are_said_and_kept(monkeypatch, ask, said):
     async def rewrite_slide(**_kwargs):
@@ -62,7 +62,7 @@ async def test_steps_drawn_only_as_a_flow_are_said_and_kept(monkeypatch, ask, sa
     assert "".join(e.get("text", "") for e in events if e["type"] == "delta") == said
 
 
-#: reverify-za kd2 before and after 「슬라이드를 6장으로 줄여줘」 (the slides that matter)
+#: before and after 「슬라이드를 6장으로 줄여줘」 (the slides that matter)
 KD2_OLD = [
     {"id": "a", "title": "지역별 매출 현황", "layout": "chart-donut",
      "chart": {"kind": "donut", "unit": "억원", "categories": ["수도권", "영남", "호남", "기타"],

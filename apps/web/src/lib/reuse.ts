@@ -69,15 +69,15 @@ export function useReuseArtifact() {
           (kind === 'slides'
             ? tr('「{title}」 내용을 바탕으로 새 슬라이드를 만들어 주세요.')
             : kind === 'report'
-              ? tr('「{title}」 내용을 바탕으로 새 보고서를 써 주세요.')
-              : tr('「{title}」 내용을 바탕으로 새로 써 주세요.')
+              ? tr('「{title}」 내용을 바탕으로 새 보고서를 작성해 주세요.')
+              : tr('「{title}」 내용을 바탕으로 새로 작성해 주세요.')
           ).replace('{title}', artifact.title),
           to,
         )
       }
       navigate(`/new/${kind}`)
     } catch (err) {
-      setNotice(errorMessage(err, tr('아티팩트를 새 대화에 넣지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      setNotice(errorMessage(err, tr('아티팩트를 새 대화에 첨부하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     }
   }
 }

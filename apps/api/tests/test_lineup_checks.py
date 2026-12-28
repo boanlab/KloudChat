@@ -345,7 +345,7 @@ async def test_a_cover_letter_telling_one_experience_twice_is_flagged_by_the_jud
         answer, request="두 문항 써 줘", material="민원 첫날 23건 → 둘째 날 9건, 안내판 위치 변경",
         complete=complete, model="w", api_key="k", judge="j")
     assert outcome is not None and outcome.repeats == [f"답안 2: 「{second}」"]
-    assert "같은 경험 반복 후보" in outcome.detail and calls == ["j"]
+    assert "같은 경험이 반복된 것으로 보이는 부분" in outcome.detail and calls == ["j"]
     assert cover_letter.wire(outcome)["repeats"] == outcome.repeats
 
 
@@ -400,7 +400,7 @@ async def test_the_minutes_judge_runs_once_and_its_candidate_is_listed(monkeypat
     )]
     assert judged == ["judge-122b"]
     quality = next(e for e in events if e["type"] == "step" and e["id"] == "quality")
-    assert "담당 변경 미반영 후보" in quality["label"] and "남주무관" in quality["detail"]
+    assert "반영되지 않은 담당 변경" in quality["label"] and "남주무관" in quality["detail"]
     sections = next(e["sections"] for e in events if e["type"] == "report")
     assert "강주무관" in sections[1]["content"]
 

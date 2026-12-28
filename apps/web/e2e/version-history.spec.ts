@@ -79,8 +79,8 @@ test('HTML 문서도 되돌릴 수 있고, 되돌리기 자체가 판으로 남�
   await history.click()
 
   // The edit's summary tells revisions apart.
-  await expect(page.getByText('블록 다시 쓰기')).toBeVisible({ timeout: 20_000 })
-  await page.getByRole('button', { name: 'v1 로 되돌리기' }).click()
+  await expect(page.getByText('블록 다시 작성')).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'v1 복원' }).click()
 
   // The document, not just the version number.
   await expect(dialog.locator('pre')).toContainText('처음 쓴 문단', { timeout: 20_000 })
@@ -88,10 +88,10 @@ test('HTML 문서도 되돌릴 수 있고, 되돌리기 자체가 판으로 남�
 
   // A restore is an edit: the revision it replaced stays in the list.
   await history.click()
-  await expect(page.getByRole('button', { name: 'v2 로 되돌리기' })).toBeVisible({
+  await expect(page.getByRole('button', { name: 'v2 복원' })).toBeVisible({
     timeout: 20_000,
   })
-  await expect(page.getByRole('button', { name: 'v1 로 되돌리기' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'v1 복원' })).toBeVisible()
 })
 
 test('덱도 같은 버튼으로 되돌린다', async ({ page }) => {
@@ -123,7 +123,7 @@ test('덱도 같은 버튼으로 되돌린다', async ({ page }) => {
   await expect(deckHeader(page).getByText('v2', { exact: true })).toBeVisible()
   await deckHeader(page).getByRole('button', { name: '더보기' }).click()
   await page.getByRole('menuitem', { name: '버전 기록' }).click()
-  await page.getByRole('button', { name: 'v1 로 되돌리기' }).click()
+  await page.getByRole('button', { name: 'v1 복원' }).click()
 
   // The slide itself comes back.
   await expect(dialog.getByText('처음 제목').first()).toBeVisible({ timeout: 20_000 })
@@ -160,7 +160,7 @@ test('보고서의 되돌리기는 옮겨진 뒤에도 그대로다', async ({ p
   await ribbonTab(page, '검토')
   const history = dialog.getByRole('button', { name: '버전 기록' })
   await history.click()
-  await page.getByRole('button', { name: 'v1 로 되돌리기' }).click()
+  await page.getByRole('button', { name: 'v1 복원' }).click()
   await expect(dialog.getByText('처음 쓴 본문입니다.')).toBeVisible({ timeout: 20_000 })
   await expect(history).toContainText('v3')
 })

@@ -64,12 +64,12 @@ test('검사에서 걸린 곳은 아티팩트 패널에서 셀 수 있고 읽을
   await ribbonTab(page, '검토')
   const badge = page.getByRole('button', { name: '검사 결과' })
   await expect(badge).toBeVisible({ timeout: 20_000 })
-  await expect(badge).toContainText('고칠 곳 1')
+  await expect(badge).toContainText('수정할 곳 1')
 
   await badge.click()
-  await expect(page.getByText(/채우지 않은 자리가 남았습니다/)).toBeVisible()
+  await expect(page.getByText(/채우지 않은 빈칸이 있습니다/)).toBeVisible()
   await page.screenshot({ path: 'test-results/shots/10-lint-findings.png' })
-  await expect(page.getByText(/채움말이 있습니다/)).toBeVisible()
+  await expect(page.getByText(/의미 없는 상투적 표현이 있습니다/)).toBeVisible()
   // Each finding says where it is. Scoped to the list: the heading is also in the document.
   await expect(page.getByRole('list').getByText('배경', { exact: true })).toBeVisible()
 })
@@ -123,7 +123,7 @@ test('검토를 받으면 점수와 지적이 같은 자리에 함께 선다', a
   await expect(badge).toBeVisible({ timeout: 20_000 })
   await badge.click()
   await expect(page.getByText(/모델을 한 번 호출합니다/)).toBeVisible()
-  await page.getByRole('button', { name: '검토 받기' }).click()
+  await page.getByRole('button', { name: '검토 요청' }).click()
 
   // The score lands beside the findings.
   await expect(page.getByText(/검토 \d+(\.\d)?\/10/)).toBeVisible({ timeout: 240_000 })
@@ -177,5 +177,5 @@ test('걸린 것이 없으면 개수 대신 검토를 권한다', async ({ page 
   await ribbonTab(page, '검토')
   const badge = page.getByRole('button', { name: '검사 결과' })
   await expect(badge).toContainText('검토')
-  await expect(badge).not.toContainText('고칠 곳')
+  await expect(badge).not.toContainText('수정할 곳')
 })

@@ -1,5 +1,6 @@
-"""The `local/` and `strict-local/` twins of a Qwen3.8 model take pictures alike; what is sent is
-still the privacy guard's decision (`reads_pictures`)."""
+"""A Qwen3.8 `local/` model takes pictures with or without an OpenRouter twin; what is sent is
+still the privacy guard's decision (`reads_pictures`): a `local/` model reads attached pictures
+whether or not it has a twin; a turn carrying them is then kept off the twin."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ from app.services import models
 from app.services.workspace_context import reads_pictures
 
 
-def _entry(model_id: str, *, strict: bool) -> dict:
+def _entry(model_id: str, *, twin: str | None = None) -> dict:
     return {
         "model_name": model_id,
         "model_info": {
@@ -17,27 +18,28 @@ def _entry(model_id: str, *, strict: bool) -> dict:
             "litellm_provider": "hosted_vllm",
             "supports_function_calling": True,
             "max_input_tokens": 131072,
-            "kchat_data_boundary": "self_hosted" if strict else "hybrid",
-            **({"kchat_strict_local": True} if strict else {}),
+            **({"kloudllm_openrouter_twin": twin} if twin else {}),
         },
     }
 
 
 @pytest.mark.parametrize("name", ["qwen3.8-27b", "qwen3.8-flash"])
-def test_a_twin_declares_vision_whichever_column_it_is_in(name: str) -> None:
-    local = models._shape(_entry(f"local/{name}", strict=False))
-    strict = models._shape(_entry(f"strict-local/{name}", strict=True))
-    assert local is not None and strict is not None
-    assert local["supportsVision"] is True and strict["supportsVision"] is True
+def test_a_local_model_declares_vision_with_or_without_a_twin(name: str) -> None:
+    twinned = models._shape(_entry(f"local/{name}", twin=f"qwen/{name}"))
+    alone = models._shape(_entry(f"local/{name}"))
+    assert twinned is not None and alone is not None
+    assert twinned["supportsVision"] is True and alone["supportsVision"] is True
 
 
 def test_a_model_that_does_not_declare_vision_still_does_not() -> None:
-    coder = models._shape(_entry("local/qwen3-coder-next", strict=False))
+    coder = models._shape(_entry("local/qwen3-coder-next"))
     assert coder is not None and coder["supportsVision"] is False
 
 
-def test_only_the_strict_twin_is_sent_the_attached_pictures() -> None:
-    local = models._shape(_entry("local/qwen3.8-flash", strict=False))
-    strict = models._shape(_entry("strict-local/qwen3.8-flash", strict=True))
-    assert reads_pictures(strict)
-    assert not reads_pictures(local)
+def test_a_local_model_is_sent_the_attached_pictures_with_or_without_a_twin() -> None:
+    twinned = models._shape(_entry("local/qwen3.8-flash", twin="qwen/qwen3.8-flash"))
+    alone = models._shape(_entry("local/qwen3.8-27b"))
+    assert twinned is not None and alone is not None
+    assert reads_pictures(twinned)
+    assert reads_pictures(models.local_only_view(twinned))
+    assert reads_pictures(alone)

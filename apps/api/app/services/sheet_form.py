@@ -1,13 +1,9 @@
-"""A new workbook that starts from the person's Excel form (양식): the form's sheets, styles,
-number formats, widths, formulas, defined names and merged cells are the workbook as it is; only
-what the form shows as an example is taken out.
+"""A new workbook from the person's Excel form (양식), with the form's examples taken out.
 
-The form's sample values are not facts: a number, date or true/false typed in a cell is cleared
-(its style stays, so the cell is still an input cell), and so is guidance text (「※ 작성요령」) and
-filler (「홍길동」, 「○○○」). Text that names a row or column (labels, headings) and every formula
-stay. The cleared cells and the form's name ride in the file (`form_marks`), and `xlsx_read` tells
-the model what the form holds and which cells it cleared, so it fills them through the same ops
-(`sheet_edit`), from what the person gave, and leaves the rest as bracket blanks (「[매출액]」).
+Sample values are not facts: typed numbers, dates, booleans, guidance (「※ 작성요령」) and
+filler (「홍길동」) are cleared, keeping the cell style; labels and formulas stay. The cleared
+cells and the form's name ride in the file (`form_marks`) so `xlsx_read` can tell the model
+what to fill.
 """
 
 from __future__ import annotations

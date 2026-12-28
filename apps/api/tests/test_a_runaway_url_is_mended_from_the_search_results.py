@@ -108,7 +108,7 @@ async def test_the_run_is_taken_back_and_the_url_completed(monkeypatch) -> None:
     text = _final_text(events)
     assert f"[디지털타임스]({_KNOWN})" in text
     assert "0000000000" not in text
-    assert "바로잡았습니다" in text
+    assert "검색 결과에 있는 주소로 수정했습니다" in text
     # The stream was closed at the run, so the text after it never arrived.
     assert "끝." not in text
 
@@ -126,7 +126,7 @@ async def test_a_run_outside_any_url_is_only_cut(monkeypatch) -> None:
     events = await _collect(monkeypatch, [answer])
     text = _final_text(events)
     assert "aaaaaaaaaa" not in text
-    assert "되풀이되어 여기서 멈췄습니다" in text
+    assert "반복되어 답변을 중단했습니다" in text
 
 
 def test_the_repair_helper_trims_the_models_own_zeros() -> None:

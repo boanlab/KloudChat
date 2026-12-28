@@ -104,7 +104,7 @@ def limits(text: str) -> tuple[list[Limit], float | None]:
                 spaces = (m.group("pre") or "") + (m.group("post") or "")
                 unit = "chars_no_spaces" if "제외" in spaces else "chars_with_spaces"
                 if not spaces:
-                    assumed = "세는 법이 없어 공백 포함으로 맞췄습니다"
+                    assumed = "글자 수 기준이 없어 공백을 포함해 맞췄습니다"
             else:
                 if re.search(r"한글\s{0,2}2\s{0,2}바이트|2\s{0,2}바이트\s{0,2}\(?\s{0,2}한글", rule):
                     unit = "bytes_ko2"
@@ -112,7 +112,7 @@ def limits(text: str) -> tuple[list[Limit], float | None]:
                     unit = "bytes_utf8"
                 else:
                     unit = "bytes_utf8"
-                    assumed = "바이트 규칙이 없어 가장 엄격한 기준(UTF-8, 줄바꿈 2바이트)으로 맞췄습니다"
+                    assumed = "바이트 기준이 없어 가장 엄격한 기준(UTF-8, 줄바꿈 2바이트)으로 맞췄습니다"
                 if nl := _NEWLINE_BYTES.search(rule):
                     newline = int(nl.group(1))
             question = None
@@ -371,7 +371,7 @@ async def post_process(
                                             judge=judge, api_key=api_key, usage=usage)
         outcome.detail = " · ".join(x for x in (
             _flag_note(outcome.flags) if outcome.flags else "",
-            "같은 경험 반복 후보(판정, 확인 필요): " + " / ".join(outcome.repeats[:4])
+            "같은 경험이 반복된 것으로 보이는 부분(확인 필요): " + " / ".join(outcome.repeats[:4])
             if outcome.repeats else "") if x)
         return outcome if outcome.flags or outcome.repeats else None
     rows = {block.number: measure(block, limit, ratio) for block, limit in pairs}
@@ -431,7 +431,7 @@ async def post_process(
     final = {b.number: b.text for b in blocks(outcome.content, request, material)}
     outcome.flags = unsupported("\n".join(final.values()), material)
     outcome.detail = " · ".join(
-        f"{r['label']} {r['shown']}" + (" (다시 씀)" if r.get("rewritten") else "")
+        f"{r['label']} {r['shown']}" + (" (재작성)" if r.get("rewritten") else "")
         + {"over": f" — {r['over']:,}{r['suffix']} 초과", "under": f" — {r['under']:,}{r['suffix']} 모자람"}
         .get(r.get("status", ""), "")
         for r in outcome.rows
@@ -442,7 +442,7 @@ async def post_process(
         outcome.repeats = await repeats(final, complete=complete, judge=judge, api_key=api_key,
                                         usage=usage)
         if outcome.repeats:
-            outcome.detail += " · 같은 경험 반복 후보(판정, 확인 필요): " + " / ".join(outcome.repeats[:4])
+            outcome.detail += " · 같은 경험이 반복된 것으로 보이는 부분(확인 필요): " + " / ".join(outcome.repeats[:4])
     log.info("cover letter measured: %s", logs.safe(outcome.detail, 600))
     return outcome
 
@@ -545,7 +545,7 @@ def _measured_wording(answer: str, rows: list[dict], texts: list[str]) -> str:
     if not rows:
         return answer
     inside = {line.strip() for text in texts for line in text.split("\n") if line.strip()}
-    said = ("글자 수는 서버가 코드로 다시 쟀습니다: "
+    said = ("글자 수를 다시 계산했습니다: "
             + " · ".join(f"{r['label']} {r['shown']}" for r in rows) + ".")
     out: list[str] = []
     replaced = False

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Switch, Textarea } from '@/components/ui'
-import { errorMessage, userPipelinesApi } from '@/lib/api'
+import { ApiError, errorMessage, userPipelinesApi } from '@/lib/api'
 import { agentOutput } from '@/lib/userPipelines'
 import { useT } from '@/lib/useT'
 import { cn } from '@/lib/utils'
@@ -161,7 +161,7 @@ export function StepList({
                     onClick={() => setOpenStep(isOpen ? null : step.id)}
                     icon={Settings2}
                   />
-                  <IconButton label={t('빼기')} onClick={() => onChange(steps.filter((s) => s.id !== step.id))} icon={X} />
+                  <IconButton label={t('제거')} onClick={() => onChange(steps.filter((s) => s.id !== step.id))} icon={X} />
                 </span>
               </div>
               <StepSummary step={step} cat={cat} />
@@ -245,7 +245,7 @@ function StepSummary({ step, cat }: { step: PipelineStep; cat: PipelineCatalogue
   if (step.kind === 'agent' && s.instruction) text = s.instruction
   if (step.kind === 'review') {
     const model = cat?.reviewModels.find((m) => m.id === s.model)?.label ?? s.model ?? ''
-    text = [model ? `${t('모델')} ${model}` : t('기본 검토 모델'), s.repair ? t('한 번 고침') : t('지적만')].join(' · ')
+    text = [model ? `${t('모델')} ${model}` : t('기본 검토 모델'), s.repair ? t('한 번 자동 수정') : t('의견만 제시')].join(' · ')
   }
   if (step.kind === 'export') text = (s.formats ?? []).map((f) => FORMAT_LABEL[f] ?? f).join(' · ')
   if (!text) return null
@@ -275,7 +275,7 @@ export function StepSettings({
     <div className="mt-2 mb-1 ml-7 space-y-3 rounded-control border border-line bg-elevated/40 p-3" data-testid="step-settings">
       {describe && <p className="text-sm text-muted">{t(describe)}</p>}
       {step.kind === 'agent' && (
-        <Field label={t('이 단계에서 할 일')} hint={t('요청에 덧붙여 이 에이전트에게만 전합니다.')}>
+        <Field label={t('이 단계에서 할 일')} hint={t('요청과 함께 이 에이전트에만 전달됩니다.')}>
           <Textarea
             rows={2}
             maxLength={1000}
@@ -286,7 +286,7 @@ export function StepSettings({
       )}
       {step.kind === 'review' && (
         <>
-          <Field label={t('검토 모델')} hint={t('글을 쓴 모델과 다른 모델을 고르면 더 독립적으로 봅니다.')}>
+          <Field label={t('검토 모델')} hint={t('문서를 작성한 모델과 다른 모델을 선택하면 더 객관적으로 검토할 수 있습니다.')}>
             <Select value={s.model ?? ''} onChange={(e) => onChange({ model: e.target.value })}>
               <option value="">{t('기본 검토 모델')}</option>
               {(cat?.reviewModels ?? []).map((m) => (
@@ -296,12 +296,12 @@ export function StepSettings({
               ))}
             </Select>
           </Field>
-          <Field label={t('살펴볼 점')}>
+          <Field label={t('중점 검토 사항')}>
             <Input maxLength={500} value={s.focus ?? ''} onChange={(e) => onChange({ focus: e.target.value })} />
           </Field>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-base">{t('지적한 곳을 한 번 고치기')}</span>
-            <Switch label={t('지적한 곳을 한 번 고치기')} checked={!!s.repair} onChange={(v) => onChange({ repair: v })} />
+            <span className="text-base">{t('지적 사항 한 번 자동 수정')}</span>
+            <Switch label={t('지적 사항 한 번 자동 수정')} checked={!!s.repair} onChange={(v) => onChange({ repair: v })} />
           </div>
         </>
       )}
@@ -356,12 +356,12 @@ function StepPicker({
       icon: Bot,
       items: [
         ...(selfName !== undefined
-          ? [{ key: SELF, name: selfName || '이 에이전트', note: '이 에이전트가 기본 과정대로 씁니다', step: { kind: 'agent' as const, ref: SELF, settings: {} } }]
+          ? [{ key: SELF, name: selfName || '이 에이전트', note: '이 에이전트의 기본 과정에 따라 작성합니다', step: { kind: 'agent' as const, ref: SELF, settings: {} } }]
           : []),
         ...runnable.map((a) => ({
         key: a.id,
         name: a.name,
-        note: agentOutput(a) === 'document' ? '문서를 씁니다' : '답을 합니다',
+        note: agentOutput(a) === 'document' ? '문서를 작성합니다' : '답변합니다',
         step: { kind: 'agent' as const, ref: a.id, settings: {} },
       })),
       ],
@@ -379,7 +379,7 @@ function StepPicker({
     {
       label: '검토',
       icon: ScanSearch,
-      items: [{ key: 'review', name: '검토', note: '다른 모델이 문서와 자료를 읽고 고칠 곳을 짚습니다.', step: { kind: 'review', ref: '', settings: { model: '', repair: false } } }],
+      items: [{ key: 'review', name: '검토', note: '다른 모델이 문서와 자료를 읽고 수정할 부분을 알려 줍니다.', step: { kind: 'review', ref: '', settings: { model: '', repair: false } } }],
     },
     {
       label: '사람 확인',
@@ -389,7 +389,7 @@ function StepPicker({
     {
       label: '내보내기',
       icon: Download,
-      items: [{ key: 'export', name: '내보내기', note: '저장한 문서를 파일로 건넵니다.', step: { kind: 'export', ref: '', settings: { formats: ['docx'] } } }],
+      items: [{ key: 'export', name: '내보내기', note: '저장한 문서를 파일로 내보냅니다.', step: { kind: 'export', ref: '', settings: { formats: ['docx'] } } }],
     },
   ]
   return (
@@ -402,7 +402,7 @@ function StepPicker({
               {t(g.label)}
             </h3>
             {g.items.length === 0 ? (
-              <p className="text-sm text-faint">{t('넣을 수 있는 것이 없습니다.')}</p>
+              <p className="text-sm text-faint">{t('추가할 수 있는 항목이 없습니다.')}</p>
             ) : (
               <ul className="grid gap-1.5 sm:grid-cols-2">
                 {g.items.map((item) => (
@@ -429,7 +429,7 @@ function StepPicker({
 /** Review request kind: 묶음, 직접 구성, or an earlier order. */
 function reviewKind(p: UserPipeline): string {
   if (p.kind === 'bundle') return '묶음'
-  if (p.agentId) return '에이전트의 직접 구성'
+  if (p.agentId) return '에이전트 직접 구성'
   return '저장한 순서'
 }
 
@@ -440,7 +440,7 @@ export function PipelineApprovals() {
   const [rejecting, setRejecting] = useState<UserPipeline | null>(null)
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const reload = useCallback(() => userPipelinesApi.adminList().then(setRows).catch(() => setRows([])), [])
+  const reload = useCallback(() => userPipelinesApi.adminList().then(setRows).catch((err: unknown) => setError(errorMessage(err, t('검토 목록을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')))), [t])
   useEffect(() => {
     void reload()
   }, [reload])
@@ -448,11 +448,11 @@ export function PipelineApprovals() {
     <section className="space-y-2 pt-8" aria-label={t('진행 과정 검토')}>
       <h2 className="text-lg font-semibold">{t('진행 과정 검토')}</h2>
       <p className="text-sm text-muted">
-        {t('내보내기·검토·다른 에이전트 부르기가 든 구성은 승인해야 다른 사람이 씁니다.')}
+        {t('내보내기, 검토 또는 다른 에이전트 호출이 포함된 구성은 승인을 받아야 다른 사람이 사용할 수 있습니다.')}
       </p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {rows !== null && rows.length === 0 ? (
-        <EmptyState icon={<ListTree size={18} />} title={t('검토를 기다리는 진행 과정이 없습니다')} />
+        <EmptyState icon={<ListTree size={18} />} title={t('검토 대기 중인 진행 과정이 없습니다')} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {(rows ?? []).map((p) => (
@@ -477,10 +477,13 @@ export function PipelineApprovals() {
                   variant="primary"
                   onClick={async () => {
                     try {
-                      await userPipelinesApi.approve(p.id)
+                      await userPipelinesApi.approve(p.id, p.version)
                       void reload()
                     } catch (err) {
-                      setError(errorMessage(err, t('승인하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+                      setError(err instanceof ApiError && err.detail === 'review_version_changed'
+                        ? t('검토하는 동안 내용이 바뀌었습니다. 바뀐 내용을 확인한 뒤 다시 승인하세요.')
+                        : errorMessage(err, t('승인하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+                      void reload()
                     }
                   }}
                 >
@@ -526,7 +529,7 @@ export function PipelineApprovals() {
           </>
         }
       >
-        <Field label={t('반려 사유')} hint={t('만든 사람에게 그대로 보입니다.')}>
+        <Field label={t('반려 사유')} hint={t('만든 사람에게 입력한 내용 그대로 표시됩니다.')}>
           <Textarea rows={3} maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </Modal>

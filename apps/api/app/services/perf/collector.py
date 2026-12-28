@@ -1,4 +1,4 @@
-"""Per-minute perf loop; advisory-lock holder also reads hosts, GPUs, LiteLLM log."""
+"""Per-minute perf loop; advisory-lock holder also reads the host and the LiteLLM log."""
 
 from __future__ import annotations
 
@@ -83,8 +83,6 @@ class Collector:
             _pairs(settings.perf_disks),
             _list(settings.perf_dns_names),
         )
-        self.vllm = sources.VllmReader()
-        self.gpu = sources.GpuReader()
         self.leader = Leader()
         self.pruned_at = 0.0
 
@@ -108,10 +106,6 @@ class Collector:
                 rows += await asyncio.to_thread(self.host.sample)
             except Exception as exc:  # noqa: BLE001 — one bad read skips the host this minute
                 log.warning("perf host read failed: %s", exc)
-        try:
-            rows += await sources.scrape_targets(_list(settings.perf_targets), self.vllm, self.gpu)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("perf scrape failed: %s", exc)
         return rows
 
     async def model_minute(self, ts: datetime) -> None:

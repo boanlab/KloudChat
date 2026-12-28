@@ -50,7 +50,7 @@ function SpokenText({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <details className="mt-2 max-w-md rounded-control border border-line bg-panel px-3 py-2 text-sm" data-testid="spoken-text">
-      <summary className="cursor-pointer text-xs font-medium text-muted">{t('읽은 글 보기')}</summary>
+      <summary className="cursor-pointer text-xs font-medium text-muted">{t('읽은 내용 보기')}</summary>
       <p className="mt-2 whitespace-pre-wrap leading-relaxed">{text}</p>
       <Button
         variant="ghost"
@@ -62,7 +62,7 @@ function SpokenText({ text }: { text: string }) {
           setTimeout(() => setCopied(false), 1400)
         }}
       >
-        {copied ? t('복사됨') : t('읽은 글 복사')}
+        {copied ? t('복사됨') : t('읽은 내용 복사')}
       </Button>
     </details>
   )
@@ -94,12 +94,12 @@ export function MediaResult({
   const videos = artifacts.filter((a): a is VideoArtifact => a.kind === 'video')
 
   const modelLabel = (id: string) => models.find((m) => m.id === id)?.label ?? id
-  const charge = credits > 0 ? t.n('{n} 크레딧 차감됨', credits) : ''
+  const charge = credits > 0 ? t.n('{n}크레딧 차감됨', credits) : ''
   const caption = (parts: string[]) => (
     <p className="mt-1.5 text-xs text-faint">{[...parts, charge].filter(Boolean).join(' · ')}</p>
   )
 
-  // An edit's own source: 다시 만들기 and 프롬프트 고치기 change the same picture again.
+  // An edit's own source: 다시 만들기 and 프롬프트 수정 change the same picture again.
   const first = images[0] as ImageArtifact | undefined
   const editedFrom: ImageEditSource | null =
     sessionId && first?.editOf
@@ -166,7 +166,7 @@ export function MediaResult({
                     size="sm"
                     onClick={() => void copyText(img.source ?? '')}
                     aria-label={t('도식 소스(mermaid) 복사')}
-                    title={t('보고서의 mermaid 블록에 붙여 넣거나 직접 고칠 수 있습니다')}
+                    title={t('보고서의 mermaid 블록에 붙여 넣거나 직접 수정할 수 있습니다.')}
                   >
                     <Code2 size={13} />
                     {t('소스 복사')}
@@ -212,7 +212,7 @@ export function MediaResult({
                   size="sm"
                   onClick={() => {
                     if (editedFrom) setImageEdit(editedFrom)
-                    // Composer's only outside entry: the refused-turn restore channel.
+                    // Composer is filled only through the restore channel.
                     setComposerRestore({
                       sessionId,
                       value: images[0].prompt,
@@ -223,7 +223,7 @@ export function MediaResult({
                   }}
                 >
                   <PencilLine size={13} />
-                  {t('프롬프트 고치기')}
+                  {t('프롬프트 수정')}
                 </Button>
               </>
             )}
@@ -267,7 +267,7 @@ export function MediaResult({
           {images[0].composedPrompt && images[0].composedPrompt !== images[0].prompt && !first?.editOf && (
             <details className="mt-2 max-w-2xl rounded-control border border-line bg-panel px-3 py-2 text-xs">
               <summary className="cursor-pointer font-medium text-muted">
-                {images[0].engine === 'matplotlib' ? t('그린 코드 보기') : t('보낸 프롬프트 보기')}
+                {images[0].engine === 'matplotlib' ? t('생성 코드 보기') : t('보낸 프롬프트 보기')}
               </summary>
               <textarea
                 className="mt-2 w-full resize-y rounded-control border border-line bg-bg p-2 font-mono text-xs leading-relaxed text-fg"
@@ -289,7 +289,7 @@ export function MediaResult({
                     }
                   >
                     <RefreshCw size={13} />
-                    {images[0].engine === 'matplotlib' ? t('이 코드로 다시 그리기') : t('이 프롬프트로 다시 만들기')}
+                    {images[0].engine === 'matplotlib' ? t('이 코드로 다시 생성') : t('이 프롬프트로 다시 생성')}
                   </Button>
                 )}
                 <Button

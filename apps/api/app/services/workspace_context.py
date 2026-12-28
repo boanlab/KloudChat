@@ -7,7 +7,7 @@ import math
 import re
 from dataclasses import dataclass, replace
 
-from sqlmodel import col, select
+from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
@@ -67,8 +67,13 @@ class ContextBlock:
 
 
 def reads_pictures(model: dict | None) -> bool:
-    """Images only to declared-vision strict-local models (privacy guard reads text only)."""
-    return bool(model and model.get("supportsVision") and model.get("strictLocal"))
+    """Images only to declared-vision models that run inside (privacy guard reads text only):
+    strict-local, or a `local/` model that may hand over, whose picture turn is then kept off
+    its twin (`sessions` `pictures_inside`)."""
+    if not (model and model.get("supportsVision")):
+        return False
+    return bool(model.get("strictLocal") or (
+        model.get("dataBoundary") == "hybrid" and str(model.get("id") or "").startswith("local/")))
 
 
 #: With an office document's tools: the document is worked in the editor, not pasted into the
@@ -904,7 +909,7 @@ async def agent_skill_rows(db: AsyncSession, user_id: str, agent: Agent | None,
 
 #: surface names as the web shows them (`lib/kinds.ts`)
 _SURFACE_LABELS = {"chat": "챗", "report": "보고서", "slides": "슬라이드", "image": "이미지",
-                  "av": "오디오/동영상"}
+                  "av": "오디오"}
 
 
 def off_surface(agent_kinds: list[str] | None, skills: list[Skill], *,
@@ -922,7 +927,7 @@ def off_surface(agent_kinds: list[str] | None, skills: list[Skill], *,
         out.append({
             "skill_id": skill.id, "name": skill.name, "place": place, "skill_kinds": kinds,
             "agent_kinds": surfaces,
-            "message": f"「{skill.name}」 스킬은 {own} 화면에서만 쓰여 이 에이전트의 "
+            "message": f"「{skill.name}」 스킬은 {own} 화면에서만 사용할 수 있어 이 에이전트의 "
                        f"화면({agent})에서는 적용되지 않습니다.",
         })
     return out
@@ -1133,20 +1138,23 @@ async def _earlier_attachments(
 ) -> list[StoredFile]:
     """Readable earlier-turn uploads in this session, newest first; a form the conversation
     follows is not material (`form_files`)."""
-    from app.services import form_files
+    from app.services import form_files, sandbox
 
     exclude = exclude | form_files.attached_ids(session)
+    #: files of other conversations attached here too
+    attached = await sandbox.attached_ids(db, session.id)
     rows = (
         await db.exec(
             select(StoredFile)
-            .where(StoredFile.user_id == user.id, StoredFile.session_id == session.id)
+            .where(StoredFile.user_id == user.id, or_(StoredFile.session_id == session.id,
+                                                      col(StoredFile.id).in_(attached)))
             .order_by(col(StoredFile.created_at).desc())
         )
     ).all()
     return [
         stored
         for stored in rows
-        if stored.session_id == session.id
+        if (stored.session_id == session.id or stored.id in attached)
         and stored.project_id is None
         and stored.agent_id is None
         and stored.id not in exclude

@@ -1,17 +1,14 @@
-import { AlertTriangle, ArrowLeft, CheckCircle2, OctagonAlert, RefreshCw } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, OctagonAlert, RefreshCw } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { PageBody } from '@/components/layout/AppShell'
 import { TopBar } from '@/components/layout/TopBar'
 import { Badge, Button, Card, PageHeader } from '@/components/ui'
-import { DataTable, SortHeader, type DataColumn } from '@/components/ui/DataTable'
-import { useTableSort } from '@/components/ui/useTableSort'
+import { DataTable, type DataColumn } from '@/components/ui/DataTable'
 import type { PerfLevel, PerfOverview, PerfPoint, PerfRange } from '@/lib/api'
-import { currentLocale } from '@/lib/i18n'
-import { sortRows } from '@/lib/tableSort'
 import { useT } from '@/lib/useT'
 import { cn, formatDateTime } from '@/lib/utils'
-import { type Column, type Line, type PerfData, LEVEL_TONE, colorsOf, levelLabel, seriesOf, toLines } from './data'
+import { type Line, type PerfData, LEVEL_TONE, colorsOf, levelLabel, seriesOf, toLines } from './data'
 import { PERF_HOME, RANGES, SERIES, type Unit, clock, fmt, num } from './format'
 
 /* ── line chart ─────────────────────────────────────────────────────── */
@@ -85,7 +82,7 @@ export function LineChart({
     <div ref={ref} className="relative">
       {empty ? (
         <div style={{ height }} className="grid place-items-center text-sm text-faint">
-          {t('표본이 아직 없습니다')}
+          {t('수집된 데이터가 없습니다')}
         </div>
       ) : (
         <svg
@@ -388,84 +385,9 @@ export function Table({
   )
 }
 
-/** Header buttons sort; the first cell's link covers the row, so the whole row opens its screen. */
-export function SortableTable<R>({
-  rows,
-  columns,
-  rowKey,
-  href,
-  defaultSort,
-  empty,
-  label,
-}: {
-  rows: R[]
-  columns: Column<R>[]
-  rowKey: (row: R) => string
-  href: (row: R) => string
-  defaultSort: { key: string; dir: 'asc' | 'desc' }
-  empty: string
-  label: string
-}) {
-  const [sort, onSort] = useTableSort(`perf.${label}`, { keys: columns.map((c) => c.key), initial: defaultSort })
-  const sorted = useMemo(() => {
-    if (!sort) return rows
-    const col = columns.find((c) => c.key === sort.key) ?? columns[0]
-    return sortRows(rows, col.sort, sort.dir, currentLocale())
-  }, [rows, columns, sort])
-
-  if (rows.length === 0) return <p className="text-sm text-faint">{empty}</p>
-  return (
-    <div className="overflow-x-auto rounded-card border border-line">
-      <table className="w-full text-sm" aria-label={label}>
-        <thead className="bg-elevated text-left text-xs text-muted">
-          <tr>
-            {columns.map((c, i) => (
-              <SortHeader
-                key={c.key}
-                label={c.label}
-                columnKey={c.key}
-                sort={sort}
-                onSort={onSort}
-                first={i === 0 ? 'asc' : 'desc'}
-                align={i > 0 ? 'right' : 'left'}
-                className={cn('px-3 py-2', i > 0 && !c.primary && 'max-sm:hidden')}
-              />
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((r) => (
-            <tr key={rowKey(r)} className="relative border-t border-line hover:bg-elevated/50">
-              {columns.map((c, j) =>
-                j === 0 ? (
-                  <td key={c.key} className="px-3 py-2 break-all">
-                    <Link
-                      to={href(r)}
-                      className="font-medium after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent"
-                    >
-                      {c.cell(r)}
-                    </Link>
-                  </td>
-                ) : (
-                  <td
-                    key={c.key}
-                    className={cn('px-3 py-2 text-right tabular-nums whitespace-nowrap', !c.primary && 'max-sm:hidden')}
-                  >
-                    {c.cell(r)}
-                  </td>
-                ),
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
 /* ── screen frame ───────────────────────────────────────────────────── */
 
-export function RangeControls({ perf }: { perf: PerfData }) {
+function RangeControls({ perf }: { perf: PerfData }) {
   const t = useT()
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -499,7 +421,7 @@ const TABS = [
 ]
 
 /** Links to pages: a nav with aria-current, not tabs. */
-export function PerfNav() {
+function PerfNav() {
   const t = useT()
   return (
     <nav
@@ -525,26 +447,14 @@ export function PerfNav() {
   )
 }
 
-export function BackToDashboard() {
-  const t = useT()
-  return (
-    <Link to={PERF_HOME} className="mb-4 inline-flex min-h-9 items-center gap-1.5 text-sm text-muted hover:text-fg">
-      <ArrowLeft size={14} aria-hidden />
-      {t('대시보드로')}
-    </Link>
-  )
-}
-
-/** Top bar, header with range controls, the menu (or a way back) and the load error. */
+/** Top bar, header with range controls, the menu and the load error. */
 export function PerfScreen({
   perf,
   description,
-  back = false,
   children,
 }: {
   perf: PerfData
   description: string
-  back?: boolean
   children: React.ReactNode
 }) {
   const t = useT()
@@ -553,7 +463,7 @@ export function PerfScreen({
       <TopBar left={t('성능 모니터링')} />
       <PageBody className="max-w-6xl">
         <PageHeader title={t('성능 모니터링')} description={description} action={<RangeControls perf={perf} />} />
-        {back ? <BackToDashboard /> : <PerfNav />}
+        <PerfNav />
         {perf.error && (
           <p className="mb-4 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
             {perf.error}
@@ -623,8 +533,8 @@ export function CollectorNote({ perf }: { perf: PerfData }) {
   return (
     <p className="mt-3 text-xs text-faint">
       {!data.collector.hostAvailable &&
-        t('호스트·컨테이너 지표가 없습니다: api 컨테이너에 /proc와 cgroup이 읽기 전용으로 연결되어야 합니다.')}{' '}
-      {stale && t('수집기가 최근 5분 동안 표본을 쓰지 않았습니다.')}
+        t('호스트·컨테이너 지표가 없습니다. api 컨테이너에 /proc와 cgroup을 읽기 전용으로 마운트하세요.')}{' '}
+      {stale && t('최근 5분 동안 수집된 데이터가 없습니다.')}
     </p>
   )
 }
@@ -636,55 +546,30 @@ export function Thresholds({ th }: { th: PerfOverview['thresholds'] }) {
       <Card className="p-4 text-sm">
         <ul className="space-y-1.5 text-muted">
           <li>
-            <b className="text-fg">{t('GPU 포화')}</b> ·{' '}
-            {t('모델 서버 대기 요청이 {n}건을 넘는 상태가 {m}분 이어짐 → 같은 모델 GPU 복제본 추가')
-              .replace('{n}', num(th.waitingMax, 0))
-              .replace('{m}', String(th.sustainMin))}
-          </li>
-          <li>
-            <b className="text-fg">{t('KV 캐시')}</b> ·{' '}
-            {t('{n}% 이상이 {m}분 → 주의, 선점이 생기면 과부하')
-              .replace('{n}', num(th.kvCacheMax, 0))
-              .replace('{m}', String(th.sustainMin))}
-          </li>
-          <li>
-            <b className="text-fg">{t('첫 토큰 지연')}</b> ·{' '}
-            {t('p95가 {n}초를 넘는 상태가 {m}분 → 세션 증가와 함께 오르는지 표시')
-              .replace('{n}', num(th.ttftP95MaxSec, 0))
-              .replace('{m}', String(th.sustainMin))}
-          </li>
-          <li>
             <b className="text-fg">{t('API 복제본')}</b> ·{' '}
-            {t('한 복제본이 CPU 한 코어의 {n}% 이상을 {m}분 → 복제본 추가 검토')
+            {t('복제본 하나가 CPU 코어의 {n}% 이상을 {m}분 동안 사용 → 복제본 추가 검토')
               .replace('{n}', num(th.apiCpuMax, 0))
               .replace('{m}', String(th.apiCpuSustainMin))}
           </li>
           <li>
             <b className="text-fg">{t('메모리')}</b> ·{' '}
-            {t('호스트 {n}% 이상 {m}분 → 과부하, 컨테이너 한도 {n}% 이상 → 주의')
+            {t('호스트 {n}% 이상 {m}분 지속 → 과부하, 컨테이너 한도의 {n}% 이상 → 주의')
               .replaceAll('{n}', num(th.memMax, 0))
               .replace('{m}', String(th.sustainMin))}
           </li>
           <li>
-            <b className="text-fg">{t('GPU 노드')}</b> ·{' '}
-            {t('온도 {t}°C 이상, 노드 메모리 {n}% 이상 {m}분 → 주의 (vLLM이 미리 잡는 몫 때문에 평소 97% 안팎)')
-              .replace('{t}', num(th.gpuTempMax, 0))
-              .replace('{n}', num(th.gpuNodeMemMax, 0))
-              .replace('{m}', String(th.sustainMin))}
-          </li>
-          <li>
             <b className="text-fg">{t('디스크')}</b> ·{' '}
-            {t('{w}% 이상 주의, {c}% 이상 과부하')
+            {t('{w}% 이상 → 주의, {c}% 이상 → 과부하')
               .replace('{w}', num(th.diskWarn, 0))
               .replace('{c}', num(th.diskCritical, 0))}
           </li>
           <li>
             <b className="text-fg">{t('모델 오류율')}</b> ·{' '}
-            {t('최근 15분 20건 이상 중 {n}% 이상 실패 → 주의 (3배면 과부하)').replace('{n}', num(th.errorRateMax, 0))}
+            {t('최근 15분간 호출이 20건 이상이고 {n}% 이상 실패 → 주의 (3배 이상이면 과부하)').replace('{n}', num(th.errorRateMax, 0))}
           </li>
         </ul>
         <p className="mt-3 text-xs text-faint">
-          {t('기준값은 api 환경 변수 PERF_* 로 바꿉니다. 짧은 순간의 급증은 판단에 넣지 않습니다(구간 표본의 80% 이상이 넘어야 함).')}
+          {t('기준값은 api 환경 변수 PERF_* 로 변경할 수 있습니다. 일시적인 급증은 제외하며, 측정 구간 데이터의 80% 이상이 기준을 넘어야 반영됩니다.')}
         </p>
       </Card>
     </Section>
@@ -720,29 +605,5 @@ export function ModelLatencyTable({
         num(m.outTokens, 0),
       ])}
     />
-  )
-}
-
-/** Label and value pairs in two columns. */
-export function Facts({ items }: { items: [string, React.ReactNode][] }) {
-  return (
-    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr_auto_1fr]">
-      {items.map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt className="text-muted">{label}</dt>
-          <dd className="text-right tabular-nums sm:text-left">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-/** Current value with the period's peak beside it. */
-export function WithPeak({ value, peak }: { value: string; peak: string }) {
-  return (
-    <>
-      {value}
-      <span className="ml-1 text-xs text-faint">↑{peak}</span>
-    </>
   )
 }

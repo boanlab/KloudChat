@@ -21,7 +21,7 @@ export function RetryActions({
   label?: string
 }) {
   const t = useT()
-  const send = useStore((s) => s.send)
+  const send = useStore((s) => s.sendOrSay)
   const models = useStore((s) => s.models)
   const streaming = useStore((s) => !!s.running[sessionId])
   const sessions = useStore((s) => s.sessions)
@@ -50,7 +50,7 @@ export function RetryActions({
             </Button>
           )}
         >
-          <MenuLabel>{t('이 요청만 다른 모델로')}</MenuLabel>
+          <MenuLabel>{t('이 요청만 다른 모델로 실행')}</MenuLabel>
           {usable.map((m) => (
             <MenuItem
               key={m.id}

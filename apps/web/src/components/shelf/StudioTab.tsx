@@ -35,7 +35,7 @@ export function StudioTab({ projectId }: { projectId: string }) {
   const t = useT()
   const navigate = useNavigate()
   const [sources, setSources] = useState<ShelfSource[] | null>(null)
-  // unknown until the listing answers: the strict-local line is not claimed while loading
+  // Null while loading: no strict-local claim yet.
   const [strict, setStrict] = useState<boolean | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [items, setItems] = useState<StudioItem[] | null>(null)
@@ -57,7 +57,7 @@ export function StudioTab({ projectId }: { projectId: string }) {
         setPicked(new Set(listing.sources.filter((s) => s.readable).map((s) => s.id)))
       })
       .catch((err) => alive && setError(errorMessage(err, t('자료를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
-    loadItems().catch((err) => alive && setError(errorMessage(err, t('결과를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
+    loadItems().catch((err) => alive && setError(errorMessage(err, t('만든 항목을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
     return () => {
       alive = false
     }
@@ -111,12 +111,12 @@ export function StudioTab({ projectId }: { projectId: string }) {
       <div className="rounded-card border border-dashed border-line-strong px-4 py-3">
         <p className="text-base font-medium">{t(SHELF_NAMES.studio)}</p>
         <p className="text-sm text-muted">
-          {withNames(t('고른 자료로 정리 문서·퀴즈·플래시카드를 만듭니다.'), t)}
+          {withNames(t('선택한 자료로 정리 문서, 퀴즈, 플래시카드를 만듭니다.'), t)}
         </p>
         {strict === true && (
           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
             <ShieldCheck size={12} className="text-success" />
-            {t('내부 자료라 strict-local 모델로만 만듭니다.')}
+            {t('내부 자료는 내부 모델로만 처리합니다.')}
           </p>
         )}
       </div>
@@ -124,7 +124,7 @@ export function StudioTab({ projectId }: { projectId: string }) {
       {sources === null && !error ? (
         <p className="flex items-center gap-2 text-base text-muted"><Loader2 size={14} className="animate-spin" />{t('불러오는 중…')}</p>
       ) : sources && sources.filter((s) => s.readable).length === 0 ? (
-        <EmptyState icon={<FileText size={18} />} title={t('읽을 수 있는 자료가 없습니다')} description={t('지식 탭에서 파일·웹 자료·텍스트를 먼저 넣으세요.')} />
+        <EmptyState icon={<FileText size={18} />} title={t('읽을 수 있는 자료가 없습니다')} description={t('먼저 지식 탭에서 파일, 웹 자료, 텍스트를 추가하세요.')} />
       ) : (
         sources && (
           <>
@@ -142,8 +142,8 @@ export function StudioTab({ projectId }: { projectId: string }) {
       )}
 
       <div className="space-y-2">
-        <p className="text-base font-medium">{t('만든 결과')}</p>
-        {items?.length === 0 && <p className="text-sm text-muted">{t('아직 만든 결과가 없습니다.')}</p>}
+        <p className="text-base font-medium">{t('만든 항목')}</p>
+        {items?.length === 0 && <p className="text-sm text-muted">{t('아직 만든 항목이 없습니다.')}</p>}
         {pageOf(items ?? [], itemsPaging).map((item) => {
           const Icon = ICONS[item.kind]
           return (
@@ -173,7 +173,7 @@ export function StudioTab({ projectId }: { projectId: string }) {
               <Dropdown
                 align="right"
                 trigger={() => (
-                  <Button variant="ghost" size="icon" aria-label={t('{name} 더 보기').replace('{name}', item.title)}>
+                  <Button variant="ghost" size="icon" aria-label={t('{name} 메뉴 더 보기').replace('{name}', item.title)}>
                     <MoreHorizontal size={15} />
                   </Button>
                 )}
@@ -188,7 +188,7 @@ export function StudioTab({ projectId }: { projectId: string }) {
             </Card>
           )
         })}
-        <ListPager paging={itemsPaging} total={items?.length ?? 0} label={t('만든 결과 페이지')} />
+        <ListPager paging={itemsPaging} total={items?.length ?? 0} label={t('만든 항목 페이지')} />
       </div>
 
       {asking && (
@@ -216,7 +216,7 @@ export function StudioTab({ projectId }: { projectId: string }) {
             .catch((err) => setError(errorMessage(err, t('삭제하지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
         }}
         title={t('{name} 삭제').replace('{name}', removing?.title ?? '')}
-        description={withNames(t('{studio}에서만 삭제합니다. 문서로 저장한 것은 파일함에 남습니다.'), t)}
+        description={withNames(t('{studio}에서만 삭제됩니다. 문서로 저장한 항목은 파일함에 남습니다.'), t)}
       />
     </div>
   )

@@ -59,7 +59,7 @@ async def _turn(question, documents, **kwargs):
     events = [
         event
         async for event in agent.run_turn(
-            "strict-local/m",
+            "local/m",
             [{"role": "system", "content": publishing.MATERIAL_ONLY_RULE},
              {"role": "user", "content": question}],
             [knowledge_tool(documents)],

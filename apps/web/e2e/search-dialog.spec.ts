@@ -154,7 +154,7 @@ test('⌘K opens the dialog: recent conversations, then grouped, marked results 
 
   await page.keyboard.press('ControlOrMeta+k')
   await box(page).fill('없는말')
-  await expect(dialog(page).getByText('「없는말」와 맞는 결과가 없습니다')).toBeVisible()
+  await expect(dialog(page).getByText('「없는말」 검색 결과가 없습니다')).toBeVisible()
   expect(state.problems).toEqual([])
 })
 
@@ -162,7 +162,7 @@ test('the sidebar 검색 box opens the same dialog', { tag: '@phone' }, async ({
   const state = await searchFixture(page, testInfo)
   await page.goto('/customize')
   await expect(page.getByRole('heading', { level: 1, name: '사용자 지정' })).toBeVisible({ timeout: 15_000 })
-  if (viewport(testInfo) === 'phone') await page.getByRole('button', { name: '사이드바 토글' }).click()
+  if (viewport(testInfo) === 'phone') await page.getByRole('button', { name: '사이드바 열기·닫기' }).click()
   await page.locator('aside').getByRole('button', { name: '대화 빠른 검색' }).click()
   await expect(dialog(page)).toBeVisible()
   await expect(box(page)).toBeFocused()
@@ -231,25 +231,25 @@ test('50 compact rows a page; page and words live in the address', { tag: '@phon
   await expect(page.locator('[data-history-total]')).toContainText('대화 120개')
   await expect(historyRows(page)).toHaveCount(50)
   await expect(page.getByTestId('history-range')).toHaveText('120개 중 1–50')
-  await expect(pager(page).getByRole('button', { name: '1쪽' })).toHaveAttribute('aria-current', 'page')
+  await expect(pager(page).getByRole('button', { name: '1페이지' })).toHaveAttribute('aria-current', 'page')
   // One line per conversation (the phone's larger type and touch target make it a little taller).
   const box = await historyRows(page).first().boundingBox()
   expect(box!.height).toBeLessThanOrEqual(viewport(testInfo) === 'phone' ? 64 : 48)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/history-paged-${viewport(testInfo)}.png` })
 
-  await pager(page).getByRole('button', { name: '2쪽' }).click()
+  await pager(page).getByRole('button', { name: '2페이지' }).click()
   await expect(page).toHaveURL(/\/history\?page=2$/)
   await expect(page.getByTestId('history-range')).toHaveText('120개 중 51–100')
   await expect(historyRows(page).first()).toContainText(pagedRows[50].title)
 
-  await pager(page).getByRole('button', { name: '3쪽' }).click()
+  await pager(page).getByRole('button', { name: '3페이지' }).click()
   await expect(page).toHaveURL(/page=3$/)
   await expect(historyRows(page)).toHaveCount(20)
   await expect(pager(page).getByRole('button', { name: '다음 페이지' })).toBeDisabled()
 
   // Selecting is per page.
   await page.getByRole('button', { name: '이 페이지 모두 선택' }).click()
-  await expect(page.getByRole('button', { name: '선택 20개 삭제' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '선택한 20개 삭제' })).toBeEnabled()
   await page.getByRole('button', { name: '선택 해제' }).click()
 
   // 이전 and the browser's back button.
@@ -269,7 +269,7 @@ test('50 compact rows a page; page and words live in the address', { tag: '@phon
   await expect(page).toHaveURL(/\/history\?q=%EC%98%88%EC%82%B0$/)
   await expect(page.getByTestId('history-range')).toHaveText('「예산」 검색 결과 60개 중 1–50')
   await expect(page.locator('[data-snippet] mark').first()).toHaveText('예산')
-  await pager(page).getByRole('button', { name: '2쪽' }).click()
+  await pager(page).getByRole('button', { name: '2페이지' }).click()
   await expect(page).toHaveURL(/q=%EC%98%88%EC%82%B0&page=2$/)
   await expect(historyRows(page)).toHaveCount(10)
   const search = state.asked.filter((p) => p.has('q')).at(-1)!

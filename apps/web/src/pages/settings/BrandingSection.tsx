@@ -1,9 +1,10 @@
 import { Trash2, Upload } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Brand } from '@/components/layout/Brand'
 import { Button, Field, Input } from '@/components/ui'
 import { adminApi, type SystemSettings } from '@/lib/api'
 import { useMarkUnsaved } from '@/lib/unsaved'
+import { useServerValue } from '@/lib/useServerValue'
 import { useT } from '@/lib/useT'
 import { useStore } from '@/store/useStore'
 
@@ -23,12 +24,8 @@ export function BrandingSection({
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    if (settings) {
-      setName(settings.brand.name)
-      setContact(settings.contact.source === 'database' ? settings.contact.email : '')
-    }
-  }, [settings])
+  useServerValue(settings?.brand.name, setName)
+  useServerValue(settings ? (settings.contact.source === 'database' ? settings.contact.email : '') : undefined, setContact)
 
   useMarkUnsaved(
     'system.branding',
@@ -47,7 +44,7 @@ export function BrandingSection({
       await onSaved()
       await refreshConfig()
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('실패했습니다. 잠시 뒤 다시 시도하세요.'))
+      setError(e instanceof Error ? e.message : t('완료하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
     } finally {
       setBusy(false)
     }
@@ -79,8 +76,8 @@ export function BrandingSection({
       </Field>
 
       <Field
-        label={t('문의 주소')}
-        hint={t('대기 화면의 「관리자에게 문의」가 여는 메일 주소입니다. 비우면 첫 관리자 계정의 주소를 씁니다.')}
+        label={t('문의 이메일')}
+        hint={t('승인 대기 화면의 「관리자에게 문의」에 연결되는 이메일 주소입니다. 비워 두면 첫 관리자 계정의 주소를 사용합니다.')}
       >
         <div className="flex items-center gap-2">
           <Input
@@ -100,7 +97,7 @@ export function BrandingSection({
         </div>
       </Field>
 
-      <Field label={t('로고')} hint={t('PNG, JPG, WebP · 2MB 이하. 정사각형에 가까운 이미지가 가장 잘 맞습니다.')}>
+      <Field label={t('로고')} hint={t('PNG, JPG, WebP · 2MB 이하. 정사각형에 가까운 이미지를 권장합니다.')}>
         <div className="flex items-center gap-2">
           <input
             ref={fileRef}

@@ -1,5 +1,5 @@
 """A plan the memo puts in next week keeps its week and gets no day the memo never gives it, and
-a count of whole things is not written with a fraction no source states (round-16 T1 report)."""
+a count of whole things is not written with a fraction no source states."""
 
 from __future__ import annotations
 

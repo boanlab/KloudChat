@@ -71,7 +71,7 @@ def test_small_connectors_and_built_ins_go_whole(count):
 def test_self_hosted_writers_get_every_schema_unless_switched(monkeypatch):
     tools = _tools()
     assert deferred.plan(SELF_HOSTED, tools, None) is None
-    assert deferred.plan("strict-local/qwen3.8-flash", tools, None) is None
+    assert deferred.plan("local/qwen3.8-flash", tools, None) is None
     monkeypatch.setattr(settings, "self_hosted_defer_connector_tools", True)
     assert deferred.plan(SELF_HOSTED, tools, None) is not None
 

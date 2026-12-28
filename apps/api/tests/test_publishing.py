@@ -42,13 +42,11 @@ from app.routers import workspace as ws
 from app.services import agent as agent_service
 from app.services import publishing, settings_store
 
-# As the catalogue lists a strict-local route: privacy-only, out of the picker.
-_STRICT = {"id": "strict-local/m", "label": "내부 모델", "dataBoundary": "self_hosted",
-           "strictLocal": True, "privacyOnly": True, "kinds": ["chat"], "creditCost": 0,
-           "inputCreditCost": 0, "supportsTools": True, "contextWindow": 64000}
+# A `local/` model with an OpenRouter twin: a bot turn keeps bot material inside on its strict
+# view; only a turn that may leave hands over to the twin.
 _LOCAL = {"id": "local/m", "label": "로컬 모델", "dataBoundary": "hybrid",
-          "strictLocal": False, "kinds": ["chat"], "creditCost": 0, "inputCreditCost": 0,
-          "supportsTools": True, "contextWindow": 64000}
+          "strictLocal": False, "openrouterTwin": "openrouter/m", "kinds": ["chat"],
+          "creditCost": 0, "inputCreditCost": 0, "supportsTools": True, "contextWindow": 64000}
 _CLOUD = {"id": "cloud/big", "label": "외부 모델", "dataBoundary": "external",
           "strictLocal": False, "kinds": ["chat"], "creditCost": 2, "inputCreditCost": 1,
           "supportsTools": True, "contextWindow": 64000}
@@ -74,7 +72,7 @@ async def world(monkeypatch, tmp_path):
                                  connect_args={"check_same_thread": False})
     names = ["users", "agents", "sessions", "messages", "files", "artifacts",
              "artifact_versions", "credit_ledger", "audit_events", "skills", "pipeline_runs",
-             "memories", "projects", "design_systems", "user_pipelines", "jobs",
+             "memories", "projects", "design_systems", "user_pipelines",
              "user_templates", "publications", "publication_versions", "publication_visitors",
              "publication_counters", "publication_slots", "publication_questions",
              "publication_keys"]
@@ -89,7 +87,7 @@ async def world(monkeypatch, tmp_path):
     monkeypatch.setattr(sessions, "_STOPPING", {})
 
     state = SimpleNamespace(
-        catalogue=[_LOCAL, _STRICT, _CLOUD],
+        catalogue=[_LOCAL, _CLOUD],
         policy=Governance(internal_data_strict_local=False, external_data_guard=False,
                           privacy_safe_model_ids=[], published_concurrency_max=16),
         calls=[], memory_calls=[], answer="휴학은 학기 개시일 전까지 신청합니다 [1].",
@@ -230,7 +228,7 @@ async def _ask(w, slug: str, text: str, who: str = "member") -> tuple[str, str]:
 
 
 async def test_with_no_internal_model_the_bot_is_not_published(world):
-    world.catalogue = [_LOCAL, _CLOUD]
+    world.catalogue = [_CLOUD]
     world.as_("owner")
     checked = (await world.client.post("/publications/preflight",
                                        json={"agentId": "agent-1"})).json()
@@ -249,7 +247,9 @@ async def test_the_preflight_names_the_model_what_is_left_out_and_personal_detai
     world.as_("owner")
     checked = (await world.client.post("/publications/preflight",
                                        json={"agentId": "agent-1"})).json()
-    assert checked["ok"] and checked["model"]["id"] == "strict-local/m"
+    assert checked["ok"] and checked["model"]["id"] == "local/m"
+    # The dialog shows the row as listed: a bot turn that may leave can still hand over.
+    assert checked["model"]["dataBoundary"] == "hybrid" and not checked["model"]["strictLocal"]
     assert checked["tools"] == ["calculate", "search_knowledge"]
     assert {"memory", "web", "files", "connectors", "tools"} <= set(checked["disabled"])
     assert checked["knowledge"][0]["findings"] == [{"category": "phone", "count": 1}]
@@ -264,7 +264,7 @@ async def test_a_version_is_a_hidden_fixed_copy_and_rollback_brings_one_back(wor
     async with world.local() as db:
         version = await db.get(PublicationVersion, v1["id"])
         snap = await db.get(Agent, version.agent_snapshot_id)
-        assert snap.snapshot_of == "agent-1" and snap.model == "strict-local/m"
+        assert snap.snapshot_of == "agent-1" and snap.model == "local/m"
         assert snap.tools == ["calculate", "search_knowledge"] and snap.skill_ids == []
         copies = (await db.exec(select(StoredFile).where(StoredFile.agent_id == snap.id))).all()
         assert [c.text for c in copies] == [_RULES] and copies[0].storage_key == ""
@@ -308,13 +308,13 @@ async def test_a_visitor_must_read_the_notice_before_the_first_question(world):
     assert refused.status_code == 409 and refused.json()["detail"] == "consent_required"
 
 
-async def test_the_turn_runs_strict_local_on_the_owners_account_with_nothing_else_of_theirs(
-        world):
+async def test_the_turn_runs_on_the_owners_account_with_nothing_else_of_theirs(world):
     pub = await _publish(world)
     sid, stream = await _ask(world, pub["slug"], "휴학은 언제까지 신청해요?")
     (call,) = world.calls
-    # The version's strict-local model even though the policy would not force it.
-    assert call["model"] == "strict-local/m" and call["strict"] is True
+    # The version's own `local/` model; a policy that does not keep material inside lets it
+    # hand over to its twin when saturated.
+    assert call["model"] == "local/m" and call["strict"] is False
     assert call["tools"] == ["calculate", "search_knowledge"]
     sent = str(call["messages"])
     assert "규정에서 찾아 답한다" in sent and "학사지원팀 02-760-1234" in sent
@@ -335,7 +335,7 @@ async def test_the_turn_runs_strict_local_on_the_owners_account_with_nothing_els
     async with world.local() as db:
         session = await db.get(ChatSession, sid)
         assert session.user_id == "owner" and session.publication_id == pub["id"]
-        assert session.model == "strict-local/m"
+        assert session.model == "local/m"
         ledger = (await db.exec(select(CreditLedger).where(
             CreditLedger.session_id == sid))).all()
         assert ledger == [] or all(row.publication_id == pub["id"] for row in ledger)
@@ -424,10 +424,28 @@ async def test_a_visitor_reads_only_their_own_conversation(world):
     assert (await world.client.get(f"/b/{pub['slug']}/conversations")).json() == []
 
 
-async def test_side_calls_stay_local_and_the_spend_is_the_owners_marked_as_the_bots(
+async def test_a_bots_material_stays_inside_where_the_policy_keeps_internal_data_inside(
+        world):
+    world.policy.internal_data_strict_local = True
+    pub = await _publish(world)
+    await _ask(world, pub["slug"], "휴학은 언제까지 신청해요?")
+    (call,) = world.calls
+    assert call["model"] == "local/m" and call["strict"] is True
+
+
+async def test_a_visitors_personal_data_stays_inside_without_asking(world):
+    world.policy.external_data_guard = True
+    pub = await _publish(world)
+    sid, stream = await _ask(world, pub["slug"], "제 주민번호 900101-1234567 로 휴학 신청돼요?")
+    (call,) = world.calls
+    assert call["model"] == "local/m" and call["strict"] is True
+    assert "privacy_required" not in stream
+
+
+async def test_side_calls_run_on_the_bots_model_and_the_spend_is_the_owners(
         world, monkeypatch):
-    priced = {**_STRICT, "creditCost": 2, "inputCreditCost": 1}
-    world.catalogue = [_LOCAL, priced, _CLOUD]
+    priced = {**_LOCAL, "creditCost": 2, "inputCreditCost": 1}
+    world.catalogue = [priced, _CLOUD]
 
     async def plan(messages, *, complete, model, api_key):
         world.side_models.append(("plan", model, None))
@@ -437,8 +455,8 @@ async def test_side_calls_stay_local_and_the_spend_is_the_owners_marked_as_the_b
     monkeypatch.setattr(sessions.answer_plan, "plan", plan)
     pub = await _publish(world)
     sid, _ = await _ask(world, pub["slug"], "휴학과 복학 절차를 비교해서 자세히 설명해 주세요")
-    assert world.side_models == [("plan", "strict-local/m", None),
-                                 ("title", "strict-local/m", True)]
+    assert world.side_models == [("plan", "local/m", None),
+                                 ("title", "local/m", False)]
     async with world.local() as db:
         rows = (await db.exec(select(CreditLedger).where(CreditLedger.session_id == sid))).all()
         assert {r.reason for r in rows} == {"chat.completion", "chat.title"}
@@ -482,7 +500,7 @@ async def test_a_question_while_the_answer_is_still_written_is_refused_uncounted
 
 
 async def test_a_free_model_still_counts_one_credit_a_turn_against_the_daily_cap(world):
-    # strict-local/m is priced at 0: without a floor the cap would never be reached.
+    # local/m is priced at 0: without a floor the cap would never be reached.
     pub = await _publish(world, limits={"creditsPerDay": 2})
     slug = pub["slug"]
     sid, _ = await _ask(world, slug, "휴학 기한")
@@ -536,6 +554,31 @@ async def test_an_owner_out_of_credits_pauses_the_bot_until_the_credits_come_bac
         assert (await db.get(Publication, pub["id"])).status == "approved"
 
 
+
+
+async def test_a_bot_pauses_itself_only_when_its_model_is_gone(world, monkeypatch):
+    from fastapi.responses import JSONResponse
+
+    pub = await _publish(world)
+    sid, _ = await _ask(world, pub["slug"], "휴학 기한")
+    refusals = iter(["search_consent_stale", "internal_data_requires_strict_local"])
+
+    async def refused(*_a, **_k):
+        return JSONResponse(status_code=409, content={"detail": next(refusals)})
+
+    monkeypatch.setattr(sessions, "send_message", refused)
+    ordinary = await world.client.post(f"/b/{pub['slug']}/conversations/{sid}/messages",
+                                       json={"content": "복학은요?"})
+    # An ordinary refusal is this question's error; the bot stays open.
+    assert ordinary.status_code == 409 and ordinary.json()["detail"] == "search_consent_stale"
+    async with world.local() as db:
+        assert (await db.get(Publication, pub["id"])).status == "approved"
+    gone = await world.client.post(f"/b/{pub['slug']}/conversations/{sid}/messages",
+                                   json={"content": "휴학 서류는요?"})
+    assert gone.status_code == 503 and gone.json()["detail"] == "published_model_unavailable"
+    async with world.local() as db:
+        row = await db.get(Publication, pub["id"])
+        assert (row.status, row.pause_reason) == ("paused", "model")
 
 
 async def test_the_owner_reads_a_conversation_only_when_the_visitor_sends_it(world):

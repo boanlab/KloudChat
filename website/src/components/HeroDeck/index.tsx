@@ -25,35 +25,35 @@ function useSlides(): Slide[] {
       src: report,
       alt: translate({
         id: 'home.deck.report.alt',
-        message: '보고서를 만드는 대화. 왼쪽은 대화, 오른쪽은 절 단위로 편집하는 보고서 패널이다.',
+        message: '보고서를 만드는 대화. 왼쪽은 대화, 오른쪽은 절 단위로 편집하는 보고서 패널입니다.',
       }),
     },
     {
       src: slides,
       alt: translate({
         id: 'home.deck.slides.alt',
-        message: '발표자료를 만드는 대화. 왼쪽은 대화, 오른쪽은 장 목록이 있는 슬라이드 패널이다.',
+        message: '발표자료를 만드는 대화. 왼쪽은 대화, 오른쪽은 장 목록이 있는 슬라이드 패널입니다.',
       }),
     },
     {
       src: files,
       alt: translate({
         id: 'home.deck.files.alt',
-        message: '문서를 첨부해 내용을 찾는 대화. 답변 아래에 참고한 파일과 처리 내역이 표시된다.',
+        message: '문서를 첨부해 내용을 찾는 대화. 답변 아래에 참고한 파일과 처리 내역이 표시됩니다.',
       }),
     },
     {
       src: search,
       alt: translate({
         id: 'home.deck.search.alt',
-        message: '웹 검색을 켠 대화. 답변에 각주 번호가 붙고 확인한 출처가 함께 표시된다.',
+        message: '웹 검색을 켠 대화. 답변에 출처 번호와 확인한 출처가 함께 표시됩니다.',
       }),
     },
     {
       src: plain,
       alt: translate({
         id: 'home.deck.plain.alt',
-        message: '자료 없이 묻는 대화. 답변 위에 무엇을 참고했는지가 처리 내역으로 표시된다.',
+        message: '자료 없이 묻는 대화. 답변 위에 무엇을 참고했는지가 처리 내역으로 표시됩니다.',
       }),
     },
   ];

@@ -15,13 +15,13 @@
  {
   "type": "step",
   "id": "outline",
-  "label": "개요 잡는 중",
+  "label": "개요 작성 중",
   "status": "running"
  },
  {
   "type": "step",
   "id": "outline",
-  "label": "개요 6개 섹션",
+  "label": "개요 6개 절",
   "status": "done",
   "detail": "회의 개요 · 2027 학년도 전공선택 과목 신설 논의 · 신설 과목 준비 일정 및 담당 · 캡스톤디자인 운영 방안 검토 · 선수과목 지정 건 · 교무처 제출 서류 취합 일정"
  },
@@ -132,13 +132,13 @@
  {
   "type": "step",
   "id": "draft",
-  "label": "초안 쓰는 중",
+  "label": "초안 작성 중",
   "status": "running"
  },
  {
   "type": "step",
   "id": "draft",
-  "label": "초안 쓰는 중",
+  "label": "초안 작성 중",
   "status": "done"
  },
  {
@@ -337,7 +337,7 @@
  {
   "type": "step",
   "id": "format_checks",
-  "label": "템플릿 검사 2건 → 수리 후 2건",
+  "label": "템플릿 검사 2건 → 수정 후 2건",
   "status": "error",
   "detail": "자료에 없는 회의 내용·실행 항목 2 → 2"
  },

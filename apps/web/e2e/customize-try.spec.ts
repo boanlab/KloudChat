@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { hubFixture, myAgents, mySkills, storeSkills } from './customize-fixture'
 
-/** 「바로 쓰기」 opens a conversation with the item in it, whatever kind of item it is; the first send creates it. */
+/** 「지금 사용」 opens a conversation with the item in it, whatever kind of item it is; the first send creates it. */
 
 const UNSENT = /\/s\/[0-9a-f]{32}$/
 const sessionWrites = (calls: { method: string; path: string }[]) =>
@@ -12,7 +12,7 @@ test.use({ serviceWorkers: 'block' })
 async function tryCard(page: Page, name: string) {
   const card = page.getByTestId('item-card').filter({ hasText: name }).first()
   await expect(card).toBeVisible({ timeout: 15_000 })
-  await card.getByRole('button', { name: `${name} 바로 쓰기` }).click()
+  await card.getByRole('button', { name: `${name} 바로 사용` }).click()
 }
 
 test('agent: a conversation with the agent', async ({ page }, testInfo) => {
@@ -43,8 +43,8 @@ test('store skill: taken as a copy first, said so, with 빼기', async ({ page }
   const paths = state.calls.map((c) => `${c.method} ${c.path}`)
   expect(paths.filter((path) => !path.startsWith('GET '))).toEqual([`POST /skills/${storeSkills[0].id}/install`])
   const toast = page.getByTestId('toast')
-  await expect(toast).toContainText('바로 쓸 수 있게 내 스킬에 추가했습니다')
-  await expect(toast.getByRole('button', { name: '빼기' })).toBeVisible()
+  await expect(toast).toContainText('바로 사용할 수 있도록 내 스킬에 추가했습니다')
+  await expect(toast.getByRole('button', { name: '제거' })).toBeVisible()
   expect(state.problems).toEqual([])
 })
 

@@ -1,6 +1,6 @@
 """A repeated table goes with the sentence pointing at it (「〔표〕는 …정리한 것입니다」), and a
 plan row on the day the memo's next-week line gives (「- 다음 주: 화요일 결제 오류 사후 검토
-회의」) stands though it adds words from this week's 화 line. Shape from the round 16 audit (H3)."""
+회의」) stands though it adds words from this week's 화 line."""
 
 from __future__ import annotations
 

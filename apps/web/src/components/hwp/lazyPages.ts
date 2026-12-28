@@ -1,7 +1,4 @@
-/**
- * HWP pages drawn lazily: every sheet is laid out up front (scroll length = document length),
- * but a page's SVG is requested from the editor only when its sheet nears the view.
- */
+/** HWP pages drawn lazily: every sheet laid out up front, its SVG requested only near the view. */
 
 /** How far ahead of the view a page is drawn. */
 const AHEAD = '1200px 0px'
@@ -11,16 +8,12 @@ const SHEET =
   'w-full max-w-[800px] bg-white shadow-sm ring-1 ring-black/10 [&>svg]:block [&>svg]:h-auto [&>svg]:w-full'
 
 export interface LazyPages {
-  /** Pages drawn so far, by number from 1. */
   drawn: () => number[]
   /** Stops drawing and takes the sheets away. */
   stop: () => void
 }
 
-/**
- * Lays out `count` sheets in `container`, drawing each when it nears `scroller`'s view.
- * `draw(page)` returns the cleaned SVG or null; `label(n)` is the screen-reader name; `onFirst`/`onFail` fire on first-page success/failure.
- */
+/** Lays out `count` sheets in `container`; `draw(page)` returns cleaned SVG or null, `label(n)` the accessible name. */
 export function lazyPages(
   container: HTMLElement,
   scroller: HTMLElement | null,

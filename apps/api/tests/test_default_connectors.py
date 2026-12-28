@@ -47,8 +47,7 @@ async def db(monkeypatch):
     async with engine.begin() as conn:
         await conn.run_sync(metadata.create_all, tables=[metadata.tables[m.__tablename__] for m in (
             User, AuditEvent, Connector, ConnectorTool)])
-    backends = settings_store.ToolBackends(research=f"{GATEWAY}/tools/research",
-                                           stt=f"{GATEWAY}/tools/stt")
+    backends = settings_store.ToolBackends(research=f"{GATEWAY}/tools/research")
 
     async def tools_config():
         return backends

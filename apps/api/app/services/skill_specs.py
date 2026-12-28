@@ -157,7 +157,7 @@ def _as_dict(spec: Spec) -> dict[str, Any]:
 
 
 def wire(spec: Spec) -> dict[str, Any]:
-    """Spec from JSON (composed run's agent, stored request)."""
+    """Spec as JSON (composed run's agent, stored request)."""
     return {k: list(v) if isinstance(v, tuple) else v for k, v in _as_dict(spec).items()}
 
 
@@ -348,7 +348,7 @@ def validate(raw: Any, *,
     entry = str(data.get("entry") or "").strip()
     if stage and stage not in skill_packages.STAGES:
         errors.append(FieldError("skill_stage_unknown",
-                                 f"stage는 pre 또는 post 입니다: {stage[:20]}"))
+                                 f"stage는 pre 또는 post여야 합니다: {stage[:20]}"))
     elif stage:
         allowed = entry_refs().get(stage, ())
         if entry not in allowed:
@@ -359,18 +359,20 @@ def validate(raw: Any, *,
         else:
             out["stage"], out["entry"] = stage, entry
     elif entry:
-        errors.append(FieldError("skill_entry_without_stage", "entry는 stage와 함께 씁니다."))
+        errors.append(FieldError("skill_entry_without_stage", "entry는 stage와 함께 지정해야 "
+                                                              "합니다."))
     for ref in _refs(data.get("post_check")):
         if ref in post_check_refs():
             out["post_check"].append(ref)
         elif ref in own_scripts or ref.removesuffix(".py") in own_scripts:
             errors.append(FieldError(
                 "skill_post_check_own_script",
-                f"post_check 는 기본 제공 스크립트만 씁니다. 직접 올린 「{ref[:40]}」은 "
+                f"post_check에는 기본 제공 스크립트만 사용할 수 있습니다. 직접 올린 "
+                f"「{ref[:40]}」은 "
                 "run_skill_script 로 샌드박스에서만 실행됩니다."))
         else:
             errors.append(FieldError("skill_post_check_unknown",
-                                     f"모르는 post_check 스크립트입니다: {ref[:80]}"))
+                                     f"등록되지 않은 post_check 스크립트입니다: {ref[:80]}"))
     out["post_check"] = list(dict.fromkeys(out["post_check"]))
     judge = data.get("post_judge")
     if isinstance(judge, str) and judge.strip():
@@ -383,7 +385,8 @@ def validate(raw: Any, *,
     bad = [k for k in kinds if k not in known_kinds]
     if bad:
         shown = ", ".join(b[:20] for b in bad[:5])
-        errors.append(FieldError("skill_copy_kind_unknown", f"모르는 copy_kinds 값입니다: {shown}"))
+        errors.append(FieldError("skill_copy_kind_unknown", f"지원하지 않는 copy_kinds 값입니다: "
+                                                            f"{shown}"))
     out["copy_kinds"] = [k for k in dict.fromkeys(kinds) if k in known_kinds]
     out["tables"] = bool(data.get("tables"))
     out["own_stage"] = bool(data.get("own_stage")) and bool(out["stage"])
@@ -394,7 +397,7 @@ def validate(raw: Any, *,
             out["uses"].append(ref if ref in shipped else stem)
         else:
             errors.append(FieldError("skill_script_unknown",
-                                     f"모르는 스크립트입니다: {ref[:80]}"))
+                                     f"등록되지 않은 스크립트입니다: {ref[:80]}"))
     out["uses"] = list(dict.fromkeys(out["uses"]))[:_USES_MAX]
     _validate_document(data, out, errors, packaged=False)
     return out, errors
@@ -426,17 +429,17 @@ def _validate_document(data: dict, out: dict[str, Any], errors: list[FieldError]
             out["template"] = template
         else:
             errors.append(FieldError("skill_template_unknown",
-                                     f"모르는 템플릿입니다: {template[:60]}"))
+                                     f"등록되지 않은 템플릿입니다: {template[:60]}"))
     elif template:
         from app.services import design_templates
 
         found = design_templates.get(template)
         if found is None and not template.startswith(design_templates.USER_PREFIX):
             errors.append(FieldError("skill_template_unknown",
-                                     f"모르는 템플릿입니다: {template[:60]}"))
+                                     f"등록되지 않은 템플릿입니다: {template[:60]}"))
         elif found is not None and found.kind not in ("document", "deck"):
             errors.append(FieldError("skill_template_kind",
-                                     "스킬에는 보고서·발표 템플릿만 붙일 수 있습니다."))
+                                     "스킬에는 보고서·발표 템플릿만 연결할 수 있습니다."))
         else:
             out["template"] = template
     known = None if packaged else set(check_keys())
@@ -444,14 +447,15 @@ def _validate_document(data: dict, out: dict[str, Any], errors: list[FieldError]
         if not _CHECK_KEY.fullmatch(key) or key.startswith(USER) or (
                 known is not None and key not in known):
             errors.append(FieldError("skill_check_unknown",
-                                     f"검사 스킬로 쓸 수 없습니다: {key[:60]}"))
+                                     f"검사 스킬로 사용할 수 없습니다: {key[:60]}"))
         else:
             out["checks"].append(key)
     out["checks"] = list(dict.fromkeys(out["checks"]))[:_CHECKS_MAX]
     options = _refs(data.get("check_options"))
     if bad := [o for o in options if o not in CHECK_OPTION_NAMES]:
         errors.append(FieldError("skill_check_option_unknown",
-                                 f"모르는 검사 강도입니다: {', '.join(b[:20] for b in bad[:3])}"))
+                                 f"지원하지 않는 검사 강도입니다: "
+                                 f"{', '.join(b[:20] for b in bad[:3])}"))
     out["check_options"] = [k for k in CHECK_OPTION_NAMES if k in options]
     if packaged:
         # detectors name package scripts: checked when the spec is built (`of_package`)

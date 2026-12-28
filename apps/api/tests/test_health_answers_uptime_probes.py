@@ -24,7 +24,7 @@ async def test_head_and_get_both_answer(monkeypatch):
 
 
 async def test_the_key_warning_counts_an_admin_saved_key(monkeypatch, caplog):
-    monkeypatch.setattr(main.settings, "litellm_master_key", "")
+    monkeypatch.setattr(main.settings, "litellm_app_key", "")
     saved = {"key": "sk-saved"}
 
     async def config():

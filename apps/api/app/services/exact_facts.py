@@ -1,13 +1,8 @@
 """Turns whose answer rests on facts that change or must be exact.
 
-`search_reason` names why a chat turn's first web search is forced (search 「자동」 or on):
-contact points, laws, tax rules and benefits, prices, rates, schedules, availability,
-organizations, statistics, and legal/tax/financial/medical advice. `advice_domain` names the
-advice domains whose answers get the grounding check by default. Creative writing, translation,
-proofreading, code, formulas, role-play, drafting and pure concept explanations are left alone.
-
-Earlier user turns count for a short follow-up; a role the conversation was set up as (a
-translator, a pretend caller, a formula generator) keeps its turns out.
+`search_reason`: why a chat turn's first web search is forced (contacts, laws, prices, rates,
+schedules, statistics, professional advice). `advice_domain`: domains grounding-checked by default.
+Creative, translation, code and pure-concept turns, and set-up roles, are left alone.
 """
 
 from __future__ import annotations

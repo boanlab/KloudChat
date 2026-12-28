@@ -1,16 +1,9 @@
-"""Connector tools sent by name until the model asks for them (`load_tools`).
+"""Large connectors' tools sent by name only until the model loads them (`load_tools`).
 
-A connector with many tools would cost every agent hop its full JSON schemas, so when deferral
-applies its tools go out as a name and one line in `load_tools`' description; the model calls
-`load_tools` with the names it needs, gets full definitions back, and sees them with schemas from
-the next hop. Connectors with few tools (`connector_tools_eager_max`) and tools a turn must call
-at once (forced or preset tool, a skill's source tool) are sent whole; a direct call to a
-deferred tool still runs and loads it.
-
-Everything sent comes from the turn's tool-definition snapshot, so the privacy scan sees every
-byte on the wire (`routers/sessions._tool_definition_source`). Model group decides who gets deferral
-(`applies`).
-"""
+Connectors with few tools (`connector_tools_eager_max`) and tools the turn must call at once go
+out whole; a direct call to a deferred tool still runs and loads it. Everything sent comes from
+the turn's tool-definition snapshot, so the privacy scan sees every byte on the wire
+(`routers/sessions._tool_definition_source`)."""
 
 from __future__ import annotations
 
@@ -29,8 +22,7 @@ _LINE_CHARS = 110
 
 
 def applies(model: str | None) -> bool:
-    """External models defer large connectors; self-hosted ones only when
-    `self_hosted_defer_connector_tools` is on (27B tool choice with an extra step is unmeasured)."""
+    """External models always; self-hosted ones per `self_hosted_defer_connector_tools`."""
     if model_tier.self_hosted(model):
         return settings.self_hosted_defer_connector_tools
     return True

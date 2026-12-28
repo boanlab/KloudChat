@@ -90,7 +90,7 @@ def test_a_value_goes_after_a_label_that_shares_its_cell():
     done = hwpx_edit.apply(_marked(), [
         {"op": "set_cell", "table": "t1", "row": 1, "col": 0, "text": "새벽별소프트"}])
     assert _text(done.data, "t1", 1, 0) == "①상호(단체명)\n새벽별소프트"
-    assert any("그 아래에 넣었습니다" in note for note in done.notes)
+    assert any("그 아래에 입력했습니다" in note for note in done.notes)
 
 
 def test_a_heading_cell_is_written_whole_with_its_headings_kept():
@@ -100,7 +100,7 @@ def test_a_heading_cell_is_written_whole_with_its_headings_kept():
     assert _text(done.data, "t1", 3, 0).split("\n")[0] == "2. 기상사업의 목적"
     assert "클라우드 사업" in _text(done.data, "t1", 3, 0)
     # two headings: the writer must carry them, or the edit is left out and says why
-    with pytest.raises(hwpx_edit.HwpxError, match="그 줄을 그대로 두고"):
+    with pytest.raises(hwpx_edit.HwpxError, match="그 줄을 유지한 채"):
         hwpx_edit.apply(marked, [{
             "op": "set_cell", "table": "t1", "row": 4, "col": 0, "text": "방법 내용"}])
     done = hwpx_edit.apply(marked, [{
@@ -117,8 +117,8 @@ def test_a_spacer_row_is_never_written_and_the_rest_of_the_batch_still_is():
         {"op": "set_cell", "table": "t1", "row": 0, "col": 1, "text": "클라우드 사업"}])
     assert _text(done.data, "t1", 2, 0) == ""
     assert _text(done.data, "t1", 0, 1) == "클라우드 사업"
-    assert any("구분선 줄" in note for note in done.notes)
-    with pytest.raises(hwpx_edit.HwpxError, match="구분선 줄"):
+    assert any("구분선 행" in note for note in done.notes)
+    with pytest.raises(hwpx_edit.HwpxError, match="구분선 행"):
         hwpx_edit.apply(_marked(), [
             {"op": "set_cell", "table": "t1", "row": 2, "col": 0, "text": "여기에"}])
 
@@ -145,8 +145,8 @@ def test_fixed_body_text_is_not_replaced_but_a_date_line_takes_its_numbers():
     text = hwpx_edit.plain_text(done.data)
     assert "고려대학교 총장 귀하" in text and "정보대학" not in text
     assert "2026년 8월 3일" in text
-    assert any("서식이 정한 글" in note for note in done.notes)
-    with pytest.raises(hwpx_edit.HwpxError, match="서식이 정한 글"):
+    assert any("서식에 고정되어" in note for note in done.notes)
+    with pytest.raises(hwpx_edit.HwpxError, match="서식에 고정되어"):
         hwpx_edit.apply(marked, [{"op": "delete_paragraph", "id": letter}])
 
 
@@ -174,8 +174,8 @@ def test_a_form_without_a_mark_is_edited_as_before():
 
 def test_a_turn_that_saved_nothing_says_so_instead_of_sending_the_person_to_type():
     said = hwpx_form.nothing_saved("앞쪽 표는 편집기에서 직접 입력해 주세요.", "")
-    assert "아무것도 채우지 못했고" in said and "hwpx" in said and "직접 입력" not in said
-    assert "구분선 줄" in hwpx_form.nothing_saved("", "고칠 수 있는 op가 없었습니다. 구분선 줄")
+    assert "내용을 입력하지 못했습니다" in said and "hwpx" in said and "직접 입력" not in said
+    assert "구분선 행" in hwpx_form.nothing_saved("", "적용할 수 있는 op가 없었습니다. 구분선 행")
     # a plain answer about the form is no failure
     assert hwpx_form.nothing_saved("남은 빈칸은 대표자와 연락처입니다.", "") == ""
 
@@ -211,7 +211,7 @@ def test_a_cell_of_several_fixed_lines_keeps_its_long_lines_too():
         "text": "\n".join(["대학(Name) : 정보대학", *_RECEIPT[1:]])}])
     assert _text(done.data, "t1", 5, 0).split("\n") == ["대학(Name) : 정보대학", *_RECEIPT[1:]]
     # a write that drops the long line is left out, whatever else it says
-    with pytest.raises(hwpx_edit.HwpxError, match="그 줄을 그대로 두고"):
+    with pytest.raises(hwpx_edit.HwpxError, match="그 줄을 유지한 채"):
         hwpx_edit.apply(marked, [{
             "op": "set_cell", "table": "t1", "row": 5, "col": 0,
             "text": "대학(Name) : 정보대학"}])

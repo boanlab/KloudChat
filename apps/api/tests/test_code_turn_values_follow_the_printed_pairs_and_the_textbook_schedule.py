@@ -156,7 +156,7 @@ async def test_a_wrong_simulation_is_sent_back_once_then_its_values_are_set_and_
     assert any("「0.75」 → 3 (SRTF 평균 대기시간)" in a for a in asked)
     assert text == "## SRTF\n\n**평균 대기시간: 3**"
     assert "바로잡았습니다" not in text
-    assert any(s["id"] == "schedule-values" and s["detail"] == "값 1개 맞춤" for s in steps)
+    assert any(s["id"] == "schedule-values" and s["detail"] == "값 1개 수정" for s in steps)
 
 
 @pytest.mark.asyncio

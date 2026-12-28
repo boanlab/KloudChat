@@ -1,5 +1,5 @@
-"""Look of an HWP or Word file: the project's theme (design tokens) plus the chosen report template,
-so 웹 보고서, 한글 and Word read as one template.
+"""Look of an HWP or Word file: the project's theme (design tokens) plus the chosen report
+template, the same for 한글 and Word.
 
 Word takes the template's `template.docx` as base (styles, page, fonts) and the theme accent on
 headings (`report_export.to_docx`). 한글 has no template file, so the template's Word base is read

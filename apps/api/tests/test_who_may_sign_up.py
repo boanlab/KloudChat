@@ -9,10 +9,10 @@ from app.services.settings_store import SignupPolicy, parse_domains
 
 
 def test_domains_are_read_loosely_and_kept_tidy():
-    assert parse_domains("@dankook.ac.kr, Example.COM;  kloud.zone\nexample.com") == [
-        "dankook.ac.kr",
+    assert parse_domains("@example.ac.kr, Example.COM;  example.org\nexample.com") == [
+        "example.ac.kr",
         "example.com",
-        "kloud.zone",
+        "example.org",
     ]
     assert parse_domains("") == []
 
@@ -21,9 +21,9 @@ def test_an_empty_list_lets_anyone_in_and_a_list_is_exact():
     anyone = SignupPolicy("approval", "environment", [], False, False)
     assert anyone.allows("someone@anywhere.org")
 
-    campus = SignupPolicy("approval", "database", ["dankook.ac.kr"], False, False)
-    assert campus.allows("student@DANKOOK.ac.kr")
-    assert not campus.allows("student@mail.dankook.ac.kr")
+    campus = SignupPolicy("approval", "database", ["example.ac.kr"], False, False)
+    assert campus.allows("student@EXAMPLE.ac.kr")
+    assert not campus.allows("student@mail.example.ac.kr")
     assert not campus.allows("student@gmail.com")
     assert not campus.allows("no-at-sign")
 
@@ -33,7 +33,7 @@ async def test_verification_needs_a_mail_server(monkeypatch):
     async def values(force: bool = False):
         return {
             settings_store.SIGNUP_MODE: "open",
-            settings_store.SIGNUP_DOMAINS: "kloud.zone",
+            settings_store.SIGNUP_DOMAINS: "example.org",
             settings_store.SIGNUP_VERIFY_EMAIL: "on",
         }
 
@@ -45,7 +45,7 @@ async def test_verification_needs_a_mail_server(monkeypatch):
     monkeypatch.setattr(settings_store, "mail_enabled", no_mail)
     policy = await settings_store.signup_policy()
     assert policy.mode == "open" and policy.mode_source == "database"
-    assert policy.domains == ["kloud.zone"]
+    assert policy.domains == ["example.org"]
     assert policy.verify_email and not policy.verification
 
     async def mail():

@@ -23,7 +23,7 @@ async function phoneComposer(page: Page, testInfo: TestInfo, { quiet = false } =
   await page.route('**/api/transcriptions', (route) => {
     heard.push(route.request().postDataBuffer()?.length ?? 0)
     // A quiet recording: the server finds nothing said and does not ask Whisper.
-    if (quiet) return route.fulfill({ status: 422, json: { detail: '들린 말이 없습니다.' } })
+    if (quiet) return route.fulfill({ status: 422, json: { detail: '인식된 음성이 없습니다.' } })
     return route.fulfill({ json: { text: '오늘 날씨 어때?', seconds: 2 } })
   })
   await page.goto('/')
@@ -43,7 +43,7 @@ test('누르고 있는 동안 듣고, 손을 떼면 받아 적되 보내지 않�
   await mic.hover()
   await page.mouse.down()
   await expect(mic).toHaveAttribute('aria-pressed', 'true')
-  await expect(box).toHaveAttribute('placeholder', '떼면 받아 적습니다')
+  await expect(box).toHaveAttribute('placeholder', '손을 떼면 텍스트로 입력됩니다.')
   await page.waitForTimeout(1200)
   await page.mouse.up()
 
@@ -61,7 +61,7 @@ test('짧게 누르면 다시 누를 때까지 듣는다', { tag: '@phone' }, as
 
   await mic.click()
   await expect(mic).toHaveAttribute('aria-pressed', 'true')
-  await expect(box).toHaveAttribute('placeholder', '다시 누르면 끝냅니다')
+  await expect(box).toHaveAttribute('placeholder', '다시 누르면 끝납니다.')
   await page.waitForTimeout(1200)
   // Still listening after the tap was let go.
   await expect(mic).toHaveAttribute('aria-pressed', 'true')
@@ -83,7 +83,7 @@ test('아무 말도 없으면 입력창은 비어 있고, 들린 말이 없다�
   await page.waitForTimeout(1200)
   await page.mouse.up()
 
-  await expect(page.getByRole('alert').filter({ hasText: '들린 말이 없습니다' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: '음성이 인식되지 않았습니다' })).toBeVisible()
   await expect(box).toHaveValue('')
   expect(heard).toHaveLength(1)
   expect(sends).toEqual([])

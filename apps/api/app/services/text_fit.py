@@ -29,7 +29,7 @@ def normalise(text: str, skip_first_line: bool = False) -> str:
 def measure(text: str, unit: str = "chars_with_spaces", newline: int | None = None) -> int:
     """The count a submission system makes of `text` in `unit`."""
     if unit not in UNITS:
-        raise ValueError(f"모르는 단위: {unit}")
+        raise ValueError(f"지원하지 않는 단위: {unit}")
     text = normalise(text)
     breaks = text.count("\n")
     if unit == "chars_with_spaces":

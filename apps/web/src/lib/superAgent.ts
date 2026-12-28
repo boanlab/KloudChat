@@ -48,7 +48,7 @@ export function startingMode({
 
 type StartInputs = Parameters<typeof startingMode>[0]
 
-/** Why a new conversation starts in Super Agent (strict-local), when it does. */
+/** Why a new conversation starts in Super Agent (내부 전용), when it does. */
 export type StrictStartReason = 'project' | 'personal' | 'admin' | 'unavailable'
 
 /** Why `startingMode` lands on `super_strict` (null otherwise): project policy, saved or admin strict-local default, or no usable external entry. */
@@ -64,15 +64,15 @@ export function strictStartReason(inputs: StartInputs): StrictStartReason | null
 
 /** The short line that says why a new conversation starts strict-local (Korean source text). */
 export const STRICT_START_HINT: Record<StrictStartReason, string> = {
-  project: '기관 정책에 따라 strict-local로 시작합니다',
-  personal: '기본 모델 설정(strict-local)에 따라 시작합니다',
-  admin: '관리자 기본 설정에 따라 strict-local로 시작합니다',
-  unavailable: '쓸 수 있는 외부 모델이 없어 strict-local로 시작합니다',
+  project: '조직 정책에 따라 내부 전용으로 시작합니다',
+  personal: '기본 모델 설정에 따라 내부 전용으로 시작합니다',
+  admin: '관리자 설정에 따라 내부 전용으로 시작합니다',
+  unavailable: '사용할 수 있는 외부 모델이 없어 내부 전용으로 시작합니다',
 }
 
-/** 「Super Agent」 or 「Super Agent (strict-local)」: product names, not translated. */
+/** 「Super Agent」 or 「Super Agent (내부 전용)」: Korean source text. */
 export function superLaneTitle(mode: 'super' | 'super_strict'): string {
-  return mode === 'super_strict' ? 'Super Agent (strict-local)' : 'Super Agent'
+  return mode === 'super_strict' ? 'Super Agent (내부 전용)' : 'Super Agent'
 }
 
 /** Rows that move a turn rather than name a class's own model: empty keeps the class's row. */
@@ -94,8 +94,8 @@ export const SUPER_CLASS_LABEL: Record<SuperAgentClass, string> = {
   complex_document: '복잡한 문서',
   document_plan: '문서 개요·구성',
   document_hard: '문서의 어려운 부분',
-  document_repair: '문서 고쳐 쓰기',
-  escalation: '다시 요청·빈 답 뒤',
+  document_repair: '문서 수정 작업',
+  escalation: '재요청 또는 빈 답변 이후',
 }
 
 export const SUPER_CLASSES = Object.keys(SUPER_CLASS_LABEL) as SuperAgentClass[]
@@ -103,20 +103,20 @@ export const SUPER_CLASSES = Object.keys(SUPER_CLASS_LABEL) as SuperAgentClass[]
 export const SUPER_EFFORT_LABEL: Record<SuperAgentRoute['effort'], string> = {
   default: '모델 기본',
   none: '추론 끔',
-  low: '추론 낮게',
-  high: '추론 높게',
+  low: '추론 낮음',
+  high: '추론 높음',
   highest: '추론 최대',
 }
 
 /** Why a document counted as complex, as the answer's line says it. */
 const COMPLEX_REASON_LABEL: Record<NonNullable<SuperAgentRoute['complexReason']>, string> = {
-  form: '양식을 따름',
-  coverage: '자료를 모두 다룸',
-  tools: '차트·그림 작업',
+  form: '양식 적용됨',
+  coverage: '모든 자료 반영',
+  tools: '차트·이미지 작업',
   long_source: '긴 자료',
 }
 
-/** 「이번 답: Qwen3.8 Flash · 간단한 질문」 and its reason; `label` is the model that answered (privacy routing may move it). */
+/** 「이번 답변: Qwen3.8 Flash · 간단한 질문」 and its reason; `label` is the model that answered (privacy routing may move it). */
 export function superRouteLabel(
   route: SuperAgentRoute,
   modelLabel: (id: string) => string,
@@ -126,30 +126,30 @@ export function superRouteLabel(
   const complex = route.row === 'complex_document'
   const why = [t(SUPER_CLASS_LABEL[complex ? 'complex_document' : route.taskClass] ?? route.taskClass)]
   if (complex && route.complexReason) why.push(t(COMPLEX_REASON_LABEL[route.complexReason] ?? route.complexReason))
-  if (route.row === 'material') why.push(t('내부 자료라 자료에 강한 모델'))
-  if (route.source === 'escalated') why.push(t('더 강한 설정으로 다시'))
-  else if (route.source === 'sticky') why.push(t('앞 답과 같은 모델'))
-  else if (route.source === 'deescalated') why.push(t('짧은 맺음말'))
-  if (route.reasoningMode === 'fast') why.push(t('빠르게 고름'))
-  else if (route.reasoningMode === 'deep') why.push(t('깊게 고름'))
-  if (route.strictReason === 'personal_data') why.push(t('개인정보 감지로 내부 모델'))
-  else if (route.strictReason === 'internal_data') why.push(t('내부 자료라 내부 모델'))
+  if (route.row === 'material') why.push(t('내부 자료 분석에 적합한 모델 사용'))
+  if (route.source === 'escalated') why.push(t('더 높은 설정으로 다시 답변'))
+  else if (route.source === 'sticky') why.push(t('이전 답변과 같은 모델'))
+  else if (route.source === 'deescalated') why.push(t('짧은 마무리 인사'))
+  if (route.reasoningMode === 'fast') why.push(t('\'빠르게\' 선택'))
+  else if (route.reasoningMode === 'deep') why.push(t('\'깊게\' 선택'))
+  if (route.strictReason === 'personal_data') why.push(t('개인정보가 있어 내부 모델 사용'))
+  else if (route.strictReason === 'internal_data') why.push(t('내부 자료가 있어 내부 모델 사용'))
   if (route.fallbackModel) {
     why.push(
-      t(route.fallbackReason === 'queue' ? '{model} 모델 차례가 길어 대신 씀' : '{model} 모델이 응답하지 않아 이어 씀').replace(
+      t(route.fallbackReason === 'queue' ? '{model} 모델의 대기가 길어 다른 모델로 답변' : '{model} 모델이 응답하지 않아 다른 모델로 답변').replace(
         '{model}',
         modelLabel(route.selectedModel),
       ),
     )
   } else if (route.skipped) {
-    why.push(t('{model} 모델은 최근 응답하지 않아 건너뜀').replace('{model}', modelLabel(route.skipped)))
+    why.push(t('{model} 모델이 최근 응답하지 않아 제외').replace('{model}', modelLabel(route.skipped)))
   }
-  const label = `${t('이번 답')}: ${answered} · ${why.join(' · ')}`
+  const label = `${t('이번 답변')}: ${answered} · ${why.join(' · ')}`
   const details = [
-    `${superLaneTitle(route.mode)}`,
-    `${t('판정')}: ${route.source === 'classifier' ? t('분류 모델') : t('규칙')}`,
+    t(superLaneTitle(route.mode)),
+    `${t('판정 방식')}: ${route.source === 'classifier' ? t('분류 모델') : t('규칙')}`,
     `${t('추론')}: ${t(SUPER_EFFORT_LABEL[route.effort] ?? route.effort)}`,
-    route.tools === 'none' ? t('도구 없이') : null,
+    route.tools === 'none' ? t('도구 사용 안 함') : null,
     route.classifierModel
       ? `${t('분류')}: ${route.classifierModel} · ${(route.classifierInputTokens ?? 0) + (route.classifierOutputTokens ?? 0)} tokens · ${route.classifierMs ?? 0} ms`
       : null,

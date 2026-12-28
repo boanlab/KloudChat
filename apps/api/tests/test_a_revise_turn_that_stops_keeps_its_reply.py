@@ -90,6 +90,6 @@ async def test_a_rewrite_that_could_not_be_read_keeps_a_failed_reply_with_its_re
     events = await _turn(session_id, "3장을 더 자세히 써 줘",
                          revise.Plan(scope="parts", targets=[2], note="자세히"))
     errors = [e["message"] for e in events if e.get("type") == "error"]
-    assert errors == ["모델이 보낸 답을 읽지 못해 고치지 못했습니다. 다시 요청해 주세요."]
+    assert errors == ["모델의 응답을 읽을 수 없어 수정하지 못했습니다. 다시 요청하세요."]
     [reply] = await _replies(maker, session_id)
     assert reply.content == errors[0] and reply.failure == TurnFailure.no_answer

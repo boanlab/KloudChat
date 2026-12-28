@@ -178,7 +178,7 @@ def test_an_answer_resting_on_what_was_found_is_kept():
     # Found, but the answer says something else entirely.
     unrelated = "주차장은 정문 옆에 있고 요금은 시간당 천 원으로 정해져 있습니다."
     (found,) = hold.check(unrelated, "", [_PASSAGE], _options())
-    assert found["why"] == "찾은 자료와 맞는 문장이 없음"
+    assert found["why"] == "찾은 내용과 맞는 문장이 없음"
     # A follow-up resting on an earlier cited answer is not held.
     earlier = "휴학원은 학기 개시일 전까지 냅니다 [1].\n\n### 출처\n- [1] 학칙 · 제12조(휴학)"
     follow = "휴학원은 학기 개시일 전까지 내야 하니 그 전에 준비하세요."
@@ -213,7 +213,7 @@ def test_the_bundle_runs_in_order_and_says_what_it_did():
                               material="", computed=[], options=_options())
     assert out.text.startswith("제공된 자료에서 이 질문에 대한 내용을 찾지 못했습니다.")
     assert "010-1111-2222" not in out.text
-    assert out.traced_only is False and out.summary.startswith("근거 없는 답 보류")
+    assert out.traced_only is False and out.summary.startswith("근거 없는 답변 보류")
 
 
 def test_the_contact_reaches_the_model_word_for_word():

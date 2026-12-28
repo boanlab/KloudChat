@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from app.services import report, word_fix
+from app.services import models, report, word_fix
 
 _TEXT = ("검색 지수(index) 갱신 이후 지수 날짜를 기록한다[3]. 평가는 코드르 실행해 2027년 3월에 "
          "시작하며, citizens 이 체감하는 정확도는 일관되ently 측정한다. RAG 응답은 过时한 근거를 "
@@ -72,20 +72,21 @@ def test_only_a_self_hosted_writers_korean_prose_is_proofread():
     from app.services import model_tier
 
     assert word_fix.wanted(model_tier.group("local/qwen3.8-27b"), _TEXT)
-    assert word_fix.wanted(model_tier.group("strict-local/qwen3.8-27b"), _TEXT)
     assert not word_fix.wanted(model_tier.group("anthropic/claude-sonnet-5"), _TEXT)
     assert not word_fix.wanted(model_tier.group("deepseek/deepseek-v4.1-flash"), _TEXT)
     assert not word_fix.wanted(model_tier.group("local/qwen3.8-27b"), "표 | 1 | 2")
 
 
 def test_a_strict_local_writer_is_proofread_inside_its_boundary():
-    assert word_fix.checker("strict-local/qwen3.8-27b", "local/qwen3.8-flash") == \
-        "strict-local/qwen3.8-flash"
-    assert word_fix.checker("strict-local/qwen3.8-27b", "openai/gpt-6") == \
-        "strict-local/qwen3.8-27b"
-    assert word_fix.checker("strict-local/qwen3.8-27b", "strict-local/qwen3.8-flash") == \
-        "strict-local/qwen3.8-flash"
+    token = models.TURN_LOCAL_ONLY.set(True)
+    try:
+        assert word_fix.checker("local/qwen3.8-27b", "local/qwen3.8-flash") == \
+            "local/qwen3.8-flash"
+        assert word_fix.checker("local/qwen3.8-27b", "openai/gpt-6") == "local/qwen3.8-27b"
+    finally:
+        models.TURN_LOCAL_ONLY.reset(token)
     assert word_fix.checker("local/qwen3.8-27b", "local/qwen3.8-flash") == "local/qwen3.8-flash"
+    assert word_fix.checker("local/qwen3.8-27b", "openai/gpt-6") == "openai/gpt-6"
 
 
 @pytest.mark.asyncio
@@ -139,8 +140,15 @@ async def test_a_self_hosted_section_gets_the_judges_safe_swaps(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_a_strict_local_section_is_checked_by_a_strict_local_model(monkeypatch):
-    _, checked = await _write(monkeypatch, "strict-local/qwen3.8-27b", "local/qwen3.8-flash")
-    assert checked == ["strict-local/qwen3.8-flash"]
+    token = models.TURN_LOCAL_ONLY.set(True)
+    try:
+        _, checked = await _write(monkeypatch, "local/qwen3.8-27b", "local/qwen3.8-flash")
+        assert checked == ["local/qwen3.8-flash"]
+        # an outside judge on a strict turn: the writer checks its own section
+        _, checked = await _write(monkeypatch, "local/qwen3.8-27b", "openai/gpt-6")
+        assert checked == ["local/qwen3.8-27b"]
+    finally:
+        models.TURN_LOCAL_ONLY.reset(token)
 
 
 @pytest.mark.asyncio

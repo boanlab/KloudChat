@@ -3,11 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import type { RunRow } from '@/lib/runInfo'
 
-/**
- * ⓘ details panel opened by click, tap, Enter or Space (never hover). Closes on outside click or
- * Escape, which is consumed here so a surrounding menu stays open. Rendered in flow, not floated,
- * so a scrolling menu does not clip it.
- */
+/** ⓘ panel opened by click or key, never hover; Escape consumed so a surrounding menu stays open; in flow so a scrolling menu cannot clip it. */
 export function useInfoPanel() {
   const [open, setOpen] = useState(false)
   const id = useId()

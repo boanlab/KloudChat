@@ -1,16 +1,14 @@
-"""Staged model routing of a report or deck: the upper model handles three stages.
+"""Staged model routing of a report or deck.
 
-The `document` row's model (self-hosted 27B by default) writes ordinary sections and slides.
-The upper model of the Super Agent table (`document_plan`, `document_hard`, `document_repair`;
-strict-local in the strict column) takes:
+The `document` row's model writes ordinary sections and slides. The upper model of the Super Agent
+table (`document_plan`, `document_hard`, `document_repair`) takes:
 
 - plan: report outline, deck storyline (and slide-count retries);
 - hard: sections or slides the objective signals below mark as hard;
 - repair: only what the document's existing checks send back to be rewritten.
 
-A stage with no usable model stays with the writer, and a failed upper-model call is redone on
-the writer. Per-stage tokens are kept in `usage["stageUsage"]`, billed at their own model's
-price and shown as the turn's self-hosted share (`run_info`).
+A stage with no usable model, or a failed upper-model call, falls back to the writer. Per-stage
+tokens: `usage["stageUsage"]`, billed at their own model's price.
 """
 
 from __future__ import annotations
@@ -96,6 +94,10 @@ def from_ids(ids: dict[str, str] | None, catalogue: list[dict[str, Any]],
              *, strict: bool = False) -> StageModels:
     """The `StageModels` of a route's stage ids; in a strict turn only strict-local rows stay
     (defence in depth: the picks were already made in the strict column)."""
+    if strict:
+        from app.services import models as model_service
+
+        catalogue = model_service.local_only_models(catalogue)
     by_id = {str(m.get("id")): m for m in catalogue}
     out = StageModels()
     for stage, model_id in (ids or {}).items():
@@ -111,12 +113,13 @@ def from_ids(ids: dict[str, str] | None, catalogue: list[dict[str, Any]],
 
 
 def self_hosted(model_id: str, rows: dict[str, dict[str, Any]] | None = None) -> bool:
-    """Whether `model_id` runs on the house's own servers (`local/` first and the strict twin;
+    """Whether `model_id` runs on the house's own servers (any `local/` model, twinned or not;
     a catalogue row that says so)."""
     row = (rows or {}).get(model_id)
     if row is not None and row.get("dataBoundary"):
-        return row.get("dataBoundary") == "self_hosted"
-    return model_id.startswith(("local/", "strict-local/"))
+        # a twinned `local/` model's own tokens are the house's; its twin is billed apart
+        return row.get("dataBoundary") in ("self_hosted", "hybrid")
+    return model_id.startswith("local/")
 
 
 # --- tokens, price and the answer's line ---------------------------------------------------
@@ -185,7 +188,11 @@ def credits(usage: dict[str, Any], rows: dict[str, dict[str, Any]] | None,
 
 def spent_models(usage: dict[str, Any], writer: str, outline: str,
                  rows: dict[str, dict[str, Any]] | None = None) -> dict[str, dict[str, int]]:
-    """Tokens of the turn by model: the writer's, the planner's (`outline*`) and each stage's."""
+    """Tokens of the turn by model: the writer's, the planner's (`outline*`), each stage's and
+    other models' own lines (`model:<id>:` counters; a saturated model's twin, still in the
+    turn's ledger or already moved onto `usage`), so a twin's tokens count as outside."""
+    from app.services import saturation
+
     out: dict[str, dict[str, int]] = {}
 
     def add(model: str, i: int, o: int) -> None:
@@ -201,6 +208,13 @@ def spent_models(usage: dict[str, Any], writer: str, outline: str,
     for entry in (usage.get("stageUsage") or {}).values():
         add(str(entry.get("model") or ""), entry.get("inputTokens", 0),
             entry.get("outputTokens", 0))
+    for key, value in usage.items():
+        if key.startswith("model:") and key.endswith((":inputTokens", ":outputTokens")):
+            model, _, which = key[len("model:"):].rpartition(":")
+            add(model, value if which == "inputTokens" else 0,
+                value if which == "outputTokens" else 0)
+    for model, entry in (saturation.ledger() or {}).items():
+        add(model, entry.get("inputTokens", 0), entry.get("outputTokens", 0))
     return out
 
 

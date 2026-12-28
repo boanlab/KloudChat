@@ -128,9 +128,9 @@ export function ChainCanvas({
           proOptions={{ hideAttribution: true }}
           style={FLOW_STYLE}
           ariaLabelConfig={{
-            'node.a11yDescription.default': t('Enter나 Space로 단계를 고릅니다. Delete로 뺍니다.'),
-            'node.a11yDescription.keyboardDisabled': t('Enter나 Space로 단계를 고르고 화살표로 옮깁니다. Delete로 뺍니다.'),
-            'edge.a11yDescription.default': t('Enter나 Space로 선을 고르고 Delete로 삭제합니다.'),
+            'node.a11yDescription.default': t('Enter 또는 Space로 단계를 선택합니다. Delete로 제거합니다.'),
+            'node.a11yDescription.keyboardDisabled': t('Enter 또는 Space로 단계를 선택하고 화살표 키로 옮깁니다. Delete로 제거합니다.'),
+            'edge.a11yDescription.default': t('Enter 또는 Space로 연결선을 선택하고 Delete로 삭제합니다.'),
             'handle.ariaLabel': t('연결점'),
           }}
         >

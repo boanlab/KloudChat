@@ -7,15 +7,15 @@ test('에이전트로 시작하면 그 에이전트가 화면의 주어가 된�
   test.setTimeout(120_000)
   await signIn(page)
 
-  // The hub opens on 내 항목 when there are any, else on 탐색; either way each card has 바로 쓰기.
+  // The hub opens on 내 항목 when there are any, else on 탐색; either way each card has 지금 사용.
   await page.goto('/customize?tab=agents')
-  const run = page.getByTestId('item-card').getByRole('button', { name: / 바로 쓰기$/ }).first()
+  const run = page.getByTestId('item-card').getByRole('button', { name: / 바로 사용$/ }).first()
   await expect(run).toBeVisible({ timeout: 30_000 })
   await run.click()
   await expect(page).toHaveURL(/\/s\/[0-9a-f]{32}/, { timeout: 30_000 })
 
   // Wait for the conversation to draw: until then the only `h1` is the agent list's.
-  await expect(page.getByText('이 에이전트의 지시대로 답합니다', { exact: false })).toBeVisible({
+  await expect(page.getByText('이 에이전트의 지침에 따라 답변합니다', { exact: false })).toBeVisible({
     timeout: 20_000,
   })
 
@@ -43,9 +43,9 @@ test('프로젝트 안에서 시작하면 무엇을 가지고 시작하는지 �
   await page.getByRole('button', { name: /새 작업|새 대화|챗/ }).first().click()
   await expect(page).toHaveURL(/\/s\/|\/new\//, { timeout: 20_000 })
 
-  const carries = page.getByText('이 대화가 가지고 시작하는 것')
+  const carries = page.getByText('이 대화에 적용된 설정')
   await expect(carries).toBeVisible({ timeout: 20_000 })
   // Named, and said what it will do.
   await expect(page.getByText(title, { exact: false }).first()).toBeVisible()
-  await expect(page.getByText('지침과 자료를 함께 씁니다', { exact: false })).toBeVisible()
+  await expect(page.getByText('지침과 자료를 함께 사용합니다', { exact: false })).toBeVisible()
 })

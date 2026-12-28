@@ -94,3 +94,18 @@ def test_audio_never_goes_through_the_model_door(client, body):
     response = client.post("/llm/v1/chat/completions", content=body)
     assert response.status_code == 400
     assert "음성" in response.json()["detail"]
+
+
+def test_a_key_in_any_client_header_is_the_callers() -> None:
+    from starlette.requests import Request
+
+    from app.routers import llm
+
+    def keys(**headers: str) -> list[str]:
+        raw = [(k.replace("_", "-").encode(), v.encode()) for k, v in headers.items()]
+        return llm._keys_of(Request({"type": "http", "headers": raw}))
+
+    assert keys(x_api_key="sk-a") == ["sk-a"]
+    assert keys(x_litellm_api_key="Bearer sk-a") == ["sk-a"]
+    assert keys(authorization="Bearer sk-b", x_api_key="sk-a") == ["sk-b", "sk-a"]
+    assert keys() == []

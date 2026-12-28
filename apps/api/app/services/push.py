@@ -181,7 +181,7 @@ async def session_is_internal(db: AsyncSession, session: ChatSession) -> bool:
     """Strict-local or internal material anywhere in the conversation."""
     if session.project_id or session.routing_mode == RoutingMode.super_strict:
         return True
-    if (session.model or "").startswith("strict-local/"):
+    if session.local_only or session.internal_data:
         return True
     rows = (
         await db.exec(
@@ -190,11 +190,12 @@ async def session_is_internal(db: AsyncSession, session: ChatSession) -> bool:
             )
         )
     ).all()
-    for routing, attachments, model in rows:
-        if attachments or (model or "").startswith("strict-local/"):
+    for routing, attachments, _model in rows:
+        if attachments:
             return True
         if isinstance(routing, dict) and (
             {routing.get("action"), routing.get("initialAction")} & _STRICT_ACTIONS
+            or routing.get("localOnly") is True
         ):
             return True
     return False
@@ -208,10 +209,9 @@ JOB_TITLES: dict[str, tuple[str, str]] = {
     "deck": ("슬라이드가 완성됐습니다", "슬라이드를 만들지 못했습니다"),
     "page": ("웹 페이지가 완성됐습니다", "웹 페이지를 만들지 못했습니다"),
     "office": ("문서가 완성됐습니다", "문서를 만들지 못했습니다"),
-    "research": ("심층 조사가 끝났습니다", "심층 조사를 끝내지 못했습니다"),
-    "media": ("영상·음성 읽기가 끝났습니다", "영상·음성을 읽지 못했습니다"),
-    "video": ("영상이 완성됐습니다", "영상을 만들지 못했습니다"),
-    "studio": ("스튜디오 결과물이 완성됐습니다", "스튜디오 결과물을 만들지 못했습니다"),
+    "research": ("심층 조사가 끝났습니다", "심층 조사를 완료하지 못했습니다"),
+    "media": ("영상·음성 분석이 끝났습니다", "영상·음성을 분석하지 못했습니다"),
+    "studio": ("스튜디오 작업이 완료됐습니다", "스튜디오 작업을 완료하지 못했습니다"),
     "chain": ("에이전트 체인이 끝났습니다", "에이전트 체인이 멈췄습니다"),
 }
 GENERIC_BODY = "KloudChat에서 확인하세요"
@@ -219,36 +219,34 @@ GENERIC_BODY = "KloudChat에서 확인하세요"
 #: the notices' fixed wording in English, for people whose screen is in English
 EN_WORDS: dict[str, str] = {
     "보고서가 완성됐습니다": "Your report is ready",
-    "보고서를 만들지 못했습니다": "The report could not be made",
+    "보고서를 만들지 못했습니다": "Couldn't create your report",
     "슬라이드가 완성됐습니다": "Your slides are ready",
-    "슬라이드를 만들지 못했습니다": "The slides could not be made",
+    "슬라이드를 만들지 못했습니다": "Couldn't create your slides",
     "웹 페이지가 완성됐습니다": "Your web page is ready",
-    "웹 페이지를 만들지 못했습니다": "The web page could not be made",
+    "웹 페이지를 만들지 못했습니다": "Couldn't create your web page",
     "문서가 완성됐습니다": "Your document is ready",
-    "문서를 만들지 못했습니다": "The document could not be made",
-    "심층 조사가 끝났습니다": "Your deep research is done",
-    "심층 조사를 끝내지 못했습니다": "The deep research could not be finished",
-    "영상·음성 읽기가 끝났습니다": "Reading your video or audio is done",
-    "영상·음성을 읽지 못했습니다": "The video or audio could not be read",
-    "영상이 완성됐습니다": "Your video is ready",
-    "영상을 만들지 못했습니다": "The video could not be made",
-    "스튜디오 결과물이 완성됐습니다": "Your studio result is ready",
-    "스튜디오 결과물을 만들지 못했습니다": "The studio result could not be made",
-    "에이전트 체인이 끝났습니다": "Your agent chain is done",
+    "문서를 만들지 못했습니다": "Couldn't create your document",
+    "심층 조사가 끝났습니다": "Your deep research is ready",
+    "심층 조사를 완료하지 못했습니다": "Couldn't finish your deep research",
+    "영상·음성 분석이 끝났습니다": "Your video or audio has been analyzed",
+    "영상·음성을 분석하지 못했습니다": "Couldn't analyze your video or audio",
+    "스튜디오 작업이 완료됐습니다": "Your Studio item is ready",
+    "스튜디오 작업을 완료하지 못했습니다": "Couldn't create your Studio item",
+    "에이전트 체인이 끝났습니다": "Your agent chain is complete",
     "에이전트 체인이 멈췄습니다": "Your agent chain stopped",
-    GENERIC_BODY: "Check it in KloudChat",
+    GENERIC_BODY: "Open KloudChat to view it",
     "알림이 켜졌습니다": "Notifications are on",
-    "이 기기로 알림을 받습니다": "This device will receive notifications",
-    "이번 달 크레딧이 90%를 넘었습니다": "You have used over 90% of this month's credits",
-    "문의에 답변이 달렸습니다": "Your inquiry has a reply",
+    "이 기기로 알림을 받습니다": "You'll get notifications on this device",
+    "이번 달 크레딧이 90%를 넘었습니다": "You've used over 90% of this month's credits",
+    "문의에 답변이 달렸습니다": "You have a reply to your inquiry",
     "문의 처리 상태가 바뀌었습니다": "The status of your inquiry changed",
     "문의·신고": "Inquiries and reports",
-    "공유 에이전트 승인 요청이 왔습니다": "A shared agent is waiting for approval",
-    "공유 에이전트가 승인됐습니다": "Your shared agent was approved",
-    "공유 에이전트 요청이 반려됐습니다": "Your shared agent request was declined",
-    "에이전트 공개 승인 요청이 왔습니다": "An agent publication is waiting for approval",
-    "에이전트 공개가 승인됐습니다": "Your agent publication was approved",
-    "에이전트 공개 요청이 반려됐습니다": "Your agent publication request was declined",
+    "에이전트 공유 승인 요청이 있습니다": "An agent is waiting for sharing approval",
+    "에이전트 공유가 승인되었습니다": "Your agent was approved for sharing",
+    "에이전트 공유 요청이 반려되었습니다": "Your request to share an agent was declined",
+    "챗봇 공유 승인 요청이 있습니다": "A chatbot is waiting for sharing approval",
+    "챗봇 공유가 승인되었습니다": "Your chatbot was approved for sharing",
+    "챗봇 공유 요청이 반려되었습니다": "Your request to share a chatbot was declined",
     "방문자가 대화를 보냈습니다": "A visitor sent you a conversation",
 }
 
@@ -317,7 +315,6 @@ _ARTIFACT_JOBS = {
     "docx": "office",
     "pptx": "office",
     "xlsx": "office",
-    "video": "video",
 }
 
 

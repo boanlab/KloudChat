@@ -9,19 +9,19 @@ from typing import Any
 #: 쓰기 전에 계산 steps (`report_checks.PREPASS_STEPS`)
 PREPASS = {
     "date-calc": "날짜 계산(상대 날짜·납기)",
-    "proposal-rfp": "제안요청서 조건 읽기(고객사·기간·쪽수)",
-    "quote-calc": "견적 합계 계산(두 번 읽어 맞춰 봄)",
-    "staffing": "투입 인력·MM 읽기",
+    "proposal-rfp": "제안요청서 조건 추출(고객사·기간·페이지 수)",
+    "quote-calc": "견적 합계 계산(두 번 읽어 대조)",
+    "staffing": "투입 인력·MM 추출",
     "compare-cost": "대안별 총비용 계산",
     "compare-check": "필수 조건·가중 점수 계산",
     "career-periods": "경력 기간 계산",
 }
 #: 서식 보정 stages by registry name
 STAGES = {
-    "minutes-repair": "실행 항목 칸 보정(출처·비고 열, 풀린 기한, 자료에 없는 담당·수량)",
-    "minutes-reground": "고친 뒤 담당·수량 다시 확인",
+    "minutes-repair": "실행 항목 보정(출처·비고 열, 계산된 기한, 자료에 없는 담당·수량)",
+    "minutes-reground": "수정 후 담당·수량 재확인",
     "career-periods-tidy": "경력 기간 표기 통일",
-    "page-limit": "쪽수 제한 맞추기",
+    "page-limit": "페이지 수 제한 맞추기",
 }
 #: 계산 확인 code checks (`report_checks.CHECK_FAMILIES`)
 CHECKS = {
@@ -29,7 +29,7 @@ CHECKS = {
     "proposal-schedule": "제안 일정 확인",
     "gaejo-style": "개조식 문체 확인",
     "lead-dates": "날짜 확인",
-    "minutes-rows": "할 일의 담당자·기한 확인",
+    "minutes-rows": "실행 항목의 담당자·기한 확인",
     "compare-cells": "비교표 빈칸·점수 확인",
     "career-numbers": "경력 수치 확인",
     "staff-counts": "투입 인원 확인",
@@ -40,20 +40,20 @@ CHECKS = {
 JUDGED = {
     "judge-owners": "담당자 확인",
     "judge-bindings": "수치와 대상 연결 확인",
-    "judge-repeats": "되풀이된 경험 찾기",
+    "judge-repeats": "반복된 경험 찾기",
 }
 #: 빠진 것 채우기: added after writing
 AMENDS = {
-    "requirement-ids": "요구사항 ID 빠짐 채우기",
-    "quote-validity": "견적 유효기간 적기",
+    "requirement-ids": "누락된 요구사항 ID 추가",
+    "quote-validity": "견적 유효기간 표기",
     "option-status": "탈락·조건 미확인 표시",
-    "conflict-values": "자료끼리 다른 값 나란히 적기",
-    "unverified-options": "조건 미확인 대안과 확인할 것 적기",
+    "conflict-values": "자료 간 서로 다른 값 함께 표기",
+    "unverified-options": "조건 미확인 대안과 확인 사항 표기",
 }
 #: head values filled from a calculation
 HEADS = {
-    "meeting-date": "머리 일시를 회의 날짜로(날짜 계산)",
-    "rfp-client": "표지 고객사를 제안요청서대로(제안요청서 조건 읽기)",
+    "meeting-date": "문서 상단 일시를 회의 날짜로 표기(날짜 계산)",
+    "rfp-client": "표지 고객사명을 제안요청서와 일치(제안요청서 조건 추출)",
 }
 DATE_BASES = ("text", "meeting")
 DRAWS = ("auto", "when-asked")
@@ -190,7 +190,7 @@ def _names(raw: Any, allowed: dict[str, str], code: str, what: str) -> tuple[str
     for item in rows:
         name = str(item or "")
         if name not in allowed:
-            raise ProcessError(code, f"{what}: 모르는 항목 「{name[:40]}」")
+            raise ProcessError(code, f"{what}: 알 수 없는 항목입니다: {name[:40]}")
         out.append(name)
     return tuple(dict.fromkeys(out))
 
@@ -199,9 +199,9 @@ def _int(raw: Any, low: int, high: int, code: str, what: str) -> int:
     try:
         value = int(raw or 0)
     except (TypeError, ValueError):
-        raise ProcessError(code, f"{what}: 숫자로 적으세요.") from None
+        raise ProcessError(code, f"{what}: 숫자로 입력하세요.") from None
     if value and not low <= value <= high:
-        raise ProcessError(code, f"{what}: {low}~{high} 사이로 적으세요.")
+        raise ProcessError(code, f"{what}: {low}~{high} 범위로 입력하세요.")
     return value
 
 
@@ -211,7 +211,8 @@ def _structure(raw: Any) -> dict[str, Any]:
     if "sections" in data:
         rows = [_text(s, _SECTION_MAX) for s in data.get("sections") or [] if _text(s, 1)]
         if len(rows) > MAX_SECTIONS:
-            raise ProcessError("process_sections", f"목차는 {MAX_SECTIONS}개까지입니다.")
+            raise ProcessError("process_sections",
+                               f"목차는 {MAX_SECTIONS}개까지 추가할 수 있습니다.")
         out["sections"] = tuple(dict.fromkeys(rows))
     if "tables" in data:
         tables = []
@@ -220,13 +221,13 @@ def _structure(raw: Any) -> dict[str, Any]:
             columns = [_text(c, _COLUMN_MAX) for c in row.get("columns") or [] if _text(c, 1)]
             if not 2 <= len(columns) <= MAX_COLUMNS:
                 raise ProcessError("process_table",
-                                   f"표 {n}: 열 이름을 2~{MAX_COLUMNS}개 적으세요.")
+                                   f"표 {n}: 열 이름을 2~{MAX_COLUMNS}개 입력하세요.")
             table = {"columns": list(dict.fromkeys(columns))}
             if heading := _text(row.get("heading"), _SECTION_MAX):
                 table["heading"] = heading
             tables.append(table)
         if len(tables) > MAX_TABLES:
-            raise ProcessError("process_table", f"필수 표는 {MAX_TABLES}개까지입니다.")
+            raise ProcessError("process_table", f"필수 표는 {MAX_TABLES}개까지 추가할 수 있습니다.")
         out["tables"] = tuple(tables)
     if "summary_lines" in data:
         out["summary_lines"] = _int(data.get("summary_lines"), 1, MAX_SUMMARY,
@@ -234,11 +235,11 @@ def _structure(raw: Any) -> dict[str, Any]:
     if "style" in data:
         style = str(data.get("style") or "")
         if style not in STYLES:
-            raise ProcessError("process_style", "문체는 개조식만 고를 수 있습니다.")
+            raise ProcessError("process_style", "문체는 개조식만 선택할 수 있습니다.")
         out["style"] = style
     if "page_limit" in data:
         out["page_limit"] = _int(data.get("page_limit"), 1, MAX_PAGES, "process_pages",
-                                 "쪽수 제한")
+                                 "페이지 수 제한")
     if "page_limit_rfp" in data:
         out["page_limit_rfp"] = bool(data.get("page_limit_rfp"))
     return out
@@ -249,15 +250,17 @@ def clean(raw: Any) -> dict[str, Any]:
     data = raw if isinstance(raw, dict) else {}
     out: dict[str, Any] = {}
     if "prepass" in data:
-        names = _names(data["prepass"], PREPASS, "process_prepass", "쓰기 전에 계산")
+        names = _names(data["prepass"], PREPASS, "process_prepass", "작성 전 계산")
         if len(names) > MAX_PREPASS:
-            raise ProcessError("process_prepass", f"쓰기 전 계산은 {MAX_PREPASS}개까지입니다.")
+            raise ProcessError("process_prepass",
+                               f"작성 전 계산은 {MAX_PREPASS}개까지 선택할 수 있습니다.")
         # shipped 서식 order
         out["prepass"] = tuple(n for n in PREPASS if n in names)
     if "date_base" in data:
         base = str(data.get("date_base") or "text")
         if base not in DATE_BASES:
-            raise ProcessError("process_date_base", "날짜 기준은 자료의 날짜나 회의 날짜입니다.")
+            raise ProcessError("process_date_base",
+                               "날짜 기준은 자료의 날짜 또는 회의 날짜로 선택하세요.")
         out["date_base"] = base
     if "stages" in data:
         names = _names(data["stages"], STAGES, "process_stage", "값 맞추기")
@@ -275,7 +278,8 @@ def clean(raw: Any) -> dict[str, Any]:
     if "rules" in data:
         rules = [_text(r, _RULE_MAX) for r in data.get("rules") or [] if _text(r, 1)]
         if len(rules) > MAX_RULES:
-            raise ProcessError("process_rules", f"검토 규칙은 {MAX_RULES}개까지입니다.")
+            raise ProcessError("process_rules",
+                               f"검토 규칙은 {MAX_RULES}개까지 추가할 수 있습니다.")
         out["rules"] = tuple(dict.fromkeys(rules))
     if "structure" in data:
         out["structure"] = _structure(data.get("structure"))
@@ -286,13 +290,13 @@ def clean(raw: Any) -> dict[str, Any]:
     if "draws" in data:
         draws = str(data.get("draws") or "auto")
         if draws not in DRAWS:
-            raise ProcessError("process_draws", "그림 설정을 고르세요.")
+            raise ProcessError("process_draws", "이미지 설정을 선택하세요.")
         out["draws"] = draws
     if "conflict_rule" in data:
         out["conflict_rule"] = _text(data.get("conflict_rule"), _CONFLICT_MAX)
     if out.get("fixed_outline") and not (out.get("structure") or {}).get("sections") \
             and "structure" in data:
-        raise ProcessError("process_outline", "고정 목차를 쓰려면 목차를 적으세요.")
+        raise ProcessError("process_outline", "고정 목차를 사용하려면 목차를 입력하세요.")
     return out
 
 

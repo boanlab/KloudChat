@@ -12,7 +12,7 @@ set -u
 # shellcheck source=scripts/lib/env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/env.sh"
 
-API=${API:-http://localhost:8100/api}
+API=${API:-http://localhost:5173/api}
 # ADMIN_* as in the other scripts; EMAIL / PASS also accepted.
 EMAIL=${ADMIN_EMAIL:-${EMAIL:-admin@example.com}}
 PASS=${ADMIN_PASS:-${PASS:-KloudChat-Admin-1234}}
@@ -23,6 +23,19 @@ jq_() { python3 -c "import json,sys;d=json.load(open('$1'));print($2)"; }
 TOK=$(curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["accessToken"])')
 A="Authorization: Bearer $TOK"
 JSON='Content-Type: application/json'
+
+# Everything made here goes again: a memory left pinned would keep the account's chats inside.
+cleanup() {
+  for made in "$J"/*.json; do
+    case "$(basename "$made")" in
+      p.json) kind=projects ;; s*.json) kind=skills ;; m*.json) kind=memory ;;
+      a.json) kind=agents ;; ar.json) kind=artifacts ;; f*.json) kind=files ;; *) continue ;;
+    esac
+    id=$(jq_ "$made" "d['id']" 2>/dev/null) || continue
+    curl -s -o /dev/null -X DELETE "$API/$kind/$id" -H "$A"
+  done
+}
+trap cleanup EXIT
 
 echo "== projects =="
 curl -s -o "$J/p.json" -w '' -X POST "$API/projects" -H "$A" -H "$JSON" \
@@ -65,7 +78,7 @@ curl -s -o /dev/null -X POST "$API/memory/$MID/pin" -H "$A"
 
 echo "== agents =="
 curl -s -o "$J/a.json" -X POST "$API/agents" -H "$A" -H "$JSON" \
-  -d '{"name":"검산 도우미","description":"계산을 반드시 검증","model":"local/qwen3.6-27b","systemPrompt":"당신은 계산 검증 전문가입니다. 모든 수치를 execute_code 로 확인합니다.","tools":["execute_code"],"kinds":["chat"]}'
+  -d '{"name":"검산 도우미","description":"계산을 반드시 검증","model":"local/qwen3.8-27b","systemPrompt":"당신은 계산 검증 전문가입니다. 모든 수치를 execute_code 로 확인합니다.","tools":["execute_code"],"kinds":["chat"]}'
 chk "create"          "$(jq_ "$J/a.json" "d['name']")" "검산 도우미"
 chk "tool allow-list" "$(jq_ "$J/a.json" "d['tools']")" "['execute_code']"
 
@@ -77,11 +90,14 @@ chk "v1"          "$(jq_ "$J/ar.json" "d['version']")" "1"
 chk "edit yields v2" "$(curl -s -X PATCH "$API/artifacts/$ARID" -H "$A" -H "$JSON" -d '{"data":{"language":"python","content":"print(2)"},"summary":"출력 변경"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["version"])')" "2"
 
 echo "== connectors (MCP) =="
-chk "catalogue" "$(curl -s "$API/connectors/catalog" -H "$A" | python3 -c 'import json,sys;print(len(json.load(sys.stdin))>0)')" "True"
-curl -s -o "$J/c.json" -X POST "$API/connectors/install/time" -H "$A"
-chk "install time"  "$(jq_ "$J/c.json" "d['slug']")" "time"
-chk "tools synced"  "$(jq_ "$J/c.json" "len(d['tools'])>0")" "True"
-chk "connected"     "$(jq_ "$J/c.json" "d['status']")" "connected"
+chk "store answers" "$(curl -s "$API/connectors/store" -H "$A" | python3 -c 'import json,sys;print(isinstance(json.load(sys.stdin),list))')" "True"
+# No server ships with an install: a definition is made, read back and removed.
+curl -s -o "$J/c.json" -X POST "$API/connectors" -H "$A" -H "$JSON" \
+  -d '{"name":"점검용 서버","transport":"http","endpoint":"https://example.com/mcp"}'
+CID=$(jq_ "$J/c.json" "d['id']")
+chk "a server is added" "$(jq_ "$J/c.json" "d['name']")" "점검용 서버"
+chk "an unreachable server is not shown as connected" "$(jq_ "$J/c.json" "d['status']!='connected'")" "True"
+chk "remove 204" "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$API/connectors/$CID" -H "$A")" "204"
 
 echo "== isolation =="
 UTOK=$(curl -s -X POST "$API/auth/login" -H "$JSON" -d '{"email":"tester@example.com","password":"kchat-test-2026"}' | python3 -c 'import json,sys;print(json.load(sys.stdin).get("accessToken",""))')

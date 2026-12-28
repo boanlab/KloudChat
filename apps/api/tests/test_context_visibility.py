@@ -67,8 +67,8 @@ async def test_each_attached_file_reports_what_survived_the_budget(monkeypatch):
     assert context.attachments[1].total_chars == 40
 
     step = _one(_context_steps(context), "context-attachments")
-    assert step["label"] == "첨부 3개 중 1개 잘림, 1개 빠짐"
-    assert step["detail"] == "둘째.txt 10자만 반영 · 셋째.txt 분량을 넘겨 제외"
+    assert step["label"] == "첨부 3개 중 1개 일부 반영, 1개 제외"
+    assert step["detail"] == "둘째.txt · 10자만 반영 · 셋째.txt · 분량 초과로 제외"
     assert step["files"][2] == {
         "name": "셋째.txt",
         "state": "omitted",
@@ -94,8 +94,8 @@ async def test_a_file_nothing_could_be_read_out_of_is_reported_where_it_was_atta
         ("메모.txt", "included"),
     ]
     step = _one(_context_steps(context), "context-attachments")
-    assert step["label"] == "첨부 2개 중 1개 빠짐"
-    assert step["detail"] == "보고서.pdf 읽지 못함"
+    assert step["label"] == "첨부 2개 중 1개 제외"
+    assert step["detail"] == "보고서.pdf · 읽지 못함"
 
 
 async def test_a_video_still_being_read_gets_its_line_and_the_turn_goes_on():
@@ -111,8 +111,8 @@ async def test_a_video_still_being_read_gets_its_line_and_the_turn_goes_on():
         ("메모.txt", "included"),
     ]
     step = _one(_context_steps(context), "context-attachments")
-    assert step["label"] == "첨부 2개 중 1개 영상 읽는 중"
-    assert step["detail"] == "lecture10.webm 영상 읽는 중"
+    assert step["label"] == "첨부 2개 중 1개 영상 분석 중"
+    assert step["detail"] == "lecture10.webm 영상 분석 중"
     prompt = "\n".join(block.text for block in context.blocks)
     assert "영상의 말과 화면을 옮기는 중 (2/5)" in prompt
 
@@ -152,7 +152,7 @@ async def test_a_file_attached_earlier_in_the_conversation_is_still_read(monkeyp
     assert "학칙.pdf (앞선 턴에 첨부) — 전체 20자 전달됨" in report
 
     step = _one(_context_steps(context), "context-earlier")
-    assert step["label"] == "이전 첨부 1개 반영"
+    assert step["label"] == "이전 메시지 첨부 1개 반영"
     assert step["detail"] == "학칙.pdf"
 
 
@@ -187,7 +187,8 @@ async def test_an_earlier_file_the_budget_cannot_carry_is_still_listed_as_arrive
     assert "attachment.earlier" not in [block.source for block in context.blocks]
     report = next(block.text for block in context.blocks if block.source == "files.report")
     assert "학칙.pdf (앞선 턴에 첨부) — 분량 때문에" in report
-    assert _one(_context_steps(context), "context-earlier")["label"] == "이전 첨부 1개 중 1개 빠짐"
+    step = _one(_context_steps(context), "context-earlier")
+    assert step["label"] == "이전 메시지 첨부 1개 중 1개 제외"
 
 
 async def test_another_conversations_upload_is_not_carried():
@@ -212,7 +213,7 @@ async def test_a_document_follow_up_without_files_still_reads_the_session_s_file
     assert [f.name for f in context.carried] == ["gaejo_safety_inspection_notes.txt"]
     block = next(b.text for b in context.blocks if b.source == "attachment.earlier")
     assert "부족 예산 4,200만 원" in block and "앞서 만든 보고서" not in block
-    assert _one(_context_steps(context), "context-earlier")["label"] == "이전 첨부 1개 반영"
+    assert _one(_context_steps(context), "context-earlier")["label"] == "이전 메시지 첨부 1개 반영"
 
 
 async def test_a_document_turn_with_its_own_files_reads_only_those():
@@ -241,8 +242,8 @@ async def test_project_knowledge_dropped_for_size_gets_the_same_line(monkeypatch
         ("연혁.md", "omitted"),
     ]
     step = _one(_context_steps(context), "context-knowledge")
-    assert step["label"] == "프로젝트 지식 2개 중 1개 잘림, 1개 빠짐"
-    assert step["detail"] == "규정.md 5자만 반영 · 연혁.md 분량을 넘겨 제외"
+    assert step["label"] == "프로젝트 지식 2개 중 1개 일부 반영, 1개 제외"
+    assert step["detail"] == "규정.md · 5자만 반영 · 연혁.md · 분량 초과로 제외"
 
 
 async def test_large_project_shelf_selects_relevant_passages_instead_of_oldest_file(monkeypatch):

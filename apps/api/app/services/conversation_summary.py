@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import httpx
 
 from app.core.config import settings
-from app.services import settings_store, usage_fields
+from app.services import saturation, settings_store, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -247,7 +247,7 @@ async def summarize(
             redact_logging = redact_logging or bool(hits)
         try:
             base, _ = await settings_store.litellm_config()
-            async with httpx.AsyncClient(
+            async with saturation.client(
                 base_url=base.rstrip("/"),
                 headers={
                     "Authorization": f"Bearer {api_key}",

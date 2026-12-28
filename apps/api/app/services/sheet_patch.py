@@ -1,9 +1,8 @@
-"""change cells of an `.xlsx` by editing the sheet XML in place.
+"""Change cells of an `.xlsx` by editing the sheet XML in place.
 
-Every other part of the package (charts, pictures, shapes, pivots, sparklines, conditional
-formats, comments, tables, theme) is copied byte for byte, so a hand edit in the browser grid
-cannot lose what the grid does not draw. A formula cell keeps the value the grid computed as its
-cached value, and the workbook is marked to recalculate when Excel opens it.
+Every other package part (charts, pictures, pivots, comments, theme …) is copied byte for byte, so
+the grid cannot lose what it does not draw. Formula cells keep the grid's value as cache; the
+workbook recalculates when Excel opens it.
 """
 
 from __future__ import annotations
@@ -20,6 +19,7 @@ from lxml import etree
 from openpyxl.utils import get_column_letter
 
 from app.services import sheet_guard
+from app.services.files import printable
 from app.services.sheet_guard import PatchError
 
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -256,6 +256,9 @@ def _set_value(cell: etree._Element, op: dict[str, Any]) -> None:
     if style is not None:
         cell.set("s", style)
     value, formula = op.get("v"), op.get("f")
+    # a pasted vertical tab or control character has no place in XML
+    value = printable(value) if isinstance(value, str) else value
+    formula = printable(formula) if isinstance(formula, str) else formula
     if formula:
         etree.SubElement(cell, _q("f")).text = formula.lstrip("=")
     if value is None:
@@ -335,6 +338,35 @@ def _reachable(files: dict[str, bytes]) -> set[str]:
     return seen
 
 
+def _addressed(root: etree._Element) -> etree._Element:
+    """Every row and cell with its `r`: optional in the format, and left out by some writers."""
+    data = root.find(_q("sheetData"))
+    number = 0
+    for row in data if data is not None else ():
+        number = int(row.get("r")) if row.get("r") else number + 1
+        row.set("r", str(number))
+        column = -1
+        for cell in row:
+            column = column_of(cell.get("r")) if cell.get("r") else column + 1
+            cell.set("r", _ref(number - 1, column))
+    return root
+
+
+def _chart_ref(text: str, sheet: str, axis: str, at: int, count: int, delete: bool) -> str:
+    """A chart's `Sheet1!$B$2:$B$4` after lines of `sheet` moved."""
+    pattern = re.compile(
+        r"(?<![\w.!'])((?:'" + re.escape(sheet.replace("'", "''")) + "'|" + re.escape(sheet)
+        + r")!)(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)")
+
+    def moved(m: re.Match[str]) -> str:
+        mapped = _map_ref(m.group(2), axis, at, count, delete)
+        if mapped is None:
+            return "#REF!"
+        return m.group(1) + re.sub(r"([A-Z]+)(\d+)", r"$\1$\2", mapped)
+
+    return pattern.sub(moved, text)
+
+
 class _Package:
     """The workbook as parts: the ones this edit reads are parsed once, written back at the end."""
 
@@ -354,7 +386,7 @@ class _Package:
         if path is None:
             raise PatchError(f"no_sheet:{sheet}")
         if path not in self.trees:
-            self.trees[path] = sheet_guard.parse(self.files[path])
+            self.trees[path] = _addressed(sheet_guard.parse(self.files[path]))
         return self.trees[path]
 
     def all_roots(self) -> list[etree._Element]:
@@ -410,6 +442,55 @@ class _Package:
             if _each_formula(tree, rewrite):
                 self.files[path] = _dump(tree)
         self.package_dirty = True
+
+    def lines_moved(self, name: str, axis: str, at: int, count: int, delete: bool) -> None:
+        """Tables, the sheet's filter and charts follow rows or columns of `name` that moved.
+        A change to a table's own columns, or one that takes its header or its last
+        data row, is refused."""
+        path = self.parts[name]
+        rels = _rels_of(path)
+        for rel in sheet_guard.parse(self.files[rels]) if rels in self.files else ():
+            if not rel.get("Type", "").endswith("/table"):
+                continue
+            target = rel.get("Target", "")
+            part = target.lstrip("/") if target.startswith("/") else posixpath.normpath(
+                posixpath.join(posixpath.dirname(path), target))
+            if part not in self.files:
+                continue
+            table = sheet_guard.parse(self.files[part])
+            head = re.fullmatch(r"([A-Z]+)(\d+):([A-Z]+)(\d+)", table.get("ref", ""))
+            if head is None:
+                continue
+            first, last = (int(head.group(2)) - 1, int(head.group(4)) - 1) if axis == "row" \
+                else (column_of(head.group(1)), column_of(head.group(3)))
+            inside = at <= last and at + count > first if delete else first < at <= last
+            if inside and (axis == "col" or (delete and at <= first)):
+                raise PatchError("table_shape")
+            totals = int(table.get("totalsRowCount") or 0)
+            if axis == "row" and inside and delete:
+                if at + count > last and totals:
+                    # the totals row went with them
+                    table.set("totalsRowCount", "0")
+                    totals = 0
+                kept = map_span(first, last, at, count, True)
+                if kept is None or kept[1] - kept[0] < 1 + totals:
+                    raise PatchError("table_shape")
+            for node in table.iter():
+                if isinstance(node.tag, str) and node.get("ref"):
+                    node.set("ref", _map_ref(node.get("ref"), axis, at, count, delete)
+                             or node.get("ref"))
+            self.files[part] = _dump(table)
+        own = self.root(name).find(_q("autoFilter"))
+        if own is not None and own.get("ref"):
+            if mapped := _map_ref(own.get("ref"), axis, at, count, delete):
+                own.set("ref", mapped)
+            else:
+                own.getparent().remove(own)
+        for chart in [p for p in self.files
+                      if p.startswith("xl/charts/chart") and p.endswith(".xml")]:
+            tree = sheet_guard.parse(self.files[chart])
+            if _each_formula(tree, lambda text: _chart_ref(text, name, axis, at, count, delete)):
+                self.files[chart] = _dump(tree)
 
     def delete_sheet(self, name: str) -> None:
         if name not in self.parts:
@@ -728,6 +809,7 @@ def apply(data: bytes, ops: list[dict[str, Any]]) -> bytes:
             at, count = int(op["at"]), int(op.get("count", 1))
             if at < 0 or count < 1:
                 raise PatchError("bad_range")
+            pkg.lines_moved(op.get("sheet"), axis, at, count, delete)
             _lines(root, axis, at, count, delete)
             rows.clear()
             continue

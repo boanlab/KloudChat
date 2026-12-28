@@ -183,5 +183,5 @@ async def test_the_written_deck_shows_the_computed_values_and_its_check_says_so(
     assert "평균 대기시간 = 4.75" in slides[1]["bullets"]
     assert "평균 대기시간 = 5" in slides[2]["bullets"]
     quality = next(e for e in events if e.get("id") == "quality")
-    assert "계산 값 2곳 바로잡음" in quality["label"]
+    assert "계산 값 2곳 수정" in quality["label"]
     assert "「2」 → 4.75" in quality["detail"]

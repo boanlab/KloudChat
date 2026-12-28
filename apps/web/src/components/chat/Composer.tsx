@@ -46,6 +46,7 @@ import { agentStartKind, distinctAgents, kindMeta } from '@/lib/kinds'
 import { Badge, Button, Dropdown, MenuItem, MenuLabel, MenuSeparator, Modal, Select } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import { modelDrawsFigure } from '@/lib/figureRoute'
+import { sessionView } from '@/lib/localOnly'
 import { ChatSendRecoveryError, FIGURE_STYLES, composerKey, effectiveModelId, startingRoutingMode, useStore } from '@/store/useStore'
 import { isSuperMode, STRICT_START_HINT, strictStartReason } from '@/lib/superAgent'
 import { offersReasoning, reasoningSteerable } from '@/lib/reasoning'
@@ -71,7 +72,6 @@ import { isImeKey } from '@/lib/ime'
 import { useBlankDocument } from '@/lib/useBlankDocument'
 import { useBlankSheet } from '@/lib/useBlankSheet'
 
-/** Shown when a send timed out at the gateway: the turn may be running on the server. */
 /** Whether the conversation's last turn is a failed one the thread itself shows (box and retry). */
 function threadHoldsFailedTurn(sessionId: string): boolean {
   const last = useStore.getState().sessions.find((c) => c.id === sessionId)?.messages.at(-1)
@@ -79,7 +79,7 @@ function threadHoldsFailedTurn(sessionId: string): boolean {
 }
 
 const GATEWAY_NOTICE =
-  '응답이 늦어 연결이 끊겼습니다. 답이 진행 중이면 이 대화에 이어서 표시됩니다.'
+  '응답이 지연되어 연결이 끊겼습니다. 답변이 계속 생성 중이면 완료 후 이 대화에 표시됩니다.'
 
 /** The prompt box grows to this height, then scrolls. */
 const COMPOSER_MAX_PX = 280
@@ -90,10 +90,10 @@ const chipRemove = '-my-1 -mr-1 grid size-6 shrink-0 place-items-center rounded-
 
 const placeholders: Record<SessionKind, string> = {
   chat: '무엇이든 물어보세요',
-  report: '보고서 주제와 넣고 싶은 절을 적으세요',
-  slides: '발표 주제와 시간을 적으세요',
+  report: '보고서 주제와 포함할 절을 입력하세요',
+  slides: '발표 주제와 시간을 입력하세요',
   image: '만들고 싶은 이미지를 설명하세요',
-  av: '만들고 싶은 동영상이나 오디오를 설명하세요',
+  av: '만들고 싶은 음성이나 음악을 설명하세요',
   sheet: '만들고 싶은 표와 계산을 설명하세요',
 }
 
@@ -113,7 +113,6 @@ const LABELS: { id: 'auto' | 'ko' | 'en' | 'none'; label: string }[] = [
   { id: 'en', label: '영어' },
   { id: 'none', label: '없음' },
 ]
-const VIDEO_DURATIONS = [4, 6, 8, 10]
 const AUDIO_DURATIONS = [15, 30, 60, 120]
 // Nothing serves sound effects.
 const AUDIO_KINDS = ['narration', 'music'] as const
@@ -253,7 +252,7 @@ function OutputOptions({
           onClick={() => onBlank(file)}
           disabled={opening !== null}
           aria-busy={opening === file}
-          title={t('입력 없이 빈 문서를 편집기에 엽니다')}
+          title={t('프롬프트 없이 편집기에서 빈 문서를 엽니다.')}
           className="flex h-8 items-center gap-1.5 rounded-control border border-line px-2.5 text-sm text-muted transition-colors hover:bg-elevated hover:text-fg disabled:opacity-60"
         >
           {opening === file ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}
@@ -291,7 +290,7 @@ function ImageOptions({ model }: { model: ModelInfo | undefined }) {
         format={(v) => t(styleLabel(v))}
       />
       <OptionGroup
-        label={t('글자')}
+        label={t('텍스트')}
         value={imageOptions.labels}
         options={LABELS.map((row) => row.id)}
         onChange={(v) => setImageOptions({ labels: v })}
@@ -301,106 +300,33 @@ function ImageOptions({ model }: { model: ModelInfo | undefined }) {
   )
 }
 
-/** Nearest (resolution, sound) shape this model prices, or null; resolution outranks sound. */
-function servedVideoShape(
-  rates: Record<string, number>,
-  resolution: '720p' | '1080p',
-  withAudio: boolean,
-): { resolution: '720p' | '1080p'; withAudio: boolean } | null {
-  const keys = Object.keys(rates)
-  if (keys.length === 0) return null
-  const wanted = `${resolution}:${withAudio ? 'sound' : 'silent'}`
-  const key =
-    keys.find((candidate) => candidate === wanted) ??
-    keys.find((candidate) => candidate.startsWith(`${resolution}:`)) ??
-    keys.find((candidate) => candidate.endsWith(withAudio ? ':sound' : ':silent')) ??
-    [...keys].sort((left, right) => rates[left] - rates[right])[0]
-  const [served, sound] = key.split(':')
-  return { resolution: served as '720p' | '1080p', withAudio: sound === 'sound' }
-}
-
-/** Video and audio option chips; `mode` decides which apply. */
+/** Audio option chips. */
 function AvOptions() {
   const t = useT()
   const { avOptions, setAvOptions, models, modelByKind } = useStore()
-  const audio = avOptions.mode === 'audio'
   const avModel = models.find((m) => m.id === modelByKind.av)
-  const hasVideoModel = models.some((m) => m.kinds.includes('av') && m.modality === 'video')
-  const shapedFor = useRef<string | null>(null)
-  // Model change snaps the chips to a priced shape; later picks stand.
-  useEffect(() => {
-    if (audio || !avModel) return
-    if (avModel.modality !== 'video') {
-      if (hasVideoModel) setAvOptions({ mode: 'video' })
-      return
-    }
-    if (shapedFor.current === avModel.id) return
-    shapedFor.current = avModel.id
-    const shape = servedVideoShape(
-      avModel.creditPerSecond ?? {},
-      avOptions.resolution,
-      avOptions.withAudio,
-    )
-    if (!shape) return
-    if (shape.resolution === avOptions.resolution && shape.withAudio === avOptions.withAudio) {
-      return
-    }
-    setAvOptions(shape)
-  }, [audio, avModel, hasVideoModel, avOptions.resolution, avOptions.withAudio, setAvOptions])
   return (
     <>
       <OptionGroup
-        label={t('종류')}
-        value={avOptions.mode}
-        options={['video', 'audio'] as const}
-        onChange={(v) => setAvOptions({ mode: v, durationSec: v === 'audio' ? 30 : 4 })}
-        format={(v) => (v === 'audio' ? t('오디오') : t('동영상'))}
+        label={t('유형')}
+        value={avOptions.audioKind}
+        options={AUDIO_KINDS}
+        onChange={(v) => setAvOptions({ audioKind: v })}
+        format={(v) => t(AUDIO_KIND_LABEL[v])}
       />
-      {audio ? (
-        <>
-          <OptionGroup
-            label={t('유형')}
-            value={avOptions.audioKind}
-            options={AUDIO_KINDS}
-            onChange={(v) => setAvOptions({ audioKind: v })}
-            format={(v) => t(AUDIO_KIND_LABEL[v])}
-          />
-          {avOptions.audioKind === 'narration' && (
-            <OptionGroup
-              label={t('목소리')}
-              value={voiceFor(avModel, avOptions.voice)}
-              options={voicesOf(avModel)}
-              onChange={(v) => setAvOptions({ voice: v })}
-              describe={(v) => (VOICE_TONE[v] ? t(VOICE_TONE[v]) : undefined)}
-            />
-          )}
-        </>
-      ) : (
-        <>
-          <OptionGroup
-            label={t('비율')}
-            value={avOptions.aspect}
-            options={['16:9', '9:16', '1:1']}
-            onChange={(v) => setAvOptions({ aspect: v })}
-          />
-          <OptionGroup
-            label={t('해상도')}
-            value={avOptions.resolution}
-            options={['720p', '1080p'] as const}
-            onChange={(v) => setAvOptions({ resolution: v })}
-          />
-          <OptionGroup
-            label={t('소리')}
-            value={avOptions.withAudio ? t('있음') : t('없음')}
-            options={[t('없음'), t('있음')]}
-            onChange={(v) => setAvOptions({ withAudio: v === t('있음') })}
-          />
-        </>
+      {avOptions.audioKind === 'narration' && (
+        <OptionGroup
+          label={t('목소리')}
+          value={voiceFor(avModel, avOptions.voice)}
+          options={voicesOf(avModel)}
+          onChange={(v) => setAvOptions({ voice: v })}
+          describe={(v) => (VOICE_TONE[v] ? t(VOICE_TONE[v]) : undefined)}
+        />
       )}
       <OptionGroup
         label={t('길이')}
         value={avOptions.durationSec}
-        options={audio ? AUDIO_DURATIONS : VIDEO_DURATIONS}
+        options={AUDIO_DURATIONS}
         onChange={(v) => setAvOptions({ durationSec: v })}
         format={(v) => t.n('{n}초', v)}
       />
@@ -458,6 +384,8 @@ type ComposerSnapshot = {
   attachments: FileRow[]
   activatedSkillIds: string[]
   webSearchMode: WebSearchMode
+  pasted: string[]
+  formRoles: Record<string, FormRole>
 }
 let carriedComposer: ComposerSnapshot | null = null
 // Editing a past question must not replace the ordinary draft of its conversation.
@@ -492,7 +420,6 @@ useStore.subscribe((state, previous) => {
   draftStore.clear()
 })
 
-const FILL_EVENT = 'kloudchat:fill-composer'
 /** A paste longer than this folds into a chip. */
 const PASTE_FOLD = 2000
 /** What one message may hold (the API's own limit), and where the counter appears. */
@@ -527,17 +454,9 @@ function failLate(sessionId: string, name: string) {
   window.dispatchEvent(new CustomEvent(LATE_UPLOADS_EVENT))
 }
 
-/** Puts `text` in the composer in place of what is there, without sending it. */
-export function fillComposer(text: string) {
-  window.dispatchEvent(new CustomEvent(FILL_EVENT, { detail: text }))
-}
-
 export function hasUnsentDraft(sessionId: string) {
   return !!draftStore.get(sessionId)?.trim()
 }
-
-/** A video at or above this estimate asks once before it is made. */
-const VIDEO_CONFIRM_CREDITS = 100_000
 
 export function Composer({
   sessionId,
@@ -636,20 +555,6 @@ export function Composer({
     // Empty box: caret to the end. Set in the layout effect; the controlled commit collapses an earlier selection.
     pendingSelection.current = [kept ? next.length - draft.length : next.length, next.length]
   }, [draft, setDraft])
-  useEffect(() => {
-    const fill = (event: Event) => {
-      const text = (event as CustomEvent<string>).detail
-      if (typeof text !== 'string' || editing) return
-      activeRestoreToken.current = null
-      liveValue.current = text
-      draftStore.set(draftKey, text)
-      setValue(text)
-      ref.current?.focus()
-      pendingSelection.current = [text.length, text.length]
-    }
-    window.addEventListener(FILL_EVENT, fill)
-    return () => window.removeEventListener(FILL_EVENT, fill)
-  }, [draftKey, editing])
   useLayoutEffect(() => {
     const range = pendingSelection.current
     if (!range) return
@@ -767,7 +672,10 @@ export function Composer({
     requestAnimationFrame(() => ref.current?.focus())
   }, [composerRestore, sessionId, setComposerRestore])
 
-  const [ownUploading, setUploading] = useState(false)
+  // Counted: a second pick may finish while the first is still going up.
+  const [uploads, setUploads] = useState(0)
+  const ownUploading = uploads > 0
+  const setUploading = (on: boolean) => setUploads((n) => Math.max(0, n + (on ? 1 : -1)))
   /** The file going up now, bytes the server holds of it (audio/video goes in pieces). */
   const [uploadProgress, setUploadProgress] = useState<{ name: string; sent: number; total: number } | null>(null)
   /** What reading a long video picked now will take, shown while it goes up. */
@@ -797,6 +705,13 @@ export function Composer({
   const [recording, setRecording] = useState(false)
   const [transcribing, setTranscribing] = useState(false)
   const recorder = useRef<WavRecorder | null>(null)
+  /** A microphone being opened; no longer wanted once the page or the key is let go. */
+  const micOpening = useRef<{ wanted: boolean } | null>(null)
+  const dropMic = () => {
+    if (micOpening.current) micOpening.current.wanted = false
+    recorder.current?.cancel()
+    recorder.current = null
+  }
   const canRecord =
     dictationEnabled && typeof AudioContext !== 'undefined' && Boolean(navigator.mediaDevices)
   const stopRecording = async (): Promise<string> => {
@@ -825,8 +740,8 @@ export function Composer({
       // 422: the recording was quiet (nothing said), not a failure of the speech server
       setChatError(
         err instanceof ApiError && err.status === 422
-          ? t('들린 말이 없습니다. 마이크 가까이에서 다시 말해 보세요.')
-          : errorMessage(err, t('받아쓰지 못했습니다. 잠시 뒤 다시 시도하세요.')),
+          ? t('음성이 인식되지 않았습니다. 마이크 가까이에서 다시 말하세요.')
+          : errorMessage(err, t('음성을 텍스트로 변환하지 못했습니다. 잠시 뒤 다시 시도하세요.')),
       )
       return ''
     } finally {
@@ -837,32 +752,42 @@ export function Composer({
   stopRecordingRef.current = stopRecording
   const startRecording = async () => {
     // The voice conversation has the microphone; two at once would fight over it.
-    if (voiceModeOn() || recorder.current) return
+    if (voiceModeOn() || recorder.current || micOpening.current) return
     setChatError(null)
+    const opening = { wanted: true }
+    micOpening.current = opening
     try {
-      recorder.current = await startWavRecording({
+      const opened = await startWavRecording({
         maxMs: DICTATION_MAX_MS,
         // Out of time: what was said so far is written out, as if the button were pressed.
         onLimit: () => void stopRecordingRef.current(),
       })
+      if (!opening.wanted) {
+        // the page was left, or the key let go, while the permission was asked
+        opened.cancel()
+        return
+      }
+      recorder.current = opened
       setRecording(true)
     } catch (err) {
+      if (!opening.wanted) return
       const why = micFailure(err)
       setChatError(
         why === 'missing'
-          ? t('마이크를 찾지 못했습니다. 마이크 연결을 확인해 주세요.')
+          ? t('마이크를 찾지 못했습니다. 마이크가 연결되어 있는지 확인하세요.')
           : why === 'failed'
-            ? t('마이크를 열지 못했습니다. 잠시 뒤 다시 시도하세요.')
-            : t('마이크를 쓸 수 없습니다. 브라우저의 마이크 권한을 확인해 주세요.'),
+            ? t('마이크를 켜지 못했습니다. 잠시 뒤 다시 시도하세요.')
+            : t('마이크를 사용할 수 없습니다. 브라우저의 마이크 권한을 확인하세요.'),
       )
+    } finally {
+      if (micOpening.current === opening) micOpening.current = null
     }
   }
   // Leaving the page mid-recording lets the microphone go.
   useEffect(
-    () => () => {
-      recorder.current?.cancel()
-      recorder.current = null
-    },
+    () => dropMic,
+    // refs only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
   // Push to talk (환경설정): hold space in an empty box, release to fill the box, never send.
@@ -881,7 +806,7 @@ export function Composer({
     if (e.key !== ' ' || !pushToTalk.current) return false
     e.preventDefault()
     pushToTalk.current = false
-    // Fills the box; never sends.
+    if (!recorder.current && micOpening.current) micOpening.current.wanted = false
     void stopRecording()
     return true
   }
@@ -943,13 +868,15 @@ export function Composer({
   liveActivatedSkillIds.current = activatedSkillIds
   const liveWebSearchMode = useRef(webSearchMode)
   liveWebSearchMode.current = webSearchMode
-  // Built from live refs: `onSession` callbacks fire after the arming render.
+  // Live refs: `onSession` callbacks fire after the arming render.
   const heldComposer = (id: string) => ({
     sessionId: id,
     value: liveValue.current,
     attachments: liveAttachments.current,
     activatedSkillIds: liveActivatedSkillIds.current,
     webSearchMode: liveWebSearchMode.current,
+    pasted: livePasted.current,
+    formRoles: liveFormRoles.current,
   })
   const restoreComposer = (held: ComposerSnapshot) => {
     liveValue.current = held.value
@@ -959,6 +886,9 @@ export function Composer({
     setAttachments(held.attachments)
     setActivatedSkillIds(held.activatedSkillIds)
     setWebSearchMode(held.webSearchMode)
+    livePasted.current = held.pasted
+    setPasted(held.pasted)
+    setFormRoles(held.formRoles)
     draftStore.set(held.sessionId, held.value)
   }
   // Per-turn state resets when the surface or session changes; the typed sentence stays.
@@ -1003,9 +933,14 @@ export function Composer({
         liveActivatedSkillIds.current = held.activatedSkillIds
         setActivatedSkillIds(held.activatedSkillIds)
       }
+      livePasted.current = held.pasted
+      setPasted(held.pasted)
+      setFormRoles(held.formRoles)
       setWebSearchMode(held.webSearchMode)
       return
     }
+    livePasted.current = []
+    setPasted([])
     // Standing skills return with the conversation; read once, later changes hydrated below.
     const standing = sessionId
       ? useStore.getState().sessions.find((c) => c.id === sessionId)?.skillIds ?? []
@@ -1061,7 +996,6 @@ export function Composer({
     models,
     modelByKind,
     imageOptions,
-    jobs,
     uploadFile,
     newSession,
     setSessionSkills,
@@ -1077,8 +1011,6 @@ export function Composer({
     installSkill,
     generateImages,
     generateAudio,
-    generateVideo,
-    avOptions,
     mediaError,
     clearMediaError,
     user,
@@ -1089,7 +1021,7 @@ export function Composer({
 
   const project = projects.find((p) => p.id === projectId)
   const effectiveSessionId = sessionId ?? reusableSessionId
-  // 「이미지 고치기」 put a picture here: the next send changes it (`editImage`)
+  // 「이미지 수정」 put a picture here: the next send changes it (`editImage`)
   const editSource = imageEdit && sessionId && imageEdit.sessionId === sessionId && !editing ? imageEdit : null
   useEffect(() => {
     if (editSource) ref.current?.focus()
@@ -1160,9 +1092,9 @@ export function Composer({
   useEffect(() => {
     if (agentSearch && !started) setWebSearchMode(agentSearch)
   }, [sessionId, sessionAgent?.id, agentSearch, started])
-  const model = models.find(
+  const model = sessionView(models.find(
     (candidate) => candidate.id === effectiveModelId(session, kind, agents, modelByKind),
-  )
+  ), session)
   // A strict-local model gets no network tool: it asks before any query leaves (or sends queries
   // alone), unless the admin turned that off; the control follows the turn, not the preference.
   const strictLocalWebSearch = useStore((s) => s.strictLocalWebSearch)
@@ -1199,7 +1131,7 @@ export function Composer({
     if (skill.requiredTools.length === 0) return null
     if (kind !== 'chat') {
       // Its calculation or check runs on the server around the writing (`runsOnServer`).
-      return runsOnServer(skill) ? null : t('이 화면에서는 도구가 필요한 스킬을 실행할 수 없습니다.')
+      return runsOnServer(skill) ? null : t('이 화면에서는 도구가 필요한 스킬을 사용할 수 없습니다.')
     }
     if (!model?.supportsTools) {
       return t('선택한 모델이 도구 호출을 지원하지 않습니다.')
@@ -1207,7 +1139,7 @@ export function Composer({
     if (agentToolAllowlist !== undefined && agentToolAllowlist !== null) {
       const denied = skill.requiredTools.filter((name) => !agentToolAllowlist.includes(name))
       if (denied.length > 0) {
-        return t('에이전트가 필수 도구를 허용하지 않습니다: {tools}').replace(
+        return t('에이전트에서 허용하지 않는 필수 도구가 있습니다: {tools}').replace(
           '{tools}',
           denied.join(', '),
         )
@@ -1215,8 +1147,8 @@ export function Composer({
     }
     if (skill.requiredTools.includes('web_search') && !effectiveWebSearch) {
       return searchBlocked || searchAsks
-        ? t('strict-local 모델은 웹 검색 도구를 쓸 수 없습니다.')
-        : t('먼저 웹 검색을 켜야 합니다.')
+        ? t('내부 전용 모델에서는 웹 검색을 사용할 수 없습니다.')
+        : t('먼저 웹 검색을 켜세요.')
     }
     const unavailable = skill.requiredTools.filter((name) => {
       if (name === 'search_knowledge') return !sessionAgent?.hasKnowledge
@@ -1232,7 +1164,7 @@ export function Composer({
   // A tool skill a document turn may still pick: the server runs its part.
   const serverNote = (skill: Skill): string | null =>
     kind !== 'chat' && skill.requiredTools.length > 0 && runsOnServer(skill)
-      ? t('서버가 쓰기 전후에 계산·검사합니다')
+      ? t('작성 전후에 자동으로 계산·검사합니다')
       : null
   const activeSkills = activatedSkillIds
     .map((id) => usableSkills.find((skill) => skill.id === id))
@@ -1268,25 +1200,14 @@ export function Composer({
     (c) => c.installed && (c.kinds.length === 0 || c.kinds.includes(kind)),
   )
   const activeConnectors = usableConnectors.filter((c) => c.enabled && c.status === 'connected')
-  // Per picture, per second by (resolution, sound), or per call — never `creditCost` (per 1k tokens).
-  const videoRate =
-    model?.creditPerSecond?.[`${avOptions.resolution}:${avOptions.withAudio ? 'sound' : 'silent'}`]
-  // The submit endpoint refuses shapes the model does not price (Sora has no silent price).
-  const unsupportedVideo =
-    kind === 'av' && avOptions.mode === 'video' && videoRate === undefined
+  // Per picture or per call — never `creditCost` (per 1k tokens).
   const estimate = isMedia
     ? kind === 'image'
       ? (model?.creditPerImage ?? 0)
-      : avOptions.mode === 'video'
-        ? (videoRate ?? 0) * avOptions.durationSec
-        : (model?.creditPerCall ?? model?.creditCost ?? 0)
+      : (model?.creditPerCall ?? model?.creditCost ?? 0)
     : 0
   // A narration model priced by tokens has no figure to show before it has run.
-  const tokenPricedAudio =
-    kind === 'av' && avOptions.mode !== 'video' && !model?.creditPerCall && (model?.creditCost ?? 0) > 0
-  const jobRunning = jobs.some(
-    (j) => j.sessionId === sessionId && (j.status === 'running' || j.status === 'queued'),
-  )
+  const tokenPricedAudio = kind === 'av' && !model?.creditPerCall && (model?.creditCost ?? 0) > 0
   // This session's own turn only.
   const streaming = !!sessionId && !!running[sessionId]
   // Gateway notice stands until the turn shows: running, or an answer growing.
@@ -1297,7 +1218,7 @@ export function Composer({
   useEffect(() => {
     if (chatError === t(GATEWAY_NOTICE) && (streaming || lastAnswerLength > 0)) setChatError(null)
   }, [chatError, streaming, lastAnswerLength, t])
-  const busy = isMedia ? jobRunning : streaming
+  const busy = streaming
   // Before the model list has answered, a send would go out on a guessed model; it waits.
   const modelsSettled = useStore((s) => s.modelsSettled)
   const modelCount = useStore((s) => s.models.length)
@@ -1310,10 +1231,9 @@ export function Composer({
   /** A new conversation's first turn: the text stays in the box until the server takes it. */
   const [startPending, setStartPending] = useState(false)
   const holdingStart = useRef(false)
+  const heldSpoken = useRef(false)
   /** A send is on its way and its turn has not shown yet: a second Enter waits for it. */
   const submitting = useRef(false)
-  // A costly video asks once: the estimate the user was shown, then the next send goes.
-  const [costAsk, setCostAsk] = useState<number | null>(null)
   const [secondSend, setSecondSend] = useState(false)
   useEffect(() => {
     if (busy) submitting.current = false
@@ -1322,12 +1242,14 @@ export function Composer({
   const releaseStart = () => {
     if (!holdingStart.current) return
     holdingStart.current = false
-    liveValue.current = ''
     liveAttachments.current = []
-    livePasted.current = []
-    draftStore.set(draftKeyFor(null, kind), '')
-    setValue('')
     setAttachments([])
+    // spoken: only what was said went out, the typed text goes along to the conversation
+    draftStore.set(draftKeyFor(null, kind), '')
+    if (heldSpoken.current) return
+    liveValue.current = ''
+    livePasted.current = []
+    setValue('')
     setPasted([])
   }
 
@@ -1355,6 +1277,9 @@ export function Composer({
     setChatError(null)
     liveValue.current = target.content
     setValue(target.content)
+    // chips of the ordinary draft: `editBackups` holds them for the way back
+    livePasted.current = []
+    setPasted([])
     const files: FileRow[] = (target.attachments ?? []).filter((file) => !!file.id).map((file) => ({
       id: file.id!, name: file.name, size: typeof file.size === 'number' ? file.size : 0,
       mime: file.type || 'application/octet-stream', tokens: 0, projectId: projectId ?? null,
@@ -1428,8 +1353,10 @@ export function Composer({
           if (!ownsView()) return
           acceptedHere = true
           attemptedSessionId = id
+          // taken: the answer streams behind no dialog
+          setPendingPrivacy(null)
           releaseStart()
-          carriedComposer = heldComposer(id)
+          if (id !== sessionId) carriedComposer = heldComposer(id)
           const branched = editContext.current?.forkId === id
           if (branched) {
             editContext.current = null
@@ -1448,8 +1375,8 @@ export function Composer({
       if (!ownsView()) return
       if (error instanceof ChatSendRecoveryError) {
         setNotice(error.recovery === 'stored'
-          ? t('새 대화에 전송 기록이 있습니다. 저장된 답변을 확인한 뒤 다시 시도하세요.')
-          : t('전송 상태를 확인하지 못했습니다. 새 대화를 새로고침해 확인한 뒤 다시 시도하세요.'))
+          ? t('새 대화에서 이미 전송된 메시지입니다. 저장된 답변을 확인한 뒤 다시 시도하세요.')
+          : t('전송 여부를 확인하지 못했습니다. 새 대화를 새로고침해 확인한 뒤 다시 시도하세요.'))
         return
       }
       if (error instanceof PrivacyDecisionError) {
@@ -1486,11 +1413,7 @@ export function Composer({
       // and 「다시 시도」: restoring the text and a second error here would show both twice.
       if (!refusedBeforeWrite(error) && attemptedSessionId && threadHoldsFailedTurn(attemptedSessionId)) throw error
       // Branch on the code: `errorMessage` swallows machine strings.
-      const notice =
-        errorCode(error) === 'auto_quality_model_required'
-          ? t('Auto에 사용할 품질 모델을 다시 선택하세요. 초안과 첨부 파일은 그대로 보관했습니다.')
-          : withRetryWait(refusalSentence(errorCode(error), t) ??
-            errorMessage(error, t('요청을 전송하지 못했습니다. 잠시 후 다시 시도하세요.')), error, t)
+      const notice = refusedSentence(error)
       // Via the store: the sending composer is unmounted by the time a refusal lands.
       setComposerRestore({
         sessionId: attemptedSessionId,
@@ -1501,6 +1424,14 @@ export function Composer({
       })
       throw error
     }
+  }
+
+  /** Why a send was refused, by its code. */
+  function refusedSentence(error: unknown): string {
+    return errorCode(error) === 'auto_quality_model_required'
+      ? t('Auto에 사용할 품질 모델을 다시 선택하세요. 초안과 첨부 파일은 그대로 남아 있습니다.')
+      : withRetryWait(refusalSentence(errorCode(error), t) ??
+        errorMessage(error, t('요청을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.')), error, t)
   }
 
   const dismissPrivacyDecision = () => {
@@ -1595,8 +1526,7 @@ export function Composer({
           },
         }).catch((err) => {
           // Said where the chips are: a file that never arrived must not look attached.
-          // Says why (too large, unsupported, offline) and whether trying again can help.
-          const label = `${file.name} — ${uploadFailure(err, t)}`
+              const label = `${file.name} — ${uploadFailure(err, t)}`
           if (movedOn()) failLate(uploadSession!, label)
           else setUploadFailed((current) => [...current, label])
           return null
@@ -1673,7 +1603,7 @@ export function Composer({
   const submit = (spoken?: string, editsChecked = false) => {
     const text = (spoken ?? [value.trim(), ...livePasted.current].filter(Boolean).join('\n\n')).trim()
     if (text.length > MESSAGE_LIMIT) {
-      setChatError(t('질문은 200,000자까지 보낼 수 있습니다. 긴 자료는 「파일·사진 첨부」로 올리세요.'))
+      setChatError(t('메시지는 200,000자까지 보낼 수 있습니다. 긴 자료는 「파일·사진 첨부」로 올리세요.'))
       return
     }
     if (text && !spoken && !editing && !busy && (uploading || awaitingModels || adding !== null)) {
@@ -1687,12 +1617,7 @@ export function Composer({
       window.setTimeout(() => setSecondSend(false), 3000)
       return
     }
-    if (startPending || !text || busy || composing.current || modelSelectionPending || unsupportedVideo || uploading || editSending.current || pendingPrivacy) return
-    if (kind === 'av' && avOptions.mode === 'video' && estimate >= VIDEO_CONFIRM_CREDITS && costAsk !== estimate) {
-      setCostAsk(estimate)
-      return
-    }
-    if (costAsk !== null) setCostAsk(null)
+    if (startPending || !text || busy || composing.current || modelSelectionPending || uploading || editSending.current || pendingPrivacy) return
     if (!editing && (kind === 'chat' || kind === 'report' || kind === 'slides' || kind === 'sheet') && !editsChecked && hasOfficeEditor(sessionId)) {
       // the agent edits the saved file (an office document's, a sheet's, or the web slides'): unsaved hand
       // edits (asked of the editor now, not as last polled) are saved or dropped first
@@ -1739,7 +1664,7 @@ export function Composer({
             if (!context.sourceAttachmentIds.includes(file.id)) return file
             const clonedId = context.attachmentIdMap?.[file.id]
             const cloned = context.files?.find((candidate) => candidate.id === clonedId)
-            if (!cloned) throw new Error(t('첨부 파일을 복제하지 못했습니다. 다시 시도하세요.'))
+            if (!cloned) throw new Error(t('첨부 파일을 복사하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
             return cloned
           })
           context.files = [...(context.files ?? []), ...files.filter((file) => !context.files?.some((existing) => existing.id === file.id))]
@@ -1763,7 +1688,7 @@ export function Composer({
           setValue(text)
           setAttachments(liveAttachments.current)
           setActivatedSkillIds(skillIds)
-          setChatError(errorMessage(error, t('수정한 메시지를 전송하지 못했습니다. 다시 시도하세요.')))
+          setChatError(errorMessage(error, t('수정한 메시지를 보내지 못했습니다. 잠시 뒤 다시 시도하세요.')))
         } finally {
           if (ownsAccount()) {
             editSending.current = false
@@ -1784,14 +1709,14 @@ export function Composer({
     setChatError(null)
     const restoreToken = ++restoreSequence.current
     activeRestoreToken.current = kind === 'chat' ? restoreToken : null
-    // In a conversation the box empties at once; a new one keeps the text read-only until the server takes the turn. Skills stay on.
+    // A new conversation keeps the text read-only until the server takes the turn; skills stay on.
     const startSettled = () => {
       holdingStart.current = false
       submitting.current = false
       setStartPending(false)
     }
     submitting.current = true
-    // No sign of the turn after 15 s: reload the conversation from the server.
+    // No sign of the turn: reload the conversation from the server.
     const resyncFrom = sessionId
     window.setTimeout(() => {
       if (!submitting.current) return
@@ -1799,14 +1724,18 @@ export function Composer({
       if (resyncFrom) void useStore.getState().openSession(resyncFrom)
     }, 15_000)
     if (sessionId) {
-      liveValue.current = ''
       liveAttachments.current = []
-      livePasted.current = []
-      setValue('')
       setAttachments([])
-      setPasted([])
+      if (!spoken) {
+        // a spoken turn sends only what was said: the text typed before it stays
+        liveValue.current = ''
+        livePasted.current = []
+        setValue('')
+        setPasted([])
+      }
     } else {
       holdingStart.current = true
+      heldSpoken.current = !!spoken
       setStartPending(true)
     }
     if (editSource && sessionId) {
@@ -1814,19 +1743,7 @@ export function Composer({
       void editImage(sessionId, text, editSource).finally(startSettled)
       return
     }
-    if (kind === 'av' && avOptions.mode === 'video') {
-      // Video is a job; the card tracks it.
-      void generateVideo(sessionId, text, {
-        projectId,
-        onSession: (id) => {
-          releaseStart()
-          navigate(`/s/${id}`, { replace: true })
-        },
-      }).finally(startSettled)
-      return
-    }
-    if (kind === 'av' && avOptions.mode === 'audio') {
-      // Audio returns inside its call; only video becomes a job.
+    if (kind === 'av') {
       void generateAudio(sessionId, text, {
         projectId,
         onSession: (id) => {
@@ -1875,7 +1792,7 @@ export function Composer({
     const surfaceModel = (target: SessionKind) => {
       const next = models.find((m) => m.id === modelByKind[target])
       if (next && model && next.id !== model.id) {
-        setNotice(t('문서는 문서 화면의 기본 모델 {model}로 씁니다.').replace('{model}', next.label))
+        setNotice(t('문서는 문서 화면의 기본 모델을 사용해 작성합니다: {model}').replace('{model}', next.label))
       }
     }
     // The skills on go along to the document, those that work there; the rest are named.
@@ -1884,7 +1801,7 @@ export function Composer({
       const fits = activeSkills.filter((s) => (s.kinds.length === 0 || s.kinds.includes(target)) && s.requiredTools.length === 0)
       const left = activeSkills.filter((s) => !fits.includes(s))
       if (left.length) {
-        setNotice(t('이 화면에서는 쓸 수 없어 빼고 넘깁니다: {skills}').replace('{skills}', left.map((s) => s.name).join(', ')))
+        setNotice(t('이 화면에서 사용할 수 없어 제외한 스킬: {skills}').replace('{skills}', left.map((s) => s.name).join(', ')))
       }
       return fits.map((s) => s.id)
     }
@@ -1901,7 +1818,7 @@ export function Composer({
           value: text,
           attachments: sentAttachments,
           activatedSkillIds: sentSkillIds,
-          error: errorMessage(error, t('문서로 넘기지 못했습니다. 다시 시도하세요.')),
+          error: errorMessage(error, t('문서 작성으로 넘어가지 못했습니다. 다시 시도하세요.')),
         })
       })
       return
@@ -1919,7 +1836,7 @@ export function Composer({
         onSession: (id) => {
           landedHandoffSessionId = id
           releaseStart()
-          carriedComposer = heldComposer(id)
+          if (id !== sessionId) carriedComposer = heldComposer(id)
           navigate(`/s/${id}`, { replace: !sessionId })
         },
       }).finally(startSettled).catch((error: unknown) => {
@@ -1929,7 +1846,7 @@ export function Composer({
           value: text,
           attachments: sentAttachments,
           activatedSkillIds: sentSkillIds,
-          error: freshnessRefusal ? refusalSentence(errorCode(error), t) ?? '' : '',
+          error: refusedBeforeWrite(error) ? refusedSentence(error) : '',
         })
       })
       return
@@ -1969,7 +1886,7 @@ export function Composer({
       onSession: (id) => {
         landedSessionId = id
         releaseStart()
-        carriedComposer = heldComposer(id)
+        if (id !== sessionId) carriedComposer = heldComposer(id)
         navigate(`/s/${id}`, { replace: true })
       },
     })
@@ -1981,10 +1898,7 @@ export function Composer({
           value: text,
           attachments: sentAttachments,
           activatedSkillIds: sentSkillIds,
-          error:
-            errorCode(error) === 'freshness_verification_unavailable'
-              ? refusalSentence(errorCode(error), t) ?? ''
-              : '',
+          error: refusedBeforeWrite(error) ? refusedSentence(error) : '',
         })
         // Session row rolled back with the refusal: hand the pick back unless a newer one exists.
         const surface = kind as 'report' | 'slides'
@@ -2004,8 +1918,6 @@ export function Composer({
     holdingStart.current = false
     setStartPending(false)
     setQueuedSend(false)
-    livePasted.current = []
-    setPasted([])
   }, [sessionId, kind])
 
   const toggleSkill = (id: string, selected: boolean, _picked?: Skill) => {
@@ -2046,18 +1958,17 @@ export function Composer({
   const voiceMode = useVoiceMode()
   // A voice conversation begun while dictating ends the dictation: the microphone is the conversation's.
   useEffect(() => {
-    if (!voiceMode || !recorder.current) return
-    recorder.current.cancel()
-    recorder.current = null
+    if (!voiceMode) return
+    dropMic()
     setRecording(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceMode])
-  const defaultAudio = useStore((s) => s.avModelByMode.audio)
+  const defaultAudio = useStore((s) => s.modelByKind.av)
   const voiceModel =
     models.find((m) => m.id === defaultAudio && m.speechEndpoint && m.strictLocal && m.dataBoundary === 'self_hosted') ??
     models.find((m) => m.speechEndpoint && m.strictLocal && m.dataBoundary === 'self_hosted' && m.kinds.includes('av'))
   const canVoice = canRecord && !!voiceModel && kind === 'chat'
   // Everything but dictation, model and send sits behind 「+」; active options show as chips.
-  // Offered before any skill is added, so a new account can find them from here.
   const showSkills = !isMedia
   // On a phone the microphone moves into 「+」 unless it is recording.
   const micInMenu = phone && canRecord && !recording && !transcribing
@@ -2082,9 +1993,9 @@ export function Composer({
     ? officialToAdd.filter((s) => s.name.toLowerCase().includes(skillQuery.trim().toLowerCase()))
     : officialToAdd
   const webSearchHelp: Record<WebSearchMode, string> = {
-    auto: t('최신 사실이나 날씨를 물으면 찾아봅니다'),
-    on: t('매번 웹에서 찾아봅니다'),
-    off: t('웹을 찾아보지 않습니다'),
+    auto: t('최신 정보나 날씨 등 필요한 질문에만 검색합니다.'),
+    on: t('요청할 때마다 웹을 검색합니다.'),
+    off: t('웹을 검색하지 않습니다.'),
   }
   const back = (title: string) => (
     <>
@@ -2143,7 +2054,7 @@ export function Composer({
                   setFileBoxOpen(true)
                 }}
               >
-                {t('파일함에서 고르기')}
+                {t('파일함에서 선택')}
               </ToolItem>
             )}
             {showSkills && (
@@ -2209,13 +2120,13 @@ export function Composer({
             {micInMenu && (
               <ToolItem
                 icon={<Mic size={15} />}
-                label={t('말로 쓰기')}
+                label={t('음성 입력')}
                 onClick={() => {
                   closePlus()
                   void startRecording()
                 }}
               >
-                {t('말로 쓰기')}
+                {t('음성 입력')}
               </ToolItem>
             )}
           </>
@@ -2240,7 +2151,7 @@ export function Composer({
             </div>
             {shownSkills.length === 0 && shownOfficial.length === 0 && (
               <p className="px-2.5 py-1.5 text-sm text-faint">
-                {usableSkills.length === 0 ? t('아직 추가한 스킬이 없습니다.') : t('맞는 스킬이 없습니다.')}
+                {usableSkills.length === 0 ? t('아직 추가한 스킬이 없습니다.') : t('일치하는 스킬이 없습니다.')}
               </p>
             )}
             {shownSkills.map((s) => {
@@ -2258,7 +2169,7 @@ export function Composer({
                     unavailable ??
                     serverNote(s) ??
                     (recommended.has(s.id)
-                      ? t('이 프로젝트 스킬')
+                      ? t('이 프로젝트의 스킬')
                       : t.n('약 {n} 토큰', s.estimatedTokens))
                   }
                   onClick={() => toggleSkill(s.id, selected)}
@@ -2269,7 +2180,7 @@ export function Composer({
             })}
             {shownOfficial.length > 0 && (
               <>
-                <p className="px-2.5 pt-1.5 pb-0.5 text-xs text-faint">{t('공식 스킬 · 고르면 내 스킬에 추가됩니다')}</p>
+                <p className="px-2.5 pt-1.5 pb-0.5 text-xs text-faint">{t('공식 스킬 · 선택하면 내 스킬에 추가됩니다')}</p>
                 {shownOfficial.map((s) => {
                   const unavailable = skillUnavailableReason(s)
                   const limitReached = activeSkills.length >= 3
@@ -2306,7 +2217,7 @@ export function Composer({
             {back(t('웹 검색'))}
             {searchBlocked && (
               <p className="px-2.5 pb-1.5 text-xs text-warn">
-                {t('이 모델은 외부에 연결하지 않아 웹 검색을 쓸 수 없습니다')}
+                {t('이 모델은 외부에 연결하지 않으므로 웹 검색을 사용할 수 없습니다.')}
               </p>
             )}
             <div role="group" aria-label={t('웹 검색')}>
@@ -2340,7 +2251,7 @@ export function Composer({
             {back(t('MCP 서버'))}
             {/* Account-wide, unlike the per-turn controls beside it. */}
             <p className="px-2.5 pb-1.5 text-xs text-faint">
-              {t('계정 전체 설정입니다. 여기서 끄면 모든 대화에서 꺼집니다.')}
+              {t('계정 전체에 적용되는 설정입니다. 여기서 끄면 모든 대화에서 꺼집니다.')}
             </p>
             {usableConnectors.map((c) => (
               <MenuItem
@@ -2437,12 +2348,12 @@ export function Composer({
         'grid size-9 shrink-0 place-items-center rounded-control transition-colors hover:bg-elevated hover:text-fg',
         recording ? 'text-danger' : 'text-muted',
       )}
-      aria-label={recording ? t('녹음 끝내기') : t('말로 쓰기')}
+      aria-label={recording ? t('녹음 끝내기') : t('음성 입력')}
       aria-pressed={recording}
       title={
         recording
-          ? t('누르면 녹음을 끝내고 받아씁니다')
-          : `${t('마이크로 말하면 글로 받아 적습니다. 보내기 전에 고칠 수 있습니다')} (${isMac() ? '⌘' : 'Ctrl'}+Shift+M)`
+          ? t('누르면 녹음을 끝내고 텍스트로 변환합니다.')
+          : `${t('말한 내용을 텍스트로 입력합니다. 보내기 전에 수정할 수 있습니다.')} (${isMac() ? '⌘' : 'Ctrl'}+Shift+M)`
       }
     >
       {transcribing ? (
@@ -2475,10 +2386,10 @@ export function Composer({
         recording ? 'bg-danger text-white' : 'bg-accent text-accent-fg',
         holding && 'ring-4 ring-danger/25',
       )}
-      aria-label={recording ? t('녹음 끝내기') : t('말로 쓰기')}
+      aria-label={recording ? t('녹음 끝내기') : t('음성 입력')}
       aria-pressed={recording}
       data-testid="phone-mic"
-      title={t('누르고 있는 동안 말하고, 손을 떼면 받아 적습니다. 짧게 누르면 다시 누를 때까지 듣습니다')}
+      title={t('누르고 있는 동안 말하고 손을 떼면 텍스트로 입력됩니다. 짧게 누르면 다시 누를 때까지 듣습니다.')}
     >
       {transcribing ? (
         <Loader2 size={16} className="animate-spin" />
@@ -2494,10 +2405,10 @@ export function Composer({
         'grid size-9 shrink-0 place-items-center rounded-control transition-colors hover:bg-elevated hover:text-fg',
         voiceMode ? 'text-accent' : 'text-muted',
       )}
-      aria-label={voiceMode ? t('음성 대화 끝내기') : t('음성 대화')}
+      aria-label={voiceMode ? t('음성 대화 종료') : t('음성 대화')}
       aria-pressed={voiceMode}
       data-testid="voice-chat-button"
-      title={t('말로 묻고 답을 소리로 듣습니다')}
+      title={t('음성으로 질문하고 답변을 들을 수 있습니다.')}
     >
       <AudioLines size={16} />
     </button>
@@ -2526,7 +2437,6 @@ export function Composer({
       kind={kind}
       sessionId={sessionId ?? reusableSessionId}
       projectId={projectId}
-      modality={kind === 'av' ? (avOptions.mode === 'video' ? 'video' : 'audio') : undefined}
       homePick={startPick}
       onEnableAuto={async (mode) => {
         setChatError(null)
@@ -2544,7 +2454,7 @@ export function Composer({
         } catch (error) {
           setChatError(
             refusalSentence(errorCode(error), t) ??
-              errorMessage(error, t('Super Agent로 바꾸지 못했습니다. 잠시 후 다시 시도하세요.')),
+              errorMessage(error, t('Super Agent로 전환하지 못했습니다. 잠시 뒤 다시 시도하세요.')),
           )
         }
       }}
@@ -2559,7 +2469,7 @@ export function Composer({
           navigate(`/s/${id}`, { replace: true })
         } catch (error) {
           if (error instanceof LeaveCancelled) return
-          setChatError(errorMessage(error, t('모델을 바꾸지 못했습니다. 잠시 후 다시 시도하세요.')))
+          setChatError(errorMessage(error, t('모델을 변경하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
         }
       }}
       describedBy={strictHint ? strictHintId : undefined}
@@ -2597,7 +2507,7 @@ export function Composer({
   const sendButton = (
     <button
       onClick={streaming && sessionId ? () => stopStreaming(sessionId) : () => submit()}
-      disabled={(!value.trim() && !pasted.length && !streaming) || typedLength > MESSAGE_LIMIT || modelSelectionPending || editPending || startPending || queuedSend || !!pendingPrivacy}
+      disabled={(streaming && isMedia) || (!value.trim() && !pasted.length && !streaming) || typedLength > MESSAGE_LIMIT || modelSelectionPending || editPending || startPending || queuedSend || !!pendingPrivacy}
       className={cn(
         'grid size-9 shrink-0 place-items-center rounded-full transition-colors',
         streaming
@@ -2606,24 +2516,24 @@ export function Composer({
       )}
       aria-label={streaming ? t('중지') : editing ? t('수정 후 다시 보내기') : t('전송')}
       title={
-        streaming
+        streaming && isMedia
+          ? t('이미지와 오디오는 만드는 중에 멈출 수 없습니다')
+          : streaming
           ? t('생성을 멈춥니다')
           : startPending
             ? t('보내는 중…')
           : modelSelectionPending
             ? t('모델 설정 저장 중…')
           : !value.trim() && !pasted.length
-            ? t('보낼 내용을 먼저 입력하세요')
+            ? t('메시지를 먼저 입력하세요')
           : typedLength > MESSAGE_LIMIT
-            ? t('질문은 200,000자까지 보낼 수 있습니다. 긴 자료는 「파일·사진 첨부」로 올리세요.')
-            : unsupportedVideo
-              ? t('이 모델은 이 조합을 만들지 않습니다')
+            ? t('메시지는 200,000자까지 보낼 수 있습니다. 긴 자료는 「파일·사진 첨부」로 올리세요.')
               : uploading
-                ? t('첨부를 올리는 중입니다. 다 올리면 보낼 수 있습니다')
+                ? t('첨부 파일을 올리는 중입니다. 완료되면 보낼 수 있습니다.')
                 : awaitingModels
-                  ? t('모델을 불러오는 중입니다. 불러오면 보낼 수 있습니다')
+                  ? t('모델을 불러오는 중입니다. 완료되면 보낼 수 있습니다.')
                   : readingAttachment
-                    ? t('첨부 글자를 읽는 중입니다({done}/{total}쪽). 지금 보내면 읽은 쪽까지만 씁니다')
+                    ? t('첨부 파일의 텍스트를 인식하는 중입니다({done}/{total}페이지). 지금 보내면 인식이 끝난 페이지만 사용합니다.')
                         .replace('{done}', String(readingAttachment.ocrDone ?? 0))
                         .replace('{total}', String(readingAttachment.ocrTotal ?? 0))
                     : t('Enter로도 보낼 수 있습니다')
@@ -2664,10 +2574,10 @@ export function Composer({
           <div className="flex items-center gap-2 border-b border-line px-3 py-2 text-sm" data-testid="image-edit-chip">
             <img src={fileUrl(editSource.src)} alt="" className="size-9 shrink-0 rounded-[4px] border border-line object-cover" />
             <span className="min-w-0 flex-1 truncate">
-              <span className="font-medium">{t('고칠 이미지')}</span>
+              <span className="font-medium">{t('수정할 이미지')}</span>
               <span className="text-faint"> · {editSource.name}</span>
             </span>
-            <Button size="icon" variant="ghost" title={t('고치기 취소')} aria-label={t('고치기 취소')}
+            <Button size="icon" variant="ghost" title={t('이미지 수정 취소')} aria-label={t('이미지 수정 취소')}
               onClick={() => setImageEdit(null)}>
               <X size={14} />
             </Button>
@@ -2687,23 +2597,23 @@ export function Composer({
               <Badge tone="warn" className="max-w-full whitespace-normal!">
                 <Gauge size={11} />
                 {session?.routingMode === 'auto_quality'
-                  ? t('Auto · 품질 우선 · 이번 요청은 기능 사용으로 현재 모델 유지')
-                  : t('Auto · 이번 요청은 기능 사용으로 품질 모델 유지')}
+                  ? t('Auto · 품질 우선 · 추가 기능을 사용하는 요청이므로 현재 모델 유지')
+                  : t('Auto · 추가 기능을 사용하는 요청이므로 품질 모델 유지')}
               </Badge>
             )}
             {webSearchChip &&
               (searchBlocked ? (
                 <Badge tone="warn">
                   <Globe size={11} />
-                  {t('웹 검색 안 함 · 이 모델은 외부에 연결하지 않습니다')}
+                  {t('웹 검색 사용 안 함 · 외부에 연결하지 않는 모델입니다')}
                 </Badge>
               ) : searchAsks ? (
                 // strict-local: the model may ask; only queries would leave, after the card
-                <Badge tone="accent" title={t('검색이 필요하면 밖으로 나갈 검색어를 보여 주고 묻습니다. 자료 내용은 보내지 않습니다.')}>
+                <Badge tone="accent" title={t('검색이 필요하면 외부로 전송할 검색어를 보여 주고 확인을 요청합니다. 자료 내용은 전송하지 않습니다.')}>
                   <Globe size={11} />
                   {strictLocalWebSearch === 'allow'
-                    ? t('웹 검색: 검색어만 보냄 (strict-local)')
-                    : t('웹 검색: 보내기 전에 묻기 (strict-local)')}
+                    ? t('웹 검색: 검색어만 전송')
+                    : t('웹 검색: 전송 전 확인')}
                 </Badge>
               ) : (
                 <Badge tone={webSearchMode === 'on' ? 'accent' : 'neutral'}>
@@ -2712,8 +2622,8 @@ export function Composer({
                   <button
                     type="button"
                     onClick={() => setWebSearchMode('auto')}
-                    aria-label={t('웹 검색 자동으로 되돌리기')}
-                    title={t('웹 검색 자동으로 되돌리기')}
+                    aria-label={t('웹 검색을 자동으로 변경')}
+                    title={t('웹 검색을 자동으로 변경')}
                     className={chipRemove}
                   >
                     <X size={12} />
@@ -2738,14 +2648,7 @@ export function Composer({
                 {skill.name}
                 <button
                   type="button"
-                  onClick={() => {
-                    activeRestoreToken.current = null
-                    const next = activeSkills
-                      .filter((candidate) => candidate.id !== skill.id)
-                      .map((candidate) => candidate.id)
-                    liveActivatedSkillIds.current = next
-                    setActivatedSkillIds(next)
-                  }}
+                  onClick={() => toggleSkill(skill.id, true)}
                   aria-label={t('{name} 제거').replace('{name}', skill.name)}
                   className={chipRemove}
                 >
@@ -2787,7 +2690,7 @@ export function Composer({
                   />
                 )}
                 {f.form?.advice && (
-                  <span className="text-warn" title={f.form.advice}>{t('양식으로 쓰려면 HWPX로')}</span>
+                  <span className="text-warn" title={f.form.advice}>{t('양식으로 사용하려면 HWPX로 저장')}</span>
                 )}
                 {reading && (
                   <span className={reading.tone === 'warn' ? 'text-warn' : 'text-faint'}>
@@ -2933,7 +2836,7 @@ export function Composer({
               disabled={blankSheet.opening}
               aria-busy={blankSheet.opening}
               data-testid="blank-sheet"
-              title={t('입력 없이 빈 시트를 편집기에 엽니다')}
+              title={t('프롬프트 없이 편집기에서 빈 시트를 엽니다.')}
               className="flex h-8 items-center gap-1.5 rounded-control border border-line px-2.5 text-sm text-muted transition-colors hover:bg-elevated hover:text-fg disabled:opacity-60"
             >
               {blankSheet.opening ? <Loader2 size={13} className="animate-spin" /> : <Table2 size={13} />}
@@ -2951,25 +2854,18 @@ export function Composer({
           <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2">
             {kind === 'image' ? <ImageOptions model={model} /> : <AvOptions />}
             <span
-              className={cn(
-                'ml-auto pr-1 text-xs',
-                unsupportedVideo || (costAsk === estimate && estimate > 0) ? 'text-warn' : 'text-faint',
-              )}
+              className="ml-auto pr-1 text-xs text-faint"
             >
-              {unsupportedVideo
-                ? t('이 모델은 이 조합을 만들지 않습니다')
-                : costAsk === estimate && estimate > 0
-                  ? t('예상 {n} 크레딧 · 한 번 더 보내면 만듭니다').replace('{n}', estimate.toLocaleString())
-                  : kind === 'image' && FIGURE_STYLES[imageOptions.style] && !modelDrawsFigure(model)
+              {kind === 'image' && FIGURE_STYLES[imageOptions.style] && !modelDrawsFigure(model)
                   // Shapes drawn by code from a text model's flowchart, not priced as a picture.
-                  ? t('도식은 글 모델이 씁니다 · 이미지 요금이 아닙니다')
+                  ? t('도식은 텍스트 모델이 생성합니다 · 이미지 요금 없음')
                   : kind === 'image' && FIGURE_STYLES[imageOptions.style]
-                    ? t.n('선택한 이미지 모델이 그립니다 · 예상 {n} 크레딧', estimate)
-                    : kind === 'av' && avOptions.mode === 'audio' && model && estimate === 0
+                    ? t.n('선택한 이미지 모델이 생성합니다 · 예상 {n} 크레딧', estimate)
+                    : kind === 'av' && model && estimate === 0
                         && !tokenPricedAudio
                       ? t('무료')
                     : tokenPricedAudio
-                      ? t('쓴 만큼 크레딧이 나갑니다')
+                      ? t('사용한 만큼 크레딧 차감')
                     : t.n('예상 {n} 크레딧', estimate)}
             </span>
           </div>
@@ -3016,24 +2912,24 @@ export function Composer({
             onPaste={onPaste}
             placeholder={
               recording && pushToTalk.current
-                ? t('듣고 있습니다. 스페이스를 떼면 받아 적습니다')
+                ? t('듣고 있습니다. 스페이스바에서 손을 떼면 텍스트로 입력됩니다.')
                 : recording && holding
-                  ? t('떼면 받아 적습니다')
+                  ? t('손을 떼면 텍스트로 입력됩니다.')
                 : recording && micInSendSlot
-                  ? t('다시 누르면 끝냅니다')
+                  ? t('다시 누르면 끝납니다.')
                 : transcribing
-                  ? t('받아쓰는 중…')
+                  ? t('음성 인식 중…')
                   : editSource
-                    ? t('어떻게 고칠지 적으세요. 예: 배경을 밤하늘로 바꿔 줘')
+                    ? t('수정할 내용을 입력하세요. 예: 배경을 밤하늘로 바꿔 줘')
                   : pending
                     ? pending.stage === 'clarify'
-                      ? t('답을 적거나, 위에서 고르세요')
-                      : t('고칠 곳을 적어 주세요. 그대로 좋으면 위 버튼을 누르세요')
+                      ? t('답변을 입력하거나 위에서 선택하세요')
+                      : t('수정할 내용을 입력하세요. 그대로 진행하려면 위 버튼을 누르세요')
                     : session?.artifactId && (kind === 'report' || kind === 'slides')
                       // The document is made: the next message changes it.
                       ? kind === 'slides'
-                        ? t('고칠 곳을 적으세요. 예: 3번 장을 표로 바꿔 줘')
-                        : t('고칠 곳을 적으세요. 예: 2절을 더 짧게 써 줘')
+                        ? t('수정할 내용을 입력하세요. 예: 3번 장을 표로 바꿔 주세요')
+                        : t('수정할 내용을 입력하세요. 예: 2절을 더 짧게 써 주세요')
                       : t(placeholders[kind])
             }
             aria-label={t('프롬프트 입력')}
@@ -3080,7 +2976,7 @@ export function Composer({
         )}
       </div>
       {/* The phone's line has no room for the model; it sits just under the box. */}
-      {/* Wraps rather than overflowing: right-aligned content wider than the row ran past the left gutter. */}
+      {/* Wraps: right-aligned content wider than the row would overflow the left gutter. */}
       {phone && modelPicker && (
         <div className="mt-1 flex min-w-0 flex-wrap items-center justify-end gap-1" data-testid="composer-phone-row">
           {contextGauge}
@@ -3122,7 +3018,7 @@ export function Composer({
       {secondSend && (
         <p role="status" className="mt-2 flex items-center gap-2 px-1 text-sm text-muted">
           <Loader2 size={13} className="shrink-0 animate-spin" />
-          {t('앞 질문을 보내는 중입니다.')}
+          {t('이전 메시지를 보내는 중입니다.')}
         </p>
       )}
       {queuedSend && (
@@ -3130,10 +3026,10 @@ export function Composer({
           <Loader2 size={13} className="shrink-0 animate-spin" />
           <span className="min-w-0 flex-1">
             {uploading
-              ? t('첨부를 다 올리면 바로 보냅니다')
+              ? t('첨부 파일을 모두 올리면 바로 보냅니다.')
               : adding !== null
-                ? t('스킬을 추가하면 바로 보냅니다')
-                : t('모델을 불러오면 바로 보냅니다')}
+                ? t('스킬 추가가 끝나면 바로 보냅니다.')
+                : t('모델을 모두 불러오면 바로 보냅니다.')}
           </span>
           <button type="button" onClick={() => setQueuedSend(false)} className="shrink-0 underline">
             {t('취소')}
@@ -3155,15 +3051,13 @@ export function Composer({
       {/* Keyboard hints mean nothing on a phone. */}
       <p className="mt-2 text-center text-xs text-faint phone:hidden">
         {busy && isMedia
-            ? t('생성 중입니다 — 완료되면 위 카드가 결과로 바뀝니다')
+            ? t('생성 중입니다. 완료되면 위 카드에 표시됩니다.')
             : kind === 'image'
-              ? t('Enter로 생성 · 만든 이미지는 파일함에 쌓입니다')
-              : kind === 'av' && avOptions.mode === 'audio'
-                ? t('Enter로 생성 · 음성과 음악은 파일함에 쌓입니다')
-                : kind === 'av'
-                  ? t('Enter로 생성 · 동영상은 몇 분 걸리고 진행은 카드에 표시됩니다')
+              ? t('Enter로 생성 · 만든 이미지는 파일함에 저장됩니다')
+              : kind === 'av'
+                ? t('Enter로 생성 · 음성과 음악은 파일함에 저장됩니다')
                   : kind === 'slides'
-                    ? t('Enter로 생성 · 구성을 잡은 뒤 한 장씩 채웁니다')
+                    ? t('Enter로 생성 · 구성을 정한 뒤 한 장씩 작성합니다')
                     : `${t('Enter 전송, Shift+Enter 줄바꿈')}, ${isMac() ? 'Cmd' : 'Ctrl'}+/ ${t('단축키 보기')}`}
       </p>
 
@@ -3171,14 +3065,14 @@ export function Composer({
         open={pendingPrivacy !== null}
         onClose={dismissPrivacyDecision}
         title={t('개인정보가 포함된 요청입니다')}
-        description={t('외부 모델로 보내기 전에 처리 방법을 선택하세요. 탐지된 실제 값은 표시하거나 기록하지 않습니다.')}
+        description={t('외부 모델로 보내기 전에 처리 방법을 선택하세요. 감지된 개인정보는 화면에 표시하거나 기록하지 않습니다.')}
         width="max-w-xl"
         footer={
           <Button
             disabled={privacyRetrying}
             onClick={dismissPrivacyDecision}
           >
-            {t('편집으로 돌아가기')}
+            {t('메시지 수정으로 돌아가기')}
           </Button>
         }
       >
@@ -3189,7 +3083,7 @@ export function Composer({
                 {chatError}
               </p>
             )}
-            <div className="flex flex-wrap gap-1.5" aria-label={t('탐지된 개인정보 범주')}>
+            <div className="flex flex-wrap gap-1.5" aria-label={t('감지된 개인정보 유형')}>
               {pendingPrivacy.decision.findings.map((finding) => (
                 <Badge key={`${finding.source}:${finding.category}`} tone="warn">
                   {t(SOURCE_LABEL[finding.source] ?? finding.source)} ·{' '}
@@ -3200,7 +3094,7 @@ export function Composer({
             {pendingPrivacy.decision.allowedActions.includes('route_strict_local') &&
               pendingPrivacy.decision.safeModels.length > 1 && (
                 <label className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="text-muted">{t('전환할 로컬 모델')}</span>
+                  <span className="text-muted">{t('전환할 내부 모델')}</span>
                   <Select
                     value={safePick ?? pendingPrivacy.decision.safeModels[0].id}
                     onChange={(e) => setSafeChoice({ token: pendingPrivacy.decision.decisionToken, id: e.target.value })}
@@ -3238,7 +3132,7 @@ export function Composer({
                       .finally(() => setPrivacyRetrying(false))
                   }}
                 >
-                  {t('안전한 로컬 모델로 전환')}
+                  {t('내부 모델로 전환')}
                 </Button>
               )}
               <Button
@@ -3259,7 +3153,7 @@ export function Composer({
                     .finally(() => setPrivacyRetrying(false))
                 }}
               >
-                {t('가린 뒤 기존 모델 사용')}
+                {t('개인정보를 가리고 기존 모델 사용')}
               </Button>
               {pendingPrivacy.decision.allowedActions.includes('send_raw_external') && (
                 <Button
@@ -3281,19 +3175,19 @@ export function Composer({
                       .finally(() => setPrivacyRetrying(false))
                   }}
                 >
-                  {t('원문을 외부 모델로 전송')}
+                  {t('원문 그대로 외부 모델로 전송')}
                 </Button>
               )}
             </div>
             {pendingPrivacy.webSearch &&
               pendingPrivacy.decision.allowedActions.includes('route_strict_local') && (
                 <p className="text-sm text-warn">
-                  {t('안전한 로컬 모델은 외부에 연결하지 않습니다. 그 버튼을 고르면 이 요청은 웹 검색 없이 실행됩니다.')}
+                  {t('내부 모델로 전환하면 이 요청에서는 웹 검색을 사용하지 않습니다.')}
                 </p>
               )}
             {pendingPrivacy.decision.safeModels.length === 0 && (
               <p className="text-sm text-warn">
-                {t('관리자가 설정한 strict-local 모델이 없어 마스킹하거나 내용을 편집해야 합니다.')}
+                {t('전환할 수 있는 내부 모델이 없습니다. 개인정보를 가리거나 내용을 수정하세요.')}
               </p>
             )}
           </>

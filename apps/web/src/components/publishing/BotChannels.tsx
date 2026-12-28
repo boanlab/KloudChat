@@ -119,7 +119,7 @@ export function ChannelsCard({
     <Card className="space-y-3 p-4" data-testid="publication-channels">
       <div>
         <p className="text-base font-medium">{t('채널')}</p>
-        <p className="text-sm text-muted">{t('다른 사이트·API·MCP에서도 이 챗봇을 씁니다. 켜면 관리자 승인 뒤 열립니다.')}</p>
+        <p className="text-sm text-muted">{t('다른 사이트·API·MCP에서도 이 챗봇을 사용할 수 있습니다. 채널을 켜면 관리자 승인 후 열립니다.')}</p>
       </div>
       <ul className="divide-y divide-line rounded-card border border-line">
         {channels.map((channel) => {
@@ -141,7 +141,7 @@ export function ChannelsCard({
               </div>
               <p className="text-sm text-muted">{t(CHANNEL_HINT[channel])}</p>
               {channel === 'embed' && on.embed && (
-                <Field label={t('넣을 사이트 주소')} hint={t('한 줄에 하나, https://로 시작합니다. https://*.example.ac.kr처럼 하위 주소 한 단계를 함께 쓸 수 있습니다. 최대 10개.')}>
+                <Field label={t('삽입할 사이트 주소')} hint={t('한 줄에 하나씩 https://로 시작하는 주소를 입력하세요. https://*.example.ac.kr 형식으로 하위 도메인 한 단계를 포함할 수 있습니다. 최대 10개까지 입력할 수 있습니다.')}>
                   <Textarea
                     rows={3}
                     value={origins}
@@ -153,7 +153,7 @@ export function ChannelsCard({
               )}
               {channel === 'embed' && state === 'open' && (
                 <div className="space-y-1">
-                  <p className="text-sm text-faint">{t('삽입 코드: 사이트의 </body> 바로 앞에 붙이세요.')}</p>
+                  <p className="text-sm text-faint">{t('삽입 코드: 사이트의 </body> 바로 앞에 붙여 넣으세요.')}</p>
                   <CodeBlock code={embedSnippet(pub.slug)} testId="embed-snippet" />
                 </div>
               )}
@@ -167,7 +167,7 @@ export function ChannelsCard({
         </p>
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {opening && <p className="min-w-0 flex-1 max-sm:basis-32 text-sm text-muted">{t('관리자가 승인할 때까지 지금 열린 채널만 씁니다.')}</p>}
+        {opening && <p className="min-w-0 flex-1 max-sm:basis-32 text-sm text-muted">{t('관리자가 승인할 때까지는 현재 열린 채널만 사용할 수 있습니다.')}</p>}
         <Button variant="primary" disabled={busy || !changed} onClick={() => void save()} data-testid="channels-save">
           {busy && <Loader2 size={14} className="animate-spin" />}
           {opening ? t('승인 요청') : t('채널 저장')}
@@ -191,12 +191,12 @@ export function AdminReadsCard({ pub }: { pub: Publication }) {
         {t('관리자 열람 기록')}
       </p>
       {rows === null ? null : rows.length === 0 ? (
-        <p className="text-sm text-faint">{t('관리자가 이 챗봇의 대화를 연 적이 없습니다.')}</p>
+        <p className="text-sm text-faint">{t('관리자가 이 챗봇의 대화를 열람한 기록이 없습니다.')}</p>
       ) : (
         <ul className="space-y-1">
           {rows.map((row, i) => (
             <li key={i} className="text-sm">
-              {t('관리자가 열람함: {date} · 사유: {reason}')
+              {t('관리자 열람: {date} · 사유: {reason}')
                 .replace('{date}', formatDateTime(row.at))
                 .replace('{reason}', row.reason)}
               {row.kind === 'list' && <span className="text-faint"> · {t('대화 목록')}</span>}
@@ -205,7 +205,7 @@ export function AdminReadsCard({ pub }: { pub: Publication }) {
           ))}
         </ul>
       )}
-      <p className="text-xs text-faint">{t('관리자는 남용 신고를 확인할 때만 사유를 남기고 대화를 엽니다. 대화의 개인정보는 가려서 보입니다.')}</p>
+      <p className="text-xs text-faint">{t('관리자는 남용 신고를 확인할 때만 사유를 남기고 대화를 열람합니다. 대화의 개인정보는 가려져 표시됩니다.')}</p>
     </Card>
   )
 }
@@ -239,7 +239,7 @@ export function ApiTab({ pub }: { pub: Publication }) {
       setKeys([{ ...key, key: undefined }, ...(keys ?? [])])
     } catch (err) {
       const code = err instanceof ApiError ? err.detail : ''
-      setError(code === 'too_many_keys' ? t('키는 10개까지 만들 수 있습니다. 쓰지 않는 키를 폐기하세요.') : errorMessage(err, t('키를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      setError(code === 'too_many_keys' ? t('키는 10개까지 만들 수 있습니다. 사용하지 않는 키를 폐기하세요.') : errorMessage(err, t('키를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     }
   }
 
@@ -278,7 +278,7 @@ export function ApiTab({ pub }: { pub: Publication }) {
     <div className="max-w-3xl space-y-4" data-testid="publication-api">
       {!apiOpen && !mcpOpen && (
         <p role="status" className="rounded-control border border-line bg-elevated px-3 py-2 text-base text-muted">
-          {t('API·MCP 채널이 아직 열리지 않았습니다. 위 「채널」에서 켜고 승인을 받으면 아래 키로 부릅니다.')}
+          {t('API·MCP 채널이 아직 열리지 않았습니다. 위 「채널」에서 켜고 승인을 받으면 아래 키로 호출할 수 있습니다.')}
         </p>
       )}
       <Card className="space-y-3 p-4">
@@ -286,10 +286,10 @@ export function ApiTab({ pub }: { pub: Publication }) {
           <KeyRound size={14} aria-hidden className="text-muted" />
           {t('키')}
         </p>
-        <p className="text-sm text-muted">{t('이 챗봇만 부르는 키입니다. 쓴 만큼 내 크레딧이 줄어듭니다.')}</p>
+        <p className="text-sm text-muted">{t('이 챗봇만 호출할 수 있는 키입니다. 사용한 만큼 내 크레딧이 차감됩니다.')}</p>
         {made?.key && (
           <div className="space-y-2 rounded-control border border-warn/30 bg-warn/5 p-3" role="status" data-testid="new-key">
-            <p className="text-sm text-warn">{t('이 키는 지금 한 번만 보입니다. 안전한 곳에 보관하세요.')}</p>
+            <p className="text-sm text-warn">{t('이 키는 지금 한 번만 표시됩니다. 안전한 곳에 보관하세요.')}</p>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <code className="min-w-0 flex-1 max-sm:basis-32 break-all text-sm">{made.key}</code>
               <CopyButton text={made.key} />
@@ -314,7 +314,7 @@ export function ApiTab({ pub }: { pub: Publication }) {
         {keys === null ? (
           failed.keys ? <ResourceStatus resource={retry} compact /> : <LoadingState />
         ) : keys.length === 0 ? (
-          <p className="text-sm text-faint">{t('만든 키가 없습니다.')}</p>
+          <p className="text-sm text-faint">{t('아직 만든 키가 없습니다.')}</p>
         ) : (
           <ul className="divide-y divide-line" data-testid="key-list">
             {keys.map((k) => (
@@ -323,7 +323,7 @@ export function ApiTab({ pub }: { pub: Publication }) {
                   <span className="font-medium">{k.name}</span> <code className="text-faint">{k.preview}</code>
                 </span>
                 <span className="text-faint">
-                  {k.lastUsedAt ? t('마지막 사용 {date}').replace('{date}', day(k.lastUsedAt)) : t('쓴 적 없음')}
+                  {k.lastUsedAt ? t('마지막 사용 {date}').replace('{date}', day(k.lastUsedAt)) : t('사용 기록 없음')}
                 </span>
                 <Button size="sm" variant="ghost" onClick={() => setRevoking(k)}>
                   <Trash2 size={13} />
@@ -338,15 +338,15 @@ export function ApiTab({ pub }: { pub: Publication }) {
       <Card className="space-y-3 p-4">
         <p className="flex items-center gap-1.5 text-base font-medium">
           <Code2 size={14} aria-hidden className="text-muted" />
-          {t('API로 부르기')}
+          {t('API로 호출하기')}
         </p>
         <p className="text-sm text-muted">
-          {t('OpenAI 호환 방식이며 model에는 챗봇 주소를 씁니다. 인용은 kloudchat.citations에 있습니다.')}
+          {t('OpenAI 호환 방식입니다. model에는 챗봇 주소를 입력하세요. 인용은 kloudchat.citations에 포함됩니다.')}
         </p>
         <CodeBlock code={curl} testId="api-curl" />
         <CodeBlock code={python} testId="api-python" />
         <p className="text-sm text-faint">
-          {t('이어 묻기: 앞선 대화를 messages에 함께 보내거나, 답의 X-KloudChat-Conversation 머리 값을 다음 요청 머리에 그대로 보냅니다.')}
+          {t('이어서 질문하려면 이전 대화를 messages에 함께 보내거나, 답변의 X-KloudChat-Conversation 헤더 값을 다음 요청 헤더에 그대로 보내세요.')}
         </p>
       </Card>
 
@@ -395,7 +395,7 @@ export function ApiTab({ pub }: { pub: Publication }) {
         }}
         title={t('키 폐기')}
         confirmLabel={t('폐기')}
-        description={t('이 키로 부르는 프로그램과 AI 도구는 바로 쓸 수 없게 됩니다. 되돌릴 수 없습니다.')}
+        description={t('이 키를 사용하는 프로그램과 AI 도구의 연결이 즉시 끊깁니다. 되돌릴 수 없습니다.')}
       />
     </div>
   )

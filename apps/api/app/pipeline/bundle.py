@@ -92,8 +92,7 @@ class Request:
         no weaker model rewrites its text."""
         from app.services import model_tier
 
-        # the model that actually wrote the answer when known (a privacy route's local twin
-        # is a small writer)
+        # answering model when known
         return model_tier.strong(self.actual_model or self.model)
 
     @property

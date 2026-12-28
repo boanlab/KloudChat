@@ -238,21 +238,23 @@ export function AdminUsersPage() {
     const rows = tickedPending
     setBulk(null)
     let done = 0
+    const failed: typeof rows = []
+    setBulkDone(null)
     for (const u of rows) {
-      await run(u.id, () => (kind === 'approve' ? approveUser(u.id, PLANS[0].credits) : rejectUser(u.id)))
-      done += 1
+      if (await run(u.id, () => (kind === 'approve' ? approveUser(u.id, PLANS[0].credits) : rejectUser(u.id)))) done += 1
+      else failed.push(u)
     }
-    setTicked(new Set())
-    setBulkDone(
-      (kind === 'approve' ? t('{n}명을 승인했습니다.') : t('{n}명의 가입을 반려했습니다.')).replace('{n}', String(done)),
-    )
+    // the ones that failed stay ticked
+    setTicked(new Set(failed.map((u) => u.id)))
+    if (done) setBulkDone(kind === 'approve' ? t.n('{n}명을 승인했습니다.', done) : t.n('{n}명의 가입을 반려했습니다.', done))
+    if (failed.length) setError(t('처리하지 못한 계정: {names}').replace('{names}', failed.map((u) => u.name || u.email).join(', ')))
   }
   const exportCsv = async () => {
     setExporting(true)
     try {
       await adminApi.usersCsv({ status: filter, q, sort, order })
     } catch (err) {
-      setToast({ text: errorMessage(err, t('CSV를 내보내지 못했습니다. 잠시 후 다시 시도하세요.')) })
+      setToast({ text: errorMessage(err, t('CSV로 내보내지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
     } finally {
       setExporting(false)
     }
@@ -274,14 +276,16 @@ export function AdminUsersPage() {
   }, [])
 
   /** Guards double-fire, surfaces failure. */
-  const run = async (id: string, action: () => Promise<void>) => {
-    if (busy.includes(id)) return
+  const run = async (id: string, action: () => Promise<void>): Promise<boolean> => {
+    if (busy.includes(id)) return false
     setBusy((b) => [...b, id])
     setError(null)
     try {
       await action()
+      return true
     } catch (err) {
-      setError(errorMessage(err, t('요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.')))
+      setError(errorMessage(err, t('요청을 처리하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      return false
     } finally {
       setBusy((b) => b.filter((x) => x !== id))
     }
@@ -351,7 +355,7 @@ export function AdminUsersPage() {
       <MenuItem
         icon={<UserPen size={14} />}
         label={t('{name} 정보 수정').replace('{name}', u.name)}
-        title={t('이름·이메일을 고치거나 비밀번호를 초기화합니다')}
+        title={t('이름·이메일을 수정하거나 비밀번호를 재설정합니다')}
         onClick={() => openProfile(u)}
       >
         {t('정보 수정')}
@@ -359,7 +363,7 @@ export function AdminUsersPage() {
       <MenuItem
         icon={<SlidersHorizontal size={14} />}
         label={t('{name} 모델 제한').replace('{name}', u.name)}
-        title={t('이 계정이 쓸 수 있는 모델을 제한합니다')}
+        title={t('이 계정이 사용할 수 있는 모델을 제한합니다')}
         onClick={() => setRestricting(u)}
       >
         {t('모델 제한')}
@@ -377,12 +381,12 @@ export function AdminUsersPage() {
         label={(u.role === 'admin' ? t('{name} 관리자 해제') : t('{name} 관리자로 지정')).replace('{name}', u.name)}
         title={
           u.id === user?.id
-            ? t('자기 계정의 관리자 권한은 해제할 수 없습니다')
+            ? t('본인의 관리자 권한은 해제할 수 없습니다')
             : u.role !== 'admin' && u.status !== 'active'
               ? t('활성 계정만 관리자로 지정할 수 있습니다')
               : u.role === 'admin'
-                ? t('관리자 권한을 거둡니다')
-                : t('관리자 권한을 줍니다')
+                ? t('관리자 권한을 해제합니다')
+                : t('관리자 권한을 부여합니다')
         }
         // Only an active account is made an admin; any admin can be revoked.
         disabled={u.id === user?.id || (u.role !== 'admin' && u.status !== 'active')}
@@ -394,7 +398,7 @@ export function AdminUsersPage() {
         <MenuItem
           icon={<UserX size={14} />}
           label={t('{name} 정지').replace('{name}', u.name)}
-          title={u.id === user?.id ? t('자기 계정은 정지할 수 없습니다') : t('이 계정의 접속을 막습니다')}
+          title={u.id === user?.id ? t('본인 계정은 정지할 수 없습니다') : t('이 계정의 접속을 막습니다')}
           disabled={u.id === user?.id}
           onClick={() => setSuspending(u)}
         >
@@ -404,7 +408,7 @@ export function AdminUsersPage() {
         <MenuItem
           icon={<RefreshCw size={14} />}
           label={t('{name} 정지 해제').replace('{name}', u.name)}
-          title={t('다시 접속할 수 있게 합니다')}
+          title={t('이 계정이 다시 로그인할 수 있게 합니다')}
           onClick={() => void run(u.id, () => reinstateUser(u.id))}
         >
           {t('정지 해제')}
@@ -418,8 +422,8 @@ export function AdminUsersPage() {
         label={t('{name} 계정 삭제').replace('{name}', u.name)}
         title={
           u.id === user?.id
-            ? t('자기 계정은 삭제할 수 없습니다')
-            : t('계정과 그 계정이 만든 모든 것을 삭제합니다. 되돌릴 수 없습니다.')
+            ? t('본인 계정은 삭제할 수 없습니다')
+            : t('계정과 계정에서 만든 모든 항목을 삭제합니다. 되돌릴 수 없습니다.')
         }
         disabled={u.id === user?.id}
         onClick={() => setDeleting(u)}
@@ -448,7 +452,7 @@ export function AdminUsersPage() {
           {t('반려')}
         </Button>
       )}
-      <Button size="sm" title={t('월 크레딧 한도를 바꿉니다')} onClick={() => openCredits(u)}>
+      <Button size="sm" title={t('월 크레딧 한도를 변경합니다')} onClick={() => openCredits(u)}>
         {t('크레딧')}
       </Button>
       {userMenu(u)}
@@ -485,7 +489,7 @@ export function AdminUsersPage() {
           <span className="truncate">{u.email}</span>
           <CopyButton text={u.email} label={t('이메일')} className="size-5" />
         </p>
-        {/* No key: turns fall back to the master key, unattributed. */}
+        {/* No key: turns fall back to the application key, unattributed. */}
         <p className="mt-0.5 flex items-center gap-1 text-2xs text-faint">
           <KeyRound size={9} />
           {u.litellmKeyPreview ? (
@@ -503,8 +507,8 @@ export function AdminUsersPage() {
     <>
       <Badge tone={statusTone[u.status]}>{t(statusLabel[u.status])}</Badge>
       {u.status === 'pending' && u.emailVerifiedAt === null && (
-        <Badge className="ml-1" title={t('확인 메일의 링크를 아직 누르지 않았습니다. 승인하면 확인한 것으로 칩니다.')}>
-          {t('메일 미확인')}
+        <Badge className="ml-1" title={t('아직 확인 메일의 링크를 누르지 않았습니다. 승인하면 이메일도 확인된 것으로 처리됩니다.')}>
+          {t('이메일 미확인')}
         </Badge>
       )}
     </>
@@ -516,7 +520,7 @@ export function AdminUsersPage() {
       <PageBody>
         <PageHeader
           title={t('사용자 관리')}
-          description={t('가입을 승인하고 월 크레딧을 정합니다. 매달 1일에 다시 채워지고 이월되지 않습니다.')}
+          description={t('가입을 승인하고 월 크레딧을 설정합니다. 크레딧은 매달 1일에 다시 채워지며 이월되지 않습니다.')}
         />
 
         {error && (
@@ -533,7 +537,7 @@ export function AdminUsersPage() {
             { label: t('전체 사용자'), value: summary ? summary.users.toLocaleString() : '—' },
             { label: t('승인 대기'), value: summary ? summary.pending.toLocaleString() : '—' },
             {
-              label: t('이번 달 사용 / 배정'),
+              label: t('이번 달 사용량 / 배정량'),
               value: summary ? `${formatCompact(totalUsed)} / ${formatCompact(totalGranted)}` : '—',
               exact: `${totalUsed.toLocaleString()} / ${totalGranted.toLocaleString()}`,
             },
@@ -557,7 +561,7 @@ export function AdminUsersPage() {
               { id: 'pending', label: t('승인 대기'), count: counts?.pending },
               // No count on these two: four counts overrun a phone's width.
               { id: 'active', label: t('활성') },
-              { id: 'suspended', label: t('정지') },
+              { id: 'suspended', label: t('정지됨') },
             ]}
           />
           <div className="flex flex-wrap items-center gap-2">
@@ -578,7 +582,7 @@ export function AdminUsersPage() {
               title={
                 !usersPage || usersPage.total === 0
                   ? t('내보낼 사용자가 없습니다')
-                  : t('지금 탭·검색·정렬로 모든 쪽을 CSV로 받습니다. 내보낸 일은 감사 로그에 남습니다.')
+                  : t('현재 탭·검색·정렬 조건에 맞는 모든 사용자를 CSV로 내보냅니다. 내보낸 기록은 감사 기록에 남습니다.')
               }
               onClick={() => void exportCsv()}
             >
@@ -598,7 +602,7 @@ export function AdminUsersPage() {
             className="mb-3 flex flex-wrap items-center gap-2 rounded-card border border-accent/30 bg-accent/5 px-3 py-2"
             data-testid="users-bulk"
           >
-            <span className="text-base font-medium">{t('{n}명 선택').replace('{n}', String(tickedRows.length))}</span>
+            <span className="text-base font-medium">{t('{n}명 선택됨').replace('{n}', String(tickedRows.length))}</span>
             <span className="text-sm text-faint">
               {t('승인 대기 {n}명').replace('{n}', String(tickedPending.length))}
             </span>
@@ -607,7 +611,7 @@ export function AdminUsersPage() {
                 size="sm"
                 variant="primary"
                 disabled={tickedPending.length === 0 || busy.length > 0}
-                title={tickedPending.length === 0 ? t('고른 계정 중 승인 대기인 계정이 없습니다') : undefined}
+                title={tickedPending.length === 0 ? t('선택한 계정 중 승인 대기 계정이 없습니다') : undefined}
                 onClick={() => setBulk('approve')}
               >
                 <Check size={13} />
@@ -617,7 +621,7 @@ export function AdminUsersPage() {
                 size="sm"
                 variant="danger"
                 disabled={tickedPending.length === 0 || busy.length > 0}
-                title={tickedPending.length === 0 ? t('고른 계정 중 승인 대기인 계정이 없습니다') : undefined}
+                title={tickedPending.length === 0 ? t('선택한 계정 중 승인 대기 계정이 없습니다') : undefined}
                 onClick={() => setBulk('reject')}
               >
                 <X size={13} />
@@ -636,12 +640,12 @@ export function AdminUsersPage() {
           title={
             bulk === 'approve'
               ? t.n('{n}명을 승인할까요?', tickedPending.length)
-              : t('{n}명의 가입을 반려할까요?').replace('{n}', String(tickedPending.length))
+              : t.n('{n}명의 가입을 반려할까요?', tickedPending.length)
           }
           description={
             bulk === 'approve'
-              ? t('기본 플랜 크레딧으로 승인하고 각 계정의 게이트웨이 키를 만듭니다. 승인 대기가 아닌 계정은 건너뜁니다.')
-              : t('반려한 계정은 정지 상태가 되어 로그인할 수 없습니다. 승인 대기가 아닌 계정은 건너뜁니다.')
+              ? t('기본 플랜 크레딧으로 승인하고 계정마다 게이트웨이 키를 만듭니다. 승인 대기 상태가 아닌 계정은 건너뜁니다.')
+              : t('반려한 계정은 정지되어 로그인할 수 없습니다. 승인 대기 상태가 아닌 계정은 건너뜁니다.')
           }
           confirmLabel={bulk === 'approve' ? t('승인') : t('반려')}
         />
@@ -806,10 +810,10 @@ export function AdminUsersPage() {
       <Modal
         open={!!restricting}
         onClose={() => setRestricting(null)}
-        title={t('쓸 수 있는 모델')}
+        title={t('사용 가능한 모델')}
         description={
           restricting
-            ? t('{name} 이(가) 쓸 수 있는 모델입니다. 고르지 않으면 전체이며, API 키에도 같이 걸립니다.').replace('{name}', restricting.name)
+            ? t('{name}님이 사용할 수 있는 모델을 선택하세요. 선택하지 않으면 모든 모델을 사용할 수 있으며, API 키에도 같은 제한이 적용됩니다.').replace('{name}', restricting.name)
             : undefined
         }
         width="max-w-2xl"
@@ -850,7 +854,7 @@ export function AdminUsersPage() {
         title={t('계정을 삭제할까요?')}
         description={
           deleting
-            ? t('{name} ({email}) 의 대화·프로젝트·아티팩트·메모리·크레딧 기록이 모두 사라지고 LiteLLM 키도 폐기됩니다. 되돌릴 수 없습니다.').replace('{name}', deleting.name).replace('{email}', deleting.email)
+            ? t('{name}({email}) 계정의 대화·프로젝트·아티팩트·메모리·크레딧 기록이 모두 삭제되고 LiteLLM 키도 폐기됩니다. 되돌릴 수 없습니다.').replace('{name}', deleting.name).replace('{email}', deleting.email)
             : undefined
         }
         footer={
@@ -870,7 +874,7 @@ export function AdminUsersPage() {
         }
       >
         <p className="text-base text-muted">
-          {t('잠시 막아 두려는 것이라면 정지를 쓰세요. 정지는 되돌릴 수 있고, 기록도 남습니다.')}
+          {t('일시적으로 접속을 막으려면 계정을 정지하세요. 정지는 되돌릴 수 있고 기록도 남습니다.')}
         </p>
         <label className="mt-3 flex items-start gap-2 text-base">
           <input
@@ -880,9 +884,9 @@ export function AdminUsersPage() {
             className="mt-1"
           />
           <span>
-            {t('올린 파일과 만든 이미지·클립도 디스크에서 삭제합니다')}
+            {t('올린 파일과 만든 이미지·오디오도 디스크에서 삭제합니다')}
             <span className="block text-xs text-faint">
-              {t('끄면 파일은 남고, 디스크가 차면 저장소 정리가 오래된 것부터 삭제합니다.')}
+              {t('선택하지 않으면 파일은 유지되며, 디스크가 차면 오래된 파일부터 자동으로 삭제됩니다.')}
             </span>
           </span>
         </label>
@@ -929,7 +933,7 @@ export function AdminUsersPage() {
               </Button>
             </div>
             <div className="border-t border-line pt-4">
-              <Field label={t('비밀번호 재설정')} hint={t('새 비밀번호를 정해 본인에게 따로 전달하세요. 저장하면 이 계정의 모든 로그인이 풀립니다.')}>
+              <Field label={t('비밀번호 재설정')} hint={t('새 비밀번호를 설정한 뒤 사용자에게 직접 전달하세요. 저장하면 이 계정은 모든 기기에서 로그아웃됩니다.')}>
                 <div className="flex gap-2">
                   <Input
                     value={draftPassword}
@@ -947,7 +951,7 @@ export function AdminUsersPage() {
                       setDraftPassword(Array.from(bytes, (b) => alphabet[b % alphabet.length]).join(''))
                     }}
                   >
-                    {t('임의 생성')}
+                    {t('자동 생성')}
                   </Button>
                   <Button
                     variant="danger"
@@ -960,9 +964,9 @@ export function AdminUsersPage() {
                       void run(id, async () => {
                         try {
                           await resetUserPassword(id, password)
-                          setProfileNote(t('비밀번호를 바꿨습니다. 이 계정의 기존 로그인은 모두 풀렸습니다.'))
+                          setProfileNote(t('비밀번호를 변경했습니다. 이 계정은 모든 기기에서 로그아웃되었습니다.'))
                         } catch (err) {
-                          setProfileError(errorMessage(err, t('비밀번호를 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+                          setProfileError(errorMessage(err, t('비밀번호를 변경하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
                         }
                       })
                     }}
@@ -990,10 +994,10 @@ export function AdminUsersPage() {
           <div className="space-y-5">
             <section>
               <h3 className="text-sm font-semibold text-muted">{t('KloudChat 키')}</h3>
-              <p className="mt-0.5 text-sm text-faint">{t('이 사용자의 모든 호출이 이 키로 프록시를 지납니다. 브라우저에는 끝 네 자리만 옵니다.')}</p>
+              <p className="mt-0.5 text-sm text-faint">{t('이 사용자의 모든 요청은 이 키로 프록시를 거칩니다. 브라우저에는 마지막 네 자리만 표시됩니다.')}</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="font-mono text-base">{keys?.kloudchat?.preview ?? keysFor.litellmKeyPreview ?? t('없음')}</span>
-                {keys?.kloudchat?.issuedAt && <span className="text-sm text-faint">{t('발급')} {formatDate(keys.kloudchat.issuedAt)}</span>}
+                {keys?.kloudchat?.issuedAt && <span className="text-sm text-faint">{t('발급일')} {formatDate(keys.kloudchat.issuedAt)}</span>}
                 {!confirmRotate ? (
                   <Button size="sm" disabled={busy.includes(keysFor.id)} onClick={() => setConfirmRotate(true)}>
                     {keys?.kloudchat ? t('재발급') : t('발급')}
@@ -1027,9 +1031,9 @@ export function AdminUsersPage() {
                   </span>
                 )}
               </div>
-              <Field label={t('교체')} hint={t('이미 갖고 있는 LiteLLM 키를 이 계정의 키로 씁니다. 프록시가 아는 키여야 하고, 기존 키는 폐기됩니다.')}>
+              <Field label={t('교체')} hint={t('이미 발급된 LiteLLM 키를 이 계정에 사용합니다. 프록시에 등록된 키여야 하며, 기존 키는 폐기됩니다.')}>
                 <div className="flex gap-2">
-                  <Input value={keyDraft} onChange={(e) => setKeyDraft(e.target.value)} placeholder="sk-…" aria-label={t('교체할 키')} autoComplete="off" className="font-mono" />
+                  <Input value={keyDraft} onChange={(e) => setKeyDraft(e.target.value)} placeholder="sk-…" aria-label={t('새로 사용할 키')} autoComplete="off" className="font-mono" />
                   <Button
                     size="sm"
                     disabled={busy.includes(keysFor.id) || keyDraft.trim().length < 8}
@@ -1044,7 +1048,7 @@ export function AdminUsersPage() {
                           setKeyNote(t('키를 교체했습니다.'))
                           await loadKeys(id)
                         } catch (err) {
-                          setKeyError(errorMessage(err, t('키를 교체하지 못했습니다. 프록시가 아는 키인지 확인하세요.')))
+                          setKeyError(errorMessage(err, t('키를 교체하지 못했습니다. 프록시에 등록된 키인지 확인하세요.')))
                         }
                       })
                     }}
@@ -1066,7 +1070,7 @@ export function AdminUsersPage() {
                     <li key={k.id} className="flex items-center gap-3 px-3 py-2 text-base">
                       <span className="min-w-0 flex-1 truncate">{k.name}</span>
                       <span className="font-mono text-sm text-muted">{k.preview}</span>
-                      <span className="text-sm text-faint">{t('발급')} {formatDate(k.createdAt)}</span>
+                      <span className="text-sm text-faint">{t('발급일')} {formatDate(k.createdAt)}</span>
                       <span className="text-sm text-faint">{k.lastUsedAt ? `${t('마지막 사용')} ${relativeTime(k.lastUsedAt)}` : t('사용 기록 없음')}</span>
                       <Button variant="ghost" size="icon" aria-label={t('{name} 키 삭제').replace('{name}', k.name)} title={t('삭제')} className="text-danger hover:bg-danger/10 hover:text-danger" disabled={busy.includes(keysFor.id)} onClick={() => setRevokingKey(k)}>
                         <Trash2 size={14} />
@@ -1095,7 +1099,7 @@ export function AdminUsersPage() {
               await setUserRole(target.id, role)
             } catch (err) {
               if (!(err instanceof ApiError) || err.detail !== 'last_admin') throw err
-              setError(t('마지막 관리자는 해제할 수 없습니다. 다른 사람을 먼저 관리자로 지정하세요.'))
+              setError(t('마지막 관리자는 해제할 수 없습니다. 다른 사용자를 먼저 관리자로 지정하세요.'))
             }
           })
         }}
@@ -1105,8 +1109,8 @@ export function AdminUsersPage() {
         ).replace('{name}', promoting?.name ?? '')}
         description={
           promoting?.role === 'admin'
-            ? t('사용자 관리·설정·감사 기록 화면에 더는 들어갈 수 없게 됩니다. 변경은 감사 기록에 남습니다.')
-            : t('모든 사용자의 계정·크레딧·키와 서비스 설정을 바꿀 수 있게 됩니다. 변경은 감사 기록에 남습니다.')
+            ? t('사용자 관리, 설정, 감사 기록 화면을 더 이상 볼 수 없습니다. 변경 내용은 감사 기록에 남습니다.')
+            : t('모든 사용자의 계정·크레딧·키와 서비스 설정을 변경할 수 있습니다. 변경 내용은 감사 기록에 남습니다.')
         }
         confirmLabel={promoting?.role === 'admin' ? t('관리자 해제') : t('관리자로 지정')}
       />
@@ -1118,8 +1122,8 @@ export function AdminUsersPage() {
           setSuspending(null)
           if (target) void run(target.id, () => suspendUser(target.id))
         }}
-        title={t('{name}님의 접속을 막을까요?').replace('{name}', suspending?.name ?? '')}
-        description={t('바로 로그아웃되고 키도 막힙니다. 이 사람이 공유한 챗봇도 함께 멈춥니다. 「정지 해제」로 되돌릴 수 있습니다.')}
+        title={t('{name}님의 계정을 정지할까요?').replace('{name}', suspending?.name ?? '')}
+        description={t('즉시 로그아웃되고 키도 사용할 수 없습니다. 이 사용자가 공유한 챗봇도 중지됩니다. \'정지 해제\'로 되돌릴 수 있습니다.')}
         confirmLabel={t('정지')}
       />
       <ConfirmDialog
@@ -1134,15 +1138,15 @@ export function AdminUsersPage() {
           void run(owner.id, async () => {
             try {
               await adminApi.revokeUserKey(owner.id, target.id)
-              setKeyNote(t('「{name}」 키를 삭제했습니다.').replace('{name}', target.name))
+              setKeyNote(t('\'{name}\' 키를 삭제했습니다.').replace('{name}', target.name))
               await loadKeys(owner.id)
             } catch (err) {
               setKeyError(errorMessage(err, t('키를 삭제하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
             }
           })
         }}
-        title={t('「{name}」 키를 삭제할까요?').replace('{name}', revokingKey?.name ?? '')}
-        description={t('되돌릴 수 없습니다. 이 키로 호출하던 도구나 스크립트는 즉시 멈춥니다.')}
+        title={t('\'{name}\' 키를 삭제할까요?').replace('{name}', revokingKey?.name ?? '')}
+        description={t('되돌릴 수 없습니다. 이 키를 사용하는 도구나 스크립트는 즉시 작동을 멈춥니다.')}
       />
 
       <CreditDialog
@@ -1156,7 +1160,7 @@ export function AdminUsersPage() {
         onSave={async (target, credits) => {
           await setUserCredits(target.id, credits)
           setToast({
-            text: t('{name}의 월 크레딧을 {n}{로} 바꿨습니다.')
+            text: t('{name}님의 월 크레딧을 {n}{로} 변경했습니다.')
               .replace('{name}', target.name)
               .replace('{n}', credits.toLocaleString())
               .replace('{로}', lang === 'ko' ? directionParticle(credits) : ''),
@@ -1226,7 +1230,7 @@ function CreditDialog({
     try {
       await onSave(user, parsed)
     } catch (err) {
-      setFailed(errorMessage(err, t('월 크레딧을 바꾸지 못했습니다. 잠시 후 다시 시도하세요.')))
+      setFailed(errorMessage(err, t('월 크레딧을 변경하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setSaving(false)
     }
@@ -1238,7 +1242,7 @@ function CreditDialog({
       onClose={onClose}
       title={t('월 크레딧 한도')}
       description={
-        user ? `${user.name} · ${t('매달 1일에 이 값으로 리필됩니다. 남은 크레딧은 이월되지 않습니다.')}` : undefined
+        user ? `${user.name} · ${t('매달 1일에 이 크레딧으로 다시 채워집니다. 남은 크레딧은 이월되지 않습니다.')}` : undefined
       }
       footer={
         <>
@@ -1295,10 +1299,10 @@ function CreditDialog({
           label={t('월 크레딧')}
           hint={
             valid
-              ? t.n('{n} 크레딧 · 0~100,000,000 · 이번 달 사용량은 그대로 유지됩니다.', parsed)
-              : t('0~100,000,000 크레딧 · 이번 달 사용량은 그대로 유지됩니다.')
+              ? t.n('{n} 크레딧 · 0~100,000,000 · 이번 달 사용량은 유지됩니다.', parsed)
+              : t('0~100,000,000 크레딧 · 이번 달 사용량은 유지됩니다.')
           }
-          error={invalid ? t('0부터 100,000,000 사이의 정수로 입력하세요.') : null}
+          error={invalid ? t('0~100,000,000 사이의 정수를 입력하세요.') : null}
         >
           <Input
             ref={inputRef}
@@ -1315,7 +1319,7 @@ function CreditDialog({
         </Field>
         {confirmZero && (
           <p role="alert" className="rounded-control border border-warn/30 bg-warn/5 px-3 py-2 text-base text-warn">
-            {t('이 사용자는 다음 리필까지 모델을 쓸 수 없습니다.')}
+            {t('이 사용자는 다음 리필까지 모델을 사용할 수 없습니다.')}
           </p>
         )}
         {failed && (
@@ -1333,7 +1337,7 @@ function CreditDialog({
             {/* Only for a value that would be saved: no 「$0.00」 for an empty or bad entry. */}
             {valid && (
               <p className="text-xs text-faint" data-testid="credit-proxy-budget">
-                {t('LiteLLM에도 {limit} 한도로 반영됩니다 (여유분 {pct}%).')
+                {t('LiteLLM 한도도 {limit} 기준으로 설정됩니다(여유분 {pct}%).')
                   .replace('{limit}', proxyBudget(parsed, economics))
                   .replace('{pct}', String(Math.round(economics.budgetHeadroom * 100)))}
               </p>

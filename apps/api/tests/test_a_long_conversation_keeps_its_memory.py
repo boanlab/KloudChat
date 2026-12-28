@@ -175,7 +175,7 @@ def test_the_summary_block_lists_the_pinned_items_before_the_summary():
     assert block.index("- 예산: 4억 3,700만 원") < block.index("## Summary")
     assert block.index("## Summary") < block.index("요약 본문")
     assert "the later one holds" in block
-    # no pinned items: the block is as before
+    # no pinned items: the block unchanged
     assert "## Pinned" not in summary_block("요약 본문", 10)
 
 

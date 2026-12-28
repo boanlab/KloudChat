@@ -1,9 +1,9 @@
-"""Runtime configuration; `litellm_master_key` stays in-process (services/litellm.py only)."""
+"""Runtime configuration; `litellm_app_key` stays in-process (services/litellm.py only)."""
 
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SignupMode = Literal["open", "approval", "closed"]
@@ -80,21 +80,28 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_domain: str | None = None
 
-    #: KloudChat-LLM gateway; model/tool endpoints derived. Admin screen overrides.
-    backend_base_url: str = ""
+    #: KloudLLM gateway: LiteLLM at `/litellm`, GPU metrics at `/metrics`. Admin screen
+    #: overrides. `BACKEND_BASE_URL` accepted as an alias.
+    kloudllm_base_url: str = Field(
+        default="", validation_alias=AliasChoices("KLOUDLLM_BASE_URL", "BACKEND_BASE_URL")
+    )
+    #: Tools gateway (`docker-compose.tools.yml`): `/tools/<feature>` per tool. Admin overrides.
+    tools_base_url: str = ""
     #: HTML→PDF printer sidecar; empty: structural exporters.
     print_base_url: str = ""
-    #: `X-Tools-Key` for gateway `/tools/*` only; empty sends nothing.
+    #: `X-Tools-Key` for the tools gateway's `/tools/*` only; empty sends nothing.
     tools_gateway_key: str = ""
     litellm_base_url: str = ""
-    litellm_master_key: str = ""
+    #: KloudLLM application key (`manage.sh app create --name kloudchat --admin`) for per-person
+    #: LiteLLM users, keys and budgets. Never the master key.
+    litellm_app_key: str = Field(default="", validation_alias=AliasChoices("KLOUDLLM_APP_KEY"))
     litellm_timeout_sec: float = 20.0
     # Admin connection probe; short (user waiting).
     litellm_probe_timeout_sec: float = 4.0
     # Tool-using turns on large local models run for minutes.
     chat_timeout_sec: float = 900.0
     title_timeout_sec: float = 20.0
-    #: how long a voice conversation waits for a block put into spoken words, then reads it as is
+    #: Spoken-rewrite wait per voice block; timeout → read as written.
     speak_rewrite_timeout_sec: float = 3.0
     #: 「에이전트로 저장」 distillation ceiling, separate from title's.
     agent_draft_timeout_sec: float = 45.0
@@ -107,70 +114,61 @@ class Settings(BaseSettings):
     research_timeout_sec: float = 1800.0
     max_tool_hops: int = 8
     chat_stall_sec: int = 180
-    #: Complex document turns (`super_agent.complexity`) that may run at once on a self-hosted
-    #: complex row model, across all API replicas; the rest wait. 0 = no cap. Set it when the
-    #: row names a slow self-hosted model that chat shares. Env: COMPLEX_DOCUMENT_SLOTS.
+    #: Concurrent complex document turns on a self-hosted complex-row model, across replicas;
+    #: the rest wait. 0: no cap.
     complex_document_slots: int = 0
-    #: The most a report's sections (or a deck's content slides) the upper model may write, as a
-    #: share (`doc_stages`); the writer keeps the rest. Env: DOCUMENT_HARD_SHARE.
+    #: Upper-model share of a report's sections (`doc_stages`); the writer keeps the rest.
     document_hard_share: float = 0.5
-    #: The same share for a deck's content slides: code charts carry its numbers, so fewer need
-    #: the upper model. Env: DOCUMENT_DECK_HARD_SHARE.
+    #: Same share for a deck's content slides; lower since code charts carry the numbers.
     document_deck_hard_share: float = 0.3
-    #: Upper-model calls of a deck's hard and repair stages (each is one batched call of
-    #: several slides); a deck needing more has the rest done by the writer. Env:
-    #: DOCUMENT_UPPER_CALLS.
+    #: Upper-model calls (batched slides each) per deck's hard and repair stages; the writer
+    #: does the rest.
     document_upper_calls: int = 3
-    #: Sections of a long report (`report_stages`) written at the same time, at least 1. Env:
-    #: DOCUMENT_SECTION_CONCURRENCY.
+    #: Concurrent section writes of a long report (`report_stages`).
     document_section_concurrency: int = Field(default=4, ge=1)
-    #: Seconds a complex document turn waits for a slot before the `document` row's model writes
-    #: it instead. Env: COMPLEX_DOCUMENT_WAIT_SEC.
+    #: Slot wait before the `document` row's model takes the turn.
     complex_document_wait_sec: float = 120.0
-    #: Seconds one whole-answer document call (a section, a slide batch) may take on the complex
-    #: row's model before the `document` row's model writes it instead.
+    #: Per-call ceiling (a section, a slide batch) on the complex row's model before fallback to
+    #: the `document` row's model.
     complex_document_call_sec: float = 480.0
-    #: At shutdown, how long running turns may still finish, counted from the stop signal;
-    #: then they are stopped and stored as interrupted. Keep under the container's stop
-    #: grace period (docker-compose.yml `stop_grace_period`) less about 20 s.
+    #: Shutdown drain for running turns, then stored as interrupted. Keep ~20 s under
+    #: docker-compose.yml `stop_grace_period`.
     turn_drain_sec: int = 120
-    #: Self-hosted writers get the cache-ordered system prompt too (`model_tier.cache_ordered`);
-    #: off while the 27B's vLLM prefix cache is off, where the order buys nothing.
+    #: Cache-ordered system prompt for self-hosted writers too (`model_tier.cache_ordered`);
+    #: useful only with vLLM prefix caching on.
     self_hosted_prompt_cache_order: bool = False
-    #: A connector with more enabled tools than this sends them by name until the model asks
-    #: for their schemas (`tools/deferred`); fewer go out whole.
+    #: Above this many enabled tools, a connector's tools go by name until the model asks for
+    #: their schemas (`tools/deferred`).
     connector_tools_eager_max: int = 6
     #: Also defer large connectors for self-hosted writers.
     self_hosted_defer_connector_tools: bool = False
 
     file_storage_dir: str = "/srv/data/files"
     max_upload_mb: int = 200
-    #: One audio/video file's ceiling. Such files come in pieces (`routers/uploads.py`), each
-    #: under `upload_piece_mb`, so nginx's body limit stays at MAX_UPLOAD_MB.
+    #: Audio/video file ceiling; uploaded in `upload_piece_mb` pieces so nginx's body limit
+    #: stays at MAX_UPLOAD_MB.
     max_video_upload_mb: int = 500
     upload_piece_mb: int = 8
-    #: The media worker (stock ffmpeg in its own container, `apps/media`); empty: audio/video
-    #: is transcribed whole in the upload request as before (Whisper's 25 MB limit), no frames.
+    #: Media worker (`apps/media`, ffmpeg); empty: audio/video transcribed whole in the upload
+    #: request (Whisper's 25 MB limit), no frames.
     media_url: str = ""
     #: Longest audio/video read, minutes; longer ones are refused before any work.
     video_max_minutes: int = 240
-    #: Keyframes read per minute of video, and per video at most (long videos are sampled).
+    #: Keyframes per minute of video, and per video at most.
     video_frames_per_minute: float = 4.0
     video_max_frames: int = 120
-    #: Frames read at once by the vision model.
+    #: Concurrent vision-model frame reads.
     video_vision_parallel: int = 4
     # Disk fill ratio triggering removal of deleted accounts' files, oldest first; 0 disables.
     storage_reclaim_at: float = 0.8
     #: hours after which an untouched blank office document is dropped (0 never)
     blank_doc_sweep_hours: float = 6
     file_context_chars: int = 24_000
-    #: 지식 서가: models per output kind over `services/shelf_models.DEFAULTS` (JSON, e.g.
-    #: {"quiz": {"strictModel": "strict-local/qwen3.8-27b", "effort": "none"}}); empty: defaults
+    #: 지식 서가 model overrides per output kind over `services/shelf_models.DEFAULTS` (JSON).
     knowledge_models: str = ""
-    #: 지식 서가: model calls in flight at once per replica (flash serves production too)
+    #: 지식 서가 concurrent model calls per replica.
     knowledge_concurrency: int = 2
-    #: Window (tokens) a chat is fitted to when the model's own is not known (most hosted
-    #: models): longer conversations are cut and summarised instead of resent whole.
+    #: Context window (tokens) assumed when the model's is unknown; longer chats are summarised.
     default_context_window: int = 131_072
 
     # Bootstrap values; admin screen overrides. Empty address drops the tool.
@@ -185,16 +183,16 @@ class Settings(BaseSettings):
     index_url: str = ""
     #: ocr-shim root; empty: vision model only, if any.
     ocr_url: str = ""
-    #: Fallback vision model for unsure pages; only if listed strict-local with vision.
-    ocr_vision_model: str = "strict-local/qwen3.8-flash"
-    #: Writes per-file digests of project material (`file_digest`); only ever a strict-local
-    #: model the catalogue lists as such, so file text stays inside. Empty: code digests only.
-    knowledge_digest_model: str = "strict-local/qwen3.8-flash"
-    #: Only audio destination; empty: no transcription, no outside fallback.
-    whisper_url: str = ""
+    #: Fallback vision model for unsure pages; only a self-hosted (`local/`) one with vision.
+    ocr_vision_model: str = "local/qwen3.8-flash"
+    #: Per-file digest model (`file_digest`); `local/` only so file text stays inside. Empty:
+    #: code digests only.
+    knowledge_digest_model: str = "local/qwen3.8-flash"
+    #: KloudLLM Whisper (`/v1/audio/transcriptions`); `local/` only, no outside fallback.
+    stt_model: str = "local/whisper-large-v3"
     code_interpreter_api_key: str = ""
-    # First-install seeds, copied to `system_settings`; stored value wins.
 
+    # First-install seeds, copied to `system_settings`; stored value wins.
     #: Sandbox is networkless in the self-hosted stack, so offered to strict-local turns.
     sandbox_in_boundary: bool = True
     #: Seed `status: draft` skills, admin-private and runnable; off: neither.
@@ -202,27 +200,24 @@ class Settings(BaseSettings):
     # Hits scraped in full (one page fetch each).
     web_search_results: int = 5
     web_search_scrape: int = 3
-    #: Fallback chat model; `local/`, since strict alias gets no network tool.
+    #: Fallback chat model.
     default_chat_model: str = "local/qwen3.8-flash"
     #: Off: Qwen3 templates get `enable_thinking: false`.
     self_hosted_chat_thinking: bool = False
     #: Name fragments that get `enable_thinking: false`; others untouched.
     self_hosted_thinking_models: str = "qwen3.8-flash"
-    #: Thinking-token cap (`thinking_token_budget`) sent with `enable_thinking: true` for those
-    #: models, by effort (low / high or deeper); 0 sends no cap. Env:
-    #: SELF_HOSTED_THINKING_BUDGET_LOW / SELF_HOSTED_THINKING_BUDGET_HIGH.
+    #: `thinking_token_budget` with `enable_thinking: true`, by effort (low / high+); 0: no cap.
     self_hosted_thinking_budget_low: int = 500
     self_hosted_thinking_budget_high: int = 2000
-    #: Self-hosted name fragments sent `presence_penalty` (Qwen's own advice against endless
-    #: repetition); 27B at the chat temperature loops on lists without it. Empty: none.
+    #: Self-hosted name fragments sent `presence_penalty` (Qwen's advice against repetition
+    #: loops).
     self_hosted_presence_penalty_models: str = "qwen3.8-27b"
     self_hosted_presence_penalty: float = 1.0
     #: Internal-material strict-local default; tests turn it off for fake catalogues.
     internal_data_strict_local_default: bool = True
     #: Fresh governance-row defaults; lists comma-separated.
     adaptive_routing_default: bool = True
-    #: Flash: 24/24 Korean requests classified in allowed shapes.
-    adaptive_classifier_model_default: str = "strict-local/qwen3.8-flash"
+    adaptive_classifier_model_default: str = "local/qwen3.8-flash"
     adaptive_economy_models_default: str = "local/qwen3.8-flash"
     adaptive_quality_default: bool = True
     adaptive_quality_models_default: str = "deepseek/deepseek-v4.1-flash,z-ai/glm-5.3-flash"
@@ -238,8 +233,7 @@ class Settings(BaseSettings):
     default_image_model: str = "bytedance-seed/seedream-5-0-flash"
 
     #: Per-modality av defaults. Unserved → that mode unavailable until the admin picks one.
-    default_audio_model: str = "strict-local/qwen3-tts"
-    default_video_model: str = "google/veo-3.1-lite"
+    default_audio_model: str = "local/qwen3-tts"
 
     #: Zone for the model's date only; DB timestamps UTC.
     timezone: str = "Asia/Seoul"
@@ -254,25 +248,17 @@ class Settings(BaseSettings):
     perf_disks: str = "data=/srv/data/files,docker=/"
     #: Resolvable names mapping exactly to containers.
     perf_dns_names: str = "web,db,print,kloudchat-web,kloudchat-db,kloudchat-print"
-    #: `/metrics/<name>` source; empty: `<backend>/metrics`.
-    perf_metrics_url: str = ""
-    perf_targets: str = ""  # empty: the gateway's /metrics/targets list
     perf_model_logs: bool = True
     #: Minute rows kept, then folded to 10-minute rows.
     perf_raw_hours: int = 48
     perf_retention_days: int = 30
     #: Verdict thresholds (`services/perf/rules.py`); percentages 0-100.
-    perf_vllm_waiting_max: float = 2
-    perf_kv_cache_max: float = 90
-    perf_ttft_p95_max_sec: float = 10
     #: Percent of one core per replica (single-core process).
     perf_api_cpu_max: float = 80
     perf_mem_max: float = 90
     perf_disk_warn: float = 85
     perf_disk_critical: float = 95
     perf_error_rate_max: float = 5
-    perf_gpu_temp_max: float = 85
-    perf_gpu_node_mem_max: float = 99
     perf_sustain_min: int = 10
     perf_api_cpu_sustain_min: int = 15
 

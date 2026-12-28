@@ -53,8 +53,6 @@ class _User:
 CATALOGUE = [
     {**LOCAL, "kinds": ["chat", "slides", "report"]},
     {"id": "local/big", "dataBoundary": "hybrid", "kinds": ["chat", "slides", "report"]},
-    {"id": "strict-local/big", "dataBoundary": "self_hosted", "strictLocal": True,
-     "kinds": ["chat", "slides", "report"]},
     {**STRICT, "kinds": ["chat", "slides", "report"]},
     {**EXTERNAL, "kinds": ["chat", "slides", "report"]},
     {"id": "vendor/chat-only", "dataBoundary": "external", "kinds": ["chat"]},
@@ -111,6 +109,7 @@ def test_a_name_that_is_not_in_the_catalogue_is_refused():
     assert planner("vendor/gone") == ""
 
 
-def test_the_policy_names_a_local_planner_once_and_the_strict_route_takes_its_twin():
+def test_the_policy_names_a_local_planner_once_and_the_strict_route_keeps_it_inside():
+    # one name: a strict turn plans on the same `local/` model, never through its twin
     assert planner("local/big", writer=EXTERNAL) == "local/big"
-    assert planner("local/big", writer=STRICT, strict_local=True) == "strict-local/big"
+    assert planner("local/big", writer=STRICT, strict_local=True) == "local/big"

@@ -66,7 +66,7 @@ function ZoomableImage({ src, alt }: { src: string | undefined; alt: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={t('그림 크게 보기')}
+        aria-label={t('이미지 크게 보기')}
         className="block max-w-full cursor-zoom-in rounded-card border border-line"
       >
         <img src={src} alt={alt} onError={() => setBroken(true)} className="block h-auto max-w-full rounded-card" />
@@ -76,7 +76,7 @@ function ZoomableImage({ src, alt }: { src: string | undefined; alt: string }) {
         <span
           role="dialog"
           aria-modal="true"
-          aria-label={alt || t('그림')}
+          aria-label={alt || t('이미지')}
           onClick={() => setOpen(false)}
           className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center bg-black/80 p-4"
         >

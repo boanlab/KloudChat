@@ -175,7 +175,7 @@ def test_the_quality_step_counts_what_it_mended(monkeypatch):
     bundle.document.sections = [{"heading": "할 일", "content": SHIPPED_ACTIONS}]
     events = asyncio.run(_collect(report_stages.Quality().run(bundle, Context())))
     step = next(e for e in events if e.get("id") == "quality")
-    assert step["status"] == "done" and "고침 3곳" in step["label"], step
+    assert step["status"] == "done" and "3곳 수정" in step["label"], step
     shipped = next(e for e in events if e["type"] == "report")["sections"][0]["content"]
     (header, rows), = _tables(shipped)
     assert header.startswith("| 할 일 |") and len(rows) == 4

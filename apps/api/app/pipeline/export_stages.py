@@ -56,19 +56,19 @@ class Export(Base):
             what = "슬라이드는" if "pptx" in offered else "이 문서는"
             names = ", ".join(FORMAT_NAMES.get(f, f) for f in refused)
             said.append(
-                f"{what} {names}(으)로 내보낼 수 없습니다. "
+                f"{what} 다음 형식으로 내보낼 수 없습니다: {names}. "
                 f"가능한 형식: {', '.join(FORMAT_NAMES.get(f, f) for f in offered)}."
             )
         if failed:
             said.append(
-                f"{', '.join(FORMAT_NAMES.get(f, f) for f in failed)} 파일은 만들지 못했습니다. "
-                "파일 탭 → 내보내기에서 다시 받아 주세요."
+                f"{', '.join(FORMAT_NAMES.get(f, f) for f in failed)} 파일을 만들지 못했습니다. "
+                "파일 탭 → 내보내기에서 다시 시도하세요."
             )
         bundle.files = outputs
         bundle.document.handed = (
             {
                 "id": "export",
-                "label": f"파일 {len(outputs)}개 만듦",
+                "label": f"파일 {len(outputs)}개 생성",
                 "status": "done",
                 "detail": " · ".join(FORMAT_NAMES.get(f, f) for f in makeable
                                      if f not in failed),

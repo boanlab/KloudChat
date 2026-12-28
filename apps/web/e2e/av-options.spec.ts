@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { composerFixture } from './composer-fixture'
 
-/** Switching 종류 changes the av model; the 해상도/소리 chips follow the model's priced combinations. */
+/** The audio surface: kind, voice and length, priced per call. */
 
 const speech = {
   id: 'test/speech',
@@ -21,19 +21,7 @@ const speech = {
   description: '',
 }
 
-// Priced for sound only: no `720p:silent` to fall back to.
-const soundOnlyVideo = {
-  ...speech,
-  id: 'test/sound-only',
-  label: 'Test · Sound Only',
-  name: 'Sound Only',
-  modality: 'video',
-  creditCost: 9,
-  creditPerCall: 0,
-  creditPerSecond: { '720p:sound': 300, '1080p:sound': 500 },
-}
-
-test('종류를 영상으로 바꾸면 그 모델이 만들 수 있는 조합으로 맞춰진다', async ({ page }, testInfo) => {
+test('the audio surface opens on the admin default with its own options and price', async ({ page }, testInfo) => {
   await page.route('**/api/models', async (route) => {
     if (route.request().method() !== 'GET') {
       await route.fallback()
@@ -43,36 +31,24 @@ test('종류를 영상으로 바꾸면 그 모델이 만들 수 있는 조합으
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        models: [speech, soundOnlyVideo],
+        models: [speech],
         litellmAvailable: true,
         defaultChatModel: '',
-        // as the server sends it: the surface default is the video default
-        defaultModelByKind: { av: soundOnlyVideo.id },
-        defaultAvModelByMode: { audio: speech.id, video: soundOnlyVideo.id },
+        defaultModelByKind: { av: speech.id },
       }),
     })
   })
   await composerFixture(page, testInfo)
   await page.goto('/new/av')
 
-  // 영상 on arrival: the admin's video default, so mode and model are paired.
-  await expect(page.getByRole('button', { name: /Sound Only/ })).toBeVisible()
-  await expect(page.getByText('예상 1,200 크레딧')).toBeVisible()
-
-  // Out and back. Kind rows are `menuitemcheckbox` (they carry a tick).
-  await page.getByRole('button', { name: /^종류/ }).click()
-  await page.getByRole('menuitemcheckbox', { name: '오디오' }).click()
-  await expect(page.getByRole('button', { name: /^종류\s*오디오/ })).toBeVisible()
-  await page.getByRole('button', { name: /^종류/ }).click()
-  await page.getByRole('menuitemcheckbox', { name: '동영상' }).click()
-  await expect(page.getByRole('button', { name: /^종류\s*동영상/ })).toBeVisible()
-
-  await expect(page.getByRole('button', { name: /Sound Only/ })).toBeVisible()
-  // The composer's default 소리 is 없음; this model has no silent price, so the chip moves.
-  await expect(page.getByRole('button', { name: /소리.*있음/ })).toBeVisible()
-  // 720p is already priced, so it stays.
-  await expect(page.getByRole('button', { name: /해상도.*720p/ })).toBeVisible()
-  // No refusal; a price instead: 4 seconds at 300 credits a second.
-  await expect(page.getByText('이 모델은 이 조합을 만들지 않습니다')).toHaveCount(0)
-  await expect(page.getByText('예상 1,200 크레딧')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Speech/ })).toBeVisible()
+  await expect(page.getByText('예상 500 크레딧')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^유형\s*내레이션/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^길이\s*30초/ })).toBeVisible()
+  await page.getByRole('button', { name: /^유형/ }).click()
+  await page.getByRole('menuitemcheckbox', { name: '음악' }).click()
+  await expect(page.getByRole('button', { name: /^목소리/ })).toHaveCount(0)
+  // no video anywhere on the surface
+  await expect(page.getByRole('button', { name: /^종류|^해상도/ })).toHaveCount(0)
+  await expect(page.getByText('동영상')).toHaveCount(0)
 })

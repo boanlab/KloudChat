@@ -86,7 +86,7 @@ async def _world(local, *, strict: bool = False) -> SimpleNamespace:
         db.add_all([me, other, admin])
         await db.commit()
         session = ChatSession(user_id=me.id, kind=SessionKind.report, title="견적 비교",
-                              model="strict-local/w" if strict else "fixture/base")
+                              model="local/w" if strict else "fixture/base")
         db.add(session)
         await db.commit()
         artifact = Artifact(user_id=me.id, session_id=session.id, kind=ArtifactKind.report,

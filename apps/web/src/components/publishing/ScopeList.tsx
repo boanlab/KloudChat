@@ -6,10 +6,7 @@ import { creditsCap, DEFAULT_CREDITS_PER_DAY, scopeState, VISIBILITIES, VISIBILI
 import { useT } from '@/lib/useT'
 import { CreditsField, SCOPE_ICON } from './ScopePicker'
 
-/**
- * The three scopes as three rows, each in its own state: open now ✓, asked of an administrator
- * (with 요청 취소), or not asked (요청하기). A narrower scope is taken at once; a wider one is a request.
- */
+/** One row per scope: open ✓, requested (요청 취소) or not (요청하기); narrower is immediate, wider a request. */
 export function ScopeList({
   pub,
   busy,
@@ -19,9 +16,9 @@ export function ScopeList({
 }: {
   pub: Publication
   busy: boolean
-  onRequest: (visibility: BotVisibility, credits: number) => Promise<void>
-  onNarrow: (visibility: BotVisibility) => Promise<void>
-  onCancel: () => Promise<void>
+  onRequest: (visibility: BotVisibility, credits: number) => Promise<unknown>
+  onNarrow: (visibility: BotVisibility) => Promise<unknown>
+  onCancel: () => Promise<unknown>
 }) {
   const t = useT()
   const [asking, setAsking] = useState<BotVisibility | null>(null)
@@ -32,7 +29,7 @@ export function ScopeList({
   const rejected = pub.reviewState === 'rejected' ? pub.requestedVisibility : ''
   return (
     <Card className="divide-y divide-line" data-testid="publication-scope">
-      <p className="px-4 py-3 text-base font-medium">{t('누구와 공유하고 있나요?')}</p>
+      <p className="px-4 py-3 text-base font-medium">{t('현재 공유 범위')}</p>
       {VISIBILITIES.map((id) => {
         const Icon = SCOPE_ICON[id]
         const state = scopeState(pub, id)
@@ -54,8 +51,8 @@ export function ScopeList({
                 <p className="text-sm text-muted">
                   {state === 'pending'
                     ? asked
-                      ? t.n('관리자가 확인하고 있습니다. 승인되면 알려 드립니다. 하루 {n}크레딧까지 씁니다.', pub.limits.creditsPerDay ?? 0) +
-                        (pub.pendingVersionId ? ` ${t('새 판도 함께 확인합니다.')}` : '')
+                      ? t.n('관리자가 검토하고 있습니다. 승인되면 알려 드립니다. 하루에 최대 {n}크레딧을 사용합니다.', pub.limits.creditsPerDay ?? 0) +
+                        (pub.pendingVersionId ? ` ${t('새 버전도 함께 검토합니다.')}` : '')
                       : t('더 넓은 범위의 요청에 포함되어 있습니다.')
                     : t(VISIBILITY_HINT[id])}
                 </p>
@@ -69,7 +66,7 @@ export function ScopeList({
               )}
               {state === 'open' && narrower && (
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => setNarrowing(id)}>
-                  {t('여기까지만 열기')}
+                  {t('이 범위로 줄이기')}
                 </Button>
               )}
               {state === 'none' && (
@@ -123,9 +120,9 @@ export function ScopeList({
           setNarrowing(null)
           if (target) void onNarrow(target)
         }}
-        title={t('공유 범위를 줄입니다')}
+        title={t('공유 범위를 줄일까요?')}
         confirmLabel={t('줄이기')}
-        description={t('바로 적용되고, 줄어든 범위에서 쓸 수 없는 연동은 함께 닫힙니다. 다시 넓히려면 승인 요청이 필요할 수 있습니다.')}
+        description={t('바로 적용되며, 줄어든 범위에서 사용할 수 없는 연동은 함께 닫힙니다. 다시 넓히려면 승인 요청이 필요할 수 있습니다.')}
       />
     </Card>
   )

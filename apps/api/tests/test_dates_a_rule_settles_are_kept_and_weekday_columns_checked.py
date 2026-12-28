@@ -50,7 +50,7 @@ def test_a_date_off_the_rule_with_the_rule_days_weekday_takes_the_rule_date():
     assert fixed == ("신청 기간은 2027. 1. 31.(일)부터 2027. 2. 16.(화)까지이며, 접수 기간은 "
                      "2027년 1월 31일(일)부터 2027년 2월 16일(화)까지입니다.")
     assert len(fixes) == 4
-    # with no rule the date stands and the weekday follows it, as before
+    # with no rule the date stands and the weekday follows it
     assert weekdays.fix_weekdays("2027. 2. 1.(일)", context=_SCHOLAR_REQUEST, today=TODAY)[0] \
         == "2027. 2. 1.(월)"
 

@@ -4,20 +4,20 @@ title: Artifacts
 
 # Artifacts
 
-What a conversation generates is called an artifact. The **Artifacts** screen in the sidebar holds what you view or run directly: HTML pages, code files, charts and diagrams. Reports, slide decks and sheets (web, HWP, Word, PowerPoint, Excel) are under **Working documents** in [Files](../chat/files#files), and generated images, audio and video under **Generated**. A short code block inside an answer is part of the conversation and is not saved as an artifact of its own; copy and run it in the chat.
+An artifact is something created in a conversation. The **Artifacts** screen in the sidebar lists items you can view or run directly: HTML pages, code files, charts and diagrams. Reports, slides and sheets (web, HWP, Word, PowerPoint, Excel) are under **Working documents** in [Files](../chat/files#files), and generated images and audio are under **Generated**. Short code blocks in an answer aren't saved as separate artifacts. You can copy and run them in the conversation.
 
 ![Artifact gallery](/img/guide/artifacts.png)
 
 ## Artifact panel
 
-- The panel opens automatically when an artifact is generated. If you closed it, reopen it with a button such as **Open report** or **Open deck** at the top right of the conversation screen.
-- Every panel shows the version and the edit time, and lets you copy, download, adjust the width (drag it; double-click to reset), cycle through **Widen**, **Document only** and **Narrow** with one button, and close the panel. If the screen is narrow, the panel is shown over the conversation.
-- Code and web pages support the **Preview** and **Source** tabs and zooming in and out. A web page runs in an isolated frame, so features that save values do not work. The header of a web page also has **Review**, adding a picture, **Rewrite** for a part, and download.
-- In Chat too, a request such as "organize this into a table and turn it into a document" or "draw a chart from this data" generates an artifact in the panel.
+- The panel opens automatically when an artifact is created. If you close it, reopen it with a button such as **Open report** or **Open slides** at the top right of the conversation.
+- Every panel shows the version and when it was edited, and lets you copy, download and close it. Drag the edge to adjust the width, and double-click it to reset. One button cycles through **Widen panel**, **Document only** and **Narrow panel**. On a narrow screen, the panel appears over the conversation.
+- Code and web pages have **Preview** and **Source** tabs and can be zoomed in and out. Web pages run in an isolated frame, so features that save values don't work. At the top of a web page, you can also use **Review**, add an image, **Rewrite** a part, and download the page.
+- You can also create an artifact from Chat with a request such as "organize this into a table and turn it into a document" or "draw a chart from this data".
 
 ## Editors by format
 
-Reports and slides are HWP, Word and PowerPoint files. A web report or web slides made earlier turn into an HWP or PowerPoint file when opened. HWP, Word, PowerPoint and Excel artifacts open in their own editors: the HWP editor, the Word editor with its ribbon, the PowerPoint editor and the sheet editor. See [HWP documents](hwp), [Word documents](docx), [PowerPoint documents](pptx) and [Sheets](sheet).
+Reports and slides are HWP, Word and PowerPoint files. Web reports and web slides are converted to an HWP or PowerPoint file when you open them. HWP, Word, PowerPoint and Excel artifacts open in their own editors: the HWP editor, the Word editor with its ribbon, the PowerPoint editor and the sheet editor. For details, see [HWP documents](hwp), [Word documents](docx), [PowerPoint documents](pptx) and [Sheets](sheet).
 
 ## Export formats
 
@@ -26,10 +26,10 @@ Reports and slides are HWP, Word and PowerPoint files. A web report or web slide
 | Web page (HTML) | Word document, PDF, Hangul document, original HTML, text. A page laid out as slides: PowerPoint, PDF, original HTML, text |
 | Code file | The original file |
 | Chart | Image (PNG), vector (SVG), data (CSV) |
-| HWP, Word and PowerPoint documents | **Download** in the editor (HWPX or HWP, DOCX, PPTX) |
+| HWP, Word, PowerPoint and Excel documents | **Download** in the editor (HWPX or HWP, DOCX, PPTX, XLSX) |
 
-PDF reproduces the chosen look as it is, and DOCX and PPTX put an editable structure first, so some visual elements on screen may differ. A Word or PowerPoint file written on a company form keeps the form's look.
+PDFs keep the selected appearance exactly. DOCX and PPTX files prioritize an editable structure, so some visual elements may look different. Word and PowerPoint files written on your organization's form keep the form's design.
 
 ## Gallery
 
-See the full list under **Artifacts** in the sidebar. The tabs are **All**, **HTML**, **Code files**, **Charts** and **Diagrams**, each with its count. Search by title, and click a column heading (**Title**, **Kind**, **Versions**, **Last edited**) to sort by it; click it again to reverse the order. On a phone, use the sort field and the arrow button above the list. Click a title to open it as a panel on this screen; **Back to the chat** goes to the conversation that made it. Deleting removes the version history as well, but the conversation is kept.
+See the full list under **Artifacts** in the sidebar. The tabs are **All**, **HTML**, **Code files**, **Chart** and **Diagrams**, each with a count. You can search by title. Select a column heading (**Title**, **Type**, **Versions**, **Last edited**) to sort by it, and select it again to reverse the order. On a phone, use the sort field and the arrow button above the list. Select a title to open it in a panel on this screen. **Open original conversation** takes you to the conversation where it was created. Deleting an artifact also deletes its version history, but the conversation is kept.

@@ -5,13 +5,13 @@ from __future__ import annotations
 import logging
 import re
 import time
+from contextvars import ContextVar
 from datetime import UTC, date, datetime
 from typing import Any
 
 from app.core.config import settings
 from app.services import audiogen, imagegen, litellm, reasoning, settings_store
 from app.services.adapters import (
-    ADAPTER_MODELS,
     FREE_PROVIDERS,
     MODEL_OVERRIDES,
     is_internal_api_base,
@@ -27,11 +27,11 @@ _IMAGE_TOKENS = {
     "google/gemini-nano-banana-2.1": 1290,
     "openai/gpt-5-image-mini": 5450,
     "openai/gpt-5-image": 5450,
-    # OpenRouter prices these per 1K image as 4,175 tokens
+    # OpenRouter's per-1K-image price as tokens
     "bytedance-seed/seedream-5-0-flash": 4175,
     "x-ai/grok-imagine-image-2.0": 4175,
     "bytedance-seed/seedream-5-5": 4175,
-    # one 16:9 picture: 3,866 output tokens, usage.cost $0.127
+    # output tokens of one 16:9 picture
     "openai/gpt-5.4-image-2": 3866,
 }
 
@@ -57,7 +57,6 @@ _KINDS_FOR: dict[str, list[str]] = {
     "chat": ["chat", "report", "slides", "sheet"],
     "image": ["image"],
     "audio": ["av"],
-    "video": ["av"],
 }
 
 #: upper-case label tokens
@@ -109,8 +108,9 @@ _LOCAL_VENDORS = (
 )
 
 
-#: route prefixes (where it runs), shown on the label
-_ROUTES = ("local", "strict-local")
+#: route prefix of a self-hosted model (KloudLLM's `local/<id>`)
+LOCAL_PREFIX = "local/"
+_ROUTES = ("local",)
 
 
 def _vendor(model_id: str, provider: str) -> str:
@@ -130,7 +130,6 @@ _CACHE_TTL_SEC = 30.0
 #: retry delay after a failed refresh (last catalogue served)
 _RETRY_AFTER_FAILURE_SEC = 5.0
 
-_DATA_BOUNDARIES = {"self_hosted", "hybrid", "external"}
 _CUTOFF_FORMAT = re.compile(r"[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?")
 
 
@@ -154,13 +153,31 @@ def _knowledge_cutoff(info: dict[str, Any]) -> str | None:
     return next(iter(cutoffs)) if len(cutoffs) == 1 else None
 
 
-def _data_boundary(info: dict[str, Any]) -> tuple[str, bool, bool]:
-    """`(boundary, strict_local, privacy_only)` from declared metadata only."""
-    raw = info.get("kchat_data_boundary")
-    boundary = raw if isinstance(raw, str) and raw in _DATA_BOUNDARIES else "unknown"
-    strict = boundary == "self_hosted" and info.get("kchat_strict_local") is True
-    privacy_only = strict and info.get("kchat_privacy_only") is True
-    return boundary, strict, privacy_only
+def is_local(model_id: str) -> bool:
+    """A KloudLLM self-hosted model (`local/<id>`): it runs inside the deployment."""
+    return (model_id or "").startswith(LOCAL_PREFIX)
+
+
+def _info(info: dict[str, Any], key: str) -> Any:
+    """A KloudLLM `model_info` field (`kloudllm_<key>`)."""
+    return info.get(f"kloudllm_{key}")
+
+
+def openrouter_twin(info: dict[str, Any]) -> str | None:
+    """The OpenRouter model a saturated `local/*` model's request may go to; None: no twin."""
+    twin = _info(info, "openrouter_twin")
+    return twin.strip() if isinstance(twin, str) and twin.strip() else None
+
+
+def _data_boundary(model_id: str, twin: str | None) -> tuple[str, bool]:
+    """`(boundary, strict_local)` from the name: a `local/` model runs inside (KloudLLM never
+    sends it out); one with an OpenRouter twin is `hybrid`, as KloudChat may send its request
+    to the twin when it is saturated, unless the conversation is local-only (`local_only_view`)."""
+    if not is_local(model_id):
+        return "external", False
+    if twin:
+        return "hybrid", False
+    return "self_hosted", True
 
 
 def _short(value: Any) -> str | None:
@@ -168,26 +185,54 @@ def _short(value: Any) -> str | None:
 
 
 def _run_info(info: dict[str, Any]) -> dict[str, Any] | None:
-    """How the model runs, as the gateway declares it (`kchat_*` in model_info), or None.
+    """How the model runs, as the gateway declares it (`kloudllm_*` in model_info), or None.
 
     Declared metadata only; nothing is guessed (`unknown` quantization = not disclosed).
     """
-    zdr = info.get("kchat_zdr")
+    zdr = _info(info, "zdr")
     out = {
-        "quantization": _short(info.get("kchat_quantization")),
-        "kvCache": _short(info.get("kchat_kv_cache")),
-        "engine": _short(info.get("kchat_engine")),
-        "providerPinned": _short(info.get("kchat_provider_pinned")),
+        "quantization": _short(_info(info, "quantization")),
+        "kvCache": _short(_info(info, "kv_cache")),
+        "engine": _short(_info(info, "engine")),
+        "providerPinned": _short(_info(info, "provider_pinned")),
         "zdr": zdr if isinstance(zdr, bool) else None,
-        "policy": _short(info.get("kchat_run_policy")),
+        "policy": _short(_info(info, "run_policy")),
     }
     out = {k: v for k, v in out.items() if v is not None}
     return out or None
 
 
-def contained(info: dict[str, Any]) -> bool:
-    """Whether declared metadata makes it strict-local."""
-    return _data_boundary(info)[1]
+#: whether the running turn is strict-local (a local-only conversation, internal material
+#: under the policy): helpers that only see a model id read it (`sessions` sets it per turn)
+TURN_LOCAL_ONLY: ContextVar[bool] = ContextVar("turn_local_only", default=False)
+
+
+def turn_local_only() -> bool:
+    return TURN_LOCAL_ONLY.get()
+
+
+#: whether the running turn was resolved as one that may leave: only then does a saturated
+#: `local/` helper call go to its twin (`saturation`); unset before routing decides
+TURN_MAY_LEAVE: ContextVar[bool] = ContextVar("turn_may_leave", default=False)
+
+
+def local_only_view(model: dict[str, Any]) -> dict[str, Any]:
+    """The row as a local-only conversation sees it: a `local/` model is strict-local there
+    (no fallback to its OpenRouter twin), and nothing else changes."""
+    if model.get("dataBoundary") != "hybrid":
+        return model
+    return {**model, "dataBoundary": "self_hosted", "strictLocal": True}
+
+
+def local_only_models(models: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every row through `local_only_view`."""
+    return [local_only_view(m) for m in models]
+
+
+def strict_choices(models: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The models a strict-local turn may run on: every self-hosted row, as strict."""
+    inside = ("self_hosted", "hybrid")
+    return [local_only_view(m) for m in models if m.get("dataBoundary") in inside]
 
 
 def _credits(usd: float) -> int:
@@ -279,10 +324,6 @@ def _shape(entry: dict[str, Any]) -> dict[str, Any] | None:
     info = entry.get("model_info") or {}
     override = MODEL_OVERRIDES.get(model_id, {})
 
-    # routing-only deployments (failover twins) opt out
-    if info.get("kchat_hidden"):
-        return None
-
     # override, then LiteLLM `mode`, then chat
     if "modality" in override:
         modality = override["modality"]
@@ -331,9 +372,16 @@ def _shape(entry: dict[str, Any]) -> dict[str, Any] | None:
             or _credits(float(info.get("output_cost_per_request") or 0))
         )
 
+    # KloudLLM's `local/` models are its own hardware and cost nothing, whatever the node's name
+    local_model = model_id.startswith("local/")
+    if local_model and "credit_cost" not in override:
+        credit_cost = 0
+    if local_model and "input_credit_cost" not in override:
+        input_credit_cost = 0
     # zero trusted only for self-hosting, internal api_base, `:free`, or override
     self_hosted = (
-        provider in FREE_PROVIDERS
+        local_model
+        or provider in FREE_PROVIDERS
         or model_id.endswith(":free")
         or is_internal_api_base(entry.get("litellm_params", {}).get("api_base"))
     )
@@ -356,9 +404,10 @@ def _shape(entry: dict[str, Any]) -> dict[str, Any] | None:
     supported = info.get("supported_openai_params") or []
 
     # `label` = "Vendor · Model"; `name`/`vendor` kept separate
-    name = override.get("label") or info.get("kchat_label") or _label(model_id)
+    name = override.get("label") or _label(model_id)
     vendor = override.get("vendor") or _vendor(model_id, provider)
-    data_boundary, strict_local, privacy_only = _data_boundary(info)
+    twin = openrouter_twin(info) if modality == "chat" else None
+    data_boundary, strict_local = _data_boundary(model_id, twin)
     return {
         "id": model_id,
         "label": _joined(vendor, name),
@@ -367,7 +416,9 @@ def _shape(entry: dict[str, Any]) -> dict[str, Any] | None:
         "provider": provider,
         "dataBoundary": data_boundary,
         "strictLocal": strict_local,
-        "privacyOnly": privacy_only,
+        "privacyOnly": False,
+        # OpenRouter model a saturated request may go to (`kloudllm_openrouter_twin`)
+        "openrouterTwin": twin,
         "knowledgeCutoff": _knowledge_cutoff(info),
         "runInfo": _run_info(info),
         "modality": modality,
@@ -385,17 +436,16 @@ def _shape(entry: dict[str, Any]) -> dict[str, Any] | None:
         # served at /audio/speech rather than chat/completions
         "speechEndpoint": (info.get("mode") or "").lower() == "audio_speech",
         # per-call/per-image prices for near-zero-output models
-        "creditPerCall": _credits(float(info.get("output_cost_per_request") or 0)),
+        "creditPerCall": 0 if local_model else _credits(
+            float(info.get("output_cost_per_request") or 0)),
         "creditPerImage": (
-            _credits(
+            0 if local_model else _credits(
                 float(info.get("output_cost_per_token") or 0)
                 * _IMAGE_TOKENS.get(model_id, _IMAGE_TOKENS_DEFAULT)
             )
             if modality == "image"
             else 0
         ),
-        # credits per second by (resolution, audio)
-        "creditPerSecond": _video_rates(model_id) if modality == "video" else {},
         "aspects": imagegen.aspects_for(model_id) if modality == "image" else [],
         # changes a given picture (`imagegen.edits_images`); generation-only models do not
         "editsImages": modality == "image" and imagegen.edits_images(model_id, info),
@@ -418,59 +468,11 @@ def _shape(entry: dict[str, Any]) -> dict[str, Any] | None:
         # Whether the composer's 빠르게/깊게 can change this model's reasoning
         "reasoningControl": modality == "chat" and reasoning.controllable(
             model_id, reasoning.of(info)),
-        "adapter": None,
         "description": override.get("description", ""),
     }
 
 
-def _adapter_entries() -> list[dict[str, Any]]:
-    return [
-        {
-            "id": m["id"],
-            "label": _joined(_vendor(m["id"], m["provider"]), m["label"]),
-            "name": m["label"],
-            "vendor": _vendor(m["id"], m["provider"]),
-            "provider": m["provider"],
-            "dataBoundary": "external",
-            "strictLocal": False,
-            "privacyOnly": False,
-            "knowledgeCutoff": None,
-            "modality": m["modality"],
-            "kinds": m["kinds"],
-            "creditCost": m["credit_cost"],
-            # adapters billed per asset
-            "inputCreditCost": 0,
-            "contextWindow": None,
-            "supportsVision": False,
-            "supportsTools": False,
-            "adapter": m["adapter"],
-            "description": m["description"],
-            "creditPerSecond": _video_rates(m["id"]),
-            "creditPerCall": 0,
-            "creditPerImage": 0,
-            "aspects": imagegen.aspects_for(m["id"]) if m["modality"] == "image" else [],
-            "editsImages": False,
-            "drawsImages": m["modality"] == "image",
-        }
-        for m in ADAPTER_MODELS
-    ]
-
-
-def _video_rates(model_id: str) -> dict[str, int]:
-    """`{"720p:silent": 3000, …}` credits per second; unpriced shapes absent."""
-    from app.services import videogen
-
-    alias = videogen.ALIASES.get(model_id)
-    if alias is None:
-        return {}
-    return {
-        f"{resolution}:{'sound' if audio else 'silent'}": _credits(rate)
-        for (key, resolution, audio), rate in videogen._RATES.items()
-        if key == alias
-    }
-
-
-_MODALITY_ORDER = {"chat": 0, "image": 1, "audio": 2, "video": 3}
+_MODALITY_ORDER = {"chat": 0, "image": 1, "audio": 2}
 
 
 def fallback_order(model: dict[str, Any]) -> int:
@@ -520,7 +522,7 @@ def find(models: list[dict[str, Any]], model_id: str) -> dict[str, Any] | None:
 
 
 #: Picture model of a strict-local turn when the person has not picked one.
-STRICT_IMAGE_DEFAULT = "strict-local/z-image-turbo"
+STRICT_IMAGE_DEFAULT = "local/z-image-turbo"
 
 
 def strict_image_model(models: list[dict[str, Any]], wanted: str) -> dict[str, Any] | None:
@@ -536,6 +538,8 @@ async def list_models(force: bool = False) -> dict[str, Any]:
         return _CACHE["value"]
 
     proxied: list[dict[str, Any]] = []
+    #: speech-to-text models served (no surface of their own: dictation reads this)
+    transcribers: set[str] = set()
     available = True
     _unpriced.clear()
     try:
@@ -544,6 +548,10 @@ async def list_models(force: bool = False) -> dict[str, Any]:
         declared_cutoffs: dict[str, set[str | None]] = {}
         for entry in await litellm.model_info():
             model_id = entry.get("model_name")
+            if isinstance(model_id, str) and str(
+                    (entry.get("model_info") or {}).get("mode") or "").lower() \
+                    == "audio_transcription":
+                transcribers.add(model_id)
             if isinstance(model_id, str):
                 declared_cutoffs.setdefault(model_id, set()).add(
                     _knowledge_cutoff(entry.get("model_info") or {})
@@ -563,12 +571,11 @@ async def list_models(force: bool = False) -> dict[str, Any]:
             log.warning("model catalogue refresh failed, keeping the last one: %s", exc)
             _CACHE["at"] = now - _CACHE_TTL_SEC + _RETRY_AFTER_FAILURE_SEC
             return cached
-        log.warning("model catalogue falling back to adapters only: %s", exc)
+        log.warning("model catalogue is empty: %s", exc)
         available = False
 
-    seen = {m["id"] for m in proxied}
-    merged = proxied + [m for m in _adapter_entries() if m["id"] not in seen]
-    merged.sort(key=lambda m: (_MODALITY_ORDER.get(m["modality"], 9), m["provider"], m["id"]))
+    merged = sorted(proxied, key=lambda m: (
+        _MODALITY_ORDER.get(m["modality"], 9), m["provider"], m["id"]))
 
     def served(model_id: str, kind: str) -> str:
         """`model_id` if served for `kind`, else ``."""
@@ -589,17 +596,8 @@ async def list_models(force: bool = False) -> dict[str, Any]:
     # no chat fallback for images
     if image_default := served(roles.image, "image"):
         by_kind["image"] = image_default
-    # one default per audio/video modality; surface default = video
-    by_mode = {
-        mode: chosen
-        for mode, chosen in (
-            ("audio", served(roles.audio, "av")),
-            ("video", served(roles.video, "av")),
-        )
-        if chosen and any(m["id"] == chosen and m["modality"] == mode for m in merged)
-    }
-    if "video" in by_mode:
-        by_kind["av"] = by_mode["video"]
+    if audio_default := served(roles.audio, "av"):
+        by_kind["av"] = audio_default
     strict_images = sorted(
         (
             m for m in merged
@@ -619,9 +617,12 @@ async def list_models(force: bool = False) -> dict[str, Any]:
         "defaultRoutingByKind": {
             kind: roles.start(kind) for kind in sorted(CHAT_SURFACES)
         },
-        "defaultAvModelByMode": by_mode,
         "strictImageDefault": strict_image["id"] if strict_image else "",
+        "transcriptionModels": sorted(transcribers),
     }
+    if not available and (_CACHE["value"] or {}).get("litellmAvailable"):
+        # a failed forced read stays its caller's own; other readers keep the last catalogue
+        return result
     _CACHE.update(at=now, value=result)
     return result
 
@@ -635,7 +636,6 @@ async def list_models_for_egress() -> dict[str, Any]:
             "models": [],
             "defaultChatModel": "",
             "defaultModelByKind": {},
-            "defaultAvModelByMode": {},
             "strictImageDefault": "",
         }
     return catalogue

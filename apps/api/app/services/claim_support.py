@@ -45,7 +45,7 @@ class Support:
         return self.words < 2 or self.coverage >= THRESHOLD
 
 
-#: content-word share a backed claim reaches (calibrated on studio outputs judged by hand)
+#: content-word share a backed claim reaches
 THRESHOLD = 0.35
 
 

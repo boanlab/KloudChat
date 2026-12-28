@@ -52,7 +52,7 @@ search = false
 [[questions]]
 id = "paper_identity"
 label = "논문 정보"
-question = "발표할 논문의 제목·저자·발표처(학회·저널)와 연도를 알려 주세요."
+question = "발표할 논문의 제목·저자·발표처(학회·저널)와 연도를 입력하세요."
 why = "첫 장과 인용에 들어갑니다. 자료에 없으면 빈칸으로 둡니다."
 placeholder = "[논문 제목·저자·학회]"
 detector = { type = "regex", pattern = '''(?:et\s{0,2}al|arXiv|Proceedings|Conference|Journal|학회|저널|20\d\d)''' }

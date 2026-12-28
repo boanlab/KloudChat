@@ -57,7 +57,7 @@ class _Db:
             return _Result(self.skills)
         if table == "memories":
             return _Result(self.memories)
-        if table in {"messages", "files"}:
+        if table in {"messages", "files", "artifacts"}:
             return _Result()
         raise AssertionError(f"unexpected query: {query}")
 

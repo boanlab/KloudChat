@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from app.services import settings_store, usage_fields
+from app.services import saturation, settings_store, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -169,7 +169,7 @@ async def propose(
     outline = "\n".join(f"{i + 1}. {name}" for i, name in enumerate(parts))
     base, _ = await settings_store.litellm_config()
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(60.0, connect=10.0),
@@ -216,11 +216,13 @@ async def suggest(
     model: str,
     api_key: str,
     look: str = "",
+    usage: dict[str, int] | None = None,
 ) -> Figure | None:
-    """One pre-filled picture for the picker, or None; never raises."""
+    """One pre-filled picture for the picker, or None; never raises. `usage` is given the
+    call's tokens."""
     base, _ = await settings_store.litellm_config()
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(60.0, connect=10.0),
@@ -245,6 +247,8 @@ async def suggest(
             )
             response.raise_for_status()
             payload = response.json()
+            if usage is not None:
+                usage.update(usage_fields.spent(payload.get("usage") or {}))
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
         log.info("figure suggestion failed: %s", exc)
         return None

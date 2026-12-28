@@ -6,7 +6,7 @@ import datetime as dt
 
 from app.services import doc_formats, report_checks
 
-#: the round-11 agent memo, one line
+#: a one-line agent memo
 MEMO = ("10/14 교육혁신팀 주간회의. 참석 김지훈(팀장), 이수연, 박민호, 최다은. 불참 정우성(출장). "
         "안건1 2학기 튜터링 모집: 모집 기간은 11/3~11/14로 확정. 안건3 설문 도구: 결정 못 함, "
         "다음 회의에서 최다은이 비교표 가져오기. 다음 회의 10/21 화 10시 3층 회의실.")

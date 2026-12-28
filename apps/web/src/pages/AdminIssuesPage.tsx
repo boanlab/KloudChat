@@ -1,6 +1,6 @@
 import { Pager } from '@/components/ui/Pager'
 import { ArrowLeft, Eye, Flag, Image as ImageIcon, Layers, Search } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PageBody } from '@/components/layout/AppShell'
 import { TopBar } from '@/components/layout/TopBar'
@@ -28,9 +28,9 @@ const STATUSES: IssueStatus[] = ['received', 'checking', 'resolved', 'on_hold']
 const PAGE_SIZE = 25
 
 const UPDATE_ERROR: Record<string, string> = {
-  hold_reason_required: '보류하려면 사유를 적어 주세요.',
-  issue_transition_refused: '지금 상태에서는 그 상태로 바꿀 수 없습니다.',
-  assignee_not_admin: '담당자는 관리자만 맡을 수 있습니다.',
+  hold_reason_required: '보류 사유를 입력하세요.',
+  issue_transition_refused: '현재 상태에서는 선택한 상태로 변경할 수 없습니다.',
+  assignee_not_admin: '관리자만 담당자가 될 수 있습니다.',
 }
 
 /** Service-zone midnight after `date`: inclusive end. */
@@ -57,18 +57,22 @@ function IssueList() {
   const [data, setData] = useState<Awaited<ReturnType<typeof issuesApi.adminList>> | null>(null)
   const [failed, setFailed] = useState(false)
 
+  // The latest filters win over a slower earlier answer.
+  const asked = useRef(0)
   const load = useCallback(() => {
     const filters: AdminIssueFilters = {
       kind, status, user: user.trim(), q: q.trim(), assignee, page, size: PAGE_SIZE,
       since: since ? serviceMidnight(since).toISOString() : undefined,
       until: until ? dayAfter(until) : undefined,
     }
+    const mine = ++asked.current
     issuesApi.adminList(filters).then(
       (d) => {
+        if (mine !== asked.current) return
         setData(d)
         setFailed(false)
       },
-      () => setFailed(true),
+      () => mine === asked.current && setFailed(true),
     )
   }, [kind, status, since, until, user, q, assignee, page])
 
@@ -87,9 +91,9 @@ function IssueList() {
     <>
       <TopBar left={<span className="text-base font-medium">{t('문의·신고 관리')}</span>} />
       <PageBody>
-        <PageHeader title={t('문의·신고 관리')} description={t('사용자가 보낸 신고·문의에 답합니다.')} />
+        <PageHeader title={t('문의·신고 관리')} description={t('사용자가 보낸 신고와 문의를 확인하고 답변합니다.')} />
         {data && (
-          <div className="mb-4 flex flex-wrap gap-1.5" aria-label={t('상태별 건수')}>
+          <div className="mb-4 flex flex-wrap gap-1.5" aria-label={t('상태별 신고 수')}>
             {STATUSES.map((s) => (
               <button
                 key={s}
@@ -121,7 +125,7 @@ function IssueList() {
           </div>
           <Select aria-label={t('담당자')} value={assignee} onChange={(e) => reset(setAssignee)(e.target.value)}>
             <option value="">{t('모든 담당자')}</option>
-            <option value="me">{t('내가 맡은 것')}</option>
+            <option value="me">{t('내 담당')}</option>
             <option value="none">{t('담당자 없음')}</option>
             {data?.admins.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
@@ -163,7 +167,7 @@ function IssueListRow({ row, onOpen }: { row: IssueRow; onOpen: () => void }) {
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5 text-faint">
-          {row.sessionShared && <Layers size={14} aria-label={t('세션 공유됨')} />}
+          {row.sessionShared && <Layers size={14} aria-label={t('대화 공유됨')} />}
           {row.hasScreenshot && <ImageIcon size={14} aria-label={t('스크린샷 있음')} />}
         </span>
       </button>
@@ -212,8 +216,11 @@ function IssueDetailView({ id }: { id: string }) {
     try {
       const next = await issuesApi.adminUpdate(id, patch)
       setDetail(next)
-      setNextStatus('')
-      setReason('')
+      // an assignee chosen meanwhile leaves a half-typed status change alone
+      if (patch.status) {
+        setNextStatus('')
+        setReason('')
+      }
     } catch (err) {
       setError(t(UPDATE_ERROR[errorCode(err)] ?? '저장하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
     } finally {
@@ -227,7 +234,7 @@ function IssueDetailView({ id }: { id: string }) {
     try {
       setSnapshot(await issuesApi.adminSnapshot(id))
     } catch {
-      setError(t('세션 사본을 열지 못했습니다. 잠시 뒤 다시 시도하세요.'))
+      setError(t('대화 사본을 열지 못했습니다. 잠시 뒤 다시 시도하세요.'))
     } finally {
       setOpening(false)
     }
@@ -297,9 +304,9 @@ function IssueDetailView({ id }: { id: string }) {
             </section>
 
             <section className="space-y-2">
-              <h2 className="text-base font-semibold">{t('세션 사본')}</h2>
+              <h2 className="text-base font-semibold">{t('대화 사본')}</h2>
               {!detail.sessionShared ? (
-                <p className="text-sm text-faint">{t('신고한 사람이 세션을 공유하지 않았습니다. 아래 자동 기록만 있습니다.')}</p>
+                <p className="text-sm text-faint">{t('신고한 사람이 대화를 공유하지 않았습니다. 아래 자동 기록만 확인할 수 있습니다.')}</p>
               ) : snapshot ? (
                 <SnapshotView reportId={id} snapshot={snapshot} />
               ) : (
@@ -310,11 +317,11 @@ function IssueDetailView({ id }: { id: string }) {
                     {t.n('메시지 {n}개', detail.snapshot?.messages ?? 0)}
                     {detail.snapshot && detail.snapshot.artifacts > 0 && ` · ${t.n('아티팩트 {n}개', detail.snapshot.artifacts)}`}
                   </p>
-                  <p className="text-xs text-faint">{t('세션 사본을 열면 감사 기록에 남습니다.')}</p>
+                  <p className="text-xs text-faint">{t('대화 사본을 열면 감사 기록에 남습니다.')}</p>
                   {opening ? <SnapshotLoading /> : (
                     <Button size="sm" onClick={() => void openSnapshot()}>
                       <Eye size={13} />
-                      {t('세션 사본 열기')}
+                      {t('대화 사본 열기')}
                     </Button>
                   )}
                 </div>
@@ -337,16 +344,16 @@ function IssueDetailView({ id }: { id: string }) {
                 </Select>
               </label>
               <label className="block space-y-1 text-sm">
-                <span className="text-muted">{t('상태 바꾸기')}</span>
+                <span className="text-muted">{t('상태 변경')}</span>
                 <Select value={nextStatus} disabled={saving} onChange={(e) => setNextStatus(e.target.value as IssueStatus | '')}>
-                  <option value="">{t('{status} (지금)').replace('{status}', t(STATUS_LABEL[detail.status]))}</option>
+                  <option value="">{t('{status} (현재)').replace('{status}', t(STATUS_LABEL[detail.status]))}</option>
                   {detail.transitions?.map((s) => <option key={s} value={s}>{t(STATUS_LABEL[s])}</option>)}
                 </Select>
               </label>
               {nextStatus === 'on_hold' && (
                 <label className="block space-y-1 text-sm">
                   <span className="text-muted">{t('보류 사유')}</span>
-                  <Textarea rows={2} maxLength={400} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('신고한 사람에게 보입니다')} />
+                  <Textarea rows={2} maxLength={400} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('신고한 사람에게 표시됩니다')} />
                 </label>
               )}
               {nextStatus && (
@@ -371,14 +378,14 @@ function IssueDetailView({ id }: { id: string }) {
                 <dd className="[overflow-wrap:anywhere]">{context.client?.userAgent ?? '—'}</dd>
                 <dt className="text-faint">{t('화면')}</dt>
                 <dd>{[context.client?.viewport, context.client?.lang, context.client?.timezone].filter(Boolean).join(' · ') || '—'}</dd>
-                <dt className="text-faint">{t('보던 곳')}</dt>
+                <dt className="text-faint">{t('페이지 경로')}</dt>
                 <dd className="[overflow-wrap:anywhere]">{context.client?.path ?? '—'}</dd>
                 {session && (
                   <>
                     <dt className="text-faint">{t('대화 종류')}</dt>
                     <dd>
                       {sessionKind && kindMeta[sessionKind] ? t(kindMeta[sessionKind].label) : session.kind}
-                      {session.strictLocal && <Badge tone="warn" className="ml-1.5">strict-local</Badge>}
+                      {session.strictLocal && <Badge tone="warn" className="ml-1.5">{t('내부 전용')}</Badge>}
                     </dd>
                     <dt className="text-faint">{t('모델')}</dt>
                     <dd className="[overflow-wrap:anywhere]">{context.models?.join(', ') || session.model || '—'}</dd>
@@ -390,13 +397,13 @@ function IssueDetailView({ id }: { id: string }) {
                 )}
                 {(context.failures?.length ?? 0) > 0 && (
                   <>
-                    <dt className="text-faint">{t('실패한 턴')}</dt>
+                    <dt className="text-faint">{t('실패한 답변')}</dt>
                     <dd>{context.failures?.map((f) => f.failure).join(', ')}</dd>
                   </>
                 )}
                 {(context.artifacts?.length ?? 0) > 0 && (
                   <>
-                    <dt className="text-faint">{t('아티팩트 판')}</dt>
+                    <dt className="text-faint">{t('아티팩트 버전')}</dt>
                     <dd className="font-mono text-xs [overflow-wrap:anywhere]">
                       {context.artifacts?.map((a) => `${a.id.slice(0, 8)} v${a.version}`).join(', ')}
                     </dd>

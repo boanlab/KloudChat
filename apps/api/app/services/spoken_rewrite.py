@@ -1,9 +1,7 @@
-"""A block of a written answer put into words a voice can read aloud (voice conversation).
+"""Answer block rewritten for text-to-speech (voice conversation); the screen keeps the original.
 
-The screen keeps the answer as written; only what is read is rewritten. The rewrite runs on the
-Super Agent's self-hosted helper models, as a `strict-local/` call that cannot fall back to an
-outside model, so no text leaves the deployment whatever the conversation's model was. Any
-failure gives None and the caller reads the rule-cleaned text instead."""
+Runs only on self-hosted `local/` helper models with fallbacks off, so no text leaves the
+deployment. Failure → None; the caller reads the rule-cleaned text."""
 
 from __future__ import annotations
 
@@ -13,7 +11,7 @@ import re
 import httpx
 
 from app.core.config import settings
-from app.services import governance, settings_store, super_agent, usage_fields
+from app.services import governance, saturation, settings_store, super_agent, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +53,7 @@ def limit_for(source: str) -> int:
 
 
 async def models_for(strict: bool = True) -> list[str]:
-    """Self-hosted helper models, best first; `strict-local/` ids only when `strict`."""
+    """Self-hosted (`local/`) helper models, best first; a direct `local/` call never leaves."""
     policy = await governance.current()
     rules = super_agent.normalise_rules(policy.super_agent_rules)
     return super_agent.helper_models(rules, strict=strict)
@@ -69,7 +67,7 @@ async def rewrite(
     limit = limit_for(source)
     try:
         base, _ = await settings_store.litellm_config()
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={
                 "Authorization": f"Bearer {api_key}",
@@ -77,6 +75,8 @@ async def rewrite(
                 "x-litellm-enable-message-redaction": "true",
             },
             timeout=settings.speak_rewrite_timeout_sec,
+            # a short helper call: skipped, not waited for, while the model is full
+            wait_saturated=False,
         ) as client:
             response = await client.post(
                 "/v1/chat/completions",
@@ -88,7 +88,7 @@ async def rewrite(
                     ],
                     "temperature": 0.2,
                     "max_tokens": min(600, limit // 2 + 80),
-                    # a strict-local call stays on the self-hosted models
+                    # no fallback off the self-hosted models
                     "disable_fallbacks": True,
                     "chat_template_kwargs": {"enable_thinking": False, "thinking": False},
                 },

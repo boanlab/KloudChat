@@ -50,7 +50,7 @@ test('그림과 영상에 쓴 크레딧이 화면에 그대로 보인다', async
 
   // Scoped to the 화면별 card: the sidebar carries the same words.
   const bySurface = page.locator('div').filter({ hasText: /^화면별/ }).last()
-  const labels = { image: '이미지', av: '오디오/동영상' }
+  const labels = { image: '이미지', av: '오디오' }
   for (const row of media) {
     await expect(bySurface.getByText(labels[row.kind as 'image' | 'av'], { exact: true })).toBeVisible()
     await expect(bySurface.getByText(row.credits.toLocaleString()).first()).toBeVisible()

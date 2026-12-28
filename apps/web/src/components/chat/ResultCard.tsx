@@ -56,7 +56,7 @@ export function ResultCard({ artifact, version }: { artifact: Artifact; version?
     t(artifactLabel[artifact.kind]),
     sizeLine(artifact.kind, artifact as unknown as Record<string, unknown>, t),
     older
-      ? t('v{n} · 지금 v{m}').replace('{n}', String(version)).replace('{m}', String(current))
+      ? t('v{n} · 현재 v{m}').replace('{n}', String(version)).replace('{m}', String(current))
       : `v${current}`,
   ].filter(Boolean).join(' · ')
   const checks: DownloadCheck[] = exportChecks(artifact).map((check) => ({
@@ -107,7 +107,7 @@ export function ResultCard({ artifact, version }: { artifact: Artifact; version?
       <p data-testid="structure-pattern" className="mt-1.5 max-w-xl text-xs text-faint">
         {t('구조: {name} 패턴').replace('{name}', currentLang() === 'en' && artifact.pattern.nameEn ? artifact.pattern.nameEn : artifact.pattern.name)}
         {(artifact.pattern.also ?? []).length > 0 &&
-          ` · ${t('함께 맞은 패턴: {list}').replace('{list}', (artifact.pattern.also ?? []).join(', '))}`}
+          ` · ${t('함께 일치한 패턴: {list}').replace('{list}', (artifact.pattern.also ?? []).join(', '))}`}
       </p>
     )}
     </>

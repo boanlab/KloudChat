@@ -124,7 +124,7 @@ def goes_on(text: str) -> bool:
     return bool(_GO_ON.search(text or ""))
 
 
-#: form-offered `check_options` (G3) → trace settings
+#: form-offered `check_options` → trace settings
 CHECK_OPTIONS = {
     #: 수치는 도구 계산 결과에서만 인정
     "tool_numbers": {"bare": True, "numbers": "computed"},
@@ -189,7 +189,7 @@ class Outcome:
         if self.settled is not None and self.settled.changed:
             parts.append(self.settled.note())
         shown = " · ".join(p for p in parts if p)
-        return shown + (f" · 남은 것 {len(self.left)}개" if self.left else "")
+        return shown + (f" · 남은 항목 {len(self.left)}개" if self.left else "")
 
 
 def ground(keys: tuple[str, ...], text: str, *, material: str, computed: list[str],

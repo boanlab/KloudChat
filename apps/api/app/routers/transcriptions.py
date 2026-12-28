@@ -40,7 +40,6 @@ async def transcribe(
             data, file.filename or "speech.webm", pinned, prompt
         )
     except transcribe_service.TranscribeError as exc:
-        # 422: nothing to hear; 413: too long; 502: the speech server itself
         code = {
             "too_long": status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             "failed": status.HTTP_502_BAD_GATEWAY,

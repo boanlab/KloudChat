@@ -151,9 +151,9 @@ class Route(Base):
         # the document as loaded: tables it had are no copies this edit made
         doc.original = [str(p.get("content") or "") for p in parts]
         if revise.asks_question(instruction):
-            # a question about the document or the conversation: answered from them, nothing
-            # rewritten
-            yield {"type": "step", "id": "route", "label": "질문에 답하는 중", "status": "running"}
+            # a question about the document or conversation: answered, nothing rewritten
+            yield {"type": "step", "id": "route", "label": "질문에 답변하는 중",
+                   "status": "running"}
             try:
                 answer, used = await answer_about(bundle, names)
             except Exception as exc:  # noqa: BLE001 — said, not a crash
@@ -161,11 +161,11 @@ class Route(Base):
                 answer, used = "", {"inputTokens": 0, "outputTokens": 0}
             bundle.usage["inputTokens"] += int(used.get("inputTokens", 0))
             bundle.usage["outputTokens"] += int(used.get("outputTokens", 0))
-            yield {"type": "step", "id": "route", "label": "질문에 답함", "status": "done"}
+            yield {"type": "step", "id": "route", "label": "질문에 답변함", "status": "done"}
             english = output_language.typed_in_english(instruction)
             for event in _stopped(bundle, answer or (
-                    "I could not answer from the document just now. Please ask again."
-                    if english else "지금은 문서를 읽고 답하지 못했습니다. 다시 물어봐 주세요.")):
+                    "Couldn't answer from the document. Ask again in a moment."
+                    if english else "문서를 읽고 답변하지 못했습니다. 잠시 뒤 다시 질문하세요.")):
                 yield event
             raise Stop("a question")
         changed = 0
@@ -175,7 +175,7 @@ class Route(Base):
             doc.data = {**doc.data, "design": {**dict(doc.data.get("design") or {}),
                                                "accent": accent}}
             yield {"type": "step", "id": "route", "status": "done",
-                   "label": f"강조색 바꿈: {accent}"}
+                   "label": f"강조색 변경: {accent}"}
             if is_deck:
                 # a slide that carries its own accent takes the new one
                 parts = [{**p, "accent": accent} if p.get("accent") else p for p in parts]
@@ -188,13 +188,13 @@ class Route(Base):
         head = dict(doc.data.get("titleBlock") or {}) if not is_deck else {}
         filled = revise.title_block_fields(instruction, head.get("fields") or [])
         if filled:
-            # the document's head (작성일, 작성 부서, 작성자 …), by hand: its own fields, no part
-            # rewritten
+            # the document's head (작성일, 작성 부서, 작성자 …), by hand: no part rewritten
             head["fields"] = [[name, filled.get(str(name), value)]
                               for name, value, *_ in head.get("fields") or []]
             doc.data = {**doc.data, "titleBlock": head}
             yield {"type": "step", "id": "route", "status": "done",
-                   "label": "머리 칸 채움: " + ", ".join(f"{k} {v}" for k, v in filled.items())}
+                   "label": "문서 상단 정보 입력: "
+                   + ", ".join(f"{k} {v}" for k, v in filled.items())}
             doc.sections, doc.by_hand, doc.changed = parts, True, len(filled)
             bundle.plan.revision = revise.Plan(
                 scope="parts", targets=[],
@@ -206,7 +206,7 @@ class Route(Base):
             bundle.plan.title = rename[0]
             typed = revise.without_title_clause(instruction)
             yield {"type": "step", "id": "route", "status": "done",
-                   "label": f"제목 바꾸는 중: {rename[0]}"}
+                   "label": f"제목 변경 중: {rename[0]}"}
             changed = 1
             if not typed:
                 plan = revise.Plan(scope="parts", targets=[], note=f"제목 → {rename[0]}")
@@ -220,7 +220,7 @@ class Route(Base):
             where = "맨 앞" if after < 0 else f"{names[after]} 뒤"
             parts = revise.moved(parts, moving, after)
             yield {"type": "step", "id": "route", "status": "done",
-                   "label": f"옮기는 중: {names[moving]} → {where}"}
+                   "label": f"이동 중: {names[moving]} → {where}"}
             for part in parts:
                 yield _part_event(part, is_deck)
             plan = revise.Plan(scope="parts", targets=[], note=f"{names[moving]} → {where}")
@@ -234,7 +234,7 @@ class Route(Base):
                 # conclusion moved to front: no re-listing
                 parts = report.trim_leading_conclusion(parts)
             yield {"type": "step", "id": "route", "status": "done",
-                   "label": f"순서 바꾸는 중: {names[first]} ↔ {names[second]}"}
+                   "label": f"순서 변경 중: {names[first]} ↔ {names[second]}"}
             for part in parts:
                 yield _part_event(part, is_deck)
             plan = revise.Plan(scope="parts", targets=[],
@@ -248,11 +248,11 @@ class Route(Base):
                                                                 new_term)
             hits += title_hits
             yield {"type": "step", "id": "route",
-                   "label": f"용어 바꾸는 중: {old_term} → {new_term}",
+                   "label": f"용어 변경 중: {old_term} → {new_term}",
                    "status": "done" if hits else "error"}
             if not hits:
                 doc.sections = parts
-                for event in _stopped(bundle, f"문서에서 「{old_term}」을 찾지 못했습니다."):
+                for event in _stopped(bundle, f"문서에서 찾지 못했습니다: 「{old_term}」"):
                     yield event
                 raise Stop("term not found")
             for part in parts:
@@ -260,7 +260,7 @@ class Route(Base):
             plan = revise.Plan(scope="parts", targets=[], note=f"{old_term} → {new_term}")
             changed += hits
         elif typed:
-            yield {"type": "step", "id": "route", "label": "무엇을 고칠지 보는 중",
+            yield {"type": "step", "id": "route", "label": "수정할 내용 확인 중",
                    "status": "running"}
         removals = (revise.numbered_removals(typed) if typed and not is_deck and swap is None
                     and reorder is None else [])
@@ -278,14 +278,14 @@ class Route(Base):
             changed += len(taken)
             rest = revise.without_numbered_removals(typed)
             yield {"type": "step", "id": "route", "status": "done" if taken else "error",
-                   "label": "빼는 중: " + ", ".join(f"{k} {n}" for k, n in removals)}
+                   "label": "제거 중: " + ", ".join(f"{k} {n}" for k, n in removals)}
             for i, part in enumerate(parts):
                 if str(part.get("content") or "") != before[i]:
                     yield _part_event(part, False)
             if not changed and not rest:
                 doc.sections = parts
                 for event in _stopped(bundle, f"요청한 {_listed(absent, '은', '는')} 문서에서 "
-                                              "찾지 못해 바꾼 것이 없습니다."):
+                                              "찾지 못해 변경한 내용이 없습니다."):
                     yield event
                 raise Stop("nothing numbered to remove")
             if rest != typed:
@@ -315,16 +315,17 @@ class Route(Base):
             if not carrying:
                 where = ("·".join(f"{n}장" for n in sorted(named)) + "에는" if named
                          else "슬라이드에")
-                said = f"{where} 뺄 {'차트가' if chart else '그림이'} 없어 바꾼 것이 없습니다."
+                said = (f"{where} 제거할 {'차트가' if chart else '이미지가'} 없어 "
+                        "변경한 내용이 없습니다.")
                 charts = [] if chart else [i for i in within if deck_service.chart_of(parts[i])]
                 if charts:
                     # a chart may be what 「그림」 means: asked, not guessed
                     said += (" 차트는 " + ", ".join(
                         f"{i + 1}장 「{parts[i].get('title') or ''}」" for i in charts)
-                        + f"에 있습니다. 차트를 빼려면 「{charts[0] + 1}장 차트 빼줘」처럼 "
-                        "알려 주세요.")
+                        + f"에 있습니다. 차트를 제거하려면 「{charts[0] + 1}장 차트 빼줘」처럼 "
+                        "입력하세요.")
                 yield {"type": "step", "id": "route", "status": "done",
-                       "label": "뺄 차트 없음" if chart else "뺄 그림 없음"}
+                       "label": "제거할 차트 없음" if chart else "제거할 이미지 없음"}
                 for event in _stopped(bundle, said):
                     yield event
                 raise Stop("nothing to remove")
@@ -387,22 +388,22 @@ class Route(Base):
         doc.by_hand, bundle.plan.revision = by_hand, plan
         if not by_hand and plan.scope == "ask":
             # an outline reading of words that ask no change: nothing done, asked what to change
-            yield {"type": "step", "id": "route", "label": "고칠 곳 묻기", "status": "done"}
+            yield {"type": "step", "id": "route", "label": "수정할 곳 질문", "status": "done"}
             english = output_language.typed_in_english(instruction)
             example = "3장을 표로 바꿔줘" if is_deck else "2절을 두 문장으로 줄여줘"
             sample = "Make slide 3 a table" if is_deck else "Shorten section 2"
             for event in _stopped(bundle, (
-                    "Nothing was changed. Say which part to change and how, for example "
-                    f"「{sample}」."
-                    if english else "바꾼 것이 없습니다. 어디를 어떻게 고칠지 알려 주세요. "
+                    "No changes were made. Say which part to change and how. Example: "
+                    f"“{sample}”"
+                    if english else "변경한 내용이 없습니다. 수정할 부분과 방법을 입력하세요. "
                     f"예: 「{example}」")):
                 yield event
             raise Stop("what to change")
         if not by_hand and not plan.revises:
             # new-document request: said, not acted on
             yield {"type": "step", "id": "route", "label": "새 문서 요청", "status": "done"}
-            for event in _stopped(bundle, "이건 지금 문서를 고치는 요청으로 보이지 않습니다. "
-                                          "새로 쓰려면 '새로 써 줘' 라고 알려 주세요."):
+            for event in _stopped(bundle, "현재 문서를 수정하는 요청으로 보이지 않습니다. "
+                                          "새 문서를 만들려면 「새로 써 줘」라고 입력하세요."):
                 yield event
             raise Stop("not a revision")
         if not by_hand:
@@ -454,7 +455,7 @@ class Widen(Base):
         if widened:
             yield {
                 "type": "step", "id": "route", "status": "done",
-                "label": "함께 고칠 곳: " + " · ".join(names[i] for i in widened),
+                "label": "함께 수정할 곳: " + " · ".join(names[i] for i in widened),
             }
 
 
@@ -890,7 +891,7 @@ class Rewrite(Base):
             doc.unmet += [f"{i + 1}장 항목 {action}" for i, action in unjoined]
         if not doc.changed and doc.unmet and not doc.failed and not unreadable:
             # only another shape asked and the slide's content does not go into it: said
-            yield {"type": "step", "id": "route", "label": "모양 바꾸지 못함", "status": "done"}
+            yield {"type": "step", "id": "route", "label": "형식을 변경하지 못함", "status": "done"}
             for event in _stopped(bundle, _unshaped(doc.unmet, output_language.typed_in_english(
                     instruction))):
                 yield event
@@ -912,10 +913,10 @@ class Rewrite(Base):
                 yield event
             raise Stop("count already met")
         if not doc.changed:
-            said = ("고친 글이 검사를 통과하지 못해 이전 버전을 그대로 두었습니다. "
-                    "다시 요청해 주세요." if doc.failed
-                    else "모델이 보낸 답을 읽지 못해 고치지 못했습니다. 다시 요청해 주세요."
-                    if unreadable else "고치지 못했습니다. 다시 요청해 주세요.")
+            said = ("수정한 내용이 검사를 통과하지 못해 이전 버전을 유지했습니다. "
+                    "다시 요청하세요." if doc.failed
+                    else "모델의 응답을 읽을 수 없어 수정하지 못했습니다. 다시 요청하세요."
+                    if unreadable else "수정하지 못했습니다. 잠시 뒤 다시 시도하세요.")
             for event in _stopped(bundle, error=said):
                 yield event
             raise Stop("nothing changed")
@@ -945,13 +946,12 @@ def _unshaped(unmet: list[str], english: bool) -> str:
         said = ", ".join(map(_en_item, unmet))
         why = (f"a table's rows are not a list of items to {'split' if splits else 'join'}"
                if joins else "they do not share the same fields")
-        return (f"Nothing was changed: {said} could not be made from the slide's own points "
-                f"({why}). Say what the rows and columns or the items should be, and it will "
-                "be built that way.")
+        return (f"No changes were made. Couldn't apply {said} using the slide's own points: "
+                f"{why}. Describe the rows and columns or the items you want, then ask again.")
     why = (f"표의 행은 {'나눌' if splits else '합칠'} 항목 목록이 아니어서" if joins
-           else "그 장의 내용이 같은 칸으로 나뉘지 않아")
-    return (f"바꾼 것이 없습니다. 요청한 {', '.join(unmet)}는 {why} 하지 못했습니다. "
-            "표의 행·열이나 목록 항목을 알려 주시면 그대로 만들겠습니다.")
+           else "슬라이드 내용을 같은 항목으로 나눌 수 없어")
+    return (f"변경한 내용이 없습니다. {why} 다음 요청을 반영하지 못했습니다: "
+            f"{', '.join(unmet)}. 표의 행·열이나 목록 항목을 입력하면 그대로 만듭니다.")
 
 
 def _summary_made(parts: list[dict]) -> bool:
@@ -1015,7 +1015,7 @@ class Consistency(Base):
         except Exception:  # noqa: BLE001 — the revision stands; the step says it was not read
             log.exception("revision consistency check failed")
             aligned = {"type": "step", "id": "consistency", "status": "error",
-                       "label": "앞뒤 맞춤 검사 실패"}
+                       "label": "일관성 점검 실패"}
         doc.sections = parts
         clauses = bundle.plan.revision.clauses if bundle.plan.revision is not None else {}
         for index, part in enumerate(parts):

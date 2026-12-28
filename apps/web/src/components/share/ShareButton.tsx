@@ -15,13 +15,13 @@ const options: { id: Scope; label: string; description: string; icon: typeof Use
     id: 'workspace',
     // `workspace`: any signed-in account; no membership roster.
     label: '계정이 있는 사람',
-    description: '이 인스턴스에 로그인하면 누구나 열 수 있습니다.',
+    description: '이 서비스에 로그인한 사람은 누구나 열 수 있습니다.',
     icon: Users,
   },
   {
     id: 'link',
     label: '링크를 아는 사람',
-    description: '계정 없이도 열립니다. 링크를 아는 누구나 읽을 수 있습니다.',
+    description: '링크를 아는 사람은 누구나 계정 없이 볼 수 있습니다.',
     icon: Link2,
   },
 ]
@@ -29,12 +29,12 @@ const options: { id: Scope; label: string; description: string; icon: typeof Use
 const sharedState: Record<Scope, { label: string; title: string; tone: 'accent' | 'warn' }> = {
   workspace: {
     label: '공유 중',
-    title: '이 인스턴스에 로그인한 사람은 누구나 이 대화를 열 수 있습니다.',
+    title: '이 서비스에 로그인한 사람은 누구나 이 대화를 열 수 있습니다.',
     tone: 'accent',
   },
   link: {
     label: '링크로 공유 중',
-    title: '링크를 아는 누구나 계정 없이 이 대화를 읽을 수 있습니다.',
+    title: '링크를 아는 사람은 누구나 계정 없이 이 대화를 볼 수 있습니다.',
     tone: 'warn',
   },
 }
@@ -129,7 +129,7 @@ export function ShareButton({
       await sharesApi.revoke(share.id)
       setShare(null)
     } catch (err) {
-      setError(errorMessage(err, t('링크를 철회하지 못했습니다. 다시 시도해 주세요.')))
+      setError(errorMessage(err, t('링크를 철회하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setBusy(false)
     }
@@ -159,8 +159,8 @@ export function ShareButton({
       >
         <p className="text-sm text-muted">
           {artifact
-            ? t('대화는 빼고 이 아티팩트만 보입니다. 공유한 뒤에 고친 내용도 링크에 나타납니다.')
-            : t('공유한 뒤에 오가는 대화도 링크에 그대로 나타납니다. 지금까지만 보이게 하려면 링크를 철회하세요.')}
+            ? t('대화는 제외하고 이 아티팩트만 표시됩니다. 공유한 뒤 수정한 내용도 링크에 반영됩니다.')
+            : t('공유한 뒤에 나눈 대화도 링크에 계속 표시됩니다. 더 이상 공유하지 않으려면 링크를 철회하세요.')}
         </p>
         {listFailed && (
           <p
@@ -198,13 +198,13 @@ export function ShareButton({
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
               <Badge tone={share.scope === 'link' ? 'warn' : 'neutral'}>
                 {share.scope === 'link' ? <Globe size={10} /> : <Users size={10} />}
-                {share.scope === 'link' ? t('계정 없이 열림') : t('계정 필요')}
+                {share.scope === 'link' ? t('계정 없이 열람 가능') : t('계정 필요')}
               </Badge>
               <span>{t.n('{n}회 열람', share.views)}</span>
               <span className="text-faint">
                 {artifact
-                  ? t('이 아티팩트만 보입니다. 대화·프로젝트 파일·메모리는 포함되지 않습니다.')
-                  : t('대화와 아티팩트만 보입니다. 프로젝트 파일·메모리는 포함되지 않습니다.')}
+                  ? t('이 아티팩트만 표시됩니다. 대화, 프로젝트 파일, 메모리는 포함되지 않습니다.')
+                  : t('대화와 아티팩트만 표시됩니다. 프로젝트 파일과 메모리는 포함되지 않습니다.')}
               </span>
             </div>
             <ShareViews shareId={share.id} />
@@ -275,7 +275,7 @@ function ShareViews({ shareId }: { shareId: string }) {
   if (failed) return <p className="text-sm text-muted">{t('열람 기록을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')}</p>
   if (rows === null) return <Loader2 size={14} className="animate-spin text-faint" />
   if (rows.length === 0) {
-    return <p className="text-sm text-muted">{t('아직 아무도 열지 않았습니다.')}</p>
+    return <p className="text-sm text-muted">{t('아직 열람한 사람이 없습니다.')}</p>
   }
 
   const when = (iso: string) =>

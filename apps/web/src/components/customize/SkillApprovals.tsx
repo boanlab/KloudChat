@@ -1,7 +1,7 @@
 import { FileCode } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Badge, Button, Card, EmptyState, Field, Modal, Textarea } from '@/components/ui'
-import { adminSkillsApi, errorMessage, type SkillReview } from '@/lib/api'
+import { ApiError, adminSkillsApi, errorMessage, type SkillReview } from '@/lib/api'
 import { useT } from '@/lib/useT'
 import { ScriptRow } from './SkillServerFields'
 
@@ -17,8 +17,8 @@ export function SkillApprovals() {
       adminSkillsApi
         .list()
         .then((v) => setRows(Array.isArray(v) ? v : []))
-        .catch(() => setRows([])),
-    [],
+        .catch((err: unknown) => setError(errorMessage(err, t('검토 목록을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')))),
+    [t],
   )
   useEffect(() => {
     void reload()
@@ -27,11 +27,11 @@ export function SkillApprovals() {
     <section className="space-y-2 pt-8" aria-label={t('스킬 검토')} data-testid="skill-approvals">
       <h2 className="text-lg font-semibold">{t('스킬 검토')}</h2>
       <p className="text-sm text-muted">
-        {t('직접 올린 스크립트가 있는 스킬은 승인해야 다른 사람이 씁니다.')}
+        {t('직접 올린 스크립트가 포함된 스킬은 승인해야 다른 사용자가 사용할 수 있습니다.')}
       </p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {rows !== null && rows.length === 0 ? (
-        <EmptyState icon={<FileCode size={18} />} title={t('검토를 기다리는 스킬이 없습니다')} />
+        <EmptyState icon={<FileCode size={18} />} title={t('검토할 스킬이 없습니다')} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {(rows ?? []).map(({ skill, ownerName }) => (
@@ -54,10 +54,13 @@ export function SkillApprovals() {
                   variant="primary"
                   onClick={async () => {
                     try {
-                      await adminSkillsApi.approve(skill.id)
+                      await adminSkillsApi.approve(skill.id, skill.updatedAt)
                       void reload()
                     } catch (err) {
-                      setError(errorMessage(err, t('승인하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+                      setError(err instanceof ApiError && err.detail === 'review_version_changed'
+                        ? t('검토하는 동안 내용이 바뀌었습니다. 바뀐 내용을 확인한 뒤 다시 승인하세요.')
+                        : errorMessage(err, t('승인하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+                      void reload()
                     }
                   }}
                 >
@@ -107,7 +110,7 @@ export function SkillApprovals() {
           </>
         }
       >
-        <Field label={t('반려 사유')} hint={t('만든 사람에게 그대로 보입니다.')}>
+        <Field label={t('반려 사유')} hint={t('만든 사람에게 입력한 내용 그대로 표시됩니다.')}>
           <Textarea rows={3} maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </Modal>

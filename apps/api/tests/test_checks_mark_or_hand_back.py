@@ -33,7 +33,7 @@ def test_the_tier_table_is_the_shared_one():
     assert model_tier.strong(STRONG) and model_tier.strong("qwen/qwen3.8-max-0902")
     assert model_tier.strong("z-ai/glm-5.3")
     assert not model_tier.strong(SMALL) and not model_tier.strong("google/gemini-3.1-flash")
-    assert not model_tier.strong("strict-local/anthropic/x")
+    assert not model_tier.strong("local/anthropic/x")
     assert Request(text="", model=STRONG, api_key="").strong
     # the model that actually answered decides: a privacy route's local twin is small
     assert not Request(text="", model=STRONG, api_key="", actual_model=SMALL).strong
@@ -171,7 +171,7 @@ def test_a_strong_writer_weighs_the_notes_itself_and_keeps_what_it_kept():
     assert "it may be wrong" in revise and "a listed feature's plain use" in revise
     # what it kept stays, shown in the step only
     assert out.text == LANDING_PAGE_ANSWER and not out.dropped
-    assert any("작성 모델이 근거를 보고 남김" in row["why"] for row in out.flags)
+    assert any("모델이 근거를 확인하고 유지" in row["why"] for row in out.flags)
 
 
 def test_a_small_writer_s_judged_statement_is_marked_unless_code_confirms_it():

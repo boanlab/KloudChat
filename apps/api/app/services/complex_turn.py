@@ -1,17 +1,12 @@
-"""Complex document turns on a self-hosted model: an optional shared slot cap and a same-turn
-fallback.
+"""Complex document turns on a self-hosted model: optional shared slot cap and same-turn fallback.
 
-With `settings.complex_document_slots` set (0 = no cap), at most that many complex document turns
-(`super_agent.complexity`) run at once across API replicas. A slot is a Postgres session-level
-advisory lock on a dedicated connection, so a dead replica releases its slots; without Postgres
-the cap is per process. A turn that finds none waits (「대기 중 · n번째」) for at most
-`settings.complex_document_wait_sec`, then the `document` row's model writes it
-(`Plan.use_fallback`).
+`settings.complex_document_slots` (0 = no cap) bounds concurrent complex document turns across
+replicas. A slot is a Postgres session-level advisory lock on a dedicated connection (a dead
+replica releases its slots); without Postgres the cap is per process. A turn waits at most
+`settings.complex_document_wait_sec`, then the `document` row's model writes it.
 
-The same `Plan` carries the fallback for the whole-answer calls of the report and deck pipelines
-(`run_call`): a refused, dropped or too slow call is retried on the fallback model, and the failed
-model is left out of Super Agent picks for a while (`model_health`). Chat turns take the fallback
-through `agent.run_turn(fallback_model=…)`.
+`run_call`: a refused, dropped or too slow call is retried on the fallback model, and the failed
+model is benched (`model_health`).
 """
 
 from __future__ import annotations
@@ -136,15 +131,16 @@ def queue_event(position: int, waited: float, wait: float, korean: bool = True) 
     """The step line of a turn in line: its place and how long it waits at most."""
     cap = settings.complex_document_slots
     limit = "" if wait == float("inf") else _say(
-        korean, f" {int(max(0.0, wait - waited))}초 안에 차례가 오지 않으면 다른 모델이 씁니다.",
-        f" If its turn does not come within {int(max(0.0, wait - waited))} s, another model "
-        "writes it.")
+        korean, f" {int(max(0.0, wait - waited))}초 안에 차례가 오지 않으면 다른 모델이 "
+        "작성합니다.",
+        f" If its turn doesn't come within {int(max(0.0, wait - waited))} seconds, another "
+        "model writes it.")
     return {
         "type": "step", "category": "thinking", "id": "complex-queue",
         "label": f"대기 중 · {position}번째", "queuePosition": position, "status": "running",
         "detail": _say(
-            korean, f"복잡한 문서는 자체 서버에서 한 번에 {cap}건만 돌립니다.",
-            f"Complex documents run {cap} at a time on the in-house server.") + limit,
+            korean, f"복잡한 문서는 한 번에 {cap}건씩 처리합니다.",
+            f"Complex documents are processed {cap} at a time.") + limit,
     }
 
 
@@ -164,7 +160,7 @@ async def wait_for_slot(plan: Plan, *, poll: float | None = None) -> AsyncIterat
                 plan.slot = slot
                 if shown:
                     yield {"type": "step", "category": "thinking", "id": "complex-queue",
-                           "label": "대기 끝", "status": "done"}
+                           "label": "대기 완료", "status": "done"}
                 return
             if me not in _waiting:
                 _waiting.append(me)
@@ -173,8 +169,8 @@ async def wait_for_slot(plan: Plan, *, poll: float | None = None) -> AsyncIterat
                 if plan.fallback:
                     plan.use_fallback, plan.reason = True, "queue"
                     yield {"type": "step", "category": "thinking", "id": "complex-queue",
-                           "label": "다른 모델로 쓰기", "status": "done",
-                           "detail": _say(plan.korean, f"{plan.fallback} 모델이 씁니다",
+                           "label": "다른 모델로 작성", "status": "done",
+                           "detail": _say(plan.korean, f"{plan.fallback} 모델이 작성합니다",
                                           f"{plan.fallback} writes it")}
                     return
                 wait = float("inf")  # nothing to fall back to: keep waiting

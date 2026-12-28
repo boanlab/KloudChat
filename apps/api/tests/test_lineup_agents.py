@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.models.chat import ChatSession, SessionKind
+from app.models.chat import ChatSession, Message, SessionKind
 from app.models.publishing import Publication
 from app.models.user import User, UserRole
 from app.models.workspace import Agent, DesignSystem, Memory, Skill, StoredFile, Visibility
@@ -142,7 +142,7 @@ async def db():
                 tables=[
                     metadata.tables[model.__tablename__]
                     for model in (User, Agent, Skill, DesignSystem, StoredFile, Memory, ChatSession,
-                                  Publication)
+                                  Message, Publication)
                 ],
             )
         async with AsyncSession(engine, expire_on_commit=False) as session:
@@ -324,7 +324,7 @@ async def test_drafts_are_for_administrators_and_renamed_copies_follow(db, monke
         await ws.install_agent(minutes.id, user, db)
     assert caught.value.status_code == 410
 
-    # As before the withdrawal: drafts for administrators, copies taken by members.
+    # Before the withdrawal: drafts for administrators, copies taken by members.
     monkeypatch.setattr(starter, "withdrawn_agents", frozenset)
     seen = {a.catalog_key for a in await ws.list_agents(user, db) if a.catalog_key}
     assert seen == set(_OFFERED) - _DRAFTS

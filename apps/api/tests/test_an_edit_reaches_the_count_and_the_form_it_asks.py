@@ -111,9 +111,9 @@ async def test_a_part_that_already_has_the_count_stays_and_that_is_said(monkeypa
     assert len(notes) == 2 and "exactly 2 sentences" in notes[1]
     assert doc.sections[1]["content"] == TWO and doc.already == [(2, 2)]
     said = "".join(e.get("text", "") for e in events if e["type"] == "delta")
-    assert said == "2절은 이미 2문장이어서 그대로 두었습니다."
+    assert said == "2절은 이미 2문장이어서 변경하지 않았습니다."
     assert save_stages.already_said([(2, 2)], english=True) == (
-        "Section 2 already has 2 sentences, so it was kept as it was.")
+        "Section 2 already has 2 sentences, so it was left unchanged.")
     # a rewrite at the count stands
     doc, _, _ = await _two_sentences(monkeypatch, [TWO.replace("남아 있습니다", "남았습니다")])
     assert doc.already == [] and "남았습니다" in doc.sections[1]["content"]
@@ -156,7 +156,7 @@ def test_a_numbered_edit_leaves_an_open_outline_card():
     assert not sessions._sets_card_aside(session("clarify"), payload("표로 정리해서"))
 
 
-#: reverify-s kd2 slides asked 「N장 항목을 하나로」 with no verb
+#: slides asked 「N장 항목을 하나로」 with no verb
 KD2_SLIDES = [
     {"id": "sl1", "layout": "agenda", "title": "발표 순서",
      "bullets": ["3분기 주요 성과 요약", "매출 및 이익률 전년 동기 비교", "지역별 매출 구성 분석",
@@ -289,7 +289,7 @@ def test_a_planner_count_the_code_cannot_read_away_leaves_only_the_asked_one():
         revise.Plan(scope="outline", note=""), ["a"] * 4, "6장으로 늘려줘").note
 
 
-#: a chart slide with points beside it (reverify-t kd1 5장)
+#: a chart slide with points beside it
 CHART_SLIDE = {
     "id": "sl4", "title": "지역별 매출 구성", "layout": "bullets",
     "chart": {"kind": "pie", "unit": "억원", "categories": ["수도권", "영남", "호남", "기타"],

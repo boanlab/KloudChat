@@ -16,7 +16,7 @@ from app.services.perf.host import Row
 ROLLUP_STEP = 600
 
 #: per-minute counts: summed, not averaged
-SUM_NAMES = frozenset({"calls", "errors", "out_tokens", "requests", "preemptions", "errors_5xx"})
+SUM_NAMES = frozenset({"calls", "errors", "out_tokens", "requests", "errors_5xx"})
 
 #: range → (seconds, display bucket seconds)
 RANGES: dict[str, tuple[int, int]] = {

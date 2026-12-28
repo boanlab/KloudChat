@@ -35,7 +35,7 @@ export function PerfHostPage() {
   }, [loaded, hash])
 
   return (
-    <PerfScreen perf={perf} description={t('호스트와 컨테이너, API 복제본의 판단 근거와 추이입니다.')}>
+    <PerfScreen perf={perf} description={t('호스트, 컨테이너, API 복제본의 상태 판단 근거와 추이를 확인합니다.')}>
       <Card
         id="verdicts"
         className={cn(
@@ -49,12 +49,12 @@ export function PerfHostPage() {
           <span className="text-lg font-semibold">{statusLabel(status, t)}</span>
           <span className="text-sm text-muted">
             {data?.verdicts.length
-              ? t.n('판단 {n}건', data.verdicts.length)
-              : t('기준을 넘은 항목이 없습니다')}
+              ? t.n('진단 {n}건', data.verdicts.length)
+              : t('기준을 초과한 항목이 없습니다')}
           </span>
           {data?.collector.lastSampleAt && (
             <span className="ml-auto text-xs text-faint">
-              {t('마지막 표본')} {new Date(data.collector.lastSampleAt).toLocaleTimeString(currentLocale(), {
+              {t('마지막 수집')} {new Date(data.collector.lastSampleAt).toLocaleTimeString(currentLocale(), {
                 timeZone: serviceTimeZone(),
               })}
             </span>
@@ -91,7 +91,7 @@ export function PerfHostPage() {
           <Tile
             label={t('부하(1분)')}
             value={fmt(data.host.load1, '')}
-            sub={t('코어 수보다 크면 대기 발생')}
+            sub={t('코어 수보다 크면 작업 대기 발생')}
             tone={
               data.host.load1 !== null && data.host.cpus !== null && data.host.load1 > data.host.cpus ? 'warn' : undefined
             }
@@ -114,7 +114,7 @@ export function PerfHostPage() {
       {data && (
         <Section
           title={t('컴포넌트')}
-          hint={t('CPU 코어는 한 코어=1입니다. API 복제본은 코어 하나로 요청을 처리하므로 0.8을 넘는 상태가 이어지면 복제본을 늘립니다.')}
+          hint={t('CPU는 코어 수로 표시합니다(1 = 코어 1개). API 복제본은 코어 하나로 요청을 처리하므로 0.8을 넘는 상태가 계속되면 복제본을 추가하세요.')}
         >
           <Table
             empty={t('컨테이너 지표가 없습니다.')}
@@ -138,8 +138,8 @@ export function PerfHostPage() {
       {data && (
         <Section title={t('API 복제본')}>
           <Table
-            empty={t('복제본 표본이 없습니다.')}
-            head={[t('복제본'), t('스트림'), t('최고'), t('진행 중 턴'), t('요청/분'), t('5xx'), t('응답 p95')]}
+            empty={t('복제본 데이터가 없습니다.')}
+            head={[t('복제본'), t('스트림'), t('최고'), t('진행 중 답변'), t('요청/분'), t('5xx'), t('응답 p95')]}
             rows={data.replicas.map((r) => [
               componentName(r.name, t),
               num(r.streams, 0),

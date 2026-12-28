@@ -142,7 +142,7 @@ export function errorMessage(err: unknown, fallback: string): string {
 /** A read that got no answer within `READ_TIMEOUT_MS`; `detail` is the screen sentence. */
 export class RequestTimeoutError extends ApiError {
   constructor() {
-    super(408, translate(currentLang(), '응답이 늦어 요청을 멈췄습니다. 잠시 뒤 다시 시도하세요.'))
+    super(408, translate(currentLang(), '응답이 지연되어 요청을 중단했습니다. 잠시 뒤 다시 시도하세요.'))
     this.name = 'RequestTimeoutError'
   }
 }
@@ -230,7 +230,7 @@ function validationMessage(problems: FieldProblem[]): string {
       .replace('{n}', number(n))
   if (field && first.type === 'string_too_short' && min === 1) return say('{field}{을} 입력하세요.', objectParticle)
   if (field && first.type === 'string_too_short' && min) return say('{field}{은} {n}자 이상이어야 합니다.', topicParticle, min)
-  if (field && first.type === 'string_too_long' && max) return say('{field}{은} {n}자까지 쓸 수 있습니다.', topicParticle, max)
+  if (field && first.type === 'string_too_long' && max) return say('{field}{은} {n}자까지 입력할 수 있습니다.', topicParticle, max)
   if (wire === 'email' || (first.type === 'value_error' && /email/i.test(first.msg ?? ''))) {
     return translate(lang, '이메일 주소 형식이 올바르지 않습니다.')
   }
@@ -469,14 +469,12 @@ export const auth = {
 
 export interface ModelCatalogue {
   models: ModelInfo[]
-  /** False when the proxy did not answer; adapter models still listed. */
+  /** False when the proxy did not answer and no model is listed. */
   litellmAvailable: boolean
   /** Empty when absent from the catalogue. */
   defaultChatModel?: string
   /** Per-surface instance default; absent keys fall back to `defaultChatModel`. */
   defaultModelByKind?: Partial<Record<SessionKind, string>>
-  /** 오디오/동영상 is one surface with two kinds of model, so one default each. */
-  defaultAvModelByMode?: Partial<Record<'audio' | 'video', string>>
   /** Strict-local picture model when the person picked none; empty when none is served. */
   strictImageDefault?: string
   /** How a new chat, report or slides conversation starts (설정 › 시스템 › 모델); absent: `super`. */
@@ -492,7 +490,7 @@ export interface ModelCatalogue {
     qualityReason: 'disabled' | 'classifier_unavailable' | 'no_quality_models' | null
     qualityModelIds: string[]
   }
-  /** The picker's Super Agent entries, always offered; absent from an older server. */
+  /** The picker's Super Agent entries, always offered. */
   superAgent?: {
     default: SuperAgentOffer
     strict: SuperAgentOffer
@@ -521,7 +519,7 @@ export interface SuperAgentRule {
 }
 
 export const modelsApi = {
-  /** LiteLLM `/model/info` plus adapter models. */
+  /** LiteLLM `/model/info`. */
   list: () => call<ModelCatalogue>('/models'),
   /** Admin-only. Drops the server's 30-second cache. */
   refresh: () => call<ModelCatalogue>('/models/refresh', { method: 'POST' }),
@@ -532,12 +530,19 @@ export const modelsApi = {
 export interface SystemSettings {
   litellm: {
     baseUrl: string
-    /** `backend`: derived from the gateway address. */
+    /** `backend`: derived from the KloudLLM gateway address; `environment`: `LITELLM_BASE_URL`, which wins. */
     baseUrlSource: 'database' | 'backend' | 'environment'
-    masterKeySet: boolean
+    /** The admin's saved address, empty when none (`baseUrl` is the one in force). */
+    baseUrlOverride?: string
+    /** KloudLLM gateway as saved here (LiteLLM at `/litellm`, GPU metrics at `/metrics`). */
+    kloudllmBaseUrl: string
+    /** In force: saved, else the environment's. */
+    kloudllmBaseUrlEffective: string
+    /** KloudChat's KloudLLM application key (`app create --admin`), never the master key. */
+    appKeySet: boolean
     /** Last four characters. The key itself is never sent. */
-    masterKeyPreview: string
-    masterKeySource: 'database' | 'environment'
+    appKeyPreview: string
+    appKeySource: 'database' | 'environment'
   }
   /** Empty host: mail and password reset off. */
   smtp: {
@@ -570,12 +575,12 @@ export interface SystemSettings {
     /** `verifyEmail` with a mail server behind it. */
     verificationActive: boolean
   }
-  /** One gateway address fans out into the features. */
+  /** One tools gateway address (`docker-compose.tools.yml`) fans out into the features. */
   tools: {
     /** Empty: features set individually or by the environment. */
-    backendBaseUrl: string
+    toolsBaseUrl: string
     features: {
-      key: 'search' | 'fetch' | 'exec' | 'research' | 'stt' | 'index' | 'ocr'
+      key: 'search' | 'fetch' | 'exec' | 'research' | 'index' | 'ocr'
       label: string
       url: string
       /** `backend`: derived from the gateway address. */
@@ -595,8 +600,8 @@ export interface SystemSettings {
     /** Strict-local models that declare vision: the only ones a page may go to. */
     visionChoices: { id: string; label: string }[]
   }
-  /** As in force; an empty string is a choice (follow the default or session model). Absent from older servers. */
-  /** Chat, report, slides and sheet: `super`, `super_strict`, a model id, or "" (follow chat). */
+  /** As in force: a model id, or "" to follow the default (chat surfaces: chat's); chat, report,
+   *  slides and sheet also take `super` or `super_strict`. */
   modelRoles?: {
     chat: string
     report: string
@@ -604,12 +609,11 @@ export interface SystemSettings {
     sheet: string
     image: string
     audio: string
-    video: string
     selfHostedThinking: boolean
     externalThinking: boolean
     defaultMonthlyCredits: number
     choices: Record<
-      'chat' | 'report' | 'slides' | 'sheet' | 'image' | 'audio' | 'video',
+      'chat' | 'report' | 'slides' | 'sheet' | 'image' | 'audio',
       { id: string; label: string; strictLocal: boolean }[]
     >
   }
@@ -687,20 +691,19 @@ export const authConfig = {
         allowUserRawExternal: boolean
         /** Internal material (attachments, uploaded pictures) stays on strict-local models. */
         internalDataStrictLocal?: boolean
-        /** The admin's strict-local web-search setting; absent from older servers. */
+        /** The admin's strict-local web-search setting. */
         strictLocalWebSearch?: SearchConsentMode
       }
       /** Idle minutes before sign-out; 0 off. */
       idleTimeoutMinutes: number
       /** What the signup form should say before somebody is refused. */
       signup: { mode: 'open' | 'approval' | 'closed'; domains: string[]; emailVerification: boolean }
-      /** Absent from older servers. */
       password?: { minLength: number }
       /** Wrong passwords in a row that lock an address, and for how long. */
       login?: { maxFailures: number; lockoutMinutes: number }
-      /** Service time zone (IANA); absent from older servers. */
+      /** Service time zone (IANA). */
       timeZone?: string
-      /** One file's upload ceiling; absent from older servers. */
+      /** One file's upload ceiling. */
       upload?: { maxMb: number; maxMediaMb?: number; mediaReading?: boolean; maxMediaMinutes?: number }
     }>('/auth/config').then((config) => {
       // Every date on screen follows it, whichever screen asked first.
@@ -766,16 +769,16 @@ export const adminApi = {
   /** Omit a field to leave it; send an empty string to clear it. */
   updateSettings: (patch: {
     baseUrl?: string
-    masterKey?: string
+    appKey?: string
+    kloudllmBaseUrl?: string
     brandName?: string
     enabledKinds?: string
     apiSuperAgentEnabled?: string
-    backendBaseUrl?: string
+    toolsBaseUrl?: string
     toolsSearchUrl?: string
     toolsFetchUrl?: string
     toolsExecUrl?: string
     toolsResearchUrl?: string
-    toolsSttUrl?: string
     toolsIndexUrl?: string
     toolsOcrUrl?: string
     ocrEnabled?: string
@@ -799,7 +802,6 @@ export const adminApi = {
     modelSheet?: string
     modelImage?: string
     modelAudio?: string
-    modelVideo?: string
     modelTitle?: string
     modelCode?: string
     modelCodeFallback?: string
@@ -934,7 +936,7 @@ export interface UsageReport {
   }[]
 }
 
-/** One line of somebody's own 접속기록. */
+/** One line of somebody's own 접속 기록. */
 export interface AccessEventRow {
   id: string
   at: string
@@ -1057,6 +1059,8 @@ export interface GovernancePolicy {
   retentionDays: number
   /** Minutes of inactivity before a browser signs itself out. 0 is off. */
   idleTimeoutMinutes: number
+  /** Published-bot answers running at once across the instance; more queue, then are refused. */
+  publishedConcurrencyMax?: number
   adaptiveRoutingEnabled: boolean
   adaptiveClassifierModelId: string | null
   adaptiveEconomyModelIds: string[]
@@ -1158,7 +1162,6 @@ export type SharedPayload =
       title: string
       sessionKind: string
       messages: MessageRow[]
-      /** Absent on older shares. */
       startedWith?: SharedContext | null
       artifact: {
         title: string
@@ -1278,7 +1281,7 @@ export interface MessageRow {
   usage: Message['usage'] | null
   model: string | null
   routing: MessageRouting | null
-  /** Starting point an old turn began from, with its title at that time. */
+  /** Starting point the turn began from, with its title at that time. */
   startedFrom: { templateId: string; title: string } | null
   /** Null until rated. */
   rating: 'up' | 'down' | null
@@ -1300,6 +1303,7 @@ export interface SessionRow {
   pipelineId?: string | null
   model: string
   routingMode: Session['routingMode']
+  localOnly?: boolean
   reasoningMode?: ReasoningMode | null
   artifactId: string | null
   /** A generation waiting to be answered or approved, or null. */
@@ -1349,12 +1353,12 @@ export const sessionsApi = {
   get: (id: string) => call<SessionRow>(`/sessions/${id}`),
   /** The next turn's share of the model's window (`lib/contextGauge.ts`); no model call. */
   contextUsage: (query: ContextQuery) => call<ContextUsage>('/sessions/context-usage', body(query)),
-  /** `all` resolved server-side, so a conversation from another tab is not spared. */
-  /** `files`: the files attached or made in them go too; else they stay in the file box. */
+  /** `all` resolved server-side, so a conversation from another tab is not spared; `files`: the
+   *  files attached or made in them go too. */
   deleteMany: (payload: { ids?: string[]; all?: boolean; artifacts?: boolean; files?: boolean }) =>
     call<{ deleted: number; artifactsDeleted: number; filesDeleted?: number }>(
       '/sessions/delete', body(payload)),
-  /** Proposes a caption and prompt for a figure; draws nothing and costs nothing. */
+  /** Proposes a caption and prompt for a figure; draws nothing; the model call is charged. */
   suggestFigure: (
     sessionId: string,
     payload: { title?: string; about?: string; context?: string; visualStyle?: string },
@@ -1424,11 +1428,12 @@ export const sessionsApi = {
     agentId?: string | null
     model?: string | null
     routingMode?: Session['routingMode']
+    localOnly?: boolean
     reasoningMode?: ReasoningMode | null
   }) => call<SessionRow>('/sessions', body(payload)),
   update: (
     id: string,
-    patch: Partial<Pick<Session, 'title' | 'pinned' | 'model' | 'routingMode'>> & {
+    patch: Partial<Pick<Session, 'title' | 'pinned' | 'model' | 'routingMode' | 'localOnly'>> & {
       /** A rendering template id, or `''` to take the template off. */
       renderTemplateId?: string
       /** Which project it belongs to. `null` takes it out of every project. */
@@ -1441,7 +1446,7 @@ export const sessionsApi = {
   ) =>
     call<SessionRow>(`/sessions/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   remove: (id: string, opts?: { files?: boolean }) =>
-    call<void>(`/sessions/${id}${opts?.files ? '?files=true' : ''}`, { method: 'DELETE' }),
+    call<void>(`/sessions/${id}${opts?.files ? '?files=true' : ''}`, { method: 'DELETE', keepalive: true }),
   /** 좋아요 / 싫어요, or `null` to take it back. Addressed by message id. */
   rate: (messageId: string, rating: 'up' | 'down' | null) =>
     call<MessageRow>(`/messages/${messageId}/rating`, {
@@ -1918,7 +1923,7 @@ export const artifactsApi = {
     id: string,
     patch: { title?: string; data?: unknown; summary?: string; expectedVersion?: number },
   ) => call<ArtifactRow>(`/artifacts/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  remove: (id: string) => call<void>(`/artifacts/${id}`, { method: 'DELETE' }),
+  remove: (id: string) => call<void>(`/artifacts/${id}`, { method: 'DELETE', keepalive: true }),
   versions: (id: string) => call<ArtifactVersionRow[]>(`/artifacts/${id}/versions`),
   version: (id: string, version: number) =>
     call<ArtifactVersionDetailRow>(`/artifacts/${id}/versions/${version}`),
@@ -1949,13 +1954,13 @@ export const artifactsApi = {
   /** The same, for a slide of a JSON deck. Addressed by slide id, not position. */
   addSlideImage: (id: string, slideId: string, artifactId: string, caption: string) =>
     call<ArtifactRow>(`/artifacts/${id}/slides/image`, body({ slideId, artifactId, caption })),
-  /** This browser's raster of `slide.diagram`, stored for the exporters. Free, no version. */
   /** Slides whose text the `.pptx` cannot fit even at the type floor, for the slides given
    *  (the editor's, unsaved edits included). Free, no version. */
   deckOverflow: (id: string, slides: unknown[], design?: unknown) =>
     call<{ slideId: string; index: number; what: string[] }[]>(
       `/artifacts/${id}/deck-overflow`, body({ slides, design: design ?? null }),
     ),
+  /** This browser's raster of `slide.diagram`, stored for the exporters. Free, no version. */
   storeSlideDiagram: (id: string, slideId: string, key: string, src: string) =>
     call<ArtifactRow>(`/artifacts/${id}/slides/diagram`, body({ slideId, key, src })),
   /** One reading by a reviewer. Costs a model call; annotates, never edits. */
@@ -2028,7 +2033,6 @@ export const artifactsApi = {
   }) => call<ArtifactRow>('/artifacts/xlsx', body(payload)),
   /** The current version as the grid's model. */
   sheetModel: (id: string) => call<SheetModel>(`/artifacts/${id}/xlsx/model`),
-  /** Changed cells as the next version; 409 when anyone saved since `expectedVersion`. */
   /** The workbook of `baseVersion` with `ops` applied, as a file; nothing is saved. */
   sheetEditsFile: async (id: string, baseVersion: number, ops: SheetOp[]) => {
     const res = await authedFetch(`${BASE_URL}/artifacts/${id}/xlsx/edits-file`, {
@@ -2043,6 +2047,7 @@ export const artifactsApi = {
     }
     return res.blob()
   },
+  /** Changed cells as the next version; 409 when anyone saved since `expectedVersion`. */
   changeSheetCells: (id: string, expectedVersion: number, ops: SheetOp[], summary = '') =>
     call<ArtifactRow>(`/artifacts/${id}/xlsx/cells`, {
       method: 'PATCH',
@@ -2203,7 +2208,7 @@ export interface ArtifactRow {
   /** Set on a listing row: the body was trimmed to what a card shows. */
   partial?: boolean
   /** Where it is listed: `html`, `code`, `chart`, `diagram` (the 아티팩트 page), `document`
-   *  (파일함 › 작업 문서), `media` (파일함 › 만든 파일, by its file) or `snippet` (an old inline
+   *  (파일함 › 작업 문서), `media` (파일함 › 만든 파일, by its file) or `snippet` (a stored inline
    *  code block, listed nowhere). */
   section?: string
 }
@@ -2329,7 +2334,7 @@ export const skillsApi = {
   update: (id: string, patch: Partial<SkillRow>) =>
     call<SkillRow>(`/skills/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   toggle: (id: string) => call<SkillRow>(`/skills/${id}/toggle`, { method: 'POST' }),
-  remove: (id: string) => call<void>(`/skills/${id}`, { method: 'DELETE' }),
+  remove: (id: string) => call<void>(`/skills/${id}`, { method: 'DELETE', keepalive: true }),
   /** Shared by the rest of the workspace, minus whatever is already yours. */
   store: () => call<StoreSkillRow[]>('/skills/store'),
   /** Takes a copy. Idempotent — a second press returns the copy you have. */
@@ -2411,7 +2416,9 @@ export interface SkillReview {
 /** The administrators' queue of skills with scripts asking to be shared. */
 export const adminSkillsApi = {
   list: (review = 'pending') => call<SkillReview[]>(`/admin/skills?review=${review}`),
-  approve: (id: string) => call<SkillReview>(`/admin/skills/${id}/approve`, { method: 'POST' }),
+  /** `seen`: `updatedAt` of the skill read; refused when the owner edited it since. */
+  approve: (id: string, seen: string) =>
+    call<SkillReview>(`/admin/skills/${id}/approve?seen=${encodeURIComponent(seen)}`, { method: 'POST' }),
   reject: (id: string, note: string) => call<SkillReview>(`/admin/skills/${id}/reject`, body({ note })),
 }
 
@@ -2525,7 +2532,7 @@ export const agentsApi = {
     call<AgentRow>('/agents', body(payload)),
   update: (id: string, patch: Partial<AgentRow>) =>
     call<AgentRow>(`/agents/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  remove: (id: string) => call<void>(`/agents/${id}`, { method: 'DELETE' }),
+  remove: (id: string) => call<void>(`/agents/${id}`, { method: 'DELETE', keepalive: true }),
   /** Server-side copy of a shared agent, including its own copies of the shared skills. */
   install: (id: string) => call<AgentRow>(`/agents/${id}/install`, { method: 'POST' }),
 
@@ -2746,42 +2753,6 @@ export const connectorsApi = {
   uninstall: (id: string) => call<void>(`/connectors/${id}`, { method: 'DELETE' }),
 }
 
-/* ── jobs: video generation ── */
-export interface JobRow {
-  id: string
-  sessionId: string
-  kind: string
-  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
-  progress: number
-  stage: string
-  creditsUsed: number
-  creditsEstimated: number
-  error: string | null
-  artifactId: string | null
-  createdAt: string
-  finishedAt: string | null
-  prompt: string
-  model: string
-  params: Record<string, unknown> | null
-}
-
-export const jobsApi = {
-  /** Also the recovery point: the server resumes polling, so a reload picks up a clip in flight. */
-  list: (sessionId: string) => call<JobRow[]>(`/sessions/${sessionId}/jobs`),
-  create: (
-    sessionId: string,
-    payload: {
-      prompt: string
-      model?: string
-      resolution: string
-      seconds: number
-      audio: boolean
-      aspect: string
-    },
-  ) => call<JobRow>(`/sessions/${sessionId}/jobs`, body(payload)),
-  cancel: (id: string) => call<JobRow>(`/jobs/${id}/cancel`, { method: 'POST' }),
-}
-
 /* ── pipeline runs ── */
 
 /** A run as stored: every stage with its evidence. */
@@ -2799,7 +2770,7 @@ export const runsApi = {
     call<RunRow>(`/sessions/${sessionId}/runs/${runId}`),
 }
 
-/** 「이 단계부터 다시」: the same events as a normal turn of that surface. */
+/** 「이 단계부터 다시 실행」: the same events as a normal turn of that surface. */
 export async function* streamRerun(
   sessionId: string,
   runId: string,
@@ -2825,7 +2796,9 @@ export const userPipelinesApi = {
       body({ stages, id, agentId, selfSurface: self?.surface, selfName: self?.name, questions }),
     ),
   adminList: (review = 'pending') => call<UserPipeline[]>(`/admin/user-pipelines?review=${review}`),
-  approve: (id: string) => call<UserPipeline>(`/admin/user-pipelines/${id}/approve`, { method: 'POST' }),
+  /** `version`: the one read; refused when the owner edited it since. */
+  approve: (id: string, version: number) =>
+    call<UserPipeline>(`/admin/user-pipelines/${id}/approve?version=${version}`, { method: 'POST' }),
   reject: (id: string, note: string) => call<UserPipeline>(`/admin/user-pipelines/${id}/reject`, body({ note })),
 }
 
@@ -2882,7 +2855,7 @@ export type StreamEvent =
       outputs?: Step['outputs']; code?: string; codeAttempt?: number; stdout?: string; stderr?: string
       /** `pipeline` for stage records; tool steps carry none or their own. */
       category?: string
-      /** The rich stage record; absent on older servers and on tool steps. */
+      /** The rich stage record; absent on tool steps. */
       stage?: PipelineStage
       /** An HWP tool saved this artifact's version: the open editor loads it. */
       artifactId?: string
@@ -3247,7 +3220,8 @@ export interface PublishPreflight {
   ok: boolean
   /** `no_local_model`, `not_chat`, `sealed`, `own_process`, `credits`, `account`, `retired`, `not_owner`. */
   problems: string[]
-  model: { id: string; label: string } | null
+  /** The catalogue row; `dataBoundary: 'hybrid'` when a busy internal model may hand over to its outside twin. */
+  model: { id: string; label: string; dataBoundary?: ModelInfo['dataBoundary'] } | null
   tools: string[]
   checks: string[]
   /** What a bot leaves out: `memory`, `personal`, `files`, `connectors`, `web`, `documents`, `tools`, `skills`, `questions`, `own_checks`. */
@@ -3456,6 +3430,8 @@ export interface PublicationReview {
   publication: Publication
   owner: { name: string; email: string }
   version: PublicationVersion | null
+  /** What was asked for as read here; sent back with an approval. */
+  requestToken?: string
   agent: {
     name: string
     description: string
@@ -3480,8 +3456,9 @@ export interface PublicationReview {
 export const adminPublicationsApi = {
   list: (pendingOnly = false) => call<AdminPublication[]>(`/admin/publications${pendingOnly ? '?review=pending' : ''}`),
   review: (id: string) => call<PublicationReview>(`/admin/publications/${id}/review`),
-  decide: (id: string, decision: 'approve' | 'reject', reason: string) =>
-    call<Publication>(`/admin/publications/${id}/review`, body({ decision, reason })),
+  /** `versionId`: the version read before approving; the server refuses when a newer one waits. */
+  decide: (id: string, decision: 'approve' | 'reject', reason: string, versionId?: string, requestToken?: string) =>
+    call<Publication>(`/admin/publications/${id}/review`, body({ decision, reason, versionId, requestToken })),
   withdraw: (id: string, reason: string) => call<Publication>(`/admin/publications/${id}/withdraw`, body({ reason })),
   setStatus: (id: string, status: 'approved' | 'paused' | 'revoked', reason: string) =>
     call<Publication>(`/admin/publications/${id}/status`, body({ status, reason })),
@@ -3768,7 +3745,6 @@ export interface PerfOverview {
     lastSampleAt: string | null
     hostAvailable: boolean
     modelLogAt: string | null
-    targets: string[]
   }
   host: {
     cpuPercent: N
@@ -3809,48 +3785,16 @@ export interface PerfOverview {
     ttftP50: N
     outTokens: number
   }[]
-  vllm: {
-    model: string
-    up: boolean
-    running: N
-    waiting: N
-    kvCache: N
-    ttftP95: N
-    e2eP95: N
-    genTps: N
-    waitingPeak: N
-    runningPeak: N
-    kvPeak: N
-    ttftP95Peak: N
-    preemptions: number
-    requests: number
-  }[]
-  gpus: {
-    node: string
-    up: boolean
-    util: N
-    memPercent: N
-    temp: N
-    power: N
-    nodeMemPercent: N
-    nodeCpuPercent: N
-    utilPeak: N
-  }[]
   replicas: { name: string; streams: number; turns: N; requests: N; errors: N; httpP95Ms: N; streamsPeak: N }[]
   pipeline: { stage: string; runs: number; p50: number; p95: number; max: number }[]
   charts: PerfChart[]
   thresholds: {
-    waitingMax: number
-    kvCacheMax: number
-    ttftP95MaxSec: number
     apiCpuMax: number
     memMax: number
     diskWarn: number
     diskCritical: number
     errorRateMax: number
     errorMinCalls: number
-    gpuTempMax: number
-    gpuNodeMemMax: number
     sustainMin: number
     apiCpuSustainMin: number
   }
@@ -3934,7 +3878,6 @@ export const historyApi = {
     call<SessionPage>(`/sessions/paged?page=${page}&size=${size}`, { signal }),
 }
 
-/** The editor's payload for a person's template. */
 /** A person's own templates: listed, deleted, or made into an agent. */
 export const userTemplatesApi = {
   list: () => call<{ mine: UserTemplate[]; shared: UserTemplate[] }>('/user-templates'),

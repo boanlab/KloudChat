@@ -122,7 +122,7 @@ export function BulkBar({
         open={confirming}
         onClose={() => setConfirming(false)}
         title={t('{n}개를 삭제할까요?').replace('{n}', String(count))}
-        description={t('{title} {n}개가 사라집니다.')
+        description={t('{title} {n}개를 삭제합니다.')
           .replace('{title}', title)
           .replace('{n}', String(count))}
       >

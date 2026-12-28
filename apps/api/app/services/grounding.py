@@ -59,10 +59,11 @@ def questions_for(files: list[ContextFile]) -> list[Question]:
             Question(
                 id="unreadable",
                 question="읽지 못한 파일이 있습니다. 어떻게 할까요?",
-                detail=f"{names} — 내용을 꺼내지 못했습니다. 스캔본이라면 OCR이 필요합니다.",
+                detail=f"{names} — 텍스트를 찾지 못했습니다. 스캔한 문서라면 텍스트 인식(OCR)이 "
+                       "필요합니다.",
                 options=[
-                    "이 파일 없이 나머지로 진행",
-                    "내용을 직접 붙여넣겠습니다",
+                    "이 파일을 제외하고 진행",
+                    "내용 직접 붙여넣기",
                 ],
             )
         )
@@ -71,14 +72,14 @@ def questions_for(files: list[ContextFile]) -> list[Question]:
             (
                 f"{f.name} — {f.total_chars:,}자 중 {f.kept_chars:,}자만 반영"
                 if f.state == "truncated"
-                else f"{f.name} — 분량을 넘겨 이번 요청에 들어가지 못함"
+                else f"{f.name} — 분량 초과로 이번 요청에서 제외됨"
             )
             for f in partial
         )
         out.append(
             Question(
                 id="focus",
-                question="파일을 다 읽지 못했습니다. 어느 부분으로 만들까요?",
+                question="파일의 일부만 읽었습니다. 어느 부분으로 만들까요?",
                 detail=detail,
                 options=["읽은 앞부분만으로 진행"],
             )
@@ -102,15 +103,15 @@ def missing_attachment(request: str, files: tuple[ContextFile, ...]) -> Question
     return Question(
         id="no_attachment",
         question=(
-            "첨부한 파일을 근거로 만들라고 하셨는데, 이번 요청에는 파일이 실려 오지 않았습니다."
+            "첨부 파일을 바탕으로 만들어 달라고 하셨지만, 이번 요청에 첨부된 파일이 없습니다."
         ),
         detail=(
-            "파일이 없으면 요청 문장만 남고, 그 문장으로 만든 문서는 첨부와 무관한 내용이 됩니다."
+            "파일 없이 요청 내용만으로 만들면 원하는 자료와 다른 내용이 될 수 있습니다."
         ),
         options=[
-            "파일을 다시 첨부하겠습니다",
-            "내용을 직접 붙여넣겠습니다",
-            "파일 없이 요청 문장만으로 진행",
+            "파일 다시 첨부",
+            "내용 직접 붙여넣기",
+            "파일 없이 요청 내용만으로 진행",
         ],
     )
 

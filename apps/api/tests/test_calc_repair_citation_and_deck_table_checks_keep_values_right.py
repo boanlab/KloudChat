@@ -68,7 +68,7 @@ async def test_a_partial_run_reaches_the_writer_as_code_values(monkeypatch, writ
     monkeypatch.setattr(report_stages.calc, "computed_values", partial)
     bundle = report_stages.bundle_for(request=MARKET_SIZE_REQUEST, model=writer, api_key="k")
     events = [e async for e in report_stages.Calc().run(bundle, Context())]
-    assert events[-1]["status"] == "done" and "한 번 실행한 값" in events[-1]["label"]
+    assert events[-1]["status"] == "done" and "1회 실행한 값" in events[-1]["label"]
     assert "TAM(연) = 609,444,000,000" in bundle.computed.values
     assert report_stages.CALC_MISSING_NOTE not in [p.text for p in bundle.material.trusted]
 
@@ -170,7 +170,7 @@ def test_a_value_the_code_never_printed_for_the_row_is_marked_or_set_by_group(wr
         # self-hosted: marked where it stands, the writer's number kept
         assert "4.71점(확인 필요)이 가장 높고" in text and "| 4.71(확인 필요) |" in cell
     else:
-        # strong external: set to the code's value, as before
+        # strong external: set to the code's value
         assert "4.17점이 가장 높고" in text and "| 4.17 |" in cell
 
 
@@ -221,7 +221,7 @@ def test_a_citation_on_an_unrelated_page_is_taken_out():
     assert cited == [3]
     assert linked.count("[[3]](https://naver.worksmobile.com/pricing/)") == 2
     assert "강하고, 요금은" in linked
-    # Without what was read, numbers are linked as before.
+    # Without what was read, numbers linked as usual.
     plain, plain_cited = agent._link_citations(PRICING_ANSWER, sources)
     assert sources[0] in plain and sources[1] in plain and plain_cited == [1, 2, 3]
 

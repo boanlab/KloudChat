@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import secrets
+import time
+from collections import deque
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, status
 from sqlalchemy import and_, or_, text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, func, select
@@ -67,6 +71,37 @@ from app.services.litellm import provision_user
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 log = logging.getLogger(__name__)
+
+#: requests one address may make per window; wide enough for an office behind one NAT
+_IP_WINDOW_SEC = 600
+_IP_LIMITS = {"login_failed": 100, "signup": 100, "forgot": 20}
+_ip_hits: dict[tuple[str, str], deque[float]] = {}
+#: seconds between reset mails to one account
+_RESET_COOLDOWN_SEC = 60
+
+
+def _check_ip(request: Request, kind: str, *, count: bool = True) -> None:
+    """429 past the address's limit; per process, on top of the per-account lockout."""
+    now = time.monotonic()
+    if len(_ip_hits) > 10_000:
+        for key in [k for k, v in _ip_hits.items() if not v or v[-1] < now - _IP_WINDOW_SEC]:
+            del _ip_hits[key]
+    hits = _ip_hits.setdefault((kind, client_ip(request)), deque())
+    while hits and hits[0] < now - _IP_WINDOW_SEC:
+        hits.popleft()
+    if len(hits) >= _IP_LIMITS[kind]:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="too_many_requests",
+            headers={"Retry-After": str(max(1, int(hits[0] + _IP_WINDOW_SEC - now)))},
+        )
+    if count:
+        hits.append(now)
+
+
+@lru_cache(maxsize=1)
+def _no_user_hash() -> str:
+    return hash_password("no-such-user-placeholder")
 
 
 def _set_refresh_cookie(response: Response, raw: str) -> None:
@@ -147,6 +182,7 @@ async def _audit(db: AsyncSession, request: Request, action: str, actor: str | N
 
 @router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED)
 async def signup(payload: SignupRequest, request: Request, response: Response, db: DbSession):
+    _check_ip(request, "signup")
     email = payload.email.lower().strip()
 
     existing = (await db.exec(select(User).where(User.email == email))).first()
@@ -176,7 +212,7 @@ async def signup(payload: SignupRequest, request: Request, response: Response, d
 
     user = User(
         email=email,
-        password_hash=hash_password(payload.password),
+        password_hash=await asyncio.to_thread(hash_password, payload.password),
         name=payload.name.strip(),
         role=role,
         status=user_status,
@@ -322,10 +358,9 @@ _RUN_ENDERS = ("password.reset", "user.password_reset", "password.change")
 
 
 async def _locked_until(db: AsyncSession, email: str) -> datetime | None:
-    """Lockout end or None: the last N attempts all failed within one lockout window.
+    """Lockout end or None: last N attempts all failed within one window.
 
-    A sign-in, a password reset (self or admin) or a password change ends the run;
-    attempts while locked are recorded as `locked` and never extend it.
+    Sign-in, password reset or change ends the run; `locked` attempts never extend it.
     """
     limit = max(1, settings.login_max_failures)
     window = timedelta(minutes=settings.login_lockout_min)
@@ -358,6 +393,7 @@ async def _locked_until(db: AsyncSession, email: str) -> datetime | None:
 
 @router.post("/login", response_model=SessionOut)
 async def login(payload: LoginRequest, request: Request, response: Response, db: DbSession):
+    _check_ip(request, "login_failed", count=False)
     email = payload.email.lower().strip()
 
     # lockout before any password work
@@ -373,8 +409,10 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
     user = (await db.exec(select(User).where(User.email == email))).first()
 
     # hash even for missing user: no registration timing leak
-    stored = user.password_hash if user else hash_password("no-such-user-placeholder")
-    if not verify_password(payload.password, stored) or user is None:
+    # threads: argon2 would hold every stream of this process
+    stored = user.password_hash if user else await asyncio.to_thread(_no_user_hash)
+    if not await asyncio.to_thread(verify_password, payload.password, stored) or user is None:
+        _check_ip(request, "login_failed")
         await _audit(db, request, "login", None, target=email, detail="failed", severity="warn")
         await db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid_credentials")
@@ -383,7 +421,7 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_suspended")
 
     if needs_rehash(user.password_hash):
-        user.password_hash = hash_password(payload.password)
+        user.password_hash = await asyncio.to_thread(hash_password, payload.password)
 
     if user.status is UserStatus.active:
         await starter.sync_catalog(db, user)
@@ -424,7 +462,11 @@ async def refresh(request: Request, response: Response, db: DbSession):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_suspended")
 
     if not row.is_usable():
-        if row.revoked_reason is RevokeReason.rotated and _within_grace(row):
+        if (
+            row.revoked_reason is RevokeReason.rotated
+            and _within_grace(row)
+            and await _family_alive(db, row.family_id)
+        ):
             # concurrent two-tab refresh: loser gets own successor
             if user.status is UserStatus.active:
                 await starter.sync_catalog(db, user)
@@ -508,7 +550,9 @@ async def change_password(
     db: DbSession,
 ):
     """Current password required; other sessions ended."""
-    if not verify_password(payload.current_password, user.password_hash):
+    if not await asyncio.to_thread(
+        verify_password, payload.current_password, user.password_hash
+    ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="wrong_current_password")
 
     user.password_hash = hash_password(payload.new_password)
@@ -749,8 +793,11 @@ async def auth_config(db: DbSession):
 
 
 @router.post("/password/forgot", status_code=status.HTTP_204_NO_CONTENT)
-async def forgot_password(payload: PasswordForgot, request: Request, db: DbSession):
-    """Reset link mail; always 204 (no account existence leak)."""
+async def forgot_password(
+    payload: PasswordForgot, request: Request, db: DbSession, tasks: BackgroundTasks
+):
+    """Reset link mail; always 204, mailed after the answer (no account existence leak)."""
+    _check_ip(request, "forgot")
     email = payload.email.strip().lower()
     user = (await db.exec(select(User).where(User.email == email))).first()
 
@@ -760,6 +807,18 @@ async def forgot_password(payload: PasswordForgot, request: Request, db: DbSessi
 
     if not await settings_store.mail_enabled():
         log.warning("password reset requested but mail is not configured")
+        return
+
+    recent = (
+        await db.exec(
+            select(PasswordResetRow.id).where(
+                PasswordResetRow.user_id == user.id,
+                col(PasswordResetRow.created_at)
+                > utcnow() - timedelta(seconds=_RESET_COOLDOWN_SEC),
+            )
+        )
+    ).first()
+    if recent is not None:
         return
 
     token = secrets.token_urlsafe(32)
@@ -779,8 +838,12 @@ async def forgot_password(payload: PasswordForgot, request: Request, db: DbSessi
     subject, body = mail_service.reset_message(
         name=user.name or user.email, link=link, minutes=RESET_TTL_MINUTES
     )
+    tasks.add_task(_mail_reset, user.email, subject, body)
+
+
+async def _mail_reset(to: str, subject: str, body: str) -> None:
     try:
-        await mail_service.send(to=user.email, subject=subject, body=body)
+        await mail_service.send(to=to, subject=subject, body=body)
     except mail_service.MailError as exc:
         log.warning("password reset mail failed: %s", exc)
 
@@ -850,6 +913,17 @@ def _within_grace(row: RefreshToken) -> bool:
     if row.revoked_at is None:
         return False
     return (utcnow() - row.revoked_at).total_seconds() <= settings.refresh_grace_sec
+
+
+async def _family_alive(db: AsyncSession, family_id: str) -> bool:
+    """A live token left in the family: a logout or password change ends the grace too."""
+    return (
+        await db.exec(
+            select(RefreshToken.id).where(
+                RefreshToken.family_id == family_id, col(RefreshToken.revoked_at).is_(None)
+            ).limit(1)
+        )
+    ).first() is not None
 
 
 async def _revoke_family(db: AsyncSession, family_id: str, reason: RevokeReason) -> None:

@@ -72,9 +72,9 @@ test('끊긴 답은 끊겼다고 붙이고, 아래 오류와 함께 보인다', 
   }])
   await page.goto(`/s/${id}`)
   const partial = page.getByTestId('partial-answer')
-  await expect(partial.getByText('끊긴 답 · 끝까지 쓰지 못했습니다')).toBeVisible()
+  await expect(partial.getByText('중단됨 · 답변이 완료되지 않았습니다')).toBeVisible()
   await expect(partial.getByText('분석을 마쳤고 차트를 문서에 넣었습니다.')).toBeVisible()
-  await expect(page.getByText('답변이 중간에 끊겨 여기까지만 남았습니다.')).toBeVisible()
+  await expect(page.getByText('답변이 중간에 끊겨 여기까지만 저장되었습니다.')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('partial-answer.png') })
 })
 
@@ -95,7 +95,7 @@ test('재시작으로 끊긴 질문은 중단됨이라고 말하고 다시 보�
     })
   })
   await page.goto(`/s/${id}`)
-  await expect(page.getByText('중단됨 — 답변이 끝나기 전에 끊겼습니다.')).toBeVisible()
+  await expect(page.getByText('중단됨 · 답변이 완료되기 전에 끊겼습니다.')).toBeVisible()
   await page.getByRole('button', { name: '다시 보내기' }).click()
   await expect.poll(() => sent.map((body) => body.retryOf)).toEqual(['m1'])
   await expect(page.getByText('분석했습니다.')).toBeVisible()
@@ -108,8 +108,8 @@ test('답을 기다리다 그만두면 조용히 멈추지 않고 중단됨과 �
   await sessionFixture(page, testInfo, [question])
   await page.goto(`/s/${id}`)
   await expect(page.getByText('실험 데이터를 분석해 줘.')).toBeVisible()
-  await expect(page.getByText('중단됨 — 답변이 끝나기 전에 끊겼습니다.')).toHaveCount(0)
-  const notice = page.getByText('중단됨 — 답변이 끝나기 전에 끊겼습니다.')
+  await expect(page.getByText('중단됨 · 답변이 완료되기 전에 끊겼습니다.')).toHaveCount(0)
+  const notice = page.getByText('중단됨 · 답변이 완료되기 전에 끊겼습니다.')
   // One poll every 3 s; each step lets its read finish before the next timer.
   for (let polls = 0; polls < 205 && !(await notice.isVisible()); polls++) {
     await page.clock.fastForward(3_000)
@@ -172,10 +172,10 @@ test('a planning turn that asked questions says it asked, not that it showed an 
     routing: { run: { id: 'r1', flow: 'plan', status: 'stopped', stages: [stage('outline', 'stopped', 'needs')] } },
   }], { kind: 'report' })
   await page.goto(`/s/${id}`)
-  await expect(page.getByText('확인할 것을 여쭸습니다')).toBeVisible()
-  await expect(page.getByText('개요를 보여 드렸습니다')).toHaveCount(0)
+  await expect(page.getByText('확인할 내용을 질문했습니다')).toBeVisible()
+  await expect(page.getByText('개요를 제안했습니다')).toHaveCount(0)
   // A step that took no measurable time shows no 「0ms」.
-  await page.getByText('확인할 것을 여쭸습니다').click()
+  await page.getByText('확인할 내용을 질문했습니다').click()
   await expect(page.getByText('0ms')).toHaveCount(0)
 })
 
@@ -191,8 +191,8 @@ test('a revision that stopped before saving says nothing changed, not that it re
       stage('revise-save', 'skipped', 'stopped at revise-route')] } },
   }], { kind: 'slides', artifactId: '55555555555555555555555555555555' })
   await page.goto(`/s/${id}`)
-  await expect(page.getByText('바꾼 것이 없습니다')).toBeVisible()
-  await expect(page.getByText('슬라이드를 고쳤습니다')).toHaveCount(0)
+  await expect(page.getByText('변경된 내용이 없습니다')).toBeVisible()
+  await expect(page.getByText('슬라이드를 수정했습니다')).toHaveCount(0)
 })
 
 test('once the deck is made, the box asks what to change, not for a new topic', async ({ page }, testInfo) => {
@@ -200,7 +200,7 @@ test('once the deck is made, the box asks what to change, not for a new topic', 
     id: 'm2', role: 'assistant', content: '10장짜리 슬라이드를 만들었습니다.', createdAt: at, model: 'fixture/model',
   }], { kind: 'slides', artifactId: '55555555555555555555555555555555' })
   await page.goto(`/s/${id}`)
-  await expect(page.getByLabel('프롬프트 입력')).toHaveAttribute('placeholder', '고칠 곳을 적으세요. 예: 3번 장을 표로 바꿔 줘')
+  await expect(page.getByLabel('프롬프트 입력')).toHaveAttribute('placeholder', '수정할 내용을 입력하세요. 예: 3번 장을 표로 바꿔 주세요')
 })
 
 test('the model and token line stays one or two lines in a narrow column', async ({ page }, testInfo) => {

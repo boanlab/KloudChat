@@ -50,3 +50,6 @@ test-results/
 playwright-report/
 blob-report/
 .playwright/
+
+# Tools profile: generated from tools/searxng/settings.yml.example (holds the secret)
+tools/searxng/settings.yml

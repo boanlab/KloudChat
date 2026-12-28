@@ -385,7 +385,7 @@ def post(text: str, args: dict) -> dict:
         if row.get("now") and row.get("raw") and row["now"] in body:
             body = body.replace(row["now"], row["raw"], 1)
             out["fixed"].append({"kind": "format", "text": row["now"],
-                                 "why": f"원문 표기 「{row['raw']}」로 되돌림"})
+                                 "why": f"원문 표기 「{row['raw']}」로 복원"})
     new = []
     for token in protected(edited):
         if token["kind"] in _CLAIM_KINDS and token["key"] not in allowed and token["raw"] not in new:
@@ -396,10 +396,10 @@ def post(text: str, args: dict) -> dict:
             row = next((c for c in edits if raw in c["after"] and c["type"] in ("insert", "edit")), None)
             if row is not None and row["type"] == "insert":
                 body = _replace_once(body, row["after"], "")
-                how = "보탠 말을 뺌"
+                how = "추가된 표현 삭제"
             elif row is not None and row["before"] and body.count(row["after"]) == 1:
                 body = _replace_once(body, row["after"], row["before"])
-                how = f"원문 「{row['before'][:30]}」로 되돌림"
+                how = f"원문 「{row['before'][:30]}」로 복원"
             else:
                 body = body.replace(raw, "[확인 필요]", 1)
                 how = "빈칸으로 둠"
@@ -444,10 +444,10 @@ def main(argv: list[str]) -> int:
     try:
         options = json.loads(argv[1]) if len(argv) > 1 else {}
     except json.JSONDecodeError as exc:
-        print(json.dumps({"ok": False, "error": f"인자 JSON 오류: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     if not isinstance(options, dict) or "original" not in options or "edited" not in options:
-        print(json.dumps({"ok": False, "error": "original 과 edited 가 필요합니다"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": "original과 edited가 필요합니다"}, ensure_ascii=False))
         return 1
     result = report(str(options["original"] or ""), str(options["edited"] or ""),
                     [str(p) for p in options.get("protect") or []], [str(a) for a in options.get("allow") or []])
