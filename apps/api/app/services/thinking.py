@@ -19,7 +19,7 @@ _MANDATORY: set[str] = set()
 
 
 #: vLLM drops `reasoning`; Qwen3 templates read enable_thinking
-_SELF_HOSTED_PREFIXES = ("local/", "strict-local/")
+_SELF_HOSTED_PREFIXES = ("local/",)
 
 
 def thinks_by_default(model: str) -> bool:
@@ -40,9 +40,8 @@ def template_switch_on(model: str) -> dict:
     return {"chat_template_kwargs": {"enable_thinking": True}} if thinks_by_default(model) else {}
 
 
-#: Reasoning fields by model for this turn's writer and rescue writer
-#: (`super_agent.reasoning_fields`);
-#: calls of those models use them instead of the deployment setting.
+#: this turn's reasoning fields by model (`super_agent.reasoning_fields`), over the deployment
+#: setting
 TURN_REASONING: ContextVar[dict[str, dict[str, Any]] | None] = ContextVar(
     "turn_reasoning", default=None
 )
@@ -58,8 +57,7 @@ def turn_fields(model: str) -> dict[str, Any] | None:
 
 
 def writer_switch(model: str) -> dict:
-    """A document writer call's reasoning fields: the turn's when it set them for `model`
-    (the reasoning chip's 깊게), else thinking off where allowed (`switch`)."""
+    """Document writer's reasoning fields: the turn's for `model`, else thinking off."""
     fields = turn_fields(model)
     return dict(fields) if fields else switch(model)
 
@@ -88,8 +86,7 @@ def mandatory(model: str) -> bool:
 
 
 def room(model: str, max_tokens: int) -> int:
-    """`max_tokens` for an answer of `max_tokens`, plus thinking room when reasoning cannot be
-    turned off."""
+    """`max_tokens` plus thinking room when reasoning cannot be turned off."""
     return max_tokens + THINK_ROOM if model in _MANDATORY else max_tokens
 
 
@@ -131,5 +128,5 @@ def starved(payload: dict, asked: int) -> int:
     if not thought:
         # no reasoning reported: answer itself overflowed
         thought = int(usage.get("completion_tokens") or 0)
-    # the answer's whole budget again on top of what was thought (「thought + 700」 runs out again)
+    # the answer's whole budget again on top of the thinking
     return asked + thought + max(_HEADROOM, asked) if thought else 0

@@ -21,9 +21,14 @@ class _Db:
 
     def __init__(self, files: list[StoredFile]):
         self.files = files
+        #: `messages.attachments` of the conversation
+        self.attached: list[list[dict]] = []
 
     async def exec(self, query):
-        assert query.get_final_froms()[0].name == "files"
+        table = query.get_final_froms()[0].name
+        if table == "messages":
+            return _Result(self.attached)
+        assert table == "files"
         return _Result(self.files)
 
 
@@ -54,6 +59,16 @@ async def test_a_conversation_without_an_agent_searches_its_own_uploads():
 
     assert [name for name, _, _ in shelf] == ["학칙.pdf", "메모.txt"]
     assert key == "k1"
+
+
+async def test_a_file_attached_from_another_conversation_is_searched_here_too():
+    session = ChatSession(id="session-2", user_id="user-1", kind=SessionKind.chat)
+    db = _Db([_file("학칙.pdf", session_id="session-1"), _file("메모.txt", session_id="session-1")])
+    db.attached = [[{"id": "file-학칙.pdf", "name": "학칙.pdf"}]]
+
+    shelf, _ = await sessions_router._knowledge_shelf(db, _user(), session, None)
+
+    assert [name for name, _, _ in shelf] == ["학칙.pdf"]
 
 
 async def test_an_agent_conversation_keeps_the_agents_collection():

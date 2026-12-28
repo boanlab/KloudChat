@@ -22,7 +22,7 @@ from typing import Any
 
 import httpx
 
-from app.services import imagegen, settings_store, thinking, usage_fields
+from app.services import imagegen, saturation, settings_store, thinking, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -221,7 +221,7 @@ async def _chat(model: str, api_key: str, content: Any, *, max_tokens: int, time
         **thinking.switch(model),
     }
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(timeout, connect=10.0),
@@ -237,7 +237,9 @@ async def _chat(model: str, api_key: str, content: Any, *, max_tokens: int, time
         log.warning("paper figure chat call failed: %s", exc)
         return None
     text = str((payload.get("choices") or [{}])[0].get("message", {}).get("content") or "")
-    return text, usage_fields.spent(payload.get("usage") or {})
+    spent = usage_fields.spent(payload.get("usage") or {})
+    usage_fields.note(model, spent)
+    return text, spent
 
 
 async def plan(request: str, *, style: str, model: str, api_key: str) -> Plan | None:

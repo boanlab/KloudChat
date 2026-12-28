@@ -59,7 +59,7 @@ def test_a_byte_limit_with_no_rule_is_counted_strictly_and_said():
     (only,), _ = cover_letter.limits("이 문항을 500 bytes 이내로 써 줘")
     assert only.unit == "bytes_utf8" and only.newline is None and "엄격" in only.assumed
     (plain,), _ = cover_letter.limits("지원 동기 700자 이내로 써 줘")
-    assert plain.unit == "chars_with_spaces" and "공백 포함" in plain.assumed
+    assert plain.unit == "chars_with_spaces" and "공백을 포함" in plain.assumed
 
 
 ANSWER = """두 문항 답안입니다. 노쇼율 감소는 결과가 없어 성과로 쓰지 않았습니다.
@@ -280,7 +280,7 @@ async def test_a_block_still_short_after_two_rewrites_is_said_with_the_measured_
     # Two tries per block, the second from the first's closer text.
     assert len([a for a in asked if "답안 1]" in a]) == 2
     assert "It is now 520자" in next(a for a in asked[::-1] if "답안 1]" in a)
-    assert "답안 1 공백 포함 528자 / 700자 (다시 씀) — 32자 모자람" in out.detail
+    assert "답안 1 공백 포함 528자 / 700자 (재작성) — 32자 모자람" in out.detail
     assert "1 | 공백 포함 700자 이내 | 528자 | 700자" in out.content
 
 
@@ -349,7 +349,7 @@ async def test_career_docs_4_bytes_are_repaired_and_the_answer_states_the_server
     assert row["status"] == "ok" and 800 <= row["value"] <= 1000 and row["unit"] == "bytes_ko2"
     assert "확인하지 못" not in out.content
     assert f"한글 2바이트 {row['value']:,}바이트" in out.content
-    assert "글자 수는 서버가 코드로 다시 쟀습니다: 답안 1 한글 2바이트" in out.content
+    assert "글자 수를 다시 계산했습니다: 답안 1 한글 2바이트" in out.content
     # 「실적을 책임지는 자세」 is not a title the material lacks.
     assert "책임" not in out.flags
 

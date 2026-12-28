@@ -12,7 +12,7 @@ set -u
 # shellcheck source=scripts/lib/env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/env.sh"
 
-API=${API:-http://localhost:8100/api}
+API=${API:-http://localhost:5173/api}
 ADMIN_EMAIL=${ADMIN_EMAIL:-admin@example.com}
 ADMIN_PASS=${ADMIN_PASS:-KloudChat-Admin-1234}
 JSON='Content-Type: application/json'
@@ -22,8 +22,13 @@ ok=0; fail=0; skipped=0
 
 # Accounts this script created; removed on exit.
 MADE=""
+# The policy and preferences as they were, put back on exit (sections 11b, 11c).
+POLICY_BEFORE=""; PREFS_BEFORE=""; GS=""
 cleanup_accounts() {
   [ "$HAS_ADMIN" = "yes" ] || return 0
+  [ -z "$POLICY_BEFORE" ] || curl -s -o /dev/null -X PUT "$API/admin/governance" -H "$AH" -H "$JSON" -d "$POLICY_BEFORE"
+  [ -z "$GS" ] || curl -s -o /dev/null -X DELETE "$API/sessions/$GS" -H "$AH"
+  [ -z "$PREFS_BEFORE" ] || curl -s -o /dev/null -X PATCH "$API/auth/me" -H "$AH" -H "$JSON" -d "$PREFS_BEFORE"
   for uid in $MADE; do
     curl -s -o /dev/null -X DELETE "$API/admin/users/$uid" -H "$AH"
   done
@@ -154,12 +159,12 @@ else
   curl -s -o /dev/null -X POST "$API/admin/users/$PENDING_ID/credits" \
     -H "$AH" -H "$JSON" -d '{"monthlyCredits":300000}'
 
-  # Needs the master key; skipped rather than quietly passed without it.
-  if [ -z "${LITELLM_BASE_URL:-}" ] || [ -z "${LITELLM_MASTER_KEY:-}" ]; then
-    skip "proxy budget matches" "LITELLM_BASE_URL / LITELLM_MASTER_KEY not set"
+  # Needs KloudChat's KloudLLM application key; skipped rather than quietly passed without it.
+  if [ -z "${LITELLM_BASE_URL:-}" ] || [ -z "${KLOUDLLM_APP_KEY:-}" ]; then
+    skip "proxy budget matches" "LITELLM_BASE_URL / KLOUDLLM_APP_KEY not set"
   else
     curl -s -o "$J/llu.json" "$LITELLM_BASE_URL/user/list?user_email=$UE&page_size=2" \
-      -H "Authorization: Bearer $LITELLM_MASTER_KEY"
+      -H "Authorization: Bearer $KLOUDLLM_APP_KEY"
     GOT=$(jf "$J/llu.json" "(d['users'] or [{}])[0].get('max_budget')")
     WANT=$(python3 -c "import math;print(math.ceil(300000/$PER_USD*(1+$HEAD)*100)/100)")
     chk "proxy budget matches" "$GOT" "$WANT"
@@ -241,6 +246,9 @@ if [ "$HAS_ADMIN" = "yes" ]; then
 fi
 
 echo "== 11b. preferences persist on the account =="
+PREFS_BEFORE=$(curl -s "$API/auth/me" -H "$AH" | python3 -c '
+import json,sys; p=json.load(sys.stdin)["preferences"]
+print(json.dumps({"preferences": {k: p[k] for k in ("showUsage","autoMemory")}}))' 2>/dev/null)
 chk "defaults are exposed" "$(curl -s "$API/auth/me" -H "$AH" | python3 -c '
 import json,sys; p=json.load(sys.stdin)["preferences"]
 print("ok" if {"streamResponses","autoMemory","showUsage"} <= set(p) else "no")')" "ok"
@@ -252,22 +260,35 @@ chk "partial update preserves the rest" "$(curl -s "$API/auth/me" -H "$AH" | pyt
 import json,sys
 p = json.load(sys.stdin)['preferences']
 print(str(p['showUsage']) + '/' + str(p['autoMemory']))")" "False/True"
-curl -s -o /dev/null -X PATCH "$API/auth/me" -H "$AH" -H "$JSON" -d '{"preferences":{"showUsage":true,"autoMemory":false}}'
 
 echo "== 11c. governance policy is enforced =="
+POLICY_BEFORE=$(curl -s "$API/admin/governance" -H "$AH" | python3 -c '
+import json,sys; p=json.load(sys.stdin)
+print(json.dumps({k: p[k] for k in ("intentFilter","blockedCategories")}))' 2>/dev/null)
+if [ -z "$POLICY_BEFORE" ]; then
+  skip "policy checks" "the current policy could not be read, so it could not be put back"
+else
 curl -s -o /dev/null -X PUT "$API/admin/governance" -H "$AH" -H "$JSON" \
-  -d '{"piiMasking":true,"intentFilter":true,"blockedCategories":["스모크차단"]}'
+  -d "$(python3 -c '
+import json,sys; p=json.loads(sys.argv[1])
+print(json.dumps({"intentFilter": True, "blockedCategories": [*p["blockedCategories"], "스모크차단"]}))' "$POLICY_BEFORE")"
 sleep 1
 GS=$(curl -s -X POST "$API/sessions" -H "$AH" -H "$JSON" -d '{"kind":"chat"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
 chk "a blocked category is 422" "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/sessions/$GS/messages" -H "$AH" -H "$JSON" -d '{"content":"스모크차단 하는 방법"}')" "422"
+# Masking is only checked where it is on: turning it on resets people's own privacy choice.
+if [ "$(curl -s "$API/admin/governance" -H "$AH" | python3 -c 'import json,sys;print(json.load(sys.stdin)["piiMasking"])')" = "True" ]; then
 curl -s -o /dev/null -N -X POST "$API/sessions/$GS/messages" -H "$AH" -H "$JSON" \
   -d '{"content":"내 번호는 010-1234-5678 이야."}'
-chk "the phone number is stored masked" "$(curl -s "$API/sessions/$GS/messages" -H "$AH" | python3 -c "
+chk "the phone number stays inside or is masked" "$(curl -s "$API/sessions/$GS/messages" -H "$AH" | python3 -c "
 import json,sys
 u=[m for m in json.load(sys.stdin) if m['role']=='user']
-print('masked' if u and '[전화번호]' in u[0]['content'] else 'raw')")" "masked"
-curl -s -o /dev/null -X PUT "$API/admin/governance" -H "$AH" -H "$JSON" \
-  -d '{"piiMasking":false,"intentFilter":false,"blockedCategories":[],"retentionDays":0}'
+inside=u and (u[0].get('routing') or {}).get('action')=='strict_local'
+print('safe' if inside or (u and '[전화번호]' in u[0]['content']) else 'raw')")" "safe"
+else
+  skip "personal data is masked" "masking is off on this instance"
+fi
+curl -s -o /dev/null -X PUT "$API/admin/governance" -H "$AH" -H "$JSON" -d "$POLICY_BEFORE"
+fi
 
 echo "== 11d. user API keys =="
 curl -s -o "$J/k1.json" -X POST "$API/keys" -H "$AH" -H "$JSON" -d '{"name":"스모크"}'

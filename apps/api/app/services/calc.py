@@ -84,8 +84,7 @@ _STRUCTURE_COUNT = re.compile(
     r"(?:장|쪽|페이지|슬라이드|문항|문제|주차|학년|회차|교시|절|개 ?(?=예제|문항))"
     r"|(?:예제|문항|문제|퀴즈)\s?\d{1,2}\s?개")
 
-#: settle deadline (s); writer proceeds without values after it. Generous: a writer's own
-#: arithmetic on market-size and quote tasks goes 10~100x wrong, and a report takes minutes anyway
+#: settle deadline (s); generous, since a writer's own arithmetic is far less reliable
 DEADLINE = 240.0
 
 

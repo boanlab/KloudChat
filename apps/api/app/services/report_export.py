@@ -3789,11 +3789,11 @@ def _hwpx_char_shapes(scale: dict[str, float]) -> tuple[tuple[int, int, bool], .
         return int(round(scale[name] * 100))
 
     return (
-        (0, hwp("body"), False),  # body
+        (0, hwp("body"), False),
         (1, hwp("body"), True),  # body bold
-        (2, hwp("title"), True),  # title
-        (3, hwp("h1"), True),  # h1
-        (4, hwp("h2"), True),  # h2
+        (2, hwp("title"), True),
+        (3, hwp("h1"), True),
+        (4, hwp("h2"), True),
         (5, hwp("note"), False),  # footnote
     )
 
@@ -4417,7 +4417,7 @@ def _hwpx_table(
         body.append("<hp:tr>" + "".join(cells) + "</hp:tr>")
 
     height = sum(row_heights)
-    # inline tables never split (rhwp dropped rows): tall ones anchored, head row repeated
+    # inline tables never split (rhwp drops rows): tall ones anchored, head row repeated
     inline = "1" if height <= _HWPX_INLINE_TABLE else "0"
     table = (
         f'<hp:tbl id="0" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM"'

@@ -60,7 +60,7 @@ export function DownloadMenu({
     try {
       await (take ? take(format) : takeArtifact(artifact, format))
     } catch (err) {
-      const message = errorMessage(err, t('내보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.'))
+      const message = errorMessage(err, t('내보내지 못했습니다. 잠시 뒤 다시 시도하세요.'))
       if (onError) onError(message)
       else setNotice(message)
     } finally {
@@ -111,7 +111,7 @@ export function DownloadMenu({
   )
 }
 
-/** 「이걸로 새로 시작」 and 「새 대화에 첨부」 for any artifact ⋯ menu. */
+/** 「이 내용으로 새로 시작」 and 「새 대화에 첨부」 for any artifact ⋯ menu. */
 export function ReuseItems({ artifact }: { artifact: Artifact }) {
   const t = useT()
   const navigate = useNavigate()
@@ -120,7 +120,7 @@ export function ReuseItems({ artifact }: { artifact: Artifact }) {
   return (
     <>
       <MenuItem icon={<FilePlus2 size={14} />} onClick={() => void reuse(artifact, 'restart')}>
-        {t('이걸로 새로 시작')}
+        {t('이 내용으로 새로 시작')}
       </MenuItem>
       <MenuItem icon={<Paperclip size={14} />} onClick={() => void reuse(artifact, 'attach')}>
         {t('새 대화에 첨부')}

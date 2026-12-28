@@ -614,7 +614,7 @@ def span(periods: list[dict], as_of: str | None = None) -> dict:
         end = now if ongoing else _month(end_text)
         a, b = start[0] * 12 + start[1] - 1, end[0] * 12 + end[1] - 1
         if b < a:
-            raise ValueError(f"{label}: 끝이 시작보다 앞섭니다")
+            raise ValueError(f"{label}: 종료일이 시작일보다 빠릅니다")
         months = b - a + 1
         rows.append({"label": label, "start": f"{start[0]}-{start[1]:02d}",
                      "end": f"{end[0]}-{end[1]:02d}", "ongoing": ongoing, "months": months,
@@ -794,7 +794,7 @@ def run(options: dict) -> dict:
         if not given:
             raise KeyError("dates")
         return {"ok": True, "op": op, "items": [_dated(parse_day(str(d))) for d in given[:60]]}
-    raise ValueError(f"모르는 op: {op}. 있는 것: {', '.join(OPS)}")
+    raise ValueError(f"지원하지 않는 op: {op}. 사용 가능: {', '.join(OPS)}")
 
 
 #: The ops `run` knows.
@@ -953,7 +953,7 @@ def main(argv: list[str]) -> int:
         options = json.loads(argv[1]) if len(argv) > 1 else {}
         result = run(options if isinstance(options, dict) else {})
     except json.JSONDecodeError as exc:
-        print(json.dumps({"ok": False, "error": f"인자 JSON 오류: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     except KeyError as exc:
         # a bare 「'base_date'」 tells the caller nothing: name the key, show a call

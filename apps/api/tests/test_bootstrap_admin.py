@@ -32,7 +32,7 @@ REFUSED = [
 
 ACCEPTED = [
     "admin@example.com",
-    "admin@dankook.ac.kr",
+    "admin@example.ac.kr",
     "first.last+tag@sub.example.org",
     # email-validator accepts `.internal`; the equality test does not hardcode the set.
     "admin@kchat.internal",

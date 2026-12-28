@@ -4,91 +4,91 @@ title: Working with skills and building agents
 
 # Working with skills and building agents
 
-Jobs such as minutes, a bullet-style briefing (개조식 보고) or comparing options are done with **official skills**. Turn a skill on in a conversation and it does that job; for work you do often, combine a few skills into an agent of your own. There are no separate built-in agents.
+For work such as minutes, a bullet-style briefing or comparing options, use **official skills**. Turn a skill on in a conversation to use it right away. For work you do often, combine a few skills into an agent of your own. There are no built-in agents.
 
 ## Official skills
 
-Skills the administrator shares with everyone. They show under **Official skills** in the composer's **+** → **Skills**; picking one adds it to your skills and turns it on.
+These are skills the administrator has shared with everyone. They appear under **Official skills** in **+** → **Skills** in the composer. When you select one, it's added to your skills and turned on.
 
 | Skill | Screen | What it does |
 |---|---|---|
-| Meeting minutes (회의록 작성) | Report | Keeps decisions, action items (task · owner · due date · source · note) and open items from a transcript, notes and follow-up mails. Writes in the **회의록** format. A time, deadline, agreement, owner, advice or next-meeting agenda the memo does not give is not written; it is taken out or marked, such as 「(확인 필요)」, 「미정」 or 「[장소]」. A date, place and attendees the memo gives are kept as given, and minutes written in English get an English head (Meeting, Date, Location, Attendees, Prepared by). A row written twice is kept once, and a date whose memo weekday the calendar disagrees with is flagged where it first appears (「(화, 확인 필요: 달력상 수요일)」). |
-| Bullet-style briefing (개조식 보고) | Report | Turns notes and mails into a one-page □ ○ - ㆍ briefing a superior can decide from. **개조식 보고서** format, one page by default. |
-| Compare-and-decide report (비교·결정 보고) | Report | Weighs 2–5 options on exactly the criteria asked and recommends one. **비교·분석 보고서** format. |
-| Official document draft (공문·기안 초안) | Report | Drafts plans, result reports, approval drafts and notices. No web search; pictures only when asked. |
-| Slide deck (슬라이드 구성) | Slides | One claim per slide, the conclusion first. |
-| Extract and tally (자료 추출·집계) | Chat | Reads Excel and CSV with code, pulls columns, totals by item into tables and charts, and records the rows it removed or changed. |
-| YouTube transcript and summary (YouTube 영상 전사·요약) | Chat | Gets the captions (or a transcription of the audio) through the **YouTube 전사** MCP server and summarises from that alone. |
-| Deep research (심층 조사) | Chat | Searches the web and papers many times through the **심층 리서치** MCP server and sums up the sourced findings. Takes a few minutes. Saying 「심층 리서치로」 in the request runs the detailed mode (5–15 minutes), and the step shows which mode ran (quick or detailed). |
-| Translation (번역) | Chat, Report | Translates between Korean and English (other languages on request) without leaving anything out. Names, numbers, units, tables, lists and code stay as they are; one term stays one term throughout; only genuinely ambiguous spots get a 「번역 메모」 (translator's note). Ask for 「직역」 (literal) or 「의역」 (free), 「격식체」 (formal) or 「평어체」 (plain) and it follows. |
-| Press release (보도자료) | Chat, Report | A press release with headline, subheadline, a who-what-when-where-why lead, the body most important first, the organisation's boilerplate and contact. Quotes only words the material gives to a named person (a name alone gets a quote draft marked 「가안」), and no figures the material does not give. Only the release date, embargo and contact are left as brackets for you to fill. Give a length (「A4 1장」, 「800자 이내」) and it keeps to it. |
-| Make a chart (차트 만들기) | Chat | Draws a bar, line or stacked bar chart from a table's numbers beside the conversation. Only values in the material or computed by code. |
+| Meeting minutes (회의록 작성) | Report | Organizes decisions, action items (task, owner, due date, source, note) and open items from a transcript, notes and follow-up emails, in the **Minutes** format. Times, deadlines, agreements, owners, recommendations and next-meeting agendas that aren't in the notes are never made up. They're left out or marked, as in 「(확인 필요)」 (needs checking), 「미정」 (TBD) or 「[장소]」 (place). The date, place and attendees in the notes are kept as given, and minutes written in English have an English header (Meeting, Date, Location, Attendees, Prepared by). Duplicate rows are kept once. If the day of the week in the notes doesn't match the calendar, the date is marked where it first appears, as in 「(화, 확인 필요: 달력상 수요일)」. |
+| Bullet-style briefing (개조식 보고) | Report | Turns notes and emails into a one-page bulleted briefing (□ ○ - ㆍ) that a manager can make a decision from. Uses the **Bullet-style report** format, one page by default. |
+| Comparison and decision report (비교·결정 보고) | Report | Compares 2–5 options on the criteria you ask for and recommends one. Uses the **Comparison report** format. |
+| Official letters and drafts (공문·기안 초안) | Report | Drafts plans, results reports, approval documents and notices. Doesn't search the web, and adds images only when asked. |
+| Slide deck (슬라이드 구성) | Slides | Creates presentation slides with one claim per slide and the conclusion first. |
+| Data extraction and totals (자료 추출·집계) | Chat | Reads Excel and CSV files with code, extracts the columns you need, and creates tables and charts with totals by item. It also records the rows it removed or changed. |
+| YouTube transcript and summary (YouTube 영상 전사·요약) | Chat | Gets the captions, or a transcript of the audio if there are none, through the **YouTube transcript** MCP server and summarizes only that content. |
+| Deep research (심층 조사) | Chat | Searches the web and papers several times through the **Deep research** MCP server and organizes the findings with sources. This takes a few minutes. Include 「심층 리서치로」 (with deep research) in the request to run the detailed mode (5–15 minutes). The progress steps show whether quick or detailed research ran. |
+| Translation (번역) | Chat, Report | Translates everything between Korean and English, and other languages on request. Names, numbers, units, tables, lists and code are kept as is, and terms are translated consistently. Only ambiguous parts get a 「번역 메모」 (translator's note). Ask for 「직역」 (literal) or 「의역」 (free), and 「격식체」 (formal) or 「평어체」 (plain). |
+| Press release (보도자료) | Chat, Report | Writes a press release with a headline, subheadline, a who-what-when-where-why lead, a body that starts with the most important points, a description of the organization and contact details. Quotes use only statements in the source (if there's only a name, a draft quote is marked 「가안」), and figures that aren't in the source are never added. The release date, embargo and contact are left as brackets for you to fill in. You can set a length, such as 「A4 1장」 (one A4 page) or 「800자 이내」 (up to 800 characters). |
+| Create chart (차트 만들기) | Chat | Creates a bar, line or stacked bar chart from the numbers in a table and shows it next to the conversation. Only values in the source or calculated with code are used. |
 
-## Other skills, and what a skill brings
+## Other skills and what a skill includes
 
-An Excel file is made by [Sheet](../write/sheet), not by a skill. There are also Date calculation (with the **시간** (time) MCP server it reads today's date from there), Excel cleanup, PDF table → Excel, Grounding check, Ask for missing information, Calculation and unit check and Mask personal information.
+Excel files are created on the [Sheet](../write/sheet) screen, not by a skill. Other skills are Spreadsheet cleanup, PDF table → Excel, Grounding check, Ask for missing details, Calculation and unit check, Mask personal data and Date calculation. If the **Time** MCP server is available, Date calculation gets today's date from it.
 
-A skill brings its document format, checks and missing-information questions. Turn on **Meeting minutes** on the report screen, for instance, and it writes in the **회의록** format, asks for the meeting date and attendees before writing, and checks sources and format afterwards. A skill you turn on stays on for the rest of the conversation, approving the outline included.
+A skill includes its own document format, checks and missing-information questions. For example, if you turn on **Meeting minutes** on the report screen, the document is written in the **Minutes** format. You're asked for the meeting date and attendees before writing, and the evidence and format are checked afterwards. A skill stays on until the conversation ends, including when you approve the outline.
 
 ## Using a skill in a conversation
 
-1. Choose **Report** on the home screen.
-2. In the composer choose **+** → **Skills** → **회의록 작성**.
-3. Paste the meeting notes or transcript and send 「정식 회의록으로 만들어 줘」.
+1. Select **Report** on the home screen.
+2. In the composer, select **+** → **Skills** → **Meeting minutes**.
+3. Paste the meeting notes or transcript and send "Turn this into formal meeting minutes".
 
-Skills turned on in chat also go along when you ask for a document there and it moves to a report or deck. Skills that need tools cannot run on that screen and are left out, with a notice naming them.
+Skills you turn on in Chat also apply when you ask for a document and the conversation switches to a report or slides. Skills that need tools and can't be used on that screen are left out, and a notification lists them.
 
-Use **개조식 보고** (「과장님께 올릴 1쪽 보고로」) and **비교·결정 보고** (「세 제품을 연간 비용과 필수 조건으로 비교해서 하나 골라 줘」) the same way.
+You can use **Bullet-style briefing** ("a one-page briefing for my manager") and **Comparison and decision report** ("compare these three products on annual cost and must-haves, and choose one") the same way.
 
 ## Translation, press releases and charts
 
-- **번역** (Translation): turn it on in a conversation, paste the text and send something like 「영어로, 의역, 격식체로」 (into English, free, formal). To fix terms, add them: 「용어: 학생지원팀 = Student Support Office」. To translate a whole document as a document, turn it on on the report screen; it follows the source's headings and order and adds no summary or recommendation.
-- **보도자료** (Press release): paste the event, agreement or award material and send 「보도자료로, A4 1장」. If the material has no quote, it writes no quote paragraph and says so at the end. When only a spokesperson's name is given (a CEO, say), it drafts one quote for that person from the material's purpose and plan and marks it 「(가안, 본인 확인 필요)」. On the report screen, say 「보도자료」 in the request and the page head gets the release date, embargo and contact fields.
-- **차트 만들기** (Make a chart): paste a table and send 「지점별 월 매출을 막대 차트로」 (monthly sales by branch as a bar chart); the chart opens beside the conversation. To put the chart inside an Excel file too, ask for 「엑셀 차트도」 (an Excel chart as well) on the [Sheet](../write/sheet) screen.
+- **Translation**: Turn on the skill in a conversation, paste the text and send a request such as "into English, free translation, formal". To set terms, add them to the request, as in "Term: 학생지원팀 = Student Support Office". To translate a whole long document, turn on the skill on the report screen. The headings and order of the original are kept, and no summary or recommendation is added.
+- **Press release**: Paste your material on an event, agreement or award and send "as a press release, one A4 page". If the material has no statement to quote, no quote is written and you're told so at the end of the answer. If there's only a name, such as the CEO's, a draft quote is written from the purpose and plans in the material and marked 「(가안, 본인 확인 필요)」 (draft, to be confirmed by the speaker). On the report screen, include 「보도자료」 (press release) in the request to add the release date, embargo and contact fields to the header.
+- **Create chart**: Paste a table and send "monthly sales by branch as a bar chart". The chart opens next to the conversation. To add the chart to an Excel file as well, ask for "an Excel chart too" on the [Sheet](../write/sheet) screen.
 
-## Before the meeting: the agenda
+## Writing an agenda before the meeting {#before-the-meeting-the-agenda}
 
-The **회의 안건** (Meeting agenda) format is the minutes' counterpart. On the report screen say 「회의 안건」 or 「안건지」 in the request and send the items and their owners. It writes the same head as the minutes (meeting, date and time, place, attendees, author), an agenda table (order · item · owner · time · goal), points to review per item, pre-reads and the decisions needed. The goal is one of 보고 (information), 논의 (discussion) or 결정 (decision); an owner the material does not name is 「미정」 with one line saying what to confirm. Without a meeting date or attendees in the material, it asks before writing.
+The **Meeting agenda** (회의 안건) format goes with the minutes. On the report screen, include 「회의 안건」 or 「안건지」 (agenda) in the request and send the items and their owners. The document has the same header as the minutes (meeting, date and time, place, attendees, author), an agenda table (order, item, owner, time, goal), points to review for each item, pre-reads and the decisions needed. The goal is information, discussion or decision. If the material doesn't name an owner, it's marked 「미정」 (TBD) with a note on what to confirm. If the meeting date or attendees are missing, you're asked before writing.
 
 ## Building an agent from skills
 
-In **Customize** → **Agents** → **Add** → **Create an agent**, skills you add with **+ Add a skill (store included)** under **Skills and tools** › **Skills** and set to **Always** are on in every conversation with that agent (up to six). The list shows your skills and the store's; **Install and add** copies a store skill into your skills. To start from one skill, press **Make an agent from this skill** on its page. Setting a skill that works only on reports or slides to **Always** sets the agent's first screen to that screen. Each skill's document format, checks and missing-information questions come with it; a document format or detailed settings set on the agent itself come first. A skill set to **When needed** is not added every turn; the model pulls it in when it needs it. With **Choose** only the listed skills are used, and only these can be picked in the composer ([An agent's skills](agents#an-agents-skills)).
+Go to **Customize** → **Agents** → **Add** → **Create agent**, and add skills with **+ Add skill (including the store)** under **Skills and tools** › **Skills**. Skills set to **Always** apply to every conversation with the agent (up to six). The list shows your skills and those in the store. **Install and add** copies a store skill to your skills. To start from a single skill, select **Create an agent with this skill** on its detail screen. If you set a skill that works only in reports or slides to **Always**, that screen becomes the agent's opening screen. Each skill's document format, checks and missing-information questions also apply, but a document format or detailed settings set on the agent take priority. Skills set to **When needed** are used only when the model decides it needs them. With **Set manually**, only the skills in the list are used, and only these can be selected in the composer ([An agent's skills](agents#an-agents-skills)).
 
 ## A minutes agent
 
 | Field | Value |
 |---|---|
 | Name | Our team's minutes |
-| Instructions | 작성자는 「기획팀 [이름]」으로 적는다. 실행 항목은 담당 팀 순서로 정렬한다. (Only your team's specifics; the skill knows how to write minutes) |
-| Always | 회의록 작성 |
-| Extra work | Prepare before writing · Review after writing · Finish (export a file when done: HWPX) |
+| Instructions | 작성자는 「기획팀 [이름]」으로 적는다. 실행 항목은 담당 팀 순서로 정렬한다. (Include only what's specific to your team. The skill already covers how to write minutes) |
+| Always | Meeting minutes |
+| Extra work | Prepare before writing · Review after writing · Finish (Export to a file after writing: HWPX) |
 | Format & design › Design brief | 본문은 명조, 제목은 고딕. 강조색은 남색 하나만. (serif body, sans-serif headings, navy as the only accent) |
 | Advanced › Screens | Report |
 
 ## A briefing agent
 
-**개조식 보고** set to Always, design brief 「본문은 명조」 (serif body), screen **Report**. Put only what never changes in the instructions, such as the addressee (「시설과장님」) and the approval line.
+Set **Bullet-style briefing** to Always, the design brief to 「본문은 명조」 (serif body) and the screen to **Report**. In the instructions, include only what's always the same, such as the reader (「시설과장님」, the facilities manager) and the approval line.
 
 ## A purchase review agent
 
-**비교·결정 보고** set to Always, screen **Report**. Write your organization's criteria in the instructions (「판단 기준은 3년 총비용, 유지보수, 도입 일정 순서」) so no request has to repeat them.
+Set **Comparison and decision report** to Always and the screen to **Report**. Put your organization's criteria in the instructions, such as 「판단 기준은 3년 총비용, 유지보수, 도입 일정 순서」 (three-year total cost, maintenance, then rollout schedule), so you don't have to repeat them in every request.
 
-## A tally agent
+## A data totals agent {#a-tally-agent}
 
-**자료 추출·집계** set to Always; under Skills and tools › Tools, **파일 작업**, **차트 그리기** and **수치 계산**; screen **Chat**. Upload a spreadsheet and ask 「부서별 합계와 비율을 표로」; it first asks for the deadline, period or denominator basis when the material does not give it.
+Set **Data extraction and totals** to Always. Under Skills and tools › Tools, select **File operation**, **Draw chart** and **Calculation**, and set the screen to **Chat**. Upload a spreadsheet and ask for "totals and ratios by department in a table". If the deadline, period or denominator isn't clear from the data, you're asked first.
 
 ## A regulations chatbot
 
-1. Create an agent with **날짜 계산** set to Always. Put only what never changes in the instructions, such as 「find the article in the regulations, cite it as [n], say which version's 시행일 you answered from, and say so and point to the department when the material does not cover it」.
-2. Upload the regulation files under **Sources** and fill in **Department and contact**.
-3. Under **Extra work**, tick **공개 전 점검** (the pre-publication check: hold answers without grounds · mask personal information).
-4. Try it, then [share it as a chatbot](bots.md). The bot answers with the skills' instructions frozen into the published version.
+1. Create an agent and set **Date calculation** to Always. In the instructions, include only what's always the same, such as "Find the relevant article in the regulations and cite it as [n], state which effective date the answer is based on, and if the sources don't cover it, say so and point to the department in charge".
+2. Upload the regulation files under **Sources** and enter **Department and contact**.
+3. Under **Extra work**, select **Pre-publication check** (Hold unsupported answers · Mask personal data).
+4. Test it, then [share it as a chatbot](bots.md). The chatbot answers with the skill instructions included in the shared version.
 
 ## Video and research agents
 
-- **Lecture video notes**: **YouTube 영상 전사·요약** set to Always, screen **Chat**. Write the shape you want in the instructions (「핵심 다섯 줄과 용어 풀이 표」). The **YouTube 전사** MCP server must be on.
-- **Trend research**: **심층 조사** + **근거 대조** set to Always, screen **Chat**. The **심층 리서치** MCP server must be on, and one run takes a few minutes.
+- **Lecture video notes**: Set **YouTube transcript and summary** to Always and the screen to **Chat**. In the instructions, describe the format you want, such as "five key points and a glossary table". The **YouTube transcript** MCP server must be on.
+- **Trend research**: Set **Deep research** (심층 조사) and **Grounding check** to Always and the screen to **Chat**. The **Deep research** MCP server must be on, and each run takes a few minutes.
 
-## Making the same as your own skill
+## Creating your own version {#making-the-same-as-your-own-skill}
 
-You can make a skill like the official ones yourself. In **Customize** → **Skills** → **Add**, write the steps, and under **Server checks** choose **Checks it brings**, the strictness, **Web search** and **Pictures**, and **Missing-information questions**. In an uploaded SKILL.md, put `checks`, `check_options`, `questions` and `process` in the front matter.
+You can create a skill that works like the official ones. Go to **Customize** → **Skills** → **Add** and write the steps. Under **Automatic checks and scripts**, set the **Checks to run**, how strict they are, **Web search** and **Image**, and **Missing-information questions**. If you upload a SKILL.md, put `checks`, `check_options`, `questions` and `process` in the YAML front matter.

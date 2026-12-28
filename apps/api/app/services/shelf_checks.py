@@ -249,9 +249,8 @@ def renamed(text: str, sources: str) -> list[tuple[str, str]]:
         known = names.get(english.strip().lower())
         if not known or squeeze(known) == squeeze(korean):
             continue
-        # a name with a word added or dropped before it (「상태」, 「원하는상태」) is no
-        # misspelling;
-        # a misspelling keeps a letter of the name (「레이트」 for 「래프트」)
+        # a word added or dropped before the name is no misspelling; a misspelling keeps a letter
+        # of the name (「레이트」 for 「래프트」)
         if korean.endswith(known) or known.endswith(korean):
             continue
         if set(korean) & set(known):

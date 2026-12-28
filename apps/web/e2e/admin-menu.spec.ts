@@ -56,7 +56,7 @@ async function createOrdinaryAccount(page: Page) {
 test('일반 사용자는 관리 메뉴와 모든 관리자 deep link에서 거부된다', async ({ page }) => {
   const { account, accessToken } = await createOrdinaryAccount(page)
   await page.goto('/')
-  await expect(page.getByRole('button', { name: '사이드바 토글' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('button', { name: '사이드바 열기·닫기' })).toBeVisible({ timeout: 20_000 })
   await openSidebar(page)
 
   // The account menu trigger's accessible name is `계정 메뉴 · <email>`.

@@ -14,6 +14,7 @@ from app.services import (
     file_schema,
     governance,
     sandbox,
+    saturation,
     settings_store,
     skill_packages,
     super_agent,
@@ -62,8 +63,7 @@ class CodeModelError(RuntimeError):
 
 
 def code_models(strict_local: bool) -> list[str]:
-    """Writer then fallback: the Super Agent's `code` row, internal only; strict-local turns get
-    `strict-local/` ids only."""
+    """Writer then fallback: the Super Agent's `code` row, internal (`local/`) only."""
     rules = super_agent.cached_rules()
     return super_agent.helper_models(rules, super_agent.HELPER_CODE_ROW, strict=strict_local)[:2]
 
@@ -88,7 +88,7 @@ def unfenced(text: str) -> str:
 async def write_code(model: str, messages: list[dict[str, str]], api_key: str) -> str:
     base, _ = await settings_store.litellm_config()
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(150.0, connect=10.0),
@@ -172,6 +172,12 @@ def _scrub(text: str, secrets: list[str]) -> str:
     return governance.mask(text, scope="tool")[0]
 
 
+def _saved_app_key() -> str:
+    """The gateway app key saved in the admin screen (last-read settings, sync)."""
+    values = settings_store._cache.get("values") or {}
+    return str(values.get(settings_store.LITELLM_APP_KEY) or "").strip()
+
+
 def _trace(
     code: str, stdout: str, stderr: str, ctx: ToolContext, *, attempt: int | None = None
 ) -> dict[str, Any]:
@@ -181,7 +187,8 @@ def _trace(
         for value in (
             ctx.api_key,
             settings.code_interpreter_api_key,
-            settings.litellm_master_key,
+            settings.litellm_app_key,
+            _saved_app_key(),
             settings.tools_gateway_key,
             settings.jwt_secret,
             settings.secret_key,

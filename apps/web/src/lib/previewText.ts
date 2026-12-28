@@ -1,5 +1,5 @@
 /** Prompts the app itself shows between turns; not something the conversation said. */
-const INTERNAL_LINES = ['이 질문에 답하려면 외부 검색이 필요합니다', '자료를 찾으려면 외부 검색이 필요합니다']
+const INTERNAL_LINES = ['이 질문에 답변하려면 외부 검색이 필요합니다', '이 질문에 답하려면 외부 검색이 필요합니다', '자료를 찾으려면 외부 검색이 필요합니다']
 
 /** A preview as one plain sentence: no markup or tables, none of the app's own prompts; '' when nothing is left. */
 export function previewSentence(raw: string | null | undefined): string {

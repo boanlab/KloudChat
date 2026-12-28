@@ -14,7 +14,7 @@ export function PasswordRule({ value, minLength }: { value: string; minLength: n
         <span>
           {t.n('{n}자 이상', minLength)}
           {value.length > 0 && !met && (
-            <span> · {t('지금 {n}자').replace('{n}', String(value.length))}</span>
+            <span> · {t('현재 {n}자').replace('{n}', String(value.length))}</span>
           )}
           {met && <span className="sr-only"> · {t('충족')}</span>}
         </span>

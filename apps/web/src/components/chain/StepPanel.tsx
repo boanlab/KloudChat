@@ -11,16 +11,16 @@ import type { ConditionOp, ConditionStep, GraphCatalogue, GraphProblem, GraphSte
 import { kindLabel, problemText } from './stepInfo'
 
 /** Skills 항상 적용 at most (the server's limit on active skills). */
-export const MAX_ACTIVE = 6
+const MAX_ACTIVE = 6
 
-const OP_LABEL: Record<ConditionOp, string> = { gt: '보다 크면', eq: '같으면', empty: '비어 있으면', contains: '들어 있으면' }
+const OP_LABEL: Record<ConditionOp, string> = { gt: '보다 크면', eq: '같으면', empty: '비어 있으면', contains: '포함하면' }
 
 const RULE_BRANCHES = [
   { key: 'yes', label: '예' },
   { key: 'no', label: '아니오' },
 ]
 
-export interface PanelProps {
+interface PanelProps {
   id: string
   steps: GraphStep[]
   lines: CanvasEdge[]
@@ -68,7 +68,7 @@ function NextSelect({ props, handle, label }: { props: PanelProps; handle?: stri
   return (
     <Field label={t(label)}>
       <Select value={current} onChange={(e) => props.onConnect(id, e.target.value, handle)} data-testid="next-step">
-        <option value="">{t('이어지지 않음')}</option>
+        <option value="">{t('연결되지 않음')}</option>
         {steps
           .filter((s) => s.id !== id)
           .map((s) => (
@@ -87,17 +87,17 @@ function Flow({ props }: { props: PanelProps }) {
   const from = lines.filter((l) => l.target === id).map((l) => l.source)
   const to = lines.filter((l) => l.source === id).map((l) => l.target)
   const agent = props.agentOf(id)
-  const made = agent ? (agentOutput(agent) === 'document' ? '문서' : '답') : '결과'
+  const made = agent ? (agentOutput(agent) === 'document' ? '문서' : '답변') : '결과'
   return (
     <div className="space-y-1.5 rounded-card bg-elevated/60 p-3 text-sm leading-relaxed" data-testid="step-flow">
       <div>
-        <span className="text-muted">{t('받는 것')}</span> ·{' '}
+        <span className="text-muted">{t('입력')}</span> ·{' '}
         {from.length
-          ? from.map((f) => (f === START ? t('대화의 요청과 첨부') : t('{name}의 결과').replace('{name}', t(name(f))))).join(', ')
-          : t('없음 — 앞 단계와 이어지지 않았습니다')}
+          ? from.map((f) => (f === START ? t('대화의 요청과 첨부') : t('이전 단계의 결과: {name}').replace('{name}', t(name(f))))).join(', ')
+          : t('없음(이전 단계와 연결되지 않음)')}
       </div>
       <div>
-        <span className="text-muted">{t('넘기는 것')}</span> · {t(made)}
+        <span className="text-muted">{t('출력')}</span> · {t(made)}
         {to.length ? ` → ${to.map((x) => t(name(x))).join(', ')}` : ` · ${t('마지막 단계')}`}
       </div>
     </div>
@@ -121,7 +121,7 @@ function RemoveButton({ props }: { props: PanelProps }) {
   return (
     <Button type="button" size="sm" variant="ghost" className="self-start text-danger" onClick={() => props.onRemove(props.id)}>
       <Trash2 size={13} />
-      {t('단계 빼기')}
+      {t('단계 제거')}
     </Button>
   )
 }
@@ -150,7 +150,7 @@ function AgentSkills({ agent, editable, props }: { agent: Agent; editable: boole
       <span className="text-sm text-muted">{t('스킬')}</span>
       {ids.length === 0 && (
         <p className="text-sm text-faint">
-          {allowed === null ? t('따로 고르지 않았습니다. 대화에서 고른 스킬을 씁니다.') : t('붙은 스킬이 없습니다.')}
+          {allowed === null ? t('별도로 선택한 스킬이 없습니다. 대화에서 선택한 스킬을 사용합니다.') : t('연결된 스킬이 없습니다.')}
         </p>
       )}
       {ids.map((skillId) => {
@@ -187,7 +187,7 @@ function AgentSkills({ agent, editable, props }: { agent: Agent; editable: boole
                 {editable && (
                   <button
                     type="button"
-                    aria-label={t('{name} 빼기').replace('{name}', label)}
+                    aria-label={t('{name} 제거').replace('{name}', label)}
                     onClick={() => remove(skillId)}
                     className="grid size-7 place-items-center rounded-control text-muted hover:bg-elevated focus-visible:outline-2 focus-visible:outline-accent"
                   >
@@ -196,12 +196,12 @@ function AgentSkills({ agent, editable, props }: { agent: Agent; editable: boole
                 )}
               </div>
             </div>
-            {full && <p className="text-xs text-faint">{t.n('항상 적용은 {n}개까지입니다.', MAX_ACTIVE)}</p>}
+            {full && <p className="text-xs text-faint">{t.n('「항상 적용」은 최대 {n}개까지 설정할 수 있습니다.', MAX_ACTIVE)}</p>}
           </div>
         )
       })}
       <p className="text-xs leading-relaxed text-muted">
-        {t('항상 적용은 매 턴 쓰고, 필요할 때는 모델이 골라 씁니다.')}
+        {t('「항상 적용」은 모든 요청에 사용하고, 「필요할 때」는 모델이 판단해 사용합니다.')}
       </p>
       {editable && (
         <div className="flex flex-wrap items-center gap-2">
@@ -236,7 +236,7 @@ function AgentPanel({ step, props }: { step: PipelineStep; props: PanelProps }) 
     return (
       <>
         <Heading kind="에이전트" title={props.name(step.id)} onClose={props.onClose} />
-        <p className="text-sm text-danger">{t('이 에이전트를 찾을 수 없습니다. 단계를 빼거나 다른 에이전트로 바꾸세요.')}</p>
+        <p className="text-sm text-danger">{t('이 에이전트를 찾을 수 없습니다. 단계를 제거하거나 다른 에이전트로 변경하세요.')}</p>
         <RemoveButton props={props} />
       </>
     )
@@ -255,7 +255,7 @@ function AgentPanel({ step, props }: { step: PipelineStep; props: PanelProps }) 
           onChange={(e) => props.onAgent(agent.id, { name: e.target.value })}
         />
       </Field>
-      <Field label={t('지시')} hint={t('이 단계에서만 이 에이전트에게 전합니다.')}>
+      <Field label={t('지침')} hint={t('이 단계에서만 이 에이전트에 전달됩니다.')}>
         <Textarea
           rows={4}
           maxLength={1000}
@@ -275,7 +275,7 @@ function AgentPanel({ step, props }: { step: PipelineStep; props: PanelProps }) 
         </Select>
       </Field>
       <AgentSkills agent={agent} editable={editable} props={props} />
-      {!editable && <p className="text-sm text-faint">{t('다른 사람이 공유한 에이전트라 지시만 이 단계에서 바꿀 수 있습니다.')}</p>}
+      {!editable && <p className="text-sm text-faint">{t('다른 사람이 공유한 에이전트이므로 이 단계의 지시만 변경할 수 있습니다.')}</p>}
       <Flow props={props} />
       <NextSelect props={props} label="다음 단계" />
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -344,8 +344,8 @@ function ConditionPanel({ step, props }: { step: ConditionStep; props: PanelProp
       </Field>
       <div role="radiogroup" aria-label={t('판단 방식')} className="flex flex-col gap-1.5">
         <span className="text-sm text-muted">{t('판단 방식')}</span>
-        {modeButton('rule', '규칙으로', '앞 단계 결과의 값을 비교합니다. 모델을 부르지 않아 늘 같은 갈래로 갑니다.')}
-        {modeButton('ai', 'AI 판단으로', '질문을 적으면 판단 모델이 갈래를 고르고 이유를 실행 기록에 남깁니다.')}
+        {modeButton('rule', '규칙으로', '이전 단계 결과의 값을 비교합니다. 모델을 사용하지 않아 값이 같으면 항상 같은 분기로 이동합니다.')}
+        {modeButton('ai', 'AI 판단으로', '질문을 입력하면 판단 모델이 분기를 선택하고 그 이유를 실행 기록에 남깁니다.')}
       </div>
       {step.mode === 'rule' ? (
         <fieldset className="space-y-2 rounded-card border border-line p-2.5" data-testid="condition-rule">
@@ -358,7 +358,7 @@ function ConditionPanel({ step, props }: { step: ConditionStep; props: PanelProp
                 set({ rule: { ...rule, step: s ?? '', value: v ?? '' } })
               }}
             >
-              <option value="">{values.length ? t('값 고르기') : t('앞 단계에서 읽을 값이 없습니다')}</option>
+              <option value="">{values.length ? t('값 선택') : t('이전 단계에서 가져올 값이 없습니다')}</option>
               {values.map((v) => (
                 <option key={v.value} value={v.value}>
                   {t(v.label)}
@@ -382,18 +382,18 @@ function ConditionPanel({ step, props }: { step: ConditionStep; props: PanelProp
           )}
         </fieldset>
       ) : (
-        <Field label={t('질문')} hint={t('판단 모델이 앞 단계 결과를 읽고 이 질문에 맞는 갈래를 고릅니다.')}>
+        <Field label={t('질문')} hint={t('판단 모델이 이전 단계의 결과를 읽고 이 질문에 맞는 분기를 선택합니다.')}>
           <Textarea rows={3} maxLength={500} value={step.question ?? ''} onChange={(e) => set({ question: e.target.value })} />
         </Field>
       )}
       <div className="space-y-2" data-testid="condition-branches">
-        <span className="text-sm text-muted">{t('갈래')}</span>
+        <span className="text-sm text-muted">{t('조건 분기')}</span>
         {step.branches.map((b) => (
           <div key={b.key} className="space-y-1.5 rounded-card border border-line p-2.5" data-testid="condition-branch">
             <div className="flex items-center gap-2">
               {step.mode === 'ai' ? (
                 <Input
-                  aria-label={t('갈래 이름')}
+                  aria-label={t('분기 이름')}
                   value={b.label}
                   maxLength={40}
                   className="h-8"
@@ -405,7 +405,7 @@ function ConditionPanel({ step, props }: { step: ConditionStep; props: PanelProp
               {step.mode === 'ai' && step.branches.length > 2 && (
                 <button
                   type="button"
-                  aria-label={t('{name} 갈래 빼기').replace('{name}', b.label)}
+                  aria-label={t('분기 제거: {name}').replace('{name}', b.label)}
                   onClick={() => set({ branches: step.branches.filter((x) => x.key !== b.key) })}
                   className="grid size-7 shrink-0 place-items-center rounded-control text-muted hover:bg-elevated focus-visible:outline-2 focus-visible:outline-accent"
                 >
@@ -420,17 +420,17 @@ function ConditionPanel({ step, props }: { step: ConditionStep; props: PanelProp
           type="button"
           size="sm"
           disabled={step.mode === 'rule' || step.branches.length >= maxBranches}
-          onClick={() => set({ branches: [...step.branches, { key: nextKey(), label: t('갈래 {n}').replace('{n}', String(step.branches.length + 1)) }] })}
+          onClick={() => set({ branches: [...step.branches, { key: nextKey(), label: t('분기 {n}').replace('{n}', String(step.branches.length + 1)) }] })}
         >
           <Plus size={13} />
-          {t('갈래 추가 (AI 판단에서 {n}개까지)').replace('{n}', String(maxBranches))}
+          {t('분기 추가(AI 판단은 최대 {n}개)').replace('{n}', String(maxBranches))}
         </Button>
       </div>
       <p className="text-xs leading-relaxed text-muted">
         {t(
           step.mode === 'rule'
-            ? '앞 단계로 되돌아가는 선(반복)은 막습니다. 값이 없으면 「아니오」로 갑니다.'
-            : '앞 단계로 되돌아가는 선(반복)은 막습니다. 판단 모델이 갈래를 고르지 못하면 마지막 갈래로 갑니다.',
+            ? '이전 단계로 되돌아가는 연결(반복)은 만들 수 없습니다. 값이 없으면 「아니오」로 이동합니다.'
+            : '이전 단계로 되돌아가는 연결(반복)은 만들 수 없습니다. 판단 모델이 분기를 선택하지 못하면 마지막 분기로 이동합니다.',
         )}
       </p>
       <Flow props={props} />
@@ -444,7 +444,7 @@ function StartPanel({ props }: { props: PanelProps }) {
   return (
     <>
       <Heading kind="시작" title="요청 받기" onClose={props.onClose} />
-      <p className="text-sm text-muted">{t('대화의 요청과 첨부를 받아 첫 단계로 넘깁니다.')}</p>
+      <p className="text-sm text-muted">{t('대화의 요청과 첨부를 첫 단계로 전달합니다.')}</p>
       <NextSelect props={props} label="첫 단계" />
     </>
   )

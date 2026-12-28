@@ -25,7 +25,7 @@ const model = (id: string, kinds: string[], extra: Record<string, unknown> = {})
   supportsTools: false, description: '', ...extra,
 })
 
-const qwen = model('strict-local/qwen3-tts', ['av'], {
+const qwen = model('local/qwen3-tts', ['av'], {
   modality: 'audio', dataBoundary: 'self_hosted', strictLocal: true, speechEndpoint: true,
   voices: ['sohee', 'vivian'], creditCost: 0, creditPerCall: 0,
 })
@@ -90,8 +90,7 @@ async function stub(page: Page, { withVoice, silent = false }: { withVoice: bool
     if (route.request().method() !== 'GET') return route.fallback()
     return route.fulfill({ json: {
       litellmAvailable: true, defaultChatModel: 'fixture/model',
-      defaults: { chat: 'fixture/model' }, defaultModelByKind: {},
-      defaultAvModelByMode: withVoice ? { audio: qwen.id } : {},
+      defaults: { chat: 'fixture/model' }, defaultModelByKind: withVoice ? { av: qwen.id } : {},
       models: [model('fixture/model', ['chat', 'report', 'slides']), ...(withVoice ? [qwen] : [])],
       autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] },
     } })
@@ -100,7 +99,7 @@ async function stub(page: Page, { withVoice, silent = false }: { withVoice: bool
     transcriptions.push(Date.now())
     prompted.push((route.request().postData() ?? '').includes('name="prompt"'))
     // Whisper heard sound and made no words of it: the API answers 422 with this sentence.
-    if (silent) return route.fulfill({ status: 422, json: { detail: '들린 말이 없습니다.' } })
+    if (silent) return route.fulfill({ status: 422, json: { detail: '인식된 음성이 없습니다.' } })
     return route.fulfill({ json: { text: spoken, seconds: 2 } })
   })
   await page.route('**/api/audio/speak', (route) => {
@@ -180,7 +179,7 @@ test('말은 들렸는데 글이 비면 오류가 아니라 안내를 보이고,
   const talk = () => page.evaluate(() => (window as unknown as { __talk: (ms: number) => void }).__talk(1500))
   await talk()
   await expect.poll(() => transcriptions.length, { timeout: 15_000 }).toBe(1)
-  await expect(heard).toHaveText('말씀은 들렸지만 글로 옮기지 못했습니다. 다시 말씀해 주세요.')
+  await expect(heard).toHaveText('음성은 들렸지만 내용을 인식하지 못했습니다. 다시 말씀하세요.')
   await expect(panel).toHaveAttribute('data-phase', 'listening')
 
   await expect(panel).toHaveAttribute('data-phase', 'listening')
@@ -189,7 +188,7 @@ test('말은 들렸는데 글이 비면 오류가 아니라 안내를 보이고,
   await expect(panel).toHaveAttribute('data-phase', 'listening')
   await talk()
   await expect.poll(() => transcriptions.length, { timeout: 15_000 }).toBe(3)
-  await expect(heard).toHaveText('잘 들리지 않습니다. 마이크 가까이에서 말씀하세요.')
+  await expect(heard).toHaveText('소리가 잘 들리지 않습니다. 마이크 가까이에서 말씀하세요.')
   // Nothing was sent as a question.
   expect(sends).toHaveLength(0)
   expect(unexpected.filter((u) => !/transcriptions/.test(String(u)))).toEqual([])

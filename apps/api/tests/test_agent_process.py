@@ -93,11 +93,11 @@ def test_the_bases_are_the_offered_agents_with_their_steps_and_bundles():
     for base in bases.bases(drafts=True, withdrawn=True):
         assert 1 <= len(base.steps) <= 5
     minutes = bases.get("minutes")
-    assert minutes.steps[1] == ("question", "회의 날짜처럼 빠진 정보가 있으면 먼저 물어봅니다")
+    assert minutes.steps[1] == ("question", "회의 날짜 등 빠진 정보가 있으면 먼저 질문합니다")
     assert (minutes.surface, minutes.doc_format, minutes.template) == ("report", "minutes", None)
     # 회의록 = 준비 + 검토 (its 형식 검사 checks owners and deadlines) + 마무리 without export.
     assert [b["bundle"] for b in minutes.bundles] == ["prepare", "review", "finish"]
-    assert "할 일의 담당자·기한 확인" in minutes.format_checks and minutes.asks
+    assert "실행 항목의 담당자·기한 확인" in minutes.format_checks and minutes.asks
     assert not bases.get("document").asks
     assert bases.get("slides").bundles == () and not bases.get("slides").custom
 
@@ -195,7 +195,7 @@ async def test_a_base_sets_the_bindings_and_ticks_make_and_drop_its_own_pipeline
     me, _, _ = await _people(wired.local)
     async with wired.local() as db:
         made = await ws.create_agent(_agent(kinds=["chat"]), me, db)
-        assert made.process["mode"] == "direct" and made.process["chain"] == ["바로 답합니다"]
+        assert made.process["mode"] == "direct" and made.process["chain"] == ["바로 답변합니다"]
 
         out = await up.put_process(made.id, up.ProcessIn(mode="base", base="minutes"), me, db)
         assert (out["mode"], out["base"]) == ("base", "minutes")
@@ -217,7 +217,7 @@ async def test_a_base_sets_the_bindings_and_ticks_make_and_drop_its_own_pipeline
                 {"bundle": "finish", "items": {"export": "docx"}}]), me, db)
         assert out["mode"] == "base" and out["bundles"][2]["items"]["export"] == "docx"
         assert out["bundles"][0]["items"]["ask"] is False
-        assert out["chain"][-1] == "다 쓰면 파일로 내보내기 (DOCX)"
+        assert out["chain"][-1] == "작성 후 파일로 내보내기 (DOCX)"
         pipe = await db.get(UserPipeline, out["pipelineId"])
         assert pipe.agent_id == made.id and pipe.base == "minutes"
         assert "gap-check" not in (await db.get(Agent, made.id)).check_skills
@@ -237,7 +237,7 @@ async def test_a_base_sets_the_bindings_and_ticks_make_and_drop_its_own_pipeline
         # 바로 답하기 runs the checks the person ticked.
         row = await db.get(Agent, made.id)
         assert row.check_skills == ["grounding-check"] and row.check_options == {"titles": True}
-        assert out["chain"][0] == "바로 답합니다"
+        assert out["chain"][0] == "바로 답변합니다"
 
 
 async def test_a_custom_order_runs_the_agent_itself_and_is_checked(wired):
@@ -378,7 +378,7 @@ async def test_sharing_a_preset_needs_no_review_and_a_custom_order_waits(wired):
 
         out = await up.put_process(shared.id, up.ProcessIn(mode="custom", stages=[
             {"kind": "human", "ref": "outline"}, {"kind": "agent", "ref": "@self"},
-            {"kind": "review", "settings": {"model": "strict-local/judge"}}]), me, db)
+            {"kind": "review", "settings": {"model": "local/judge"}}]), me, db)
         assert out["needsReview"] and out["review"] == "pending"
         assert await up.bound(db, other, session, agent) is None
         assert [r["id"] for r in await up.admin_list(admin, db)] == [out["pipelineId"]]
@@ -689,7 +689,7 @@ async def test_the_guides_minutes_agent_exports_hwpx_without_a_base(wired):
         assert [(s["kind"], s["ref"]) for s in pipe.stages][-2:] == [("agent", "@self"),
                                                                     ("export", "")]
         assert pipe.stages[-1]["settings"]["formats"] == ["hwpx"]
-        assert made.process["chain"][-1] == "다 쓰면 파일로 내보내기 (HWPX)"
+        assert made.process["chain"][-1] == "작성 후 파일로 내보내기 (HWPX)"
 
 
 async def test_a_new_agents_own_steps_are_judged_as_they_will_run(wired):

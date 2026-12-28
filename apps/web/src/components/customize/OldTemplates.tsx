@@ -26,7 +26,7 @@ export function OldTemplates() {
       <div>
         <p className="text-base font-medium">{t('내가 만든 템플릿')}</p>
         <p className="text-sm text-muted">
-          {t('템플릿은 에이전트로 옮겨 씁니다. 원래 템플릿은 남습니다.')}
+          {t('템플릿은 이제 에이전트로 옮겨 사용합니다. 원래 템플릿은 그대로 남습니다.')}
         </p>
       </div>
       <ul className="divide-y divide-line">

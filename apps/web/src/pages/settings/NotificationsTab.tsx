@@ -18,13 +18,13 @@ import type { Preferences, PushEvent } from '@/types'
 import { useT } from '@/lib/useT'
 
 const EVENT_TEXT: Record<PushEvent, [string, string]> = {
-  job_done: ['작업 완료', '보고서·슬라이드·문서·조사처럼 오래 걸린 작업이 끝났을 때'],
-  job_failed: ['작업 실패', '오래 걸린 작업을 끝내지 못했을 때'],
-  shared: ['나에게 보낸 대화', '방문자가 공개 에이전트 대화를 보냈을 때'],
-  review: ['공개 승인 요청', '에이전트 공개 승인을 요청받았을 때'],
-  decided: ['공개 요청 결과', '내 에이전트 공개 요청이 승인·반려됐을 때'],
-  issue: ['문의 답변', '문의·신고에 답이 달렸을 때'],
-  credits: ['크레딧 한도 임박', '이번 달 크레딧을 90% 넘게 썼을 때'],
+  job_done: ['작업 완료', '보고서, 슬라이드, 문서, 조사처럼 오래 걸리는 작업이 완료되었을 때'],
+  job_failed: ['작업 실패', '오래 걸리는 작업이 완료되지 못했을 때'],
+  shared: ['방문자가 보낸 대화', '방문자가 내 챗봇과의 대화를 보냈을 때'],
+  review: ['챗봇 공유 승인 요청', '챗봇 공유 승인을 요청받았을 때'],
+  decided: ['챗봇 공유 승인 결과', '내 챗봇의 공유 요청이 승인되거나 반려되었을 때'],
+  issue: ['문의 답변', '내 문의나 신고에 답변이 등록되었을 때'],
+  credits: ['크레딧 한도 임박', '이번 달 크레딧을 90% 넘게 사용했을 때'],
 }
 
 /** 설정 › 알림: this device's push, which events notify, the account's devices. */
@@ -55,7 +55,7 @@ export function NotificationsTab() {
   const save = (patch: Partial<Preferences>) => {
     setNote(null)
     updateProfile({ preferences: patch }).catch((err: unknown) =>
-      setNote({ text: errorMessage(err, t('설정을 저장하지 못했습니다. 다시 시도해 주세요.')), alert: true }),
+      setNote({ text: errorMessage(err, t('설정을 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')), alert: true }),
     )
   }
   const run = async (what: () => Promise<void>) => {
@@ -64,7 +64,7 @@ export function NotificationsTab() {
     try {
       await what()
     } catch (err) {
-      setNote({ text: errorMessage(err, t('알림을 설정하지 못했습니다. 다시 시도해 주세요.')), alert: true })
+      setNote({ text: errorMessage(err, t('알림을 설정하지 못했습니다. 잠시 뒤 다시 시도하세요.')), alert: true })
     } finally {
       setBusy(false)
       await refresh()
@@ -76,11 +76,11 @@ export function NotificationsTab() {
     support === 'insecure'
       ? t('보안 연결(https)에서만 알림을 받을 수 있습니다.')
       : support === 'ios-install'
-        ? t('iPhone·iPad는 홈 화면에 추가한 앱에서만 알림을 받습니다(iOS 16.4 이상).')
+        ? t('iPhone과 iPad에서는 홈 화면에 추가한 앱에서만 알림을 받을 수 있습니다(iOS 16.4 이상).')
         : support === 'unsupported'
           ? t('이 브라우저는 알림을 지원하지 않습니다.')
           : permission === 'denied'
-            ? t('브라우저 설정에서 이 사이트의 알림을 허용해 주세요.')
+            ? t('브라우저 설정에서 이 사이트의 알림을 허용하세요.')
             : subscribed
               ? t('이 기기에서 알림을 받습니다.')
               : t('이 기기에서는 알림이 꺼져 있습니다.')
@@ -110,7 +110,7 @@ export function NotificationsTab() {
                     void run(async () => {
                       setNote({ text: t('테스트 알림을 보내는 중…') })
                       const { sent } = await pushApi.test()
-                      setNote({ text: sent ? t('테스트 알림을 보냈습니다.') : t('테스트 알림을 보내지 못했습니다.') })
+                      setNote({ text: sent ? t('테스트 알림을 보냈습니다.') : t('테스트 알림을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.') })
                     })
                   }
                 >
@@ -129,7 +129,7 @@ export function NotificationsTab() {
                 onClick={() =>
                   void run(async () => {
                     if (!(await subscribeThisDevice()) && notificationPermission() !== 'granted') {
-                      setNote({ text: t('브라우저에서 알림을 허용해야 받을 수 있습니다.') })
+                      setNote({ text: t('알림을 받으려면 브라우저에서 알림을 허용하세요.') })
                     }
                   })
                 }
@@ -144,7 +144,7 @@ export function NotificationsTab() {
 
       <section className="space-y-3 border-t border-line pt-6" aria-labelledby="notify-events">
         <h2 id="notify-events" className="text-base font-semibold">
-          {t('알릴 일')}
+          {t('알림 항목')}
         </h2>
         {events.map((event) => {
           const [label, desc] = EVENT_TEXT[event]
@@ -165,7 +165,7 @@ export function NotificationsTab() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-base font-medium">{t('내부 자료 대화의 제목 표시')}</p>
-            <p className="text-sm text-muted">{t('끄면 내부 자료나 내부 전용 모델을 쓴 대화는 제목 없이 알립니다.')}</p>
+            <p className="text-sm text-muted">{t('끄면 내부 자료나 내부 모델을 사용한 대화의 제목이 알림에 표시되지 않습니다.')}</p>
           </div>
           <Switch
             checked={prefs?.pushInternalTitles ?? false}
@@ -173,7 +173,7 @@ export function NotificationsTab() {
             label={t('내부 자료 대화의 제목 표시')}
           />
         </div>
-        <p className="pt-1 text-xs text-faint">{t('알림에는 제목만 담고 대화 내용은 담지 않습니다.')}</p>
+        <p className="pt-1 text-xs text-faint">{t('알림에는 제목만 표시되며 대화 내용은 포함되지 않습니다.')}</p>
       </section>
 
       <section className="space-y-3 border-t border-line pt-6" aria-labelledby="notify-devices">
@@ -192,7 +192,7 @@ export function NotificationsTab() {
                 <p className="text-sm text-muted">
                   {device.lastSentAt
                     ? t('마지막 알림 {when}').replace('{when}', relativeTime(device.lastSentAt))
-                    : t('등록 {when}').replace('{when}', relativeTime(device.createdAt))}
+                    : t('{when} 등록').replace('{when}', relativeTime(device.createdAt))}
                 </p>
               </div>
               <Button

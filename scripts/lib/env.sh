@@ -15,7 +15,7 @@
 KCHAT_ENV_FILE=${KCHAT_ENV_FILE:-"$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.env"}
 
 #: Credentials only; the rest of .env belongs to the container.
-_KCHAT_ENV_KEYS="ADMIN_EMAIL ADMIN_PASS KCHAT_ADMIN_EMAIL KCHAT_ADMIN_PASSWORD LITELLM_BASE_URL LITELLM_MASTER_KEY"
+_KCHAT_ENV_KEYS="ADMIN_EMAIL ADMIN_PASS KCHAT_ADMIN_EMAIL KCHAT_ADMIN_PASSWORD LITELLM_BASE_URL KLOUDLLM_APP_KEY"
 
 # Last assignment wins, matching how docker compose reads the same file.
 # Tolerates a leading `export `, surrounding quotes, and CRLF line endings.

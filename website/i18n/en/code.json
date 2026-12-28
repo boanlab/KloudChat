@@ -3,7 +3,7 @@
     "message": "The AI your team works with, run by your own organization"
   },
   "home.hero.sub": {
-    "message": "Attach the documents you already have, and every answer is grounded in them. Write reports and slide decks in the same conversation, and see what each answer drew on and how far your data went."
+    "message": "Attach the documents you already have and get answers based on them. Create reports and slides in the same conversation, and see which sources were used and where your data was sent."
   },
   "home.userGuide": {
     "message": "User guide"
@@ -12,10 +12,10 @@
     "message": "Administrator guide"
   },
   "home.formats.title": {
-    "message": "What you can attach, what you can export"
+    "message": "Files you can attach and export"
   },
   "home.formats.lede": {
-    "message": "Upload what you already have, as is, and get the result back in the format you need. One file can be up to 200MB."
+    "message": "Upload your files as they are and download the result in the format you need. Each file can be up to 200 MB."
   },
   "home.formats.inHead": {
     "message": "Files you can attach"
@@ -36,13 +36,13 @@
     "message": "Images"
   },
   "home.formats.in3.v": {
-    "message": "PNG, JPG, GIF, WebP. Only on strict-local models that recognize images"
+    "message": "PNG, JPG, GIF, WebP. Works with internal models that support image recognition"
   },
   "home.formats.in4.k": {
     "message": "Audio and video"
   },
   "home.formats.in4.v": {
-    "message": "mp3, wav, mp4. Where speech transcription is connected"
+    "message": "mp3, wav, mp4. Available when transcription is connected"
   },
   "home.formats.outHead": {
     "message": "Formats you can export"
@@ -54,13 +54,13 @@
     "message": "PDF, Word, Hangul, Markdown"
   },
   "home.formats.out2.k": {
-    "message": "Slide decks"
+    "message": "Slides"
   },
   "home.formats.out2.v": {
     "message": "PowerPoint, PDF, text with speaker notes"
   },
   "home.formats.note": {
-    "message": "The older Office formats (.doc, .ppt, .xls) cannot be read, and scans are read only when the administrator has connected text from scans (OCR). The exact conditions are in {link}."
+    "message": "Older Office formats (.doc, .ppt, .xls) aren't supported, and scans can be read only if the administrator has connected text recognition (OCR). For details, see {link}."
   },
   "home.formats.noteLink": {
     "message": "Attaching files"
@@ -81,7 +81,7 @@
     "message": "Writing documents"
   },
   "home.map.write.desc": {
-    "message": "Reports, slide decks, the editor, exporting"
+    "message": "Reports, slides, the editor, exporting"
   },
   "home.map.admin.title": {
     "message": "Administrator guide"
@@ -90,34 +90,34 @@
     "message": "Approving users, model policy, system settings"
   },
   "home.f1.title": {
-    "message": "Answers grounded in your documents"
+    "message": "Answers based on your documents"
   },
   "home.f1.desc": {
-    "message": "Attach a PDF, Word, Hangul, or Excel file and KloudChat answers from its contents. An attached file stays available for the rest of the conversation, and when a file is long only the parts relevant to your question are sent."
+    "message": "Attach a PDF, Word, Hangul or Excel file, and KloudChat answers from its contents. Attached files stay available for the whole conversation. If a file is long, only the parts relevant to your question are sent."
   },
   "home.f1.shotAlt": {
-    "message": "A conversation with a file attached. Below the answer are the file and the passage it drew on."
+    "message": "A conversation with a file attached. The file and the passage used are shown below the answer."
   },
   "home.f2.title": {
     "message": "Settings that cut repetitive work"
   },
   "home.f2.desc": {
-    "message": "Group the reference material and instructions you reuse into a project, and store in memory what you would otherwise explain every time. Give an agent its role, how it works and the bundles it ticks, and you stop rewriting the same request."
+    "message": "Group files and instructions into projects, and save what you'd otherwise repeat every time to memory. Set how an agent works and its bundles once, and you won't have to enter the same request again."
   },
   "home.f3.title": {
-    "message": "You can see how far your data goes"
+    "message": "See where your data is processed"
   },
   "home.f3.desc": {
-    "message": "Every model carries a data boundary label. When personal data is detected, you can mask it, or switch to a model that runs entirely inside your organization."
+    "message": "The model list shows where each model processes your data. When personal data is detected, you can mask it or switch to an internal model."
   },
   "home.f4.title": {
-    "message": "Finish with a report or a slide deck"
+    "message": "From question to finished report or slides"
   },
   "home.f4.desc": {
-    "message": "The structure is confirmed first, then the text is written section by section, or slide by slide. Edit it in the panel, run the review and fact check, and export to PDF, Word, Hangul, or PowerPoint."
+    "message": "You confirm the structure first, and then the document is written section by section or slide by slide. Edit it in the panel, run a review and fact check, and export it to PDF, Word, Hangul or PowerPoint."
   },
   "home.f4.shotAlt": {
-    "message": "The slide panel: the list of slides on the left, the slide in the middle, and the ribbon above with its Edit and Review tabs."
+    "message": "The slides panel, with the slide list on the left, the slide in the middle, and a ribbon with Edit and Review tabs at the top."
   },
   "theme.ErrorPageContent.title": {
     "message": "This page crashed.",
@@ -447,13 +447,13 @@
     "description": "The title of the tag list page"
   },
   "home.deck.files.alt": {
-    "message": "A conversation searching an attached document."
+    "message": "A conversation that searches an attached document. The files used and the processing details are shown below the answer."
   },
   "home.deck.report.alt": {
-    "message": "A conversation that produces a report: chat on the left, and on the right the report panel, edited section by section."
+    "message": "A conversation that creates a report, with the chat on the left and the report panel, edited section by section, on the right."
   },
   "home.deck.slides.alt": {
-    "message": "A conversation that produces a slide deck: chat on the left, the slide panel with its list of slides on the right."
+    "message": "A conversation that creates slides, with the chat on the left and the slides panel with its slide list on the right."
   },
   "home.deck.prev": {
     "message": "Previous screen"
@@ -471,10 +471,10 @@
     "message": "Go to screen {n}"
   },
   "home.deck.search.alt": {
-    "message": "A conversation with web search on. The answer has footnote numbers, and the sources it checked are listed with it."
+    "message": "A conversation with web search on. The answer shows citation numbers and the sources that were checked."
   },
   "home.deck.plain.alt": {
-    "message": "A conversation with nothing attached. Above the answer, the processing steps show what it drew on."
+    "message": "A conversation without attachments. The processing details above the answer show what was used."
   },
   "home.tagline": {
     "message": "The AI your organization runs itself"

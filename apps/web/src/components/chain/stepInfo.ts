@@ -53,9 +53,9 @@ export function stepName(step: GraphStep | null | undefined, self: Agent, agents
 }
 
 export const RUN_LABEL: Record<RunStepStatus, string> = {
-  done: '끝',
-  running: '쓰는 중',
-  waiting: '기다리는 중',
+  done: '완료',
+  running: '작성 중',
+  waiting: '대기 중',
   failed: '실패',
   skipped: '건너뜀',
 }
@@ -111,13 +111,13 @@ export function savedGraph(agent: Agent): PipelineGraph {
 
 /** Korean words for the graph codes, when a problem comes without its sentence. */
 const GRAPH_MESSAGE: Record<GraphProblemCode, string> = {
-  cycle: '앞 단계로 되돌아가는 선이 있습니다. 반복은 둘 수 없습니다.',
-  unreachable_step: '첫 단계에서 이어지지 않아 실행되지 않는 단계입니다.',
-  branch_dead_end: '갈래 뒤에 이어질 단계가 없습니다.',
-  condition_incomplete: '조건을 다 채우지 않았습니다.',
-  parallel_next: '조건 단계가 아니면 다음 단계는 하나만 이을 수 있습니다.',
-  card_before_branch: '확인 질문과 그 뒤 에이전트 사이에는 조건 단계를 둘 수 없습니다.',
-  branch_surface: '갈래마다 마지막 에이전트가 만드는 것이 다릅니다. 모든 갈래가 문서를 쓰거나 모두 답을 해야 합니다.',
+  cycle: '이전 단계로 되돌아가는 연결이 있습니다. 반복은 사용할 수 없습니다.',
+  unreachable_step: '첫 단계와 연결되지 않아 실행되지 않는 단계입니다.',
+  branch_dead_end: '분기 뒤에 연결된 단계가 없습니다.',
+  condition_incomplete: '조건의 필수 항목을 모두 입력하세요.',
+  parallel_next: '조건 단계가 아니면 다음 단계를 하나만 연결할 수 있습니다.',
+  card_before_branch: '확인 질문과 다음 에이전트 사이에는 조건 단계를 추가할 수 없습니다.',
+  branch_surface: '분기마다 마지막 에이전트의 출력 형식이 다릅니다. 모든 분기를 문서 작성 또는 답변 중 하나로 통일하세요.',
 }
 
 /** A problem's sentence: the server's, else ours for its code. */

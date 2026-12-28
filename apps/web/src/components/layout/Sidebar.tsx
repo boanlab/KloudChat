@@ -32,7 +32,6 @@ interface NavRow {
   icon: typeof Bot
 }
 
-// Agents (own and shared), skills, connectors in 「사용자 지정」; memory and themes in 설정.
 const workspaceNav: NavRow[] = [
   { to: '/projects', label: '프로젝트', icon: Boxes },
   { to: '/artifacts', label: '아티팩트', icon: Layers },
@@ -152,7 +151,7 @@ function SessionRow({
             <MenuLabel>{t('프로젝트')}</MenuLabel>
             {session.projectId && (
               <MenuItem icon={<FolderMinus size={14} />} onClick={() => onMove(null)}>
-                {t('프로젝트에서 빼기')}
+                {t('프로젝트에서 제거')}
               </MenuItem>
             )}
             {projects
@@ -281,8 +280,7 @@ export function Sidebar() {
       </div>
 
       <div className="px-3 pb-2">
-        {/* Box-styled trigger for the search dialog. */}
-        <button
+          <button
           type="button"
           onClick={openSearch}
           aria-label={t('대화 빠른 검색')}
@@ -386,7 +384,7 @@ export function Sidebar() {
           aria-label={t('이번 달 사용량')}
           onClick={() => navigate('/usage')}
           title={t(
-            '모델을 쓸 때마다 크레딧이 줄어듭니다. 눌러서 사용 내역을 봅니다.',
+            '모델을 사용할 때마다 크레딧이 차감됩니다. 누르면 사용 내역을 볼 수 있습니다.',
           )}
           className="mb-1 block w-full rounded-control px-2 py-1.5 text-left transition-colors hover:bg-elevated"
         >

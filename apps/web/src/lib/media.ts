@@ -36,24 +36,24 @@ export function mediaNote(
   file: MediaFields,
   t: Translator,
 ): { text: string; tone: 'busy' | 'warn' | 'quiet' } | null {
-  if (file.mediaState === 'queued') return { text: t('영상 읽기 대기 중'), tone: 'busy' }
+  if (file.mediaState === 'queued') return { text: t('영상 분석 대기 중'), tone: 'busy' }
   if (file.mediaState === 'running') {
     const stage = file.mediaStage
     if (stage === 'reading' && file.mediaTotal) {
       return {
-        text: t('영상의 말과 화면 옮기는 중 {done}/{total}')
+        text: t('영상의 음성·화면 분석 중 {done}/{total}')
           .replace('{done}', String(file.mediaDone ?? 0))
           .replace('{total}', String(file.mediaTotal)),
         tone: 'busy',
       }
     }
-    if (stage === 'frames') return { text: t('영상의 장면 고르는 중'), tone: 'busy' }
-    if (stage === 'writing') return { text: t('영상 내용 정리하는 중'), tone: 'busy' }
+    if (stage === 'frames') return { text: t('영상의 주요 장면 선택 중'), tone: 'busy' }
+    if (stage === 'writing') return { text: t('영상 내용 정리 중'), tone: 'busy' }
     return { text: t('영상 여는 중'), tone: 'busy' }
   }
   if (file.mediaState === 'done') {
     return {
-      text: t('영상 읽음 · {length}').replace('{length}', clock(file.mediaDuration ?? 0)),
+      text: t('영상 분석 완료 · {length}').replace('{length}', clock(file.mediaDuration ?? 0)),
       tone: 'quiet',
     }
   }
@@ -90,7 +90,7 @@ export const frameSrc = (info: MediaInfo, n: number, small = true) =>
 /** The app's own link to a video moment (`knowledge.video_link`): the file box opens its player. */
 export const VIDEO_LINK = /^\/files\?open=([A-Za-z0-9-]{1,64})(?:&t=(\d{1,6}))?$/
 
-export const videoHref = (fileId: string, seconds: number) => `/files?open=${fileId}&t=${Math.floor(seconds)}`
+const videoHref = (fileId: string, seconds: number) => `/files?open=${fileId}&t=${Math.floor(seconds)}`
 
 /** A video the answer may point into: its id, file name and, when known, its length in seconds. */
 export interface VideoRef {
@@ -146,18 +146,18 @@ export async function mediaPreflight(
   if (!estimate.allowed) {
     return {
       note: null,
-      refusal: t.n('영상이 너무 깁니다. {n}분 이하로 나눠 올려 주세요.', estimate.maxMinutes),
+      refusal: t.n('영상이 너무 깁니다. {n}분 이하로 나눠 올리세요.', estimate.maxMinutes),
       seconds,
     }
   }
   if (estimate.credits > estimate.creditsLeft) {
-    return { note: null, refusal: t('크레딧이 모자라 이 영상을 읽을 수 없습니다.'), seconds }
+    return { note: null, refusal: t('크레딧이 부족해 이 영상을 분석할 수 없습니다.'), seconds }
   }
   // a short clip needs no word; a lecture says what it will take
   if (seconds < LONG_MEDIA_SEC) return { note: null, refusal: null, seconds }
   const note = (estimate.credits
-    ? t('{name}: {length} 영상 · 올린 뒤 약 {minutes}분 동안 말과 화면을 읽습니다 · 약 {credits} 크레딧')
-    : t('{name}: {length} 영상 · 올린 뒤 약 {minutes}분 동안 말과 화면을 읽습니다 · 창을 닫아도 됩니다'))
+    ? t('{name}: {length} 영상 · 올린 뒤 음성과 화면 분석에 약 {minutes}분 소요 · 약 {credits} 크레딧')
+    : t('{name}: {length} 영상 · 올린 뒤 음성과 화면 분석에 약 {minutes}분 소요 · 창을 닫아도 계속 진행'))
     .replace('{name}', file.name)
     .replace('{length}', clock(seconds))
     .replace('{minutes}', String(estimate.minutes))

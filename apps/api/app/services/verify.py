@@ -160,9 +160,8 @@ _BLANK = re.compile(r"\[[^\[\]\n\d]{1,20}\]")
 
 
 def restates(new: str, old: str, rest: str) -> bool:
-    """A repair that keeps no word of the sentence it fixes and says only what the rest of the
-    section says (「자료에 명시된 예정 안건은 없고, 일정·장소만 기재합니다」 → 「다음 회의는 10/21
-    화 10시 3층 회의실입니다」 beside 「10/21 10시, 3층 회의실에서 열립니다」)."""
+    """Whether a repair keeps no word of the sentence it fixes and only repeats the rest of the
+    section."""
     said = {w[:2] for w in _stems(new)}
     return len(said) >= 3 and not said & {w[:2] for w in _stems(old)} \
         and said <= {w[:2] for w in _stems(rest)}
@@ -172,9 +171,8 @@ _PARTICLE_HEAD = re.compile(r"^(?:에서|에는|에|은|는|이|가|을|를|의|
 
 
 def filled_twin(new: str, content: str) -> str | None:
-    """The sentence of `content` that `new` restates with a blank filled: 「[회의 일자]에 3층
-    회의실에서 … 열었습니다.」 for 「2026년 10월 14일 3층 회의실에서 … 열었습니다.」; the
-    words around each blank the same, a value of at most 30 letters in its place."""
+    """The sentence of `content` that `new` restates with its blanks filled (same words around
+    each blank, at most 30 letters per value)."""
     from app.services import units
 
     target = re.sub(r"\s+", "", new or "").rstrip(".!?")
@@ -218,8 +216,7 @@ _SENTENCE_KEYS = ("sentence", "fixed", "revised", "new", "text", "corrected")
 
 
 def _sentence_of(item: object) -> str | None:
-    """The fixed sentence of one repair reply item: a string, or the one sentence of an object
-    that echoes the request's shape (`{"sentence": …}`); None for anything else."""
+    """Fixed sentence of one reply item: a string, or an object's sentence field; else None."""
     if isinstance(item, str):
         return item
     if isinstance(item, dict):
@@ -286,7 +283,6 @@ async def repair(
         for finding, new in zip(items, rewritten, strict=True):
             new = _sentence_of(new)
             if new is None:
-                # an unparsable reply item (e.g. `{'sentence': …}`) never goes into the text
                 left.append(finding)
                 continue
             new = clean(new.strip().strip("「」"))
@@ -294,8 +290,7 @@ async def repair(
             new = keep_register(finding.sentence, new) or ""
             if new and _acceptable(finding.sentence, new, finding) \
                     and (twin := filled_twin(new, content.replace(finding.sentence, "", 1))):
-                # the fix fills another sentence's blank (「[회의 일자]에 …」 → 「2026년 10월
-                # 14일 …」): that sentence takes it, and this one stands unrepaired
+                # the fix fills another sentence's blank: that sentence takes it instead
                 content = content.replace(twin, new, 1)
                 left.append(finding)
                 log.info("repair of [%s] filled the blank it restates in %r", finding.code,

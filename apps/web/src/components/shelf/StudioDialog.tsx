@@ -49,13 +49,13 @@ export function StudioDialog({
       shelfApi
         .estimate(projectId, request)
         .then((found) => alive && setEstimate(found))
-        .catch((err) => alive && setError(err instanceof ApiError ? shelfFailure(err.detail, t) : errorMessage(err, t('예상치를 내지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
+        .catch((err) => alive && setError(err instanceof ApiError ? shelfFailure(err.detail, t) : errorMessage(err, t('예상 분량과 비용을 계산하지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
     }, 250)
     return () => {
       alive = false
       window.clearTimeout(timer)
     }
-    // `key` stands for the request
+    // `key` stands for the request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, projectId, t])
 
@@ -116,7 +116,7 @@ export function StudioDialog({
         )}
         <Field label={t('언어')}>
           <Select value={options.language ?? 'auto'} onChange={(e) => set({ language: e.target.value as 'auto' | 'ko' | 'en' })}>
-            <option value="auto">{t('자료의 언어로')}</option>
+            <option value="auto">{t('자료와 같은 언어')}</option>
             <option value="ko">{t('한국어')}</option>
             <option value="en">{t('영어')}</option>
           </Select>
@@ -141,37 +141,37 @@ export function StudioDialog({
           <div className="space-y-1.5">
             <p className="flex flex-wrap items-center gap-1.5">
               {estimate.strict ? (
-                <Badge tone="success"><ShieldCheck size={11} />strict-local</Badge>
+                <Badge tone="success"><ShieldCheck size={11} />{t('내부 전용')}</Badge>
               ) : (
-                <Badge tone="warn">{t('바깥 모델')}</Badge>
+                <Badge tone="warn">{t('외부 모델')}</Badge>
               )}
               <span className="font-medium">{estimate.modelLabel}</span>
-              {estimate.thinking && <Badge>{t('생각하며 씀')}</Badge>}
+              {estimate.thinking && <Badge>{t('추론 사용')}</Badge>}
             </p>
             {estimate.thinking && (
               <p className="text-muted">{t('몇 분 걸릴 수 있습니다.')}</p>
             )}
             <p>
-              {t.n('자료 {n}개 · 읽는 양 약 {in} 토큰 · 쓰는 양 약 {out} 토큰', estimate.sources)
+              {t.n('자료 {n}개 · 입력 약 {in} 토큰 · 출력 약 {out} 토큰', estimate.sources)
                 .replace('{in}', formatTokens(estimate.inputTokens))
                 .replace('{out}', formatTokens(estimate.outputTokens))}
             </p>
             <p className="font-medium">
               {estimate.credits > 0
                 ? t.n('약 {n} 크레딧 (최대 {max})', estimate.credits).replace('{max}', String(estimate.maxCredits))
-                : t('크레딧 없음 (안에서 돌아가는 모델)')}
+                : t('크레딧 사용 없음 (내부 모델)')}
             </p>
             {estimate.partial.length > 0 && (
               <p className="flex items-start gap-1.5 text-warn">
                 <TriangleAlert size={13} className="mt-0.5 shrink-0" />
-                {t('분량이 커서 다음 자료는 고르게 일부만 읽습니다: {names}').replace('{names}', estimate.partial.join(', '))}
+                {t('분량이 많아 다음 자료는 전체에서 일부 내용만 고르게 읽습니다: {names}').replace('{names}', estimate.partial.join(', '))}
               </p>
             )}
           </div>
         )}
         {error && <p role="alert" className="text-danger">{error}</p>}
       </div>
-      {!sourceIds.length && <p role="alert" className="text-sm text-danger">{t('자료를 하나 이상 고르세요.')}</p>}
+      {!sourceIds.length && <p role="alert" className="text-sm text-danger">{t('자료를 하나 이상 선택하세요.')}</p>}
     </Modal>
   )
 }

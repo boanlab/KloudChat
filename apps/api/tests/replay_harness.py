@@ -21,8 +21,16 @@ FIXTURES = Path(__file__).parent / "fixtures" / "replay"
 Patch = Callable[[Any, str, Any], None]
 
 
+#: the records were made when a self-hosted model was called as `strict-local/<id>`; the same
+#: model is `local/<id>` now
+_RECORDED_PREFIX = "strict-local/"
+
+
 def call_key(body: dict) -> str:
     kept = {k: body.get(k) for k in ("model", "messages", "max_tokens", "stream")}
+    model = kept["model"]
+    if isinstance(model, str) and model.startswith("local/"):
+        kept["model"] = _RECORDED_PREFIX + model.removeprefix("local/")
     raw = json.dumps(kept, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
@@ -155,10 +163,9 @@ def pin_recorded_defaults(patch: Patch) -> None:
     patch(settings_store, "model_roles", model_roles)
 
     # The tie-break model of the records: the 122B (a separate setting then, the Super Agent's
-    # `document_hard` row now), on the strict-local twin for a strict-local turn.
+    # `document_hard` row now); a `local/` model, strict on a strict-local turn too.
     def recorded_tiebreak(model: str) -> str:
-        big = "local/qwen3.5-122b"
-        return "strict-local/qwen3.5-122b" if model.startswith("strict-local/") else big
+        return "local/qwen3.5-122b"
 
     patch(report, "_tiebreak_model", recorded_tiebreak)
     patch(settings_store, "cached_model_roles", lambda: settings_store.model_roles_from({}))

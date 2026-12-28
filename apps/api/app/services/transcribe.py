@@ -1,4 +1,5 @@
-"""Speech to text via internal Whisper only; audio never leaves the deployment, no fallback."""
+"""Speech to text via KloudLLM's internal Whisper only (`/v1/audio/transcriptions`,
+`settings.stt_model`, a `local/` model); audio never leaves the deployment, no fallback."""
 
 from __future__ import annotations
 
@@ -7,7 +8,8 @@ import logging
 
 import httpx
 
-from app.services import settings_store, speech_presence, tools_gateway
+from app.core.config import settings
+from app.services import settings_store, speech_presence
 
 log = logging.getLogger(__name__)
 
@@ -15,8 +17,7 @@ _TIMEOUT = 180.0
 
 MAX_BYTES = 25 * 1024 * 1024
 
-#: Whisper reads the prompt as the text just before the clip; a long one (a whole earlier answer)
-#: can leave a short clip with no transcript at all, so only its tail is sent
+#: prompt tail only: a long prompt can leave a short clip untranscribed
 PROMPT_MAX = 120
 
 
@@ -29,16 +30,37 @@ class TranscribeError(RuntimeError):
         self.code = code
 
 
+#: where the recording goes: `(LiteLLM root, KloudChat's application key)`
+_Gateway = tuple[str, str]
+
+
+async def _gateway() -> _Gateway | None:
+    base, key = await settings_store.litellm_config()
+    if not base or not key or not settings.stt_model.startswith("local/"):
+        return None
+    return base, key
+
+
 async def available() -> bool:
-    return bool((await settings_store.tools_config()).stt)
+    """Whether dictation can work: a gateway, and the catalogue serving `settings.stt_model`
+    as a transcription model (else the microphone would show and fail)."""
+    if await _gateway() is None:
+        return False
+    from app.services import models as model_service
+
+    try:
+        catalogue = await model_service.list_models()
+    except Exception:  # noqa: BLE001 — no catalogue, no dictation
+        return False
+    return settings.stt_model in (catalogue.get("transcriptionModels") or [])
 
 
 async def transcribe_with_duration(
     data: bytes, filename: str = "speech.webm", language: str | None = None, prompt: str = ""
 ) -> tuple[str, int]:
     """Transcript plus reported audio seconds (0 if unknown)."""
-    stt_url = await _ready(data)
-    return await _transcribe_timed(stt_url, data, filename, language, prompt)
+    gateway = await _ready(data)
+    return await _transcribe_timed(gateway, data, filename, language, prompt)
 
 
 async def transcribe(
@@ -48,23 +70,23 @@ async def transcribe(
     prompt: str = "",
 ) -> str:
     """Audio bytes to text; `language` None = auto, `prompt` = vocabulary hint."""
-    stt_url = await _ready(data)
-    return await _transcribe_locally(stt_url, data, filename, language, prompt)
+    gateway = await _ready(data)
+    return await _transcribe_locally(gateway, data, filename, language, prompt)
 
 
-async def _ready(data: bytes) -> str:
-    """The speech server's address, after the recording itself is checked."""
+async def _ready(data: bytes) -> _Gateway:
+    """Where the recording goes, after the recording itself is checked."""
     if len(data) > MAX_BYTES:
-        raise TranscribeError("녹음이 너무 깁니다. 나눠서 말해 주세요.", "too_long")
+        raise TranscribeError("녹음이 너무 깁니다. 짧게 나누어 녹음하세요.", "too_long")
     if not data:
         raise TranscribeError("녹음된 소리가 없습니다.", "no_sound")
-    stt_url = (await settings_store.tools_config()).stt
-    if not stt_url:
+    gateway = await _gateway()
+    if gateway is None:
         raise TranscribeError(
-            "내부 음성 인식(Whisper) 서버가 연결되지 않아 받아쓸 수 없습니다. "
+            "내부 음성 인식(Whisper) 서버가 연결되지 않아 음성을 인식할 수 없습니다. "
             "녹음은 외부로 보내지 않습니다."
         )
-    return stt_url
+    return gateway
 
 
 #: expected languages; other detections retried pinned to `_HOME`
@@ -74,30 +96,27 @@ _HOME = "ko"
 
 
 async def _transcribe_locally(
-    stt_url: str, data: bytes, filename: str, language: str | None = None, prompt: str = ""
+    gateway: _Gateway, data: bytes, filename: str, language: str | None = None, prompt: str = ""
 ) -> str:
-    return (await _transcribe_timed(stt_url, data, filename, language, prompt))[0]
+    return (await _transcribe_timed(gateway, data, filename, language, prompt))[0]
 
 
 async def _transcribe_timed(
-    stt_url: str, data: bytes, filename: str, language: str | None = None, prompt: str = ""
+    gateway: _Gateway, data: bytes, filename: str, language: str | None = None, prompt: str = ""
 ) -> tuple[str, int]:
-    """Whisper via vLLM's OpenAI-shaped endpoint (`None` language = auto-detect): the text and
-    the audio seconds it reported, kept per call so two requests never share a reading.
-
-    A quiet recording is measured first (`speech_presence`): with nothing speech-like in it,
-    Whisper is not asked (it would write "감사합니다." for silence); otherwise it gets the
-    recording cut to its active part, and words it places where nothing sounded are dropped."""
+    """`(text, audio seconds)` from Whisper (`None` language = auto-detect). Silence is never
+    sent (Whisper writes "감사합니다." for it); only the active part is, and words placed in
+    quiet stretches are dropped."""
     presence = await asyncio.to_thread(speech_presence.measure, data)
     if presence is not None:
         if not presence.spans:
-            raise TranscribeError("들린 말이 없습니다.", "no_speech")
+            raise TranscribeError("인식된 음성이 없습니다.", "no_speech")
         data = presence.data
-    body = await _whisper(stt_url, data, filename, language, prompt)
+    body = await _whisper(gateway, data, filename, language, prompt)
     heard = str(body.get("language") or "").lower()[:2]
     if language is None and heard and heard not in SPOKEN:
         log.info("whisper heard %s; retrying pinned to %s", heard, _HOME)
-        body = await _whisper(stt_url, data, filename, _HOME, prompt)
+        body = await _whisper(gateway, data, filename, _HOME, prompt)
 
     seconds = 0
     usage = body.get("usage") or {}
@@ -107,13 +126,12 @@ async def _transcribe_timed(
         seconds = int(round(float(body["duration"])))
     text = _heard(body, presence)
     if not text and prompt.strip():
-        # A vocabulary hint can leave Whisper with nothing to say for a short clip; once more
-        # without it.
+        # empty with a vocabulary hint: once more without it
         log.info("whisper returned no text with a prompt; retrying without it")
-        body = await _whisper(stt_url, data, filename, language)
+        body = await _whisper(gateway, data, filename, language)
         text = _heard(body, presence)
     if not text:
-        raise TranscribeError("들린 말이 없습니다.", "no_speech")
+        raise TranscribeError("인식된 음성이 없습니다.", "no_speech")
     return text, seconds
 
 
@@ -145,10 +163,10 @@ async def segments_of(
     not an error; any detected language stands (a whole piece is long enough to tell)."""
     if len(data) > MAX_BYTES:
         raise TranscribeError("녹음 조각이 너무 큽니다.")
-    stt_url = (await settings_store.tools_config()).stt
-    if not stt_url:
+    gateway = await _gateway()
+    if gateway is None:
         raise TranscribeError("내부 음성 인식(Whisper) 서버가 연결되지 않았습니다.")
-    body = await _whisper(stt_url, data, filename, language, segments=True)
+    body = await _whisper(gateway, data, filename, language, segments=True)
     heard = str(body.get("language") or language or "").lower()[:8]
     raw = body.get("segments")
     found: list[dict] = []
@@ -169,12 +187,13 @@ async def segments_of(
 
 
 async def _whisper(
-    stt_url: str, data: bytes, filename: str, language: str | None, prompt: str = "",
+    gateway: _Gateway, data: bytes, filename: str, language: str | None, prompt: str = "",
     *, segments: bool = False,
 ) -> dict:
     """One Whisper pass; `verbose_json` for the detected language."""
-    url = f"{stt_url.rstrip('/')}/v1/audio/transcriptions"
-    form: dict[str, str] = {"response_format": "verbose_json"}
+    base, key = gateway
+    url = f"{base.rstrip('/')}/v1/audio/transcriptions"
+    form: dict[str, str] = {"model": settings.stt_model, "response_format": "verbose_json"}
     if segments:
         form["timestamp_granularities[]"] = "segment"
     if language:
@@ -183,16 +202,17 @@ async def _whisper(
         form["prompt"] = prompt.strip()[-PROMPT_MAX:]
     try:
         # a ten-minute piece of a long recording takes longer than a dictation
-        async with tools_gateway.client(timeout=600.0 if segments else _TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=600.0 if segments else _TIMEOUT) as client:
             response = await client.post(
-                url, files={"file": (filename, data, "application/octet-stream")}, data=form
+                url, files={"file": (filename, data, "application/octet-stream")}, data=form,
+                headers={"Authorization": f"Bearer {key}"},
             )
     except httpx.HTTPError as exc:
         log.warning("whisper unreachable: %s", exc)
         raise TranscribeError("음성 인식 서버에 연결하지 못했습니다.") from exc
     if response.status_code >= 400:
         log.warning("whisper answered %s", response.status_code)
-        raise TranscribeError("받아쓰지 못했습니다. 잠시 뒤 다시 시도하세요.")
+        raise TranscribeError("음성을 텍스트로 변환하지 못했습니다. 잠시 뒤 다시 시도하세요.")
     try:
         body = response.json()
     except ValueError:

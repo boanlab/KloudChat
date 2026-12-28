@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -9,6 +10,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func
 from sqlmodel import col, delete, select
 
+from app.core.config import settings
 from app.core.deps import CurrentUser, DbSession
 from app.models.user import User, UserRole, utcnow
 from app.models.workspace import (
@@ -231,8 +233,9 @@ async def _sync(db: DbSession, user: User, connector: Connector) -> None:
         endpoint = await catalog.effective_endpoint(connector)
         transport = await catalog.effective_transport(connector)
         guarded = await catalog.guarded(connector, owner_is_admin=is_admin)
-        discovered = await mcp.list_tools(transport, endpoint, env,
-                                          **({"public_only": True} if guarded else {}))
+        async with asyncio.timeout(settings.tool_timeout_sec):
+            discovered = await mcp.list_tools(transport, endpoint, env,
+                                              **({"public_only": True} if guarded else {}))
     except Exception as exc:  # noqa: BLE001 — dead server is a status, not a 500
         log.info("connector %s sync failed: %s", connector.slug, exc)
         connector.status = ConnectorStatus.error
@@ -335,14 +338,14 @@ async def _patch_share(db: DbSession, user: User, connector: Connector,
     shared = out.get("visibility", connector.visibility) is Visibility.org
     required = out.get("required_env", connector.required_env)
     if out.get("by_default") and (not shared or required):
-        # a default is installed for everyone; nobody is there to type each person's credentials
+        # a default is installed for everyone: nobody to enter per-person credentials
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail="catalog_default_env")
     if out.get("by_default") is None and connector.by_default and required:
-        # credentials added to a default server: it is no longer installed for everyone
+        # a default server given credentials: off by default
         out["by_default"] = False
     if not shared:
-        # withdrawing a server stops the references of others at once; the screen says so first
+        # withdrawal stops others' references at once
         out["by_default"] = False
     elif connector.transport is Transport.stdio and not is_admin:
         _stdio_refused()

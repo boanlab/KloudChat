@@ -14,7 +14,7 @@ from app.services import (
 )
 from app.services.verify import Doc
 
-#: the round-11 false-positive memo (reverify-d fpm)
+#: a memo that drew false positives
 SALES = ("2026년 10월 21일(수) 오후 2시 영업1팀 "
          "주간회의, 장소 본사 5층 대회의실. 참석 오세훈(팀장), "
          "한지민, 류태호, 서은우. 불참 없음. 안건1 4분기 "
@@ -25,7 +25,7 @@ SALES = ("2026년 10월 21일(수) 오후 2시 영업1팀 "
          "안건3 출장비 정산: 서은우가 영수증 누락 3건을 "
          "이번 주 안에 제출하기로 함. 다음 회의는 10월 "
          "28일(수) 오후 2시, 같은 장소(본사 5층 대회의실).")
-#: the round-12 agent memo (reverify-d/e/f tc)
+#: an agent memo
 TUTOR = ("10/14 교육혁신팀 주간회의. 참석 김지훈(팀장), 이수연, 박민호, 최다은. 불참 정우성(출장). "
          "안건1 2학기 튜터링 모집: 이수연이 포스터 시안을 "
          "다음 주 금요일까지 준비하기로 함, 모집 기간은 "
@@ -167,7 +167,7 @@ def test_a_chinese_slip_reads_as_the_korean_word_with_its_space():
         "의견이 갈리면서 이번 회의 내 결론에"
     assert hangul.read_back("아래 표에本次会议에서 지정한")[0] == "아래 표에 이번 회의에서 지정한"
     assert hangul.read_back("이번 주 내로补提하여")[0] == "이번 주 내로 보완 제출하여"
-    # Korean Hanja reads as before
+    # Korean Hanja reads unchanged
     assert hangul.read_back("公式적")[0] == "공식적"
 
 

@@ -22,6 +22,8 @@ from app.services import (
     claim_support,
     current_evidence,
     fallback_watch,
+    files,
+    governance,
     internal_words,
     model_health,
     model_tier,
@@ -188,7 +190,7 @@ class _Accumulator:
 def _passes_reasoning(model: str) -> bool:
     """Whether a tool step's reasoning goes back with its call (self-hosted DeepSeek V4, whose
     template reads it within a tool loop)."""
-    return model.startswith(("local/", "strict-local/")) and "deepseek" in model
+    return model.startswith("local/") and "deepseek" in model
 
 
 class _Refusal:
@@ -214,8 +216,10 @@ async def _stream_once(
     force_tool: str | None = None,
     presence_penalty: float | None = None,
     capped_reasoning: bool = False,
+    wait_saturated: bool = True,
 ) -> AsyncIterator[tuple[str, Any]]:
-    """Yields `('delta', text)`, then `('done', _Accumulator)`. `capped_reasoning`: least
+    """Yields `('waiting', None)` once while a saturated model has no room, `('delta', text)`,
+    then `('done', _Accumulator)`. `capped_reasoning`: least
     reasoning (thinking off for a self-hosted model) and an output cap, for a write after a
     stream that spent its whole budget thinking."""
     if not _passes_reasoning(model) and any("reasoning_content" in m for m in messages):
@@ -231,7 +235,7 @@ async def _stream_once(
     # Omitted, not defaulted: model's own sampling.
     if temperature is not None:
         payload["temperature"] = temperature
-    self_hosted = model.startswith(("local/", "strict-local/"))
+    self_hosted = model.startswith("local/")
     if presence_penalty is None and self_hosted:
         presence_penalty = _default_presence_penalty(model)
     if presence_penalty:
@@ -261,18 +265,38 @@ async def _stream_once(
             else "auto"
         )
     if strict_local or disable_fallbacks:
-        # Defence in depth beside the no-fallback strict alias.
+        # defence in depth; KloudLLM has no router fallbacks
         payload["disable_fallbacks"] = True
 
     acc = _Accumulator()
+    saturated_waits = 0
     acc.call = run_info.call_settings(payload)
     if _passes_reasoning(model):
         acc.reasoning = []
     try:
         async with await _client(api_key, redact_logging=redact_logging) as client:
-            for attempt in range(len(_RETRY_AFTER) + 1):
+            attempt = -1
+            while True:
+                attempt += 1
                 opened = client.stream("POST", "/v1/chat/completions", json=payload)
                 response = await opened.__aenter__()
+                if response.status_code == 429 and saturated(response.headers, None):
+                    if not wait_saturated:
+                        # a twin carries the turn on (`twin_model`)
+                        await opened.__aexit__(None, None, None)
+                        raise ChatStreamError(f"upstream_429: {SATURATED} {model}")
+                    if saturated_waits < _SATURATED_WAITS:
+                        # a strict-local turn waits for the self-hosted model to have room
+                        saturated_waits += 1
+                        attempt -= 1
+                        await opened.__aexit__(None, None, None)
+                        if saturated_waits == 1:
+                            yield "waiting", None
+                        await asyncio.sleep(_retry_after(response.headers))
+                        continue
+                    # said as a busy model, not as a spent limit
+                    await opened.__aexit__(None, None, None)
+                    raise ChatStreamError(f"upstream_429: {SATURATED} {model}")
                 if response.status_code == 429 and attempt < len(_RETRY_AFTER):
                     # Per-key token limits refresh per minute.
                     await opened.__aexit__(None, None, None)
@@ -369,9 +393,8 @@ _PREAMBLE_SENTENCE = re.compile(
 def _pure_narration(text: str, *, request: str, korean: bool = False) -> bool:
     """Whether short text beside a tool call only narrates the work (「검색해 보겠습니다.」).
 
-    No table, list or heading, and no figure outside a line about the work. Beside a Korean answer,
-    a
-    line with no Korean at all is the model thinking aloud."""
+    No table, list or heading, and no figure outside a line about the work. Beside a Korean
+    answer, a line with no Korean at all is the model thinking aloud."""
     body = (text or "").strip()
     if not body:
         return True
@@ -419,13 +442,9 @@ def _starved(hop: Any) -> bool:
             or getattr(hop, "reasoning_chars", 0) >= _STARVED_REASONING_CHARS)
 
 
-#: Seconds the other model may take on a rewrite before the turn's own model is no longer tried;
-#: above `_FALLBACK_PATIENCE` so a slow-thinking rescuer that fails still leaves the own model a
-#: try.
+#: rescuer rewrite limit (s); above `_FALLBACK_PATIENCE` so the own model still gets a try
 _RESCUE_PATIENCE = 300.0
-#: Seconds a writer with a fallback (`run_turn(fallback_model=…)`) may take on one call before it
-#: shows
-#: answer text or finishes the call (a tool call); then the fallback carries the turn on.
+#: seconds a writer with a fallback may stay silent on one call before the fallback takes over
 _FALLBACK_PATIENCE = 240.0
 
 
@@ -461,7 +480,7 @@ _WHOLE_END = re.compile(r"(?:[.!?…。)\]」』\"'`|:]|[다요죠음함임됨�
 
 
 def _self_hosted(model: str) -> bool:
-    return model.startswith(("local/", "strict-local/"))
+    return model.startswith("local/")
 
 
 def _usable_rewrite(text: str, *, request: str, results: str) -> bool:
@@ -560,6 +579,29 @@ def _repeats(earlier: str, later: str) -> bool:
 
 #: 429 retry delays.
 _RETRY_AFTER = (5.0, 15.0)
+#: KloudLLM's refusal of a saturated `local/` model (`X-KloudLLM-Error`, `error.type`)
+SATURATED = "local_saturated"
+_SATURATED_HEADER = "x-kloudllm-error"
+#: waits (each `Retry-After`, 3 s) for a saturated model when no twin may carry the turn
+_SATURATED_WAITS = 20
+
+
+def saturated(headers: Any, body: Any) -> bool:
+    """Whether a 429 is KloudLLM's `local_saturated` (header or `error.type`), not LiteLLM's
+    own rpm/tpm limit; `error.code` is always the status and is not read."""
+    if str((headers or {}).get(_SATURATED_HEADER) or "").strip() == SATURATED:
+        return True
+    error = body.get("error") if isinstance(body, dict) else None
+    return isinstance(error, dict) and error.get("type") == SATURATED
+
+
+def _retry_after(headers: Any) -> float:
+    try:
+        return min(30.0, max(1.0, float(str((headers or {}).get("retry-after") or "3"))))
+    except ValueError:
+        return 3.0
+
+
 #: Pause before asking again after a dropped stream.
 _DROP_RETRY_AFTER = 1.0
 #: `presence_penalty` for the one retry of a looping hop (Qwen's advice tops out at 2).
@@ -712,10 +754,8 @@ _SEARCH_CAP_EN = (
 _NOT_RUN = "(도구 호출 한도에 닿아 실행하지 않았습니다.)"
 _NOT_RUN_EN = "(Not run: the tool-call limit was reached.)"
 _REVERTED_EN = (
-    "_This answer called the code's printed values wrong and replaced them with values worked "
-    "by hand, but the fixed code was not run again. The hand-worked answer is withdrawn and "
-    "the values the code printed are shown as they are. If the code looks wrong, say where, "
-    "and I will fix it and run it again._")
+    "_The figures in the answer didn't match the code's output, so the values the code printed "
+    "are shown instead. If the code looks wrong, say where, and I'll fix it and run it again._")
 
 
 def _answer_anomaly(text: str, messages: list[dict[str, Any]],
@@ -827,9 +867,8 @@ _SCHEDULE_MISMATCH = (
     "간트 차트와 표를 처음부터 다시 쓰세요. 도구 이름이나 실행 실패 이야기는 답에 쓰지 마세요."
 )
 _REVERTED = (
-    "_이 답은 코드 실행 출력값을 틀렸다며 손으로 셈한 값으로 바꿨지만, 고친 코드를 다시 실행하지 "
-    "않았습니다. 손으로 셈한 답을 거두고 코드가 출력한 값을 그대로 보입니다. 코드가 틀렸다고 "
-    "보이면 어디가 틀렸는지 알려 주세요. 코드를 고쳐 다시 실행하겠습니다._"
+    "_답변의 수치가 코드 실행 결과와 달라, 코드가 출력한 값을 그대로 표시합니다. "
+    "코드에 오류가 있다면 해당 부분을 알려 주세요. 코드를 수정해 다시 실행하겠습니다._"
 )
 #: Revert block: the code's printed text, newest runs kept within this many characters.
 _REVERT_CHARS = 6000
@@ -875,8 +914,9 @@ def _values_step(step_id: str, label: str, count: int, *, korean: bool = True,
                  marked: bool = False) -> dict:
     """A finished step saying how many answer values were set to computed ones (`marked`:
     marked for checking instead)."""
-    detail = (f"값 {count}개 확인 필요 표시" if korean else f"{count} value(s) marked") if marked \
-        else (f"값 {count}개 맞춤" if korean else f"{count} value(s) set")
+    detail = (f"값 {count}개를 확인 필요로 표시" if korean
+              else f"Values marked for checking: {count}") if marked else (
+        f"값 {count}개 수정" if korean else f"Values corrected: {count}")
     return {"type": "step", "category": "thinking", "id": step_id, "label": label, "status": "done",
             "detail": detail}
 
@@ -1368,12 +1408,9 @@ def _with_material_numbers(messages: list[dict[str, Any]], sources: list[str],
 
 
 def _earlier_sources(messages: list[dict[str, Any]]) -> tuple[list[str], dict[str, str]]:
-    """`(sources, titles)` as earlier answers numbered them (their 「### 출처」 lists and
-    `[[n]](url)`
-    links, a later answer's number winning), "" for an unknown number.
-
-    This turn's search results continue the numbering, so a carried-over 「[6]」 keeps its
-    source."""
+    """`(sources, titles)` as earlier answers numbered them (「### 출처」 lists, `[[n]](url)`
+    links; a later answer's number wins), "" for an unknown number. This turn's results continue
+    the numbering."""
     by_number: dict[int, str] = {}
     titles: dict[str, str] = {}
     for message in messages:
@@ -1673,14 +1710,14 @@ def _source_unusable(result: ToolResult) -> bool:
 def _source_missing(label: str, *, called: bool, korean: bool) -> str:
     """Said in place of an answer whose source tool gave nothing: no content, no claimed step."""
     if korean:
-        why = "도구가 오류를 돌려줘" if called else "도구 결과를 받지 못해"
-        return (f"「{label}」로 주신 링크의 내용을 받아 오지 못했습니다({why}). 받지 못한 "
-                "내용을 짐작해 정리하지 않겠습니다. 잠시 뒤 다시 시도하거나, 전사문·본문을 "
-                "붙여 주시면 그것으로 정리하겠습니다.")
-    why = "the tool returned an error" if called else "no result came back"
-    return (f"I could not get the content of the link through {label} ({why}), so I will "
-            "not summarise what I have not read. Try again shortly, or paste the transcript "
-            "or text and I will work from that.")
+        why = "도구 오류" if called else "도구 결과 없음"
+        return (f"링크의 내용을 가져오지 못했습니다({label}: {why}). 확인하지 못한 내용은 "
+                "추측해 정리하지 않습니다. 잠시 뒤 다시 시도하거나, 전사문이나 본문을 붙여 "
+                "넣어 주시면 그 내용으로 정리하겠습니다.")
+    why = "tool error" if called else "no result"
+    return (f"I couldn't get the content of the link ({label}: {why}), and I won't summarize "
+            "something I haven't read. Try again in a moment, or paste the transcript or text "
+            "and I'll work from that.")
 
 
 def _without_duplicate_paragraphs(text: str, *, minimum: int = 80) -> tuple[str, list[str]]:
@@ -1755,7 +1792,20 @@ _CUT_ARGUMENTS = (
 )
 
 
-async def _run_tool(tool: Tool, arguments: str, ctx: ToolContext) -> ToolResult:
+#: tools that store what the model wrote into a document
+_DOCUMENT_WRITES = frozenset({
+    "docx_edit", "docx_write", "hwp_edit", "hwp_write", "pptx_edit", "pptx_write", "xlsx_edit",
+    "xlsx_write", "deck_edit", "report_edit"})
+
+
+def _masks_added(raw: str, masked: str) -> set[str]:
+    """The masks (「[전화번호]」) that masking put into `raw`; a form's own blank is not one."""
+    return {p for p in governance.PLACEHOLDERS if masked.count(p) > raw.count(p)}
+
+
+async def _run_tool(tool: Tool, arguments: str, ctx: ToolContext, *,
+                    masks: frozenset[str] | set[str] = frozenset()) -> ToolResult:
+    """`masks`: what this turn's reads had hidden, never written back over the real value."""
     cut_note = ""
     try:
         parsed = json.loads(arguments or "{}")
@@ -1779,6 +1829,16 @@ async def _run_tool(tool: Tool, arguments: str, ctx: ToolContext) -> ToolResult:
         cut_note = _CUT_ARGUMENTS
     if not isinstance(parsed, dict):
         return ToolResult(content="오류: 인자는 객체여야 합니다.", failed=True)
+    if tool.name in _DOCUMENT_WRITES:
+        # characters no document format can hold (a vertical tab pasted from PowerPoint)
+        parsed = files.printable_tree(parsed)
+        text = json.dumps(parsed, ensure_ascii=False)
+        if hidden := sorted(mask for mask in masks if mask in text):
+            return ToolResult(
+                content=f"오류: {', '.join(hidden)}은(는) 개인정보를 가린 표시라 문서에 저장할 수 "
+                "없습니다. 그 부분은 건드리지 말고, 바꿀 텍스트만 짧게 지정하거나(replace_text) "
+                "개인정보가 있는 부분은 내부 모델로 수정하라고 안내하세요.",
+                detail="가려진 개인정보가 있어 수정하지 않음", failed=True)
     if tool.name == "web_search" and literature_request(ctx.request):
         # Literature question: web search also via science lane.
         if str(parsed.get("kind") or "web") == "web":
@@ -1815,14 +1875,19 @@ async def run_turn(
     messages: list[dict[str, Any]],
     tools: list[Tool],
     ctx: ToolContext,
-    sanitize_tool_output: Callable[[str], tuple[str, int]] | None = None,
+    #: `(text, tool name)`; the name only for what the model reads next
+    sanitize_tool_output: Callable[..., tuple[str, int]] | None = None,
     sanitize_step_detail: Callable[[str], tuple[str, int]] | None = None,
-    classify_tool_output: Callable[[str], list[dict[str, Any]]] | None = None,
+    classify_tool_output: Callable[..., list[dict[str, Any]]] | None = None,
     strict_local: bool = False,
     disable_fallbacks: bool = False,
     redact_logging: bool = False,
     tool_definitions: list[dict[str, Any]] | None = None,
     temperature: float | None = None,
+    #: OpenRouter twin of a `local/` writer: carries the turn on only when KloudLLM refuses the
+    #: writer as saturated (429 `local_saturated`); other errors are not a reason to leave.
+    #: Never on a strict-local turn.
+    twin_model: str | None = None,
     #: Forced first ordinary tool; via `preset_call` since named tool_choice may be ignored.
     force_tool: str | None = None,
     #: Required gate; only eligible arithmetic reads before it. Hop prose private.
@@ -1849,22 +1914,16 @@ async def run_turn(
     hop_bonus: int = 0,
     #: The turn carries the person's own material (pasted, attached or project files).
     material_given: bool = False,
-    #: Other self-hosted model that rewrites the answer when this one left it empty, cut short or
-    #: only announced;
-    #: billed as `model:<id>:*Tokens`.
+    #: self-hosted rewriter of an empty, cut or announce-only answer; billed as `model:<id>:*Tokens`
     rescue_model: str | None = None,
-    #: Strict-local model that carries the turn on when `model` fails (gateway refusal, unreachable,
-    #: broken
-    #: stream, or silent past `_FALLBACK_PATIENCE`); announced as a `writer_fallback` event, earlier
-    #: tokens
-    #: move to `model:<id>:*Tokens`.
+    #: strict-local takeover when `model` fails (refused, unreachable, broken stream, silent past
+    #: `_FALLBACK_PATIENCE`); `writer_fallback` event, earlier tokens to `model:<id>:*Tokens`
     fallback_model: str | None = None,
     #: A turned-on skill searches deep (`process.deep_search`): twice the searches, as a
     #: document's research does.
     deep_search: bool = False,
-    #: Project files the context gave whole or in part, name → text: numbered as sources before any
-    #: search so
-    #: the answer cites and lists them; a citation whose claim words are not in the file is removed.
+    #: project files in context, name → text: numbered as sources before any search; a citation
+    #: whose claim words are not in the file is removed
     cited_material: dict[str, str] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """One assistant turn to a final answer; exactly one `usage`, `done` left to caller."""
@@ -2014,6 +2073,8 @@ async def run_turn(
     draft_pool: dict[str, dict[str, Any]] = {}
     write_refused: dict[str, int] = {}
     write_saved: set[str] = set()
+    #: masks put over personal data in what this turn's tools read
+    read_masks: set[str] = set()
     # Arithmetic gate evidence only; futures coalesce duplicates, results detached before masking.
     arithmetic_evidence: dict[tuple[str, str], asyncio.Future[ToolResult | None]] = {}
     #: Tool URLs in numbering order, after the numbers earlier answers gave; "" where an earlier
@@ -2158,17 +2219,21 @@ async def run_turn(
             model_attempted = True
             #: a writer with a fallback is timed until it shows something
             watched = bool(fallback_model) and hop_model == model and fallback_model != model
+            #: a `local/` writer whose OpenRouter twin may carry the turn on when it is refused
+            twinned = (bool(twin_model) and not watched and hop_model == model
+                       and twin_model != model and not strict_local and not disable_fallbacks)
             if watched and not thinking_shown:
                 thinking_shown = True
                 yield {"type": "step", "category": "thinking", "id": "writer-thinking",
                        "label": "깊이 생각하는 중", "status": "running",
                        "detail": _note(
-                           f"{model} 모델은 답을 쓰기 전에 오래 생각합니다(보통 1~2분). "
-                           f"{int(_FALLBACK_PATIENCE)}초 안에 아무것도 나오지 않으면 "
-                           f"{fallback_model} 모델이 이어 씁니다",
-                           f"{model} thinks at length before it writes (usually 1-2 minutes). "
-                           f"If nothing comes within {int(_FALLBACK_PATIENCE)} seconds, "
-                           f"{fallback_model} carries on", reply_korean)}
+                           f"{model} 모델은 답변하기 전에 오래 생각합니다(보통 1~2분). "
+                           f"{int(_FALLBACK_PATIENCE)}초 안에 답변이 시작되지 않으면 "
+                           f"{fallback_model} 모델이 이어서 작성합니다",
+                           f"{model} thinks at length before it answers (usually 1–2 minutes). "
+                           f"If nothing appears within {int(_FALLBACK_PATIENCE)} seconds, "
+                           f"{fallback_model} takes over", reply_korean)}
+            queued = False
             try:
                 async for kind, value in _first_within(_stream_once(
                     hop_model,
@@ -2177,7 +2242,14 @@ async def run_turn(
                     ctx.user_id,
                     ctx.api_key,
                     **stream_kwargs,
+                    # a writer someone may take over from hands over at once instead of
+                    # waiting for a saturated self-hosted model to have room
+                    wait_saturated=not (twinned or watched),
                 ), _FALLBACK_PATIENCE if watched else None):
+                    if queued and kind != "waiting":
+                        queued = False
+                        yield {"type": "step", "category": "thinking", "id": "writer-queue",
+                               "label": "대기 후 답변 시작", "status": "done"}
                     if thinking_shown and not thinking_done:
                         thinking_done = True
                         yield {"type": "step", "category": "thinking", "id": "writer-thinking",
@@ -2191,14 +2263,20 @@ async def run_turn(
                         if not preflight_tool and not freshness_request:
                             answer_text.append(value)
                             yield {"type": "delta", "text": value}
+                    elif kind == "waiting":
+                        queued = True
+                        yield {"type": "step", "category": "thinking", "id": "writer-queue",
+                               "label": "이용량이 많아 대기 중", "status": "running"}
                     else:
                         acc = value
             except (ChatStreamError, TimeoutError) as exc:
+                if (twinned and isinstance(exc, ChatStreamError) and not hop_text
+                        and str(exc).startswith(f"upstream_429: {SATURATED}")):
+                    # KloudLLM refused the `local/` writer as saturated: its OpenRouter twin
+                    # answers (the turn was prepared for outside)
+                    fallback_model, twin_model, watched = twin_model, None, True
                 if watched:
-                    # Writer failed (refused, unreachable, broken, or silent too long): the fallback
-                    # carries the turn on,
-                    # never a model outside it; the writer is left out of picks for a while
-                    # (`model_health`).
+                    # failed writer: the fallback takes over; writer benched (`model_health`)
                     reason = _fallback_reason(exc)
                     skipped_for = model_health.mark_failed(model, str(exc))
                     log.warning("%s failed (%s: %s); %s carries the turn on, %s skipped %ds",
@@ -2218,17 +2296,18 @@ async def run_turn(
                     yield {"type": "writer_fallback", "from": failed_writer, "to": model,
                            "reason": reason}
                     yield {"type": "step", "category": "thinking", "id": "writer-thinking",
-                           "label": "다른 모델로 이어 쓰기", "status": "done",
+                           "label": "다른 모델로 이어서 작성", "status": "done",
                            "detail": _note(
                                f"{failed_writer} 모델이 " + {
-                                   "timeout": f"{int(_FALLBACK_PATIENCE)}초 동안 답을 내지 않아",
-                                   "busy": "지금 요청이 밀려 받지 않아",
-                               }.get(reason, "응답하지 못해") + f" {model} 모델이 이어 씁니다",
+                                   "timeout": f"{int(_FALLBACK_PATIENCE)}초 동안 답변하지 않아",
+                                   "busy": "이용량이 많아 응답할 수 없어",
+                               }.get(reason, "응답하지 못해") + (
+                                   f" {model} 모델이 이어서 작성합니다"),
                                f"{failed_writer} " + {
-                                   "timeout": f"showed nothing for "
+                                   "timeout": f"didn't respond for "
                                               f"{int(_FALLBACK_PATIENCE)} seconds",
-                                   "busy": "was busy and refused the request",
-                               }.get(reason, "failed") + f", so {model} carries on",
+                                   "busy": "was too busy to respond",
+                               }.get(reason, "failed") + f", so {model} took over",
                                reply_korean)}
                     thinking_done = True
                     continue
@@ -2238,8 +2317,7 @@ async def run_turn(
                             ("upstream_unreachable", "upstream_502", "upstream_503",
                              "upstream_504")):
                         raise
-                    # Stream dropped mid-answer (the proxy closed it after 2,400 characters):
-                    # the half answer taken back and the hop asked once more.
+                    # stream dropped mid-answer: half answer taken back, hop asked once more
                     transport_retried = True
                     log.warning("stream from %s dropped (%s), asking once more", model, exc)
                     if hop_text and not preflight_tool and not freshness_request:
@@ -2278,10 +2356,8 @@ async def run_turn(
 
         if (not running_preset and not acc.calls and hop_text
                 and internal_words.has_tool_call(spoken := "".join(hop_text))):
-            # Tool call written into the text in the model's own template
-            # (「<tool_call>web_search<arg_key>…」):
-            # one naming an offered tool becomes the call, any other is dropped; the markup is never
-            # shown.
+            # tool call written as text (「<tool_call>web_search<arg_key>…」): an offered tool's
+            # becomes the call, others dropped; markup never shown
             offered = set() if closing else {tool.name for tool in hop_tools}
             kept, written = internal_words.written_tool_calls(spoken, offered)
             if not _WORDISH.search(kept):
@@ -2417,13 +2493,13 @@ async def run_turn(
             if missed_preflight or acc.looped or acc.runaway or (closing and acc.calls):
                 if calculation_required and preflight_tool == "calculate":
                     note = (
-                        "계산기의 검산을 완료하지 못해 수치 답변을 확정할 수 없습니다. "
-                        "필요한 값과 계산 조건을 확인해 주세요."
+                        "수치 검산을 완료하지 못해 답변을 확정할 수 없습니다. "
+                        "필요한 값과 계산 조건을 확인하세요."
                     )
                 else:
                     note = (
-                        "문항 검산 절차를 완료하지 못해 정답이나 채점을 확정할 수 없습니다. "
-                        "다시 시도해 주세요."
+                        "문항 검산을 완료하지 못해 정답이나 채점 결과를 확정할 수 없습니다. "
+                        "잠시 뒤 다시 시도하세요."
                     )
                 yield {
                     "type": "step",
@@ -2473,10 +2549,8 @@ async def run_turn(
             else:
                 held.append(spoken)
         if acc.looped:
-            # Looped again: the hop is retracted whole (a retract removes the first match, copies
-            # match too early)
-            # and re-given up to one copy of the cycle; nothing left is reported as an error, not as
-            # an answer.
+            # looped again: hop retracted whole (a retract removes the first match) and re-given
+            # up to one cycle; nothing left → error, not answer
             spoken = "".join(hop_text) if not freshness_request else ""
             kept = _trim_loop(spoken)
             if not kept.strip():
@@ -2489,10 +2563,10 @@ async def run_turn(
                     yield {"type": "delta", "text": kept}
             if "".join(answer_text).strip() or freshness_request:
                 note = _note(
-                    "\n\n_같은 내용이 되풀이되어 여기서 멈췄습니다. "
-                    "다시 시도하거나 다른 모델을 골라 보세요._",
-                    "\n\n_The same text kept repeating, so the answer stops here. Try again or "
-                    "pick another model._", reply_korean)
+                    "\n\n_같은 내용이 반복되어 답변을 중단했습니다. "
+                    "다시 시도하거나 다른 모델을 선택하세요._",
+                    "\n\n_The same text kept repeating, so the answer was stopped. Try again or "
+                    "choose another model._", reply_korean)
                 answer_text.append(note)
                 yield {"type": "delta", "text": note}
             break
@@ -2506,24 +2580,26 @@ async def run_turn(
                 yield {"type": "delta", "text": tail}
             note = ({
                 "completed": (
-                    "\n\n_주소가 같은 글자를 되풀이해 여기서 멈추고, "
-                    "검색 결과에 있던 주소로 바로잡았습니다._"
+                    "\n\n_주소에 같은 글자가 반복되어 답변을 중단하고, "
+                    "검색 결과에 있는 주소로 수정했습니다._"
                 ),
                 "dropped": (
-                    "\n\n_주소가 같은 글자를 되풀이해 여기서 멈췄고, 검색 결과에 없는 "
-                    "그 주소는 걷어 냈습니다._"
+                    "\n\n_주소에 같은 글자가 반복되어 답변을 중단하고, 검색 결과에 없는 "
+                    "주소를 제거했습니다._"
                 ),
                 "cut": (
-                    "\n\n_같은 글자가 되풀이되어 여기서 멈췄습니다. "
-                    "다시 시도하거나 다른 모델을 골라 보세요._"
+                    "\n\n_같은 글자가 반복되어 답변을 중단했습니다. "
+                    "다시 시도하거나 다른 모델을 선택하세요._"
                 ),
             } if reply_korean else {
-                "completed": ("\n\n_A link kept repeating the same characters, so it stops "
-                              "here and was set to the address in the search results._"),
-                "dropped": ("\n\n_A link kept repeating the same characters, so it stops here; "
-                            "that address was not in the search results and was taken out._"),
-                "cut": ("\n\n_The same characters kept repeating, so the answer stops here. Try "
-                        "again or pick another model._"),
+                "completed": ("\n\n_A link kept repeating the same characters, so the "
+                              "answer was stopped and the link set to the address in the "
+                              "search results._"),
+                "dropped": ("\n\n_A link kept repeating the same characters, so the "
+                            "answer was stopped. The address wasn't in the search results, so "
+                            "it was removed._"),
+                "cut": ("\n\n_The same characters kept repeating, so the answer was stopped. "
+                        "Try again or choose another model._"),
             })[outcome]
             yield {"type": "delta", "text": note}
             answer_text[:] = [kept + tail + note]
@@ -2571,8 +2647,7 @@ async def run_turn(
                 continue
         if cut_partial is not None:
             # continuation of a cut answer: a whole rewrite replaces the cut copy, a bare 「(끝)」
-            # is
-            # taken back
+            # is taken back
             again = "".join(hop_text)
             squeezed = " ".join(again.split())
             if squeezed in _CUT_DONE:
@@ -2749,12 +2824,10 @@ async def run_turn(
                 arithmetic_evidence[key] = pending
             ctx.tool_calls[tool.name] = ctx.tool_calls.get(tool.name, 0) + 1
             try:
-                result = await _run_tool(tool, call["arguments"], ctx)
+                result = await _run_tool(tool, call["arguments"], ctx,
+                                         masks=read_masks)
                 if result.failed and not tool.read_only:
-                    # a refused write may be sent once more as is: a tool that asks for a change
-                    # once (slide count)
-                    # accepts the same call the second time, and a repeating model gets the refusal,
-                    # not a dead end
+                    # a refused write is accepted when resent as is (a one-time change request)
                     failed_writes[key] = failed_writes.get(key, 0) + 1
                 if pending is not None and not result.failed and not result.empty:
                     try:
@@ -2801,8 +2874,8 @@ async def run_turn(
                         )
                     else:
                         result.final_text = (
-                            "계산에 앞서 필요한 자료를 확인하지 못해 답을 확정할 수 없습니다. "
-                            "확인할 수 있는 수치와 조건을 제공해 주세요."
+                            "계산에 필요한 자료를 확인하지 못해 답변을 확정할 수 없습니다. "
+                            "수치와 계산 조건을 입력하세요."
                         )
                 else:
                     # Reads supply operands but can't end a numeric answer.
@@ -2815,15 +2888,15 @@ async def run_turn(
             if result_origin is not None:
                 # Only a copied user literal via in-process calculator; no args/errors echoed.
                 result.final_text = (
-                    "0으로 나누는 계산은 정의되지 않으므로 값을 구할 수 없습니다."
+                    "0으로는 나눌 수 없어 값을 구할 수 없습니다."
                 )
             if (
                 running_preset and calculation_required and calculation_expression is None
                 and call["name"] != preflight_tool and (result.failed or result.empty)
             ):
                 result.final_text = (
-                    "계산에 앞서 필요한 자료를 확인하지 못해 답을 확정할 수 없습니다. "
-                    "확인할 수 있는 수치와 조건을 제공해 주세요."
+                    "계산에 필요한 자료를 확인하지 못해 답변을 확정할 수 없습니다. "
+                    "수치와 계산 조건을 입력하세요."
                 )
             if (
                 running_preset and preset_empty_answer and call["name"] == "search_knowledge"
@@ -2844,8 +2917,8 @@ async def run_turn(
                     result.detail = "수치 검산 미완료"
                     result.final_text = (
                         result.final_text
-                        or "수치 검산을 완료하지 못해 답을 확정할 수 없습니다. "
-                        "계산에 필요한 조건과 단위를 확인해 주세요."
+                        or "수치 검산을 완료하지 못해 답변을 확정할 수 없습니다. "
+                        "계산에 필요한 조건과 단위를 확인하세요."
                     )
             if call["name"] in source_tools:
                 source_called = True
@@ -2864,18 +2937,19 @@ async def run_turn(
 
             def collect(
                 raw: str,
+                tool_name: str = "",
                 counts: dict[tuple[str, str], int] = finding_counts,
             ) -> None:
                 if classify_tool_output is None:
                     return
-                for finding in classify_tool_output(raw):
+                for finding in classify_tool_output(raw, tool_name):
                     key = (
                         str(finding.get("category") or "unknown"),
                         str(finding.get("source") or "tool_output"),
                     )
                     counts[key] = counts.get(key, 0) + int(finding.get("count") or 0)
 
-            collect(result.content)
+            collect(result.content, call["name"])
             if result.detail:
                 collect(result.detail)
             if result.final_text is not None:
@@ -2889,7 +2963,9 @@ async def run_turn(
                         for key, value in result.trace.items()
                     }
             if sanitize_tool_output is not None:
-                result.content, protected = sanitize_tool_output(result.content)
+                read = result.content
+                result.content, protected = sanitize_tool_output(read, call["name"])
+                read_masks.update(_masks_added(read, result.content))
                 if result.detail:
                     result.detail, detail_protected = sanitize_tool_output(result.detail)
                     protected += detail_protected
@@ -3027,10 +3103,8 @@ async def run_turn(
             break
 
         if not closing:
-            # a write the model cannot get right is saved from its own arguments as a draft when
-            # calls are about
-            # to run out (any model) or after two refusals in a row (self-hosted and small models
-            # only)
+            # unfixable write saved from its own arguments as a draft: on the last calls, or after
+            # two refusals in a row (non-strong models)
             for name, best in list(draft_pool.items()):
                 tool = by_name.get(name)
                 refused = write_refused.get(name, 0)
@@ -3042,7 +3116,8 @@ async def run_turn(
                     continue
                 draft_pool.pop(name)
                 made = await _run_tool(
-                    tool, json.dumps({**best, "__draft__": True}, ensure_ascii=False), ctx)
+                    tool, json.dumps({**best, "__draft__": True}, ensure_ascii=False), ctx,
+                    masks=read_masks)
                 yield {
                     "type": "step",
                     "id": f"h{hop}_draft",
@@ -3144,8 +3219,7 @@ async def run_turn(
 
     asked = ctx.request or next(
         (_text_of(m) for m in reversed(messages) if m.get("role") == "user"), "")
-    #: who rewrites a missing answer: the other self-hosted model if any, then the turn's own model
-    #: unless the other one took long
+    #: rewriters of a missing answer: the other self-hosted model, then the turn's own
     rescuers = [model]
     if rescue_model and not model_health.healthy(rescue_model):
         # it failed lately (perhaps as this turn's writer): not waited on again
@@ -3160,9 +3234,7 @@ async def run_turn(
     starved_turn = _starved(last_hop)
 
     async def write_rescued(prompt: list[dict[str, Any]], results: str) -> str:
-        """The answer written once more from `prompt`, by each rescuer in turn; '' when none
-        wrote a usable one — empty, a plan, an announcement, or cut off short, which is never
-        shown."""
+        """Answer rewritten from `prompt` by each rescuer in turn; '' when none is usable."""
         for writer in rescuers:
             started = time.monotonic()
             written = await write_once(prompt, writer)
@@ -3180,9 +3252,7 @@ async def run_turn(
             and last_hop is not None and not freshness_request
             and _preamble_only(spoken := "".join(answer_text), request=ctx.request or "",
                                wanted_tools=bool(last_hop.calls))):
-        # Closing hop gave only a line of intent (「네이버웍스 요금을 확인해야 합니다.」) and maybe
-        # one more call:
-        # rewritten from what was gathered.
+        # closing hop gave only intent (「…확인해야 합니다.」): rewritten from what was gathered
         log.warning("closing hop gave a preamble only (%d chars); writing from the results",
                     len(spoken))
         written = await write_rescued(_answer_from_results(conversation, messages, gathered),
@@ -3197,8 +3267,7 @@ async def run_turn(
     if (gathered and not preflight_tool and not ended_by_tool
             and not "".join(answer_text).strip()
             and not (last_hop and not last_hop.calls and "".join(last_hop.content).strip())):
-        # Tools ran, no answer came (closing hop empty or only calls): written once more from
-        # the results alone, without the tool transcript the empty hops answered.
+        # tools ran, no answer came: written once more from the results alone
         log.warning(
             "no answer after tool use (finish %s, calls %d, reasoning %d chars); "
             "writing it once more from the tool results",
@@ -3215,8 +3284,7 @@ async def run_turn(
             log.warning("no answer from the tool results either")
     if (starved_turn and not gathered and not markup_dropped and not preflight_tool
             and not ended_by_tool and not "".join(answer_text).strip()):
-        # No tool ran and the reasoning ate the whole budget: written once more with the
-        # reasoning capped, then by the rescuer, never an empty turn.
+        # reasoning ate the whole budget: rewritten with reasoning capped, then by the rescuer
         log.warning("answer starved by reasoning (finish %s, reasoning %d chars); writing it "
                     "once more with the reasoning capped", last_hop.finish_reason,
                     last_hop.reasoning_chars)
@@ -3226,8 +3294,7 @@ async def run_turn(
             yield {"type": "delta", "text": spoken}
     if (markup_dropped and not gathered and not preflight_tool and not ended_by_tool
             and not "".join(answer_text).strip()):
-        # Reply was only a tool call written out for no tool there is: rewritten without tools,
-        # never empty.
+        # reply only a written-out call to no real tool: rewritten without tools
         log.warning("reply was only a written-out tool call; writing the answer once more")
         spoken = await write_rescued(_answer_from_results(conversation, messages, ""), "")
         if spoken:
@@ -3236,8 +3303,7 @@ async def run_turn(
 
     said_missing = False
     if source_tools and not source_ok and not ended_by_tool and not preflight_tool:
-        # Answer was to rest on a source that never came (not called, or failed): said plainly,
-        # never written from title or memory.
+        # required source missing (not called, or failed): said plainly, not written from memory
         log.warning("source tool %s gave no usable result (called %s); answer withheld",
                     sorted(source_tools), source_called)
         name = sorted(source_tools)[0]
@@ -3270,9 +3336,9 @@ async def run_turn(
     if rescued_by:
         yield {"type": "step", "category": "thinking", "id": "answer-rescue",
                # labels are keys the screen translates (web i18n); the detail is about the answer
-               "label": "다른 모델로 답 쓰기", "status": "done",
-               "detail": _note(f"답이 비거나 예고뿐이어서 {rescued_by[0]}가 다시 썼습니다",
-                               f"The answer was empty or only announced the work, so "
+               "label": "다른 모델로 답변 작성", "status": "done",
+               "detail": _note(f"답변이 완성되지 않아 {rescued_by[0]} 모델이 다시 작성했습니다",
+                               f"The answer was incomplete, so "
                                f"{rescued_by[0]} wrote it again", reply_korean)}
 
     if (unverified_current and "".join(answer_text).strip()
@@ -3287,11 +3353,11 @@ async def run_turn(
     if freshness_request and not "".join(answer_text).strip():
         # Closing hop may ignore tools=[] or be empty; guess private, turn not silently empty.
         note = (
-            "현재 정보를 뒷받침하는 답변을 완성하지 못했습니다. "
-            "확인되지 않은 값을 추측하지 않겠습니다. 자료를 제공하거나 다시 시도해 주세요."
+            "최신 정보를 확인하지 못해 답변을 완료하지 못했습니다. "
+            "확인되지 않은 값은 추측하지 않습니다. 자료를 첨부하거나 잠시 뒤 다시 시도하세요."
             if re.search(r"[가-힣]", freshness_request)
-            else "I could not complete a supported answer about the current information. "
-            "I will not guess an unverified value. Please provide a source or try again."
+            else "I couldn't verify the current information, so I couldn't complete the answer. "
+            "I won't guess at unverified values. Add a source or try again in a moment."
         )
         answer_text.append(note)
         yield {"type": "delta", "text": note}
@@ -3341,8 +3407,7 @@ async def run_turn(
             yield {"type": "delta", "text": reverted}
             answer = reverted
         else:
-            # marked for every writer: a misread row once set a correct 4.17 to 24
-            # (docs/architecture.md, "Mechanisms by model group")
+            # marked, not rewritten, for every writer (a misread row would set a wrong value)
             checked, fixes = code_checked(answer, code_outputs, mark=True)
             if fixes:
                 # A number naming a printed value is that value (a later run's, if rerun), or
@@ -3350,7 +3415,7 @@ async def run_turn(
                 log.info("answer values checked against the code's printed ones: %s", fixes[:12])
                 yield {"type": "retract", "text": answer}
                 yield {"type": "delta", "text": checked}
-                yield _values_step("code-values", "코드 출력값 대조", len(fixes),
+                yield _values_step("code-values", "코드 실행 결과와 대조", len(fixes),
                                    korean=reply_korean, marked=True)
                 answer = checked
     if schedule_request and not preflight_tool:
@@ -3370,9 +3435,7 @@ async def run_turn(
             yield {"type": "retract", "text": answer}
             yield {"type": "delta", "text": attributed}
             answer = attributed
-    # writer's own source list at the end: replaced by the server's when every number in it is
-    # known,
-    # else kept as written with no second list
+    # writer's own source list: replaced by the server's when every number is known, else kept
     own_list = ""
     #: dates the writer gave its own list lines, by URL (kept when the server's list replaces it)
     own_dates: dict[str, str] = {}
@@ -3450,17 +3513,17 @@ async def run_turn(
         # the reader's answer carries no audit footnote; the steps say which values the
         # code did not print
         yield {"type": "step", "category": "thinking", "id": "code-unprinted",
-               "label": "코드 출력에 없는 값", "status": "done",
+               "label": "코드 실행 결과에 없는 값", "status": "done",
                "detail": ", ".join(hand[:12])}
     unverified = [u for u in _urls_in(answer) if u not in seen_urls and u not in earlier_urls
                   and _looks_like_a_source(u)]
     if unverified and seen_urls:
         note = (
-            "\n\n_다음 링크는 이 답을 쓰며 검색·열람한 결과에 없던 것입니다. 기억으로 적은 "
-            "것이니 열어 보고 확인하세요: " + ", ".join(dict.fromkeys(unverified)) + "_"
+            "\n\n_다음 링크는 이번 검색 결과에 없으며, 모델이 기억으로 적은 "
+            "주소입니다. 열어서 확인하세요: " + ", ".join(dict.fromkeys(unverified)) + "_"
             if reply_korean else
-            "\n\n_These links were not among the results searched or read for this answer; "
-            "they were written from memory, so open and check them: "
+            "\n\n_These links weren't in the search results for this answer. They were "
+            "written from memory, so open and check them: "
             + ", ".join(dict.fromkeys(unverified)) + "_"
         )
         answer_text.append(note)
@@ -3468,9 +3531,9 @@ async def run_turn(
     homepages = [u for u in _urls_in(answer) if _is_homepage(u)]
     if searches and homepages:
         note = _note(
-            "\n\n_기관 홈페이지 첫 화면은 위 주장을 뒷받침하는 직접 출처가 아닙니다. "
+            "\n\n_기관 홈페이지 첫 화면은 위 내용의 직접 출처가 아닙니다. "
             "해당 보고서·보도자료의 원문 주소를 확인하세요: ",
-            "\n\n_An organisation's home page is not a direct source for the claims above. "
+            "\n\n_An organization's home page isn't a direct source for the claims above. "
             "Check the address of the report or press release itself: ", reply_korean,
         ) + ", ".join(dict.fromkeys(homepages)) + "_"
         answer_text.append(note)

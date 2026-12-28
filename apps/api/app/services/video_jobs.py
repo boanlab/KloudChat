@@ -53,14 +53,14 @@ REASON_SPEECH = "media.transcribe"
 REASON_VISION = "media.vision"
 STT_MODEL = "whisper"
 
-GAVE_UP = "영상을 읽지 못했습니다. 잠시 뒤 다시 올려 주세요."
+GAVE_UP = "영상을 읽지 못했습니다. 잠시 뒤 다시 올리세요."
 NO_WORKER = "영상 처리 서버가 연결되지 않아 영상을 읽지 못했습니다."
-NOTHING = "영상에서 소리도 화면도 찾지 못했습니다."
-UNREADABLE = "영상 파일을 열 수 없습니다. 다른 형식(mp4, webm)으로 바꿔 올려 주세요."
+NOTHING = "영상에서 음성과 화면을 찾지 못했습니다."
+UNREADABLE = "영상 파일을 열 수 없습니다. 다른 형식(mp4, webm)으로 변환해 올리세요."
 
 
 def too_long(minutes: int) -> str:
-    return f"영상이 너무 깁니다. {minutes}분 이하로 나눠 올려 주세요."
+    return f"영상이 너무 깁니다. {minutes}분 이하로 나눠 올리세요."
 
 
 #: a vision answer budget per frame, for the credit check of a priced vision model
@@ -521,7 +521,11 @@ async def run_one() -> bool:
         if stored is None:
             return False
         file_id, attempts, token = stored.id, int(stored.media_attempts or 0), stored.media_claim
+        renewing = asyncio.create_task(_renew(file_id, token))
         try:
+            if attempts > MAX_ATTEMPTS:
+                # taken over again and again (a process that dies on it): not tried forever
+                raise Final(GAVE_UP)
             await process(db, stored, token)
         except* LostClaim:
             await db.rollback()
@@ -548,7 +552,25 @@ async def run_one() -> bool:
                     await db.commit()
             except LostClaim:
                 await db.rollback()
+        finally:
+            renewing.cancel()
         return True
+
+
+async def _renew(file_id: str, token: str) -> None:
+    """Keeps the lease while the job runs: one scene pass may outlast it."""
+    while True:
+        await asyncio.sleep(LEASE.total_seconds() / 4)
+        try:
+            async with core_db.SessionLocal() as db:
+                held = await _hold(db, file_id, token)
+                held.media_claimed_at = utcnow()
+                db.add(held)
+                await db.commit()
+        except LostClaim:
+            return
+        except Exception as exc:  # noqa: BLE001 — tried again next round
+            log.warning("video %s: lease not renewed: %s", file_id, logs.safe(exc))
 
 
 async def sweep_uploads() -> int:

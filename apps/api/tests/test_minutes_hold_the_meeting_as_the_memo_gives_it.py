@@ -1,6 +1,5 @@
 """Minutes hold the meeting as the memo gives it: no day, clock or place called missing that
-the memo gives and no empty head field it fills. Shapes from the round 16 re-verify (tc, tc2,
-fpm)."""
+the memo gives and no empty head field it fills."""
 
 from __future__ import annotations
 

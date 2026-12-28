@@ -20,7 +20,7 @@ export function NewVersionBar() {
       <span className="min-w-0">{t('새 버전이 있습니다')}</span>
       <button
         onClick={() => {
-          // an office document's unsaved edits are asked about first
+          // Unsaved office edits asked about first.
           void leaveOffice('reload').then((go) => go && window.location.reload())
         }}
         className="inline-flex shrink-0 items-center gap-1 font-medium text-accent hover:underline"

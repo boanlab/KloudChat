@@ -13,14 +13,14 @@ export const REASONING_LABEL: Record<ReasoningMode, string> = {
 /** What each choice does, under Super Agent and on a model picked by hand. */
 export const REASONING_HINT: Record<'super' | 'manual', Record<ReasoningMode, string>> = {
   super: {
-    auto: '질문마다 Super Agent가 추론 강도를 정합니다',
-    fast: '추론 없이 바로 답합니다',
-    deep: '추론에 강한 모델이 깊게 생각하고 답합니다',
+    auto: '질문마다 Super Agent가 추론 강도를 정합니다.',
+    fast: '추론 없이 바로 답변합니다.',
+    deep: '추론에 강한 모델이 깊이 생각한 뒤 답변합니다.',
   },
   manual: {
-    auto: '모델에 설정된 기본 추론으로 답합니다',
-    fast: '추론을 끄거나 가장 낮게 답합니다',
-    deep: '이 모델이 낼 수 있는 가장 높은 추론으로 답합니다',
+    auto: '모델에 설정된 기본 추론 강도로 답변합니다.',
+    fast: '추론을 끄거나 가장 낮은 강도로 답변합니다.',
+    deep: '이 모델에서 가장 높은 추론 강도로 답변합니다.',
   },
 }
 

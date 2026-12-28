@@ -84,7 +84,7 @@ class Echoes:
         if self.dates:
             parts.append("예시 날짜 → [날짜]: " + ", ".join(dict.fromkeys(self.dates)))
         if self.rules:
-            parts.append(f"작성 규칙 문장 뺌 {len(self.rules)}개")
+            parts.append(f"작성 규칙 문장 제거 {len(self.rules)}개")
         return " · ".join(parts)
 
 

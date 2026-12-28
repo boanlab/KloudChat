@@ -204,7 +204,7 @@ class _RouteDb:
         table = _query_table(query)
         if table == "skills":
             return _Result(rows=self.skills)
-        if table in {"messages", "memories", "files"}:
+        if table in {"messages", "memories", "files", "artifacts"}:
             return _Result()
         raise AssertionError(f"unexpected route query: {query}")
 

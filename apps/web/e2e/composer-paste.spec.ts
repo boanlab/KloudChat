@@ -195,6 +195,6 @@ test('a gateway timeout on send shows the turn instead of a refusal', async ({ p
   await expect.poll(() => state.sends.length).toBe(1)
   await expect(page.getByText('답이 서버에서 계속 쓰였습니다.')).toBeVisible()
   await expect(page.getByText(/요청이 거부되었습니다/)).toHaveCount(0)
-  await expect(page.getByText(/응답이 늦어 연결이 끊겼습니다/)).toHaveCount(0)
+  await expect(page.getByText(/응답이 지연되어 연결이 끊겼습니다/)).toHaveCount(0)
   await expect(page.getByLabel('프롬프트 입력')).toHaveValue('')
 })

@@ -34,8 +34,7 @@ function withinKinds(draft: Agent, kinds: SessionKind[]): Agent {
   }
 }
 
-/** Kept-on skills set; a newly kept skill that runs only on other screens, while none is chosen
- * to open on, makes the agent open on its screen (added to 사용할 화면 when missing). */
+/** Kept-on skills set; a new one usable only on another screen makes the agent open there. */
 function withSkillSurface(draft: Agent, activeSkillIds: string[], skills: Skill[]): Agent {
   const next = { ...draft, activeSkillIds }
   if (draft.surface) return next
@@ -114,8 +113,8 @@ export function AgentSharing({ draft, onChange }: { draft: Agent; onChange: (nex
       <div className="flex flex-wrap gap-1.5">
         {(
           [
-            { id: 'private', label: t('나만 쓰기'), icon: Lock },
-            { id: 'org', label: t('모두에게 공개'), icon: Globe },
+            { id: 'private', label: t('나만 사용'), icon: Lock },
+            { id: 'org', label: t('우리 조직'), icon: Globe },
           ] as const
         ).map((o) => {
           const Icon = o.icon
@@ -137,19 +136,19 @@ export function AgentSharing({ draft, onChange }: { draft: Agent; onChange: (nex
         })}
       </div>
       <p className="text-sm text-faint">
-        {t('공개하면 로그인한 누구나 스토어에서 복사해 갈 수 있습니다.')}
+        {t('공유하면 로그인한 모든 사용자가 스토어에서 복사할 수 있습니다.')}
       </p>
       {draft.visibility === 'org' && !draft.sealed && (
         <div className="space-y-2">
           {(
             [
-              { id: 'open', label: t('가져가서 편집할 수 있게'), note: [t('복사본에 지침이 함께 가고, 가져간 사람이 마음대로 고칩니다.')] },
+              { id: 'open', label: t('복사 및 편집 허용'), note: [t('복사본에 지침이 포함되며, 복사한 사람이 자유롭게 수정할 수 있습니다.')] },
               {
                 id: 'sealed',
-                label: t('가져갈 수 있지만 내용은 비공개'),
+                label: t('복사만 허용 · 내용 비공개'),
                 note: [
-                  t('복사본은 편집할 수 없고 내 원본의 지침으로 동작합니다.'),
-                  t('가져간 사람은 실행과 삭제만 할 수 있고, 내가 원본을 고치면 복사본도 따라옵니다.'),
+                  t('복사본은 편집할 수 없으며, 내 원본의 지침에 따라 동작합니다.'),
+                  t('복사한 사람은 실행과 삭제만 할 수 있습니다. 내가 원본을 수정하면 복사본에도 반영됩니다.'),
                 ],
               },
             ] as const
@@ -194,7 +193,7 @@ function OutputLanguageField({ value, onChange }: { value: string; onChange: (ne
   return (
     <Field
       label={t('출력 언어')}
-      hint={t('다른 언어를 요청한 턴이 아니면 답과 문서를 이 언어로 씁니다.')}
+      hint={t('요청에서 다른 언어를 지정하지 않으면 답변과 문서를 이 언어로 작성합니다.')}
     >
       <div className="space-y-1.5">
         <Select
@@ -231,7 +230,6 @@ function OutputLanguageField({ value, onChange }: { value: string; onChange: (ne
 
 const COLORS = ['#5b53e8', '#2563eb', '#0f766e', '#334155', '#ea580c', '#db2777', '#7c3aed', '#0369a1']
 
-/** Agent form for create (blank or 「에이전트로 저장」) and edit; nothing saved before 저장. */
 /** Form group each refusal points to. */
 const PLACE_TESTID: Record<AgentErrorPlace, string> = {
   name: 'agent-form',
@@ -243,6 +241,7 @@ const PLACE_TESTID: Record<AgentErrorPlace, string> = {
   process: 'agent-process',
 }
 
+/** Agent form for create (blank or 「에이전트로 저장」) and edit; nothing saved before 저장. */
 export function AgentForm({
   initial,
   creating,
@@ -327,6 +326,11 @@ export function AgentForm({
   // Typed since the last save (a suggested 진행 과정 alone is not): links and tab close ask first.
   const [touched, setTouched] = useState(false)
   useMarkUnsaved('agent-form', touched || JSON.stringify(process) !== JSON.stringify(baseline))
+  // The share dialog saves on its own: this form follows it.
+  useEffect(() => {
+    if (creating) return
+    setDraft((d) => ({ ...d, visibility: initial.visibility, shareMode: initial.shareMode }))
+  }, [creating, initial.visibility, initial.shareMode])
   const edit = (next: Agent) => {
     setDone(false)
     setTouched(true)
@@ -404,7 +408,7 @@ export function AgentForm({
     setGapErrors(gaps)
     const firstGap = (draft.gapQuestions ?? []).find((q) => gaps[q.id])
     if (firstGap) {
-      setError(t('빠진 정보 질문에 채우지 않은 칸이 있습니다. * 표시한 칸을 채워 주세요.'))
+      setError(t('빠진 정보 질문에 입력하지 않은 항목이 있습니다. * 표시된 항목을 입력하세요.'))
       reveal('gap', gapFieldId(firstGap.id, gaps[firstGap.id].field))
       return null
     }
@@ -454,7 +458,7 @@ export function AgentForm({
           return null
         }
       }
-      const said = agentSaveError(err, t('저장하지 못했습니다. 입력한 내용을 확인해 주세요.'))
+      const said = agentSaveError(err, t('저장하지 못했습니다. 입력한 내용을 확인하세요.'))
       setError(t(said.message))
       reveal(said.place)
       return null
@@ -477,7 +481,7 @@ export function AgentForm({
           setProcessSaved(true)
           if (out.warnings?.length) setError(out.warnings.map((w) => t(w.message)).join(' '))
         } catch (err) {
-          const said = agentSaveError(err, t('진행 과정을 저장하지 못했습니다. 단계를 확인해 주세요.'))
+          const said = agentSaveError(err, t('진행 과정을 저장하지 못했습니다. 단계를 확인하세요.'))
           setError(t(said.message))
           reveal(said.place ?? 'process')
           return
@@ -488,7 +492,7 @@ export function AgentForm({
           await agentsApi.knowledge.fromFiles(saved.id, keepFiles)
           setKeepFiles([])
         } catch (err) {
-          setError(errorMessage(err, t('대화의 파일을 자료로 옮기지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+          setError(errorMessage(err, t('대화의 파일을 자료에 추가하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
         }
       }
       await loadWorkspace()
@@ -547,7 +551,7 @@ export function AgentForm({
               nameRef.current?.select()
             }}
           >
-            {t('다른 이름으로')}
+            {t('다른 이름 사용')}
           </Button>
         </div>
       )}
@@ -575,7 +579,7 @@ export function AgentForm({
         )}
         {/* Handle follows the name until edited. */}
         {editingSlug ? (
-          <Field label={t('핸들')} hint={t('입력창의 @ 버튼과 목록에서 이 이름으로 부릅니다.')}>
+          <Field label={t('핸들')} hint={t('입력창의 @ 버튼과 목록에 표시되는 이름입니다.')}>
             <Input
               value={draft.slug}
               aria-invalid={slugTaken || undefined}
@@ -594,7 +598,7 @@ export function AgentForm({
         ) : null}
         {slugTaken && (
           <p role="alert" className="text-sm text-danger">
-            {t('이미 쓰는 핸들입니다. 다른 핸들을 붙이세요.')}
+            {t('이미 사용 중인 핸들입니다. 다른 핸들을 입력하세요.')}
           </p>
         )}
       </div>
@@ -608,14 +612,14 @@ export function AgentForm({
       </Field>
 
       <Field
-        label={t('지시')}
-        hint={t('늘 따를 역할과 규칙입니다. [채팅에서]·[보고서에서] 줄 아래는 그 화면에서만 씁니다.')}
+        label={t('지침')}
+        hint={t('항상 따를 역할과 규칙입니다. [채팅에서]·[보고서에서] 줄 아래의 내용은 해당 화면에만 적용됩니다.')}
       >
         <Textarea
           rows={7}
           value={draft.systemPrompt}
           onChange={(e) => edit({ ...draft, systemPrompt: e.target.value })}
-          placeholder={t('예: 너는 학회 심사위원이다. 기여·방법·실험을 나눠 근거와 함께 지적한다.')}
+          placeholder={t('예: 당신은 학회 심사위원입니다. 기여·방법·실험으로 나누어 문제점을 근거와 함께 지적하세요.')}
         />
       </Field>
 
@@ -657,7 +661,7 @@ export function AgentForm({
       {templateCatalogue && (offered.includes('report') || pickedBase?.surface === 'report') && (
         <Group
           title={t('세부 설정')}
-          hint={`${t('진행 과정의 계산·검사·목차')} · ${draft.processSettings ? t('이 에이전트에서 따로 정함') : t('문서 형식 설정을 따름')}`}
+          hint={`${t('진행 과정의 계산·검사·목차')} · ${draft.processSettings ? t('이 에이전트의 별도 설정 사용') : t('문서 형식 설정 사용')}`}
           testId="agent-settings-group"
         >
           <label className="flex items-start gap-2 text-base">
@@ -675,9 +679,9 @@ export function AgentForm({
               }
             />
             <span>
-              {t('이 에이전트에서 따로 정하기')}
+              {t('이 에이전트에 별도로 설정')}
               <span className="block text-sm text-muted">
-                {t('켜면 문서 형식의 계산·검사·구조를 이 에이전트에서 바꿉니다.')}
+                {t('켜면 문서 형식의 계산·검사·구조를 이 에이전트에 맞게 변경할 수 있습니다.')}
               </span>
             </span>
           </label>
@@ -693,7 +697,7 @@ export function AgentForm({
 
       <Group
         title={t('빠진 정보 질문')}
-        hint={t('자료에 없으면 쓰기 전에 물어볼 것입니다. 한 번에 네 개까지 묻습니다.')}
+        hint={t('자료에 없으면 작성하기 전에 물어볼 내용입니다. 한 번에 최대 4개까지 질문합니다.')}
         testId="agent-gap-group"
         open={(draft.gapQuestions?.length ?? 0) > 0 || undefined}
       >
@@ -714,11 +718,11 @@ export function AgentForm({
       </Group>
 
       <div className="space-y-2" data-testid="agent-advanced">
-        <p className="text-sm font-semibold text-faint">{t('더 설정하기')}</p>
+        <p className="text-sm font-semibold text-faint">{t('추가 설정')}</p>
 
         <Group
           title={t('형식·디자인')}
-          hint={t('양식 파일이 없으면 디자인 지침에 맞춥니다')}
+          hint={t('양식 파일이 없으면 디자인 지침을 따릅니다')}
           testId="agent-output-group"
         >
           {offered.includes('report') && process.mode !== 'base' && (
@@ -733,13 +737,13 @@ export function AgentForm({
               </Select>
             </Field>
           )}
-          <Field label={t('기본 양식 파일')} hint={t('프로젝트 양식보다 앞서고 대화에 첨부한 양식보다는 뒤이며, 비워 둔 칸은 기본 구조와 디자인을 씁니다.')}>
+          <Field label={t('기본 양식 파일')} hint={t('프로젝트 양식보다 우선하며, 대화에 양식을 첨부하면 첨부한 양식을 먼저 적용합니다. 비워 둔 항목에는 기본 구조와 디자인을 사용합니다.')}>
             <FormFilesField
               value={draft.formFiles ?? {}}
               onSet={(kind, row) => edit({ ...draft, formFiles: { ...(draft.formFiles ?? {}), [kind]: row ? row.id : null } })}
             />
           </Field>
-          <Field label={t('디자인 지침')} hint={t('프로젝트의 디자인 지침보다 먼저 씁니다.')}>
+          <Field label={t('디자인 지침')} hint={t('프로젝트의 디자인 지침보다 우선 적용됩니다.')}>
             <DesignBriefField
               value={draft.designBrief ?? ''}
               onChange={(value) => edit({ ...draft, designBrief: value })}
@@ -749,7 +753,7 @@ export function AgentForm({
         </Group>
 
         <Group title={t('대화 시작')} hint={t('사용법, 시작 문장, 담당 부서·연락처')}>
-          <Field label={t('사용법')} hint={t('대화 첫 화면에 보이는 안내입니다.')}>
+          <Field label={t('사용법')} hint={t('대화 첫 화면에 표시되는 안내입니다.')}>
             <Textarea
               rows={3}
               value={draft.guide}
@@ -757,17 +761,17 @@ export function AgentForm({
               placeholder={t('예: 논문 PDF를 첨부하고 어느 학회 기준인지 알려 주세요. 리뷰어 관점에서 검토합니다.')}
             />
           </Field>
-          <Field label={t('시작 문장')} hint={t('한 줄에 하나, 여섯 개까지. 누르면 그대로 보냅니다.')}>
+          <Field label={t('시작 문장')} hint={t('한 줄에 하나씩, 최대 6개까지 입력합니다. 누르면 그대로 전송됩니다.')}>
             <Textarea
               rows={4}
               value={draft.starters.join('\n')}
               onChange={(e) => edit({ ...draft, starters: e.target.value.split('\n').slice(0, 6) })}
-              placeholder={t('첨부한 논문을 리뷰어 관점에서 검토해 줘')}
+              placeholder={t('첨부한 논문을 리뷰어 관점에서 검토해 주세요')}
             />
           </Field>
           <Field
             label={t('담당 부서·연락처')}
-            hint={t('자료로 답할 수 없을 때 이대로 안내합니다.')}
+            hint={t('자료로 답변할 수 없을 때 입력한 그대로 안내합니다.')}
           >
             <Input
               value={draft.contact ?? ''}
@@ -780,7 +784,7 @@ export function AgentForm({
 
         <Group
           title={t('자료')}
-          hint={t('이 에이전트가 찾아 답할 파일과 웹 페이지')}
+          hint={t('이 에이전트가 답변할 때 검색하는 파일과 웹 페이지')}
           open={draftFiles.length > 0 || undefined}
           testId="agent-knowledge-group"
         >
@@ -807,7 +811,7 @@ export function AgentForm({
 
         <Group
           title={t('스킬과 도구')}
-          hint={t('늘 쓸 스킬과 필요할 때 쓸 스킬·도구')}
+          hint={t('항상 사용할 스킬과 필요할 때 사용할 스킬·도구')}
           testId="agent-tools-group"
           open={skillsOpen}
         >
@@ -838,7 +842,7 @@ export function AgentForm({
         </Group>
 
         <Group title={t('고급')} hint={t('사용할 화면, 모델, 출력 언어, 웹 검색, 메모리, 다양성, 색')} testId="agent-more-group">
-          <Block label={t('사용할 화면')} hint={t('여기서 고른 화면의 @ 버튼에만 나타납니다.')}>
+          <Block label={t('사용할 화면')} hint={t('선택한 화면의 @ 버튼에만 표시됩니다.')}>
             <div className="flex flex-wrap gap-1.5">
               {kindOrder.map((k) => {
                 const on = draft.kinds.includes(k)
@@ -873,14 +877,14 @@ export function AgentForm({
             </div>
             {heldScreen && draft.kinds.includes(heldScreen.kind) && (
               <p role="status" data-testid="screen-held" className="text-sm text-muted">
-                {t('{skills} 스킬이 {screen} 화면에서 작동해 {screen} 화면은 켜 둡니다. 빼려면 스킬을 먼저 빼세요.')
+                {t('{skills} 스킬이 {screen} 화면에서 작동하므로 {screen} 화면은 끌 수 없습니다. 끄려면 스킬을 먼저 제거하세요.')
                   .replace('{skills}', heldScreen.skills.map((name) => `「${name}」`).join(', '))
                   .replaceAll('{screen}', t(kindMeta[heldScreen.kind].label))}
               </p>
             )}
           </Block>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('처음 여는 화면')} hint={t('이 에이전트로 새 대화를 열 때의 화면입니다.')}>
+            <Field label={t('처음 여는 화면')} hint={t('이 에이전트로 새 대화를 시작할 때 열리는 화면입니다.')}>
               <Select value={draft.surface ?? ''} onChange={(e) => edit({ ...draft, surface: (e.target.value || null) as SessionKind | null })}>
                 <option value="">{t('첫 번째 화면')}</option>
                 {offered.map((k) => (
@@ -924,7 +928,7 @@ export function AgentForm({
               value={draft.outputLanguage ?? 'auto'}
               onChange={(outputLanguage) => edit({ ...draft, outputLanguage: outputLanguage || 'auto' })}
             />
-            <Field label={t('웹 검색 기본값')} hint={t('입력창에서 턴마다 바꿀 수 있습니다.')}>
+            <Field label={t('웹 검색 기본값')} hint={t('입력창에서 메시지마다 변경할 수 있습니다.')}>
               <Select
                 data-testid="agent-web-search-default"
                 value={draft.webSearchDefault ?? 'auto'}
@@ -937,7 +941,7 @@ export function AgentForm({
             </Field>
             <Field
               label={`${t('다양성')} — ${draft.temperature}`}
-              hint={t('낮을수록 일관되게, 높을수록 다양하게 답합니다. 대화 화면에만 적용됩니다.')}
+              hint={t('낮을수록 일관되게, 높을수록 다양하게 답변합니다. 대화 화면에만 적용됩니다.')}
             >
               <input
                 type="range"
@@ -949,7 +953,7 @@ export function AgentForm({
                 className="h-9 w-full accent-[var(--accent)]"
               />
             </Field>
-            <Block label={t('색')} hint={t('카드와 목록에서 이 에이전트를 알아보는 색입니다.')}>
+            <Block label={t('색')} hint={t('카드와 목록에서 이 에이전트를 구분하는 색입니다.')}>
               <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('색')}>
                 {COLORS.map((c) => (
                   <button
@@ -977,13 +981,13 @@ export function AgentForm({
             <span>
               <span className="block">{t('메모리 사용')}</span>
               <span className="block text-sm text-faint">
-                {t('끄면 내 메모리를 읽지도, 새로 만들지도 않습니다.')}
+                {t('끄면 내 메모리를 참고하지 않으며, 새로 저장하지도 않습니다.')}
               </span>
             </span>
           </label>
         </Group>
 
-        <Group title={t('공유')} hint={draft.visibility === 'org' ? t('모두에게 공개') : t('나만 쓰기')}>
+        <Group title={t('공유')} hint={draft.visibility === 'org' ? t('우리 조직') : t('나만 사용')}>
           <AgentSharing draft={draft} onChange={edit} />
         </Group>
       </div>

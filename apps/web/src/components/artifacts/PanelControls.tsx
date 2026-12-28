@@ -29,9 +29,9 @@ export function PanelControls({
     mode === 'narrow' ? t('넓게 보기') : mode === 'wide' ? t('문서만 보기') : t('패널 좁히기')
   const hint =
     mode === 'narrow'
-      ? t('패널을 넓혀 크게 봅니다')
+      ? t('패널을 넓게 표시합니다')
       : mode === 'wide'
-        ? t('대화를 접고 문서만 봅니다')
+        ? t('대화를 숨기고 문서만 표시합니다')
         : t('원래 너비로 되돌립니다')
   return (
     <>

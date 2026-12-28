@@ -90,7 +90,7 @@ test('the toolbar, rail and notes read like the PowerPoint editor', async ({ pag
   // the slide menu
   await thumbs(page).nth(1).click({ button: 'right' })
   const menu = page.getByRole('menu', { name: '슬라이드 메뉴' })
-  await expect(menu.getByRole('menuitem')).toHaveText(['새 슬라이드', '슬라이드 복제', '위로 옮기기', '아래로 이동', '슬라이드 삭제'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['새 슬라이드', '슬라이드 복제', '위로 옮기기', '아래로 옮기기', '슬라이드 삭제'])
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
 
@@ -98,7 +98,7 @@ test('the toolbar, rail and notes read like the PowerPoint editor', async ({ pag
   await toolbar(page).getByRole('button', { name: '모양' }).click()
   const design = page.getByRole('menu', { name: '모양' })
   await expect(design).toContainText('모양')
-  await expect(design.getByRole('group', { name: '강조색 고르기' })).toBeVisible()
+  await expect(design.getByRole('group', { name: '강조색 선택' })).toBeVisible()
   await expect(design.getByRole('menuitemradio', { name: /따뜻한/ })).toHaveAttribute('aria-checked', 'true')
   await expect(design.getByRole('button', { name: '여러 장 서식' })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -134,11 +134,11 @@ test('slide menu, keys and deck-wide undo: nothing is saved until 저장', async
   await thumbs(page).nth(1).click()
   await page.keyboard.press('Delete')
   await expect(thumbs(page)).toHaveCount(5)
-  // 아래로 이동 moves the slide shown
+  // 아래로 옮기기 moves the slide shown
   const first = await thumbs(page).nth(0).getAttribute('data-i')
   expect(first).toBe('0')
   await thumbs(page).nth(0).click({ button: 'right' })
-  await page.getByRole('menuitem', { name: '아래로 이동' }).click()
+  await page.getByRole('menuitem', { name: '아래로 옮기기' }).click()
   await expect(thumbs(page).nth(1).locator('.kc-tframe')).toHaveAttribute('aria-current', 'true')
   // drag to reorder
   await thumbs(page).nth(4).dragTo(thumbs(page).nth(0))
@@ -257,8 +257,8 @@ test('a layout change keeps what the new layout cannot show, and saves only with
   await toolbar(page).getByRole('button', { name: '레이아웃' }).click()
   await page.getByRole('menuitemradio', { name: '원형 차트' }).click()
   await expect(held).toBeVisible()
-  // 다음 장으로 옮기기: what was kept goes onto a new slide after this one
-  await held.getByRole('button', { name: '다음 장으로 옮기기' }).click()
+  // 새 장으로 옮기기: what was kept goes onto a new slide after this one
+  await held.getByRole('button', { name: '새 장으로 옮기기' }).click()
   await expect(thumbs(page)).toHaveCount(5)
   await header(page).getByRole('button', { name: '저장' }).click()
   await expect(unsaved(page)).toHaveCount(0)
@@ -274,7 +274,7 @@ test('unsaved edits ask before the panel closes; a lost race shows the conflict 
   await open(page)
   await writeNotes(page, '닫기 전에')
   await header(page).getByRole('button', { name: '닫기' }).click()
-  const dialog = page.getByRole('dialog', { name: '저장하지 않은 편집이 있습니다' })
+  const dialog = page.getByRole('dialog', { name: '저장하지 않은 편집 내용이 있습니다' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button')).toContainText(['취소', '버리기', '저장'])
   await dialog.getByRole('button', { name: '취소' }).click()
@@ -284,7 +284,7 @@ test('unsaved edits ask before the panel closes; a lost race shows the conflict 
   await page.getByRole('textbox', { name: '프롬프트 입력' }).first().fill('3번 장을 표로 바꿔 줘')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('button')).toContainText(['취소', '버리고 보내기', '저장하고 보내기'])
+  await expect(dialog.getByRole('button')).toContainText(['취소', '저장하지 않고 보내기', '저장하고 보내기'])
   await dialog.getByRole('button', { name: '취소' }).click()
   await expect(notes(page)).toHaveValue('닫기 전에')
   // 새 대화 asks the same before the panel goes
@@ -303,10 +303,10 @@ test('unsaved edits ask before the panel closes; a lost race shows the conflict 
     } })
   })
   await header(page).getByRole('button', { name: '저장' }).click()
-  const status = panel(page).getByRole('status').filter({ hasText: '그사이 다른 판이 저장되어' })
+  const status = panel(page).getByRole('status').filter({ hasText: '그사이 다른 버전이 저장되어' })
   await expect(status).toBeVisible()
   await expect(status.getByRole('button', { name: '내 편집 내려받기' })).toBeVisible()
-  await expect(status.getByRole('button', { name: '최신 판 불러오기' })).toBeVisible()
+  await expect(status.getByRole('button', { name: '최신 버전 불러오기' })).toBeVisible()
   await expect(unsaved(page)).toBeVisible()
 })
 
@@ -389,7 +389,7 @@ test('in the file box preview the keys work as in the panel', async ({ page }, t
   // closing the preview over an edit asks first, with the documents' own question
   await page.keyboard.press('Control+d')
   await preview.locator('header').first().getByRole('button', { name: '닫기' }).click()
-  const ask = page.getByRole('dialog', { name: '저장하지 않은 편집이 있습니다' })
+  const ask = page.getByRole('dialog', { name: '저장하지 않은 편집 내용이 있습니다' })
   await expect(ask).toBeVisible()
   await expect(ask.getByRole('button')).toContainText(['취소', '버리기', '저장'])
   await ask.getByRole('button', { name: '취소' }).click()
@@ -402,7 +402,7 @@ test('a slide the PowerPoint export cannot fit says so, and 장 나누기 is off
   await open(page)
   await thumbs(page).nth(1).click()
   const strip = editor(page).getByTestId('deck-overflow')
-  await expect(strip).toContainText('PowerPoint로 내보내면 이 장의 글이 칸을 넘칩니다.')
+  await expect(strip).toContainText('PowerPoint로 내보내면 이 장의 글이 텍스트 상자를 벗어납니다.')
   await expect(strip.getByRole('button', { name: '이 장을 두 장으로 나누기' })).toBeVisible()
   await thumbs(page).nth(2).click()
   await expect(strip).toHaveCount(0)
@@ -413,7 +413,7 @@ test('a phone reads only, with the same note as the PowerPoint editor', { tag: '
   await resultsFixture(page, testInfo)
   await open(page)
   await expect(panel(page).getByTestId('office-read-only'))
-    .toHaveText('휴대폰에서는 읽기만 합니다. 고칠 내용은 대화에서 에이전트에게 부탁하세요.')
+    .toHaveText('휴대폰에서는 읽기만 할 수 있습니다. 수정이 필요하면 대화에서 에이전트에게 요청하세요.')
   await expect(toolbar(page)).toHaveCount(0)
   await expect(header(page).getByRole('button', { name: '저장' })).toHaveCount(0)
   await expect(notes(page)).toHaveCount(0)

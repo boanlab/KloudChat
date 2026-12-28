@@ -40,6 +40,7 @@ from app.services import (
     research,
     revised_tables,
     richtext,
+    saturation,
     settings_store,
     super_agent,
     table_mend,
@@ -427,7 +428,7 @@ _FRAME_RULE = (
 
 #: opener for a document with no web source found
 _UNVERIFIED_NOTE = (
-    "_이 문서는 웹 검색에서 쓸 만한 자료를 얻지 못해 기억을 바탕으로 썼습니다. "
+    "_이 문서는 웹 검색에서 유용한 자료를 찾지 못해 모델이 학습한 지식을 바탕으로 작성했습니다. "
     "수치·연구명·서지는 확인이 필요합니다._"
 )
 
@@ -498,9 +499,8 @@ _PUBLIC_FACTS = re.compile(
 
 
 def asks_public_sources(request: str) -> bool:
-    """Whether the instruction asks for outside facts, whatever the 서식 says about search.
-
-    Memo lines are not asks: a minutes memo that mentions 「경쟁사」 still searches nothing."""
+    """Whether the instruction asks for outside facts, whatever the 서식 says; memo lines are
+    not asks."""
     instruction = instruction_part(request)
     asks = [instruction.strip().split("\n\n")[0]] + [
         line for line in instruction.splitlines() if _ASK_LABEL.match(line)]
@@ -1299,8 +1299,7 @@ _BOX = re.compile(r"^```(?P<kind>kpi|callout)[ \t]*\n(?P<body>.*?)^```[ \t]*$\n?
 
 
 def plain_blocks(text: str, document: str = "") -> str:
-    """kpi rows and callouts as plain lines; a kpi value `document` already states is dropped
-    (no trailing dump of figures the tables and sentences give)."""
+    """kpi rows and callouts as plain lines; a kpi value `document` already states dropped."""
     told = re.sub(r"\s", "", _BOX.sub("", document or ""))
 
     def one(m: re.Match) -> str:
@@ -1377,7 +1376,9 @@ _MOST_TOKENS = 16000
 def _tiebreak_model(model: str) -> str:
     """Self-hosted model for tie-breaking: the Super Agent's `document_hard` row, internal
     only; its strict-local twin on strict-local turns."""
-    strict = model.startswith("strict-local/")
+    from app.services import models as model_service
+
+    strict = model_service.turn_local_only()
     picks = super_agent.helper_models(
         super_agent.cached_rules(), super_agent.HELPER_TIEBREAK_ROW, strict=strict)
     return picks[0] if picks else model
@@ -1403,7 +1404,7 @@ async def _complete_on(
 ) -> tuple[str, dict]:
     """Non-streaming call returning `(text, usage)`; retries 429."""
     base, _ = await settings_store.litellm_config()
-    async with httpx.AsyncClient(
+    async with saturation.client(
         base_url=base.rstrip("/"),
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -1447,7 +1448,9 @@ async def _complete_on(
                         **thinking.writer_switch(model),
                     },
                 )
-            if response.status_code != 429 or attempt == len(_BACKOFF):
+            if response.status_code != 429 or attempt == len(_BACKOFF) \
+                    or saturation.waited(response):
+                # a saturated model already waited for by the transport is not asked again
                 break
             # TPM 429 names its reset time
             delay = ratelimit.retry_delay(response.text, dict(response.headers), _BACKOFF[attempt])
@@ -1465,7 +1468,7 @@ async def _complete_on(
             break
         asked = bigger
         log.info("%s: answer starved by reasoning, re-asking with %s tokens", model, bigger)
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -1499,7 +1502,7 @@ async def _complete_on(
     if (choice.get("finish_reason") == "length" and (choice.get("message") or {}).get("content")
             and roomier > max_tokens):
         log.info("%s: answer cut at %s tokens, re-asking with %s", model, max_tokens, roomier)
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -1537,7 +1540,7 @@ async def _complete_thinking(
     if not switch:
         raise ValueError(f"{model} has no thinking switch")
     base, _ = await settings_store.litellm_config()
-    async with httpx.AsyncClient(
+    async with saturation.client(
         base_url=base.rstrip("/"),
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -2213,11 +2216,11 @@ def _scope(sentence: str) -> frozenset[str]:
 _TO_CHECK = ("fact", "question", "judged_figure", *report_checks.MODEL_LABELS)
 
 _QUALITY_LABELS = {
-    "unmentioned": "본문이 언급하지 않는 그림·표", "particle": "번호 뒤 조사",
+    "unmentioned": "본문에서 언급하지 않은 그림·표", "particle": "번호 뒤 조사",
     "figure_numbering": "그림 번호", "table_numbering": "표 번호",
     "table_without_caption": "캡션 없는 표", "fence_glued": "깨진 블록",
-    "stray_caption": "떨어진 표 캡션", "pipe_rows_not_a_table": "표로 읽히지 않는 줄",
-    "leftover_mark": "남은 표시", "mixed_script": "다른 문자 섞임", "literal_br": "<br> 노출",
+    "stray_caption": "표와 떨어진 캡션", "pipe_rows_not_a_table": "표로 인식되지 않는 줄",
+    "leftover_mark": "남은 표시", "mixed_script": "다른 언어 문자 섞임", "literal_br": "<br> 노출",
     "placeholder": "자리표시", "source_innards": "출처 내부 지칭",
     "prompt_talk": "작성 지침 언급", "fence_language_apart": "블록 형식 줄 분리",
     "cut_table_row": "잘린 표 행", "table_rows": "빠진 표 행·합계와 다른 행",
@@ -2229,7 +2232,7 @@ _QUALITY_LABELS = {
     "question": "평가 문항 검토 필요",
     "judged_figure": "정해진 수치와 다를 수 있는 문장(확인 필요)",
     "long_paragraph": "긴 문단", "repeated_citation": "반복 인용",
-    "metric_conflict": "같은 지표 다른 값", "empty_section": "빈 절",
+    "metric_conflict": "같은 지표의 다른 값", "empty_section": "빈 절",
     "table_value_conflict": "표 사이 값 불일치", "broken_glyph_or_cite": "깨진 글자·빈 인용",
     "numeric_inconsistency": "앞뒤가 맞지 않는 수치", "unbalanced_fence": "닫히지 않은 블록",
     **report_checks.LABELS,
@@ -2242,9 +2245,8 @@ _INSTRUCTION = re.compile(r"(?:고쳐|맞춰|답하|써|바로잡|채우|빼|확
 
 
 def reader_note(code: str, why: str) -> str:
-    """Reader-facing finding text, never the repair prompt nor a judge model's reasoning: a
-    model-labelled finding keeps what it found (「「60」은 자료에서 「…」의 값일 수 있다」), not
-    the judge's account of why (「(판정: …)」, the judge's thinking)."""
+    """Reader-facing finding text: what a model finding found, without the repair prompt or
+    the judge's reasoning (「(판정: …)」)."""
     if code in report_checks.MODEL_LABELS:
         why = _JUDGE_WHY.sub(r"\1. 확인 필요.", why or "")
     if code == "judged_figure" or _INSTRUCTION.search(why or ""):
@@ -3178,8 +3180,7 @@ _DRAWN_FENCES = ("mermaid", "callout", "kpi", "cards", "diagram", "chart")
 
 
 def unfence_pictures(body: str) -> str:
-    """Code fence holding a picture, or prose fenced as markdown, unwrapped (else PDF prints
-    base64 or the body in a code font)."""
+    """Code fence holding a picture, or prose fenced as markdown, unwrapped."""
     lines = body.split("\n")
     out: list[str] = []
     i = 0
@@ -5086,24 +5087,11 @@ def drop_repeated_figures(text: str) -> str:
 
 
 def drop_kpi(text: str) -> str:
-    """No strip of key figures in a report: every ```kpi block dropped (the numbers stay in the
-    sentences and tables that state them)."""
+    """Every ```kpi block dropped; the numbers stay in the sentences and tables stating them."""
     if "```kpi" not in (text or ""):
         return text
     out = _KPI_FENCE.sub("", text)
     return re.sub(r"\n{3,}", "\n\n", out).strip() + ("\n" if text.endswith("\n") else "")
-
-
-def drop_redundant_kpi(text: str) -> str:
-    """kpi block duplicating a same-section table dropped."""
-    match = re.search(r"```kpi\n(.*?)```\n?", text, flags=re.S)
-    if not match:
-        return text
-    values = [line.split("|")[0].strip() for line in match.group(1).splitlines() if "|" in line]
-    table_cells = " ".join(line for line in text.splitlines() if line.strip().startswith("|"))
-    if values and all(v and v in table_cells for v in values):
-        return (text[: match.start()] + text[match.end():]).strip() + "\n"
-    return text
 
 
 def placeholder_heavy(text: str) -> bool:
@@ -5379,9 +5367,8 @@ _SET_GAP = 60
 
 
 def _question_runs(lines: list[str], stems: list[int]) -> list[list[int]]:
-    """Questions grouped into the sets they belong to: a set ends where another piece of the
-    material opens before the next question, or the next question is far away. Twenty
-    lecture notes with one 「생각해 볼 문제」 each are twenty sets of one, not one set."""
+    """Questions grouped into sets; a set ends where another piece of the material opens
+    before the next question, or the next question is far away."""
     runs: list[list[int]] = []
     for stem in stems:
         if runs:

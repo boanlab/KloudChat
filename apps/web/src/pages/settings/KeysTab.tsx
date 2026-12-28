@@ -33,7 +33,7 @@ export function KeysTab() {
       await revokeApiKey(key.id)
     } catch (err) {
       setRevokeError(
-        errorMessage(err, t('{name} 키를 폐기하지 못했습니다. 키는 아직 쓸 수 있습니다.').replace('{name}', key.name)),
+        errorMessage(err, t('키를 폐기하지 못했습니다: {name}. 키는 아직 사용할 수 있습니다.').replace('{name}', key.name)),
       )
     } finally {
       setRevokingId(null)
@@ -50,7 +50,7 @@ export function KeysTab() {
         <div>
           <h2 className="text-base font-semibold">{t('API 키')}</h2>
           <p className="text-sm text-muted">
-            {t('내 코드에서 모델을 부를 때 씁니다. 사용량은 이 계정에 합산됩니다.')}
+            {t('내 코드에서 모델을 호출할 때 사용합니다. 사용량은 이 계정에 합산됩니다.')}
           </p>
         </div>
         <Button variant="primary" onClick={() => setCreating(true)}>
@@ -62,10 +62,7 @@ export function KeysTab() {
       {allowed.length > 0 && (
         <Card className="p-3.5">
           <p className="text-base text-muted">
-            {t('이 계정과 키는 모델 {n}개만 쓸 수 있습니다.').replace(
-              '{n}',
-              String(allowed.length),
-            )}
+            {t.n('이 계정과 API 키는 모델 {n}개만 사용할 수 있습니다.', allowed.length)}
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {allowed.map((m) => (
@@ -98,13 +95,13 @@ export function KeysTab() {
 
       {apiKeys === null || listing.status === 'error' ? (
         <Card>
-          <ResourceStatus resource={listing} label={t('불러오는 중입니다…')} failed={t('키 목록을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')} />
+          <ResourceStatus resource={listing} label={t('불러오는 중…')} failed={t('키 목록을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')} />
         </Card>
       ) : apiKeys.length === 0 ? (
         <Card className="p-8 text-center">
           <p className="text-base font-medium">{t('발급한 키가 없습니다')}</p>
           <p className="mt-1 text-base text-muted">
-            {t('키는 만들 때 한 번만 보여 줍니다.')}
+            {t('키는 발급할 때 한 번만 표시됩니다.')}
           </p>
         </Card>
       ) : (
@@ -154,8 +151,8 @@ export function KeysTab() {
         open={revoking !== null}
         onClose={() => setRevoking(null)}
         onConfirm={() => revoking && void revoke(revoking)}
-        title={t('{name} 키를 폐기할까요?').replace('{name}', revoking?.name ?? '')}
-        description={t('이 키로 호출하는 코드는 곧바로 거절됩니다. 되돌릴 수 없습니다.')}
+        title={t('\'{name}\' 키를 폐기할까요?').replace('{name}', revoking?.name ?? '')}
+        description={t('이 키를 사용하는 코드의 호출이 즉시 거부됩니다. 되돌릴 수 없습니다.')}
         confirmLabel={t('폐기')}
       />
 
@@ -170,8 +167,8 @@ export function KeysTab() {
         title={issued ? t('키가 발급되었습니다') : t('새 API 키')}
         description={
           issued
-            ? t('지금 복사해 두세요. 이 화면을 닫으면 다시 볼 수 없습니다.')
-            : t('어디에 쓸 키인지 적어 두세요.')
+            ? t('지금 키를 복사해 두세요. 이 창을 닫으면 다시 볼 수 없습니다.')
+            : t('키의 용도를 입력하세요.')
         }
         footer={
           issued ? (
@@ -194,10 +191,11 @@ export function KeysTab() {
                 onClick={async () => {
                   setBusy(true)
                   setError(null)
+                  setCopied(false)
                   try {
                     setIssued(await createApiKey(name.trim()))
                   } catch (err) {
-                    setError(errorMessage(err, t('발급에 실패했습니다. 잠시 뒤 다시 시도하세요.')))
+                    setError(errorMessage(err, t('키를 발급하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
                   } finally {
                     setBusy(false)
                   }

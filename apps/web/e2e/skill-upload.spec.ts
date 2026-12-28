@@ -15,9 +15,9 @@ const good = {
   bodyChars: 420, estimatedTokens: 180, kept: ['scripts/tidy.py', 'SKILL.md', 'resources/guide.md'],
   excluded: [{ path: 'tool.sh', reason: 'script' }, { path: 'logo.png', reason: 'binary' }],
   findings: [
-    { severity: 'warn', code: 'scripts_excluded', message: '파이썬이 아닌 스크립트와 scripts/ 밖의 스크립트는 제외했습니다.', file: 'meeting.skill', line: null },
+    { severity: 'warn', code: 'scripts_excluded', message: 'Python이 아니거나 scripts/ 밖에 있는 스크립트는 제외했습니다.', file: 'meeting.skill', line: null },
     { severity: 'warn', code: 'script_process', message: '다른 프로그램을 실행합니다(subprocess.run).', file: 'scripts/tidy.py', line: 4 },
-    { severity: 'warn', code: 'instruction_override', message: '이전 지시를 무시하라는 식의 문장이 있습니다.', file: 'meeting.skill', line: 7 },
+    { severity: 'warn', code: 'instruction_override', message: '이전 지시를 무시하도록 유도하는 문장이 있습니다.', file: 'meeting.skill', line: 7 },
   ],
   server: { stage: '', entry: '', postCheck: ['source-check/post'], postJudge: '결정 사항과 담당자', copyCheck: false, copyKinds: [],
     tables: false, ownStage: false, uses: ['tidy'] },
@@ -27,7 +27,7 @@ const good = {
 const bad = {
   filename: 'notes.zip', ok: false, name: '', description: '', whenToUse: '', kinds: ['chat'], requiredTools: [], version: '1.0.0',
   bodyChars: 0, estimatedTokens: 0, kept: [], excluded: [],
-  findings: [{ severity: 'block', code: 'no_skill_md', message: '압축 안에 SKILL.md가 없습니다.', file: 'notes.zip', line: null }],
+  findings: [{ severity: 'block', code: 'no_skill_md', message: '압축 파일에 SKILL.md가 없습니다.', file: 'notes.zip', line: null }],
 }
 
 async function mockImport(page: Page) {
@@ -70,44 +70,44 @@ test('upload: menu, dry-run findings, a blocked file holds the upload, commit op
   await page.getByRole('menuitem', { name: '스킬 올리기' }).click()
   await expect(page).toHaveURL(/\/customize\/skills\/upload$/)
   await expect(page.getByRole('heading', { level: 1, name: '스킬 올리기' })).toBeVisible()
-  await expect(page.getByText('.zip 또는 .skill 파일에는 SKILL.md가 들어 있어야 합니다.')).toBeVisible()
-  await expect(page.getByText('올릴 때 실행')).toBeVisible()
+  await expect(page.getByText('.zip 또는 .skill 파일에는 SKILL.md가 포함되어야 합니다.')).toBeVisible()
+  await expect(page.getByText('올릴 때 자동 실행')).toBeVisible()
   const upload = page.getByRole('button', { name: '올리기', exact: true })
   await expect(upload).toBeDisabled()
 
   await drop(page, 'meeting.skill')
   const card = page.getByTestId('skill-preview').first()
   await expect(card.getByText('회의록 정리')).toBeVisible()
-  await expect(card.getByText('파이썬이 아닌 스크립트와 scripts/ 밖의 스크립트는 제외했습니다.')).toBeVisible()
+  await expect(card.getByText('Python이 아니거나 scripts/ 밖에 있는 스크립트는 제외했습니다.')).toBeVisible()
   await expect(card.getByText('7번째 줄')).toBeVisible()
   await expect(card.locator('[data-severity="warn"]')).toHaveCount(3)
   // A kept script: its scan names the file and line, its code opens behind 「코드 보기」.
   await expect(card.locator('[data-severity="warn"]').filter({ hasText: '다른 프로그램을 실행합니다.' })).toContainText('scripts/tidy.py')
   const scripts = card.getByTestId('skill-preview-scripts')
-  await expect(scripts).toContainText('스크립트 1개 · 코드 실행 샌드박스에서만 실행')
+  await expect(scripts).toContainText('스크립트 1개 · 샌드박스에서만 실행')
   await scripts.getByRole('button', { name: '코드 보기' }).click()
   await expect(scripts.locator('pre')).toContainText('subprocess.run')
   await expect(card.getByTestId('skill-preview-server')).toContainText('source-check/post')
   await expect(card.getByText('tool.sh')).toBeVisible()
-  await expect(card.getByText('파이썬이 아닌 스크립트 · 제외')).toBeVisible()
+  await expect(card.getByText('Python 스크립트가 아님 · 제외됨')).toBeVisible()
   await expect(upload).toBeEnabled()
   expect(posts[0].url.searchParams.get('dryRun')).toBe('true')
 
   // A second file, picked: the whole list is checked again and the blocked one holds the upload.
-  await page.getByLabel('스킬 파일 고르기').setInputFiles({ name: 'notes.zip', mimeType: 'application/zip', buffer: Buffer.from('PK') })
+  await page.getByLabel('스킬 파일 선택').setInputFiles({ name: 'notes.zip', mimeType: 'application/zip', buffer: Buffer.from('PK') })
   await expect(page.getByTestId('skill-preview')).toHaveCount(2)
   const blocked = page.getByTestId('skill-preview').nth(1)
-  await expect(blocked.locator('[data-severity="block"]')).toContainText('압축 안에 SKILL.md가 없습니다.')
+  await expect(blocked.locator('[data-severity="block"]')).toContainText('압축 파일에 SKILL.md가 없습니다.')
   await expect(blocked.getByText('올릴 수 없음')).toBeVisible()
   await expect(upload).toBeDisabled()
-  await expect(page.getByText('막힌 파일을 빼야 올릴 수 있습니다.')).toBeVisible()
+  await expect(page.getByText('차단된 파일을 제거해야 올릴 수 있습니다.')).toBeVisible()
   expect(posts).toHaveLength(2)
   expect(posts[1].body).toContain('filename="meeting.skill"')
   expect(posts[1].body).toContain('filename="notes.zip"')
 
   if (shots) await page.screenshot({ path: `${shots}/${viewport(testInfo)}-upload.png`, fullPage: true })
 
-  await blocked.getByRole('button', { name: 'notes.zip 빼기' }).click()
+  await blocked.getByRole('button', { name: 'notes.zip 제거' }).click()
   await expect(page.getByTestId('skill-preview')).toHaveCount(1)
   await expect(upload).toBeEnabled()
   // Taking a file out asks nothing more of the server.
@@ -116,7 +116,7 @@ test('upload: menu, dry-run findings, a blocked file holds the upload, commit op
   await page.getByRole('checkbox', { name: /초안으로 올리기/ }).check()
   await upload.click()
   await expect(page).toHaveURL(new RegExp(`/customize/skills/${made.id}$`))
-  await expect(page.getByText(`「${made.name}」 스킬을 올렸습니다.`)).toBeVisible()
+  await expect(page.getByText(`'${made.name}' 스킬을 올렸습니다.`)).toBeVisible()
   const commit = posts[2]
   expect(commit.url.searchParams.get('dryRun')).toBeNull()
   expect(commit.url.searchParams.get('draft')).toBe('true')

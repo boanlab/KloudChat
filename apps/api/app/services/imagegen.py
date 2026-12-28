@@ -1,5 +1,7 @@
-"""Image generation via chat/completions; aspect via image_config and prompt. An edit sends
-the source picture as an image content part beside the instruction."""
+"""Image generation. OpenRouter models: chat/completions with `modalities`, aspect via
+image_config and prompt, an edit sends the source picture as an image content part. KloudLLM's
+self-hosted models (`local/`): `/images/generations` (JSON, aspect as a size) and
+`/images/edits` (multipart, the source as a file), answered with `data[0].b64_json`."""
 
 from __future__ import annotations
 
@@ -24,10 +26,10 @@ log = logging.getLogger(__name__)
 
 #: per image, generated one at a time
 _TIMEOUT = 180.0
-#: self-hosted diffusion queues on one GPU (Qwen-Image ~100 s a picture)
+#: self-hosted diffusion queues on one GPU
 _SELF_HOSTED_TIMEOUT = 420.0
-#: route prefixes of self-hosted models; their shim maps the ratio to a size
-_SELF_HOSTED = ("local/", "strict-local/")
+#: route prefix of self-hosted models; `_local_size` maps the ratio to a size
+_SELF_HOSTED = ("local/",)
 
 #: style chip → prompt Style sentence
 _STYLE_PHRASE = {
@@ -232,38 +234,37 @@ def modalities_for(model_id: str) -> list[str]:
 
 #: Picture models that change a given picture as told. Recraft V4.1 is left out (keeps the
 #: background and refuses `image_config` on edits); Z-Image and Qwen-Image draw from text alone;
-#: Qwen-Image-Edit 2511 edits (its shim sends the last user message's picture to
-#: `/v1/images/edits`).
-#: Read only when the gateway's `model_info` does not say (`kchat_edits_images`).
+#: Qwen-Image-Edit 2511 edits (`/images/edits`).
+#: Read only when the gateway's `model_info` does not say (`kloudllm_edits_images`).
 EDITING_MODELS = frozenset(
     {
         "google/gemini-3-pro-image",
         "openai/gpt-5.4-image-2",
         "bytedance-seed/seedream-5-0-flash",
         "x-ai/grok-imagine-image-2.0",
-        "strict-local/qwen-image-edit-2511",
+        "local/qwen-image-edit-2511",
     }
 )
 
-#: Picture models that only change a given picture: their shim refuses a request that carries
-#: none (Qwen-Image-Edit 2511 answers 400), so they are never asked for a new picture. Read
-#: only when the gateway's `model_info` does not say (`kchat_draws_images`).
-EDIT_ONLY_MODELS = frozenset({"strict-local/qwen-image-edit-2511"})
+#: Picture models that only change a given picture: their server answers only
+#: `/images/edits` (Qwen-Image-Edit 2511), so they are never asked for a new picture. Read
+#: only when the gateway's `model_info` does not say (`kloudllm_draws_images`).
+EDIT_ONLY_MODELS = frozenset({"local/qwen-image-edit-2511"})
 
 
 def edits_images(model_id: str, info: dict[str, Any] | None = None) -> bool:
-    """Whether this picture model can change a given picture: the gateway's `kchat_edits_images`
+    """Whether this picture model can change a given picture: the gateway's `kloudllm_edits_images`
     when declared, else `EDITING_MODELS`."""
-    declared = (info or {}).get("kchat_edits_images")
+    declared = (info or {}).get("kloudllm_edits_images")
     if isinstance(declared, bool):
         return declared
     return model_id in EDITING_MODELS
 
 
 def draws_images(model_id: str, info: dict[str, Any] | None = None) -> bool:
-    """Whether this picture model draws from a prompt alone: the gateway's `kchat_draws_images`
+    """Whether this picture model draws from a prompt alone: the gateway's `kloudllm_draws_images`
     when declared, else every model outside `EDIT_ONLY_MODELS`."""
-    declared = (info or {}).get("kchat_draws_images")
+    declared = (info or {}).get("kloudllm_draws_images")
     if isinstance(declared, bool):
         return declared
     return model_id not in EDIT_ONLY_MODELS
@@ -304,7 +305,7 @@ def source_image(data: bytes) -> SourceImage:
             picture.save(out, "PNG")
             return SourceImage(out.getvalue(), "image/png", picture.width, picture.height)
     except Exception as exc:  # noqa: BLE001 — any decode failure: not a picture to edit
-        raise ImageError("고칠 이미지를 읽지 못했습니다. 다른 이미지로 다시 시도하세요.") from exc
+        raise ImageError("수정할 이미지를 읽지 못했습니다. 다른 이미지로 다시 시도하세요.") from exc
 
 
 def edit_prompt(instruction: str, *, design: str = "") -> str:
@@ -368,12 +369,8 @@ _SENTENCE_END = re.compile(r"(?<=[.;])\s+")
 
 
 def strip_foreign_labels(prompt: str, request: str) -> str:
-    """The prompt without any sentence that quotes Korean text the request does not contain.
-
-    The planner sometimes copies a word from its own format example (「취수」) onto the picture
-    as a caption; a picture model draws whatever is quoted. Only strings the person wrote are
-    allowed to be quoted.
-    """
+    """The prompt without sentences quoting Korean text absent from the request: a picture
+    model draws whatever is quoted."""
     asked = "".join(request.split())
     lines = []
     for line in prompt.split("\n"):
@@ -534,8 +531,10 @@ async def plan_edit(request: str, *, model: str, api_key: str) -> str:
                 },
             )
             response.raise_for_status()
+            answer = response.json()
+            usage_fields.note(model, usage_fields.spent(answer.get("usage")))
             text = str(
-                (response.json().get("choices") or [{}])[0].get("message", {}).get("content") or ""
+                (answer.get("choices") or [{}])[0].get("message", {}).get("content") or ""
             )
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         log.warning("image edit planner failed, sending the instruction as typed: %s", exc)
@@ -553,6 +552,7 @@ async def plan_text_overlay(
     *,
     model: str,
     api_key: str,
+    usage: dict[str, int] | None = None,
 ) -> tuple[str, list[image_text.Line]]:
     """(picture prompt with no text, placed lines) for an in-house picture model; the planner
     decides only where each quoted string goes. A failed planner gives the request without its
@@ -578,8 +578,11 @@ async def plan_text_overlay(
                 },
             )
             response.raise_for_status()
+            payload = response.json()
+            if usage is not None:
+                usage.update(usage_fields.spent(payload.get("usage") or {}))
             raw = str(
-                (response.json().get("choices") or [{}])[0].get("message", {}).get("content") or ""
+                (payload.get("choices") or [{}])[0].get("message", {}).get("content") or ""
             )
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         log.warning("image text layout planner failed, using the default layout: %s", exc)
@@ -596,7 +599,13 @@ async def generate(
     source: SourceImage | None = None,
 ) -> GeneratedImage:
     """One picture, or ImageError. With `source`, the picture goes beside the prompt as an image
-    content part and keeps its own shape (no `image_config`: Recraft refuses it on edits)."""
+    content part and keeps its own shape (no `image_config`: Recraft refuses it on edits).
+    A `local/` model goes to the images endpoints instead (`_generate_local`)."""
+    if model.lower().startswith(_SELF_HOSTED):
+        return await _generate_local(
+            base_url=base_url, api_key=api_key, model=model, prompt=prompt, aspect=aspect,
+            source=source,
+        )
     content: str | list[dict[str, Any]] = prompt
     if source is not None:
         content = [
@@ -625,7 +634,7 @@ async def generate(
     if response.status_code >= 400:
         detail = response.text[:200]
         log.warning("image generation %s: %s", response.status_code, detail)
-        raise ImageError("이미지를 만들지 못했습니다. 잠시 후 다시 시도하세요.")
+        raise ImageError("이미지를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.")
 
     body = response.json()
     choices = body.get("choices") or []
@@ -643,6 +652,127 @@ async def generate(
         # image_tokens already in completion_tokens
         output_tokens=int(usage.get("completion_tokens") or 0),
         cost_usd=_reported_cost(usage),
+    )
+
+
+#: WIDTHxHEIGHT per aspect for self-hosted picture models. Qwen-Image's are the ones its card
+#: lists; the rest are about one megapixel in multiples of 16.
+_QWEN_SIZES = {
+    "1:1": "1328x1328", "16:9": "1664x928", "9:16": "928x1664", "4:3": "1472x1104",
+    "3:4": "1104x1472", "3:2": "1584x1056", "2:3": "1056x1584",
+}
+_MEGAPIXEL_SIZES = {
+    "1:1": "1024x1024", "16:9": "1360x768", "9:16": "768x1360", "4:3": "1152x864",
+    "3:4": "864x1152", "3:2": "1248x832", "2:3": "832x1248", "4:5": "896x1120",
+    "5:4": "1120x896", "21:9": "1568x672",
+}
+
+#: Per self-hosted family: sizes and the sampling its card recommends (vllm-omni extras,
+#: passed through by LiteLLM). `qwen-image-edit` is listed before `qwen-image`, whose key is
+#: part of its name; an edit takes the size of its source picture.
+_LOCAL_FAMILIES: dict[str, dict[str, Any]] = {
+    "qwen-image-edit": {
+        "sizes": {},
+        "params": {"num_inference_steps": 40, "true_cfg_scale": 4.0, "guidance_scale": 1.0,
+                   "negative_prompt": " "},
+    },
+    "qwen-image": {
+        "sizes": _QWEN_SIZES,
+        "params": {"num_inference_steps": 30, "true_cfg_scale": 4.0, "negative_prompt": " "},
+    },
+    "z-image": {"sizes": _MEGAPIXEL_SIZES,
+                "params": {"num_inference_steps": 9, "guidance_scale": 0.0}},
+    "flux2-klein": {"sizes": _MEGAPIXEL_SIZES,
+                    "params": {"num_inference_steps": 4, "guidance_scale": 1.0}},
+}
+
+
+def _local_family(model: str) -> dict[str, Any]:
+    name = model.lower()
+    found = (family for key, family in _LOCAL_FAMILIES.items() if key in name)
+    return next(found, _LOCAL_FAMILIES["z-image"])
+
+
+def _local_size(model: str, aspect: str) -> str:
+    """`WIDTHxHEIGHT` a self-hosted model draws `aspect` at (its square when not listed)."""
+    sizes = _local_family(model)["sizes"] or _MEGAPIXEL_SIZES
+    return sizes.get(aspect) or sizes["1:1"]
+
+
+async def _local_url(url: str, root: str, headers: dict[str, str]) -> tuple[bytes, str]:
+    """The picture behind a local model's `data[0].url`: a `data:` URL, or an address on the
+    gateway's own origin (never another host: the key goes with it). Empty when neither."""
+    if url.startswith("data:"):
+        head, _, payload = url.partition(",")
+        mime = head[5:].split(";", 1)[0] or "image/png"
+        if not mime.startswith("image/") or ";base64" not in head:
+            return b"", "image/png"
+        return base64.b64decode(payload, validate=True), mime
+    target, gateway = httpx.URL(url), httpx.URL(root)
+    if not url or (target.scheme, target.host, target.port) != (
+            gateway.scheme, gateway.host, gateway.port):
+        return b"", "image/png"
+    async with httpx.AsyncClient(timeout=_SELF_HOSTED_TIMEOUT) as client:
+        response = await client.get(target, headers=headers)
+    mime = response.headers.get("content-type", "").split(";", 1)[0]
+    if response.status_code >= 400 or not mime.startswith("image/"):
+        return b"", "image/png"
+    return response.content, mime
+
+
+async def _generate_local(
+    *, base_url: str, api_key: str, model: str, prompt: str, aspect: str,
+    source: SourceImage | None,
+) -> GeneratedImage:
+    """One picture from a `local/` model: `/images/generations`, or `/images/edits` with a
+    source picture. Self-hosted pictures cost nothing."""
+    params = _local_family(model)["params"]
+    headers = {"Authorization": f"Bearer {api_key}"}
+    root = base_url.rstrip("/")
+    try:
+        async with httpx.AsyncClient(timeout=_SELF_HOSTED_TIMEOUT) as client:
+            if source is None:
+                response = await client.post(
+                    f"{root}/images/generations",
+                    json={"model": model, "prompt": prompt, "n": 1,
+                          "size": _local_size(model, aspect), "response_format": "b64_json",
+                          **params},
+                    headers=headers,
+                )
+            else:
+                form = {"model": model, "prompt": prompt, "n": "1", "size": "auto",
+                        "response_format": "b64_json",
+                        **{k: str(v) for k, v in params.items()}}
+                extension = source.mime.rsplit("/", 1)[-1]
+                response = await client.post(
+                    f"{root}/images/edits",
+                    data=form,
+                    files={"image": (f"source.{extension}", source.data, source.mime)},
+                    headers=headers,
+                )
+    except httpx.HTTPError as exc:
+        log.warning("image request failed: %s", exc)
+        raise ImageError("이미지 생성 서버에 연결하지 못했습니다.") from exc
+    if response.status_code >= 400:
+        log.warning("image generation %s: %s", response.status_code, response.text[:200])
+        raise ImageError("이미지를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.")
+    try:
+        first = (response.json().get("data") or [{}])[0] or {}
+        b64 = str(first.get("b64_json") or "")
+        data = base64.b64decode(b64, validate=True) if b64 else b""
+        mime = "image/png"
+        if not data:
+            # LiteLLM drops `response_format` on /images/generations: a server that then
+            # answers with a URL still gives the picture (inline, or on the gateway itself)
+            data, mime = await _local_url(str(first.get("url") or ""), root, headers)
+    except (ValueError, binascii.Error, AttributeError, IndexError, httpx.HTTPError) as exc:
+        raise ImageError("이미지를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.") from exc
+    if not data:
+        raise ImageError("이미지를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.")
+    width, height = _measure(data)
+    return GeneratedImage(
+        data=data, mime=mime, width=width, height=height,
+        input_tokens=0, output_tokens=0, cost_usd=0.0,
     )
 
 

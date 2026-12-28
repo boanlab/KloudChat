@@ -11,7 +11,7 @@ export function pickSpeechModel(models: ModelInfo[], defaultAudio?: string): Mod
 
 export function useSpeechModel(): ModelInfo | undefined {
   const models = useStore((s) => s.models)
-  const defaultAudio = useStore((s) => s.avModelByMode.audio)
+  const defaultAudio = useStore((s) => s.modelByKind.av)
   return pickSpeechModel(models, defaultAudio)
 }
 

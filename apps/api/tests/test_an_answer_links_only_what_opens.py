@@ -18,7 +18,7 @@ def test_sandbox_pictures_and_relative_files_point_to_the_files_under_the_answer
         "vs Score by Group)에 있습니다. 원 그림 ![x](/mnt/data/없는그림.png)."
     )
     out = unlink_local_targets(text, made)
-    assert "*그림 「부서별 집행률」: 답 아래 파일 chart_1791814189_1.png*" in out
+    assert "*이미지 「부서별 집행률」: 답변 아래 파일 chart_1791814189_1.png*" in out
     assert "상세 분석 결과는 budget_2026_09_집행분석.xlsx에" in out
     assert "산점도는 산점도: Study Hours vs Score by Group에" in out
     # A picture of a file nobody made is not promised: only its words stay.
@@ -44,4 +44,4 @@ async def test_the_answer_normalize_stage_unlinks_against_the_turns_made_files()
         usage={},
     )
     await chat_stages.Normalize().apply(bundle, Context())
-    assert bundle.document.answer == "*그림 「차트」: 답 아래 파일 chart.png*"
+    assert bundle.document.answer == "*이미지 「차트」: 답변 아래 파일 chart.png*"

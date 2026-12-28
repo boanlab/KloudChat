@@ -11,7 +11,7 @@ from sqlmodel import col, select
 
 from app.core.db import SessionLocal
 from app.models.workspace import StoredFile
-from app.services import files, sheet_build, sheet_doc, sheet_form
+from app.services import files, sandbox, sheet_build, sheet_doc, sheet_form
 from app.services import sheet_edit as edits
 from app.services.tools.base import ToolContext
 from app.services.tools.office import Toolset, tools_for
@@ -86,10 +86,12 @@ async def _prepare(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
                    (col(StoredFile.id).in_(wanted)) | (col(StoredFile.name).in_(wanted)))
             .order_by(col(StoredFile.created_at).desc())
         )).all()
+        attached = await sandbox.attached_ids(db, ctx.session_id) if ctx.session_id else set()
     found: dict[str, StoredFile] = {}
     for row in rows:
-        # the conversation's own files first: a name shared with another chat's file
-        if ctx.session_id and row.session_id not in (None, ctx.session_id):
+        # this conversation's files only: a name may be shared with another chat's file
+        if ctx.session_id and row.session_id not in (None, ctx.session_id) \
+                and row.id not in attached:
             continue
         for key in (row.id, row.name):
             if key in wanted and key not in found:

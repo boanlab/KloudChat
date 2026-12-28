@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from collections import defaultdict, deque
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile, status
@@ -263,13 +264,27 @@ async def admin_skills(admin: AdminUser, db: DbSession, review: str = "pending")
             for r in rows]
 
 
+def _utc(at: datetime) -> datetime:
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
 async def _decide(db: DbSession, admin: User, skill_id: str, *, approve: bool,
-                  request: Request | None, note: str = "") -> SkillReviewOut:
-    row = await db.get(Skill, skill_id)
+                  request: Request | None, note: str = "",
+                  seen: datetime | None = None) -> SkillReviewOut:
+    row = await db.get(Skill, skill_id, with_for_update=True)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")
     if row.review != "pending":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="not_pending")
+    if seen is not None and _utc(seen) != _utc(row.updated_at):
+        # the owner edited it after the review was opened
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="review_version_changed")
+    if approve and (found := skill_import.blocking_on_share(
+            row.name, row.description or "", row.when_to_use or "", row.body or "")):
+        # edited while private, where no share scan runs
+        codes = ",".join(sorted({f.code for f in found}))
+        raise HTTPException(status_code=422, detail=f"skill_share_blocked:{codes}")
     row.review = "approved" if approve else "rejected"
     row.visibility = Visibility.org if approve else Visibility.private
     row.review_note = note.strip()[:400]
@@ -290,8 +305,10 @@ async def _decide(db: DbSession, admin: User, skill_id: str, *, approve: bool,
 
 @router.post("/admin/skills/{skill_id}/approve", response_model=SkillReviewOut)
 async def approve_skill(skill_id: str, admin: AdminUser, db: DbSession,
-                        request: Request = None):  # type: ignore[assignment]
-    return await _decide(db, admin, skill_id, approve=True, request=request)
+                        request: Request = None,  # type: ignore[assignment]
+                        seen: datetime | None = None):
+    """`seen`: `updatedAt` of the skill the administrator read."""
+    return await _decide(db, admin, skill_id, approve=True, request=request, seen=seen)
 
 
 @router.post("/admin/skills/{skill_id}/reject", response_model=SkillReviewOut)

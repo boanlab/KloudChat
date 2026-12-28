@@ -40,8 +40,14 @@ updates:
   - package-ecosystem: docker
     directories:
       - /apps/api
+      - /apps/media
       - /apps/print
       - /apps/web
+      - /tools/crawl4ai-shim
+      - /tools/deep-research
+      - /tools/index-shim
+      - /tools/ocr-shim
+      - /tools/search-shim
     schedule:
       interval: weekly
       day: monday

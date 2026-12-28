@@ -9,23 +9,22 @@ import { cn } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
 import { useT } from '@/lib/useT'
 
-/* Chrome shared by every document panel: header, conflict notice, agent lock, read-only note, unsaved-edits prompt.
-   Editors supply the body and own the state. */
+/** Document panel chrome: header, conflict notice, agent lock, read-only note, unsaved-edits prompt; editors own body and state. */
 
 /** What the unsaved-edits question says, by why it is asked. */
-export const ASK = {
+const ASK = {
   send: {
-    description: '에이전트는 저장된 문서를 고칩니다. 지금 편집을 저장할까요, 버릴까요?',
-    discard: '버리고 보내기',
+    description: '에이전트는 저장된 문서를 수정합니다. 현재 편집 내용을 저장할까요?',
+    discard: '저장하지 않고 보내기',
     save: '저장하고 보내기',
   },
   leave: {
-    description: '이 문서를 떠나면 저장하지 않은 편집이 사라집니다. 저장할까요?',
+    description: '이 문서를 떠나면 저장하지 않은 편집 내용이 사라집니다. 저장할까요?',
     discard: '버리기',
     save: '저장',
   },
   reload: {
-    description: '새 버전을 쓰려면 페이지를 새로 고쳐야 합니다. 그 전에 지금 편집을 저장할까요?',
+    description: '새 버전을 사용하려면 페이지를 새로 고쳐야 합니다. 먼저 현재 편집 내용을 저장할까요?',
     discard: '버리기',
     save: '저장',
   },
@@ -66,18 +65,17 @@ export function DocumentHeader({
   saving?: boolean
   /** 저장 is enabled: something to save and nothing in the way. */
   canSave?: boolean
-  /** False where the document is read only (a phone). */
+  /** False where read only (phone). */
   showSave?: boolean
   /** Phone width: icons keep their labels as accessible names. */
   compact?: boolean
   onSave: () => void
-  /** The download menu's items (under 「형식 선택」). */
+  /** Download menu items (under 「형식 선택」). */
   downloads?: ReactNode
   downloadDisabled?: boolean
   /** A whole download control instead of `downloads`. */
   download?: ReactNode
   artifact: { id: string; title: string; version: number }
-  /** Opens the version history from outside (a result card). */
   historyRequest?: { nonce: number; version?: number } | null
   /** Version history: unsaved edits, the current data, what to do after a restore. */
   history: { hasUnsavedChanges: boolean; onRestored?: () => void; currentData?: unknown }
@@ -94,7 +92,7 @@ export function DocumentHeader({
   const [sharing, setSharing] = useState(false)
   // a read-only header at phone width (no 저장, icons only) fits one row
   const oneRow = Boolean(compact && !showSave)
-  // At phone width the top bar already shows the conversation's title; the same words twice are both cut short.
+  // Phone: the top bar already shows the title.
   const sessionTitle = useStore((st) => st.sessions.find((c) => c.id === st.activeSessionId)?.title)
   const titleInBar = oneRow && sessionTitle === title
   useEffect(() => {
@@ -103,11 +101,9 @@ export function DocumentHeader({
   return (
     <header className={cn('relative z-40 flex items-center gap-1.5 border-b border-line bg-panel px-4 py-2.5 max-sm:px-2', oneRow ? 'flex-nowrap max-sm:gap-1' : 'flex-wrap', className)}>
       {icon}
-      {/* keeps room to be read: the actions wrap to a second row first; at phone width they
-          stay on one row (icons only) and the title gives way */}
+      {/* actions wrap first; at phone width they stay on one row and the title gives way */}
       <p className={cn('flex-1 truncate text-base font-medium', oneRow ? 'min-w-0' : 'min-w-20 basis-20', titleInBar && 'sr-only')} title={title}>{title}</p>
       <Badge>v{version}</Badge>
-      {/* at phone width the line under the header says so */}
       {dirty && !compact && <span className="shrink-0 text-xs text-warn">{t('저장 안 됨')}</span>}
       {extra}
       {showSave && (
@@ -137,7 +133,7 @@ export function DocumentHeader({
           {downloads}
         </Dropdown>
       )}
-      {/* at phone width the header is full: sharing is in the 더보기 menu */}
+      {/* phone: sharing lives in 더보기 */}
       {!compact && (
         <Button
           variant="ghost"
@@ -206,9 +202,9 @@ export function DocumentNotice({
     <div role="status" className="flex flex-wrap items-center gap-2 border-b border-line bg-elevated px-4 py-2 text-sm">
       <span className="min-w-0 flex-1">
         {notice === 'conflict'
-          ? t('그사이 다른 판이 저장되어 저장하지 않았습니다.')
+          ? t('그사이 다른 버전이 저장되어 편집 내용을 저장하지 않았습니다.')
           : notice === 'behind'
-            ? t('에이전트가 새 판을 저장했습니다. 지금 편집은 아직 저장되지 않았습니다.')
+            ? t('에이전트가 새 버전을 저장했습니다. 현재 편집 내용은 아직 저장되지 않았습니다.')
             : message}
       </span>
       {action && (
@@ -223,7 +219,7 @@ export function DocumentNotice({
             {t('내 편집 내려받기')}
           </Button>
           <Button size="sm" variant="primary" onClick={onLoadLatest}>
-            {t('최신 판 불러오기')}
+            {t('최신 버전 불러오기')}
           </Button>
         </>
       )}
@@ -248,8 +244,8 @@ export function DocumentReadOnlyNote({
       <Eye size={13} className="shrink-0" />
       {text ??
         (readOnly
-        ? t('휴대폰에서는 읽기만 합니다. 고칠 내용은 대화에서 에이전트에게 부탁하세요.')
-        : t('이 폭에서는 읽기만 합니다. 저장하지 않은 편집을 먼저 저장하거나 버리세요.'))}
+        ? t('휴대폰에서는 읽기만 할 수 있습니다. 수정이 필요하면 대화에서 에이전트에게 요청하세요.')
+        : t('현재 화면 너비에서는 읽기만 할 수 있습니다. 편집 내용을 먼저 저장하거나 버리세요.'))}
     </p>
   )
 }
@@ -261,7 +257,7 @@ export function DocumentLock({ testId }: { testId?: string }) {
     <div className="absolute inset-0 z-10 grid place-items-center bg-panel/60 backdrop-blur-[1px]" data-testid={testId}>
       <span className="flex items-center gap-2 rounded-card border border-line bg-panel px-3 py-2 text-sm shadow-sm">
         <Loader2 size={15} className="animate-spin text-accent" />
-        {t('에이전트가 문서를 고치는 중…')}
+        {t('에이전트가 문서를 수정하는 중…')}
       </span>
     </div>
   )
@@ -272,7 +268,6 @@ export function DocumentAsk({
   reason,
   onAnswer,
 }: {
-  /** Null: not asking. */
   reason: AskReason | null
   onAnswer: (choice: 'save' | 'discard' | 'cancel') => void
 }) {
@@ -282,7 +277,7 @@ export function DocumentAsk({
     <Modal
       open={reason !== null}
       onClose={() => onAnswer('cancel')}
-      title={t('저장하지 않은 편집이 있습니다')}
+      title={t('저장하지 않은 편집 내용이 있습니다')}
       description={t(ask.description)}
       width="max-w-md"
       footer={

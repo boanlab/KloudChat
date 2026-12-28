@@ -6,7 +6,7 @@ key = "career-docs"
 retired = true
 order = 90
 name = "자기소개서·경력기술서"
-description = "채용공고와 내 경험 자료로 글자 수 제한에 맞는 자기소개서 문항 답(채팅)이나 경력기술서(보고서)가 필요할 때"
+description = "채용공고와 내 경험 자료를 바탕으로 글자 수 제한에 맞는 자기소개서 문항 답변(채팅)이나 경력기술서(보고서)가 필요할 때"
 kinds = ["chat", "report"]
 surface = "chat"
 doc_format = "career_history"
@@ -34,9 +34,9 @@ starters = [
     "문항마다 다른 경험으로 써 줘. 한도의 90% 이상 채워 줘.",
 ]
 guide = '''
-자기소개서는 대화에서, 경력기술서는 보고서로 씁니다. 아래 시작 버튼으로 고르세요.
-자기소개서: 문항과 글자 수 기준(공백 포함 700자, 1,000바이트 등), 지원 회사, 채용공고, 경험 메모를 주세요. 글자 수는 코드로 재고, 넘치거나 모자라면 고쳐서 다시 잽니다.
-경력기술서: 지원 회사·직무와 경력 자료(회사·기간·프로젝트)를 주세요. 총 경력은 서버가 겹침을 빼고 셉니다. 자료에 없는 직함·성과는 쓰지 않습니다.'''
+자기소개서는 대화에서, 경력기술서는 보고서로 작성합니다. 아래 시작 버튼에서 선택하세요.
+자기소개서: 문항과 글자 수 기준(공백 포함 700자, 1,000바이트 등), 지원 회사, 채용공고, 경험 메모를 입력하거나 첨부하세요. 글자 수를 정확히 계산하고, 기준에 맞지 않으면 분량을 조정합니다.
+경력기술서: 지원 회사·직무와 경력 자료(회사·기간·프로젝트)를 입력하거나 첨부하세요. 총 경력은 겹치는 기간을 제외하고 계산합니다. 자료에 없는 직함·성과는 작성하지 않습니다.'''
 
 system_prompt = '''
 공통 — You write cover-letter answers (자기소개서) and career histories (경력기술서) from the applicant's material. Do not write falsehoods; they work against the applicant. Write in Korean (in English only if the request itself is in English).
@@ -67,8 +67,8 @@ system_prompt = '''
 [[questions]]
 id = "question"
 label = "자기소개서 문항"
-question = "어떤 문항에 답하나요? (문항 원문)"
-why = "문항이 없으면 무엇에 답할지 정할 수 없습니다."
+question = "어떤 문항에 답변하나요? (문항 원문)"
+why = "문항이 없으면 답변할 내용을 정할 수 없습니다."
 placeholder = ""
 detector = { type = "regex", pattern = '문항|질문|^\s{0,4}\d\s{0,2}[.)]\s|쓰세요|쓰시오|기술하시오|서술|경험을\s{0,2}(?:쓰|적)' }
 
@@ -83,7 +83,7 @@ detector = { type = "builtin", name = "letter_company" }
 [[questions]]
 id = "length_rule"
 label = "글자 수 규칙"
-question = "문항별 글자 수 제한과 세는 법(공백 포함·바이트)을 알려 주세요."
+question = "문항별 글자 수 제한과 계산 방식(공백 포함·바이트)을 입력하세요."
 why = "글자 수 기준이 없으면 분량을 맞출 수 없습니다."
 placeholder = ""
 detector = { type = "builtin", name = "length_rule" }
@@ -91,16 +91,16 @@ detector = { type = "builtin", name = "length_rule" }
 [[questions]]
 id = "metrics"
 label = "성과 수치"
-question = "경험별 성과를 보여 줄 수치가 있으면 알려 주세요(없으면 수치 없이 씁니다)."
-why = "자료에 수치가 하나도 없습니다. 수치를 지어 넣지 않으므로, 있으면 알려 주셔야 들어갑니다."
+question = "경험별 성과를 보여 주는 수치가 있으면 입력하세요(없으면 수치 없이 작성합니다)."
+why = "자료에 수치가 없습니다. 없는 수치는 만들어 넣지 않으므로, 입력한 수치만 반영됩니다."
 placeholder = "[구체적 성과 수치]"
 detector = { type = "builtin", name = "career_metrics" }
 
 # What each step of the drawn chain does, said for the person (display only; the base
 # picker and the agent's 진행 과정 show it).
 [summary]
-material = "올린 경력 자료만 읽습니다(검색하지 않습니다)"
-question = "빠진 경력 정보가 있으면 먼저 물어봅니다"
-compute = "경력 기간을 날짜로 계산해 둡니다"
-write = "경력기술서·자기소개서를 씁니다"
-check = "자료에 없는 수치, 되풀이된 내용, 글자 수를 확인합니다"
+material = "올린 경력 자료만 참고합니다(웹 검색 안 함)"
+question = "빠진 경력 정보가 있으면 먼저 질문합니다"
+compute = "날짜를 바탕으로 경력 기간을 계산합니다"
+write = "경력기술서·자기소개서를 작성합니다"
+check = "자료에 없는 수치, 중복된 내용, 글자 수를 확인합니다"

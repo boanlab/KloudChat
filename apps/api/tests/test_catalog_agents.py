@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.models.chat import ChatSession, SessionKind
+from app.models.chat import ChatSession, Message, SessionKind
 from app.models.publishing import Publication
 from app.models.user import User, UserRole
 from app.models.workspace import Agent, Memory, Skill, StoredFile, Visibility
@@ -57,7 +57,7 @@ async def db():
                 tables=[
                     metadata.tables[model.__tablename__]
                     for model in (User, Agent, Skill, StoredFile, Memory, ChatSession,
-                                  Publication)
+                                  Message, Publication)
                 ],
             )
         async with AsyncSession(engine, expire_on_commit=False) as session:

@@ -25,7 +25,7 @@ from app.services import skill_packages
 #: agents reference skills by key (seeder maps to ids); every shipped skill is a package
 _SKILLS: list[dict] = list(skill_packages.catalog_specs())
 
-#: earlier shipped bodies by (key, version); untouched ones upgraded in place
+#: superseded shipped bodies by (key, version); a row still equal to one is upgraded
 _LEGACY_CATALOG_BODIES = {
     ("calc-check", "1.0.0"): """수치를 설명하기 전에 `execute_code` 로 실제 계산을 재현한다.
 
@@ -87,9 +87,8 @@ def retired_agents() -> frozenset[str]:
 
 
 def withdrawn_agents() -> frozenset[str]:
-    """Withdrawn catalogue keys (`withdrawn = true`): offered to no one for new use — not
-    listed, installed or picked as a base — while the rows, their copies, conversations and
-    published bots keep working."""
+    """Withdrawn catalogue keys: not listed, installed or picked as a base; existing rows,
+    copies, conversations and published bots keep working."""
     return frozenset(spec["key"] for spec in _AGENTS if spec.get("withdrawn"))
 
 
@@ -133,10 +132,12 @@ def agent_checks(key: str | None) -> tuple[str, ...]:
     """Check skills a shipped agent attaches, by catalogue key."""
     return tuple(str(k) for k in (agent_spec(key) or {}).get("checks") or ())
 
+
 _DESIGNS: list[dict] = [
     {
         "name": "기본",
-        "description": "보라 강조색과 고딕 서체만 정하고, 문체 규칙은 두지 않는 수수한 테마입니다.",
+        "description": "보라색 강조색과 고딕 서체만 적용한 단순한 테마입니다. "
+                       "문체 규칙은 없습니다.",
         "tokens": {"accent": "#5b5bd6", "ink": "#1a1a1a", "muted": "#666666", "font": "gothic"},
         "body": "",
         "image_style": "clean uncluttered composition, generous whitespace",
@@ -144,7 +145,7 @@ _DESIGNS: list[dict] = [
     },
     {
         "name": "문서용 명조",
-        "description": "보고서와 공문에 맞춘 먹빛 명조. 인쇄해도 읽힙니다.",
+        "description": "보고서와 공문에 어울리는 먹색 명조 테마입니다. 인쇄해도 읽기 쉽습니다.",
         "tokens": {"accent": "#334155", "ink": "#111827", "muted": "#6b7280", "font": "serif"},
         "body": "제목은 명사구로 쓴다. 한 문장에 한 사실만 담고, 수식어를 덜어낸다.",
         "image_style": "muted documentary photography, low saturation, natural light",
@@ -154,7 +155,7 @@ _DESIGNS: list[dict] = [
         "name": "발표용 청록",
         # off the pickers; existing users keep it
         "listed": False,
-        "description": "슬라이드와 표지 이미지를 같은 청록으로 묶습니다.",
+        "description": "슬라이드와 표지 이미지를 같은 청록색으로 통일합니다.",
         "tokens": {"accent": "#0f766e", "ink": "#0f172a", "muted": "#64748b", "font": "gothic"},
         "body": "청중이 소리 내어 읽을 문장으로 쓴다. 한 장에 주장 하나.",
         "image_style": "bold high-contrast graphic, large negative space, teal accent",
@@ -239,7 +240,7 @@ async def _follow_package(db: AsyncSession, skill: Skill, spec: dict, owner_id: 
                           *, adopted: bool) -> None:
     """Owner row follows its package unless the owner edited it; untouched copies follow too."""
     key = spec["key"]
-    # copies seeded before origin_id: linked by key
+    # copies without origin_id: linked by key
     orphans = await db.exec(select(Skill).where(
         col(Skill.catalog_key).in_([key, *(k for k, v in skill_packages.RENAMED.items()
                                           if v == key)]),
@@ -250,11 +251,11 @@ async def _follow_package(db: AsyncSession, skill: Skill, spec: dict, owner_id: 
     if skill.package_hash is not None:
         untouched = _content_hash(skill) == skill.package_hash
     elif adopted:
-        # per-account seed adopted by slug: only an exact earlier shipped body
+        # adopted by slug: untouched only when it is a superseded shipped body verbatim
         previous = _LEGACY_CATALOG_BODIES.get((key, skill.version))
         untouched = bool(previous and skill.body.strip() == previous.strip())
     else:
-        # synced before hashes; never editable in the UI then
+        # no hash recorded: untouched
         untouched = True
     if not untouched:
         # "" never matches: stays the owner's own from here on
@@ -287,7 +288,7 @@ async def seed_catalog(db: AsyncSession, owner_id: str) -> int:
     existing_skills = list(
         (await db.exec(select(Skill).where(col(Skill.owner_id) == owner_id))).all()
     )
-    # first run ⇔ nothing shared or taken yet (keys alone can't tell: old per-account seeds)
+    # first run ⇔ nothing shared or installed yet
     shipped_skills = {spec["key"] for spec in _SKILLS}
     established = any(agent.catalog_key for agent in existing_agents) or any(
         skill.catalog_key in shipped_skills
@@ -303,7 +304,7 @@ async def seed_catalog(db: AsyncSession, owner_id: str) -> int:
     legacy_builtins = {
         _LEGACY_CATALOG_KEYS[s.slug]: s
         for s in existing_skills
-        # per-account seeds of old: no key, no origin (0070 marks them `workspace`)
+        # per-account seeds: no key, no origin, source `workspace`
         if s.source == SkillSource.workspace and s.origin_id is None and not s.catalog_key
         and s.slug in _LEGACY_CATALOG_KEYS
     }
@@ -327,7 +328,6 @@ async def seed_catalog(db: AsyncSession, owner_id: str) -> int:
             if skill.required_tools is None:
                 skill.required_tools = list(spec.get("required_tools", []))
             await _follow_package(db, skill, spec, owner_id, adopted=adopted)
-            # server fields follow the package
             skill.server_fields = _server_fields(key)
             db.add(skill)
             ids[key] = skill.id
@@ -436,7 +436,6 @@ async def seed_catalog(db: AsyncSession, owner_id: str) -> int:
                 guide=spec.get("guide", ""),
                 starters=list(spec.get("starters", [])),
                 skill_ids=[ids[k] for k in spec.get("skills", []) if k in ids],
-                # checks and strictness on the row
                 check_skills=list(spec.get("checks") or []),
                 check_options=dict(spec.get("check_options") or {}) or None,
                 bundles=list(spec.get("bundles") or []),
@@ -453,7 +452,7 @@ async def seed_catalog(db: AsyncSession, owner_id: str) -> int:
         )
         made += 1
 
-    # retired keys removed from owner rows; copies carry none
+    # owner rows of keys not shipped any more deleted; copies kept
     shipped_agents = {spec["key"] for spec in _AGENTS}
     for skill in existing_skills:
         if skill.catalog_key and skill.catalog_key not in shipped_skills:

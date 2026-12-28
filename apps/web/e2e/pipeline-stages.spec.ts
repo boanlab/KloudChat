@@ -3,7 +3,7 @@ import { shellRead } from './shell-mocks'
 import { viewport } from './project'
 
 /**
- * Pipeline screens against fixture data: stage lists, 「이 단계부터 다시」, the question card,
+ * Pipeline screens against fixture data: stage lists, 「이 단계부터 다시 실행」, the question card,
  * blanks and findings marked in the document, and an agent's pipeline in its 「워크플로」 tab.
  */
 
@@ -108,7 +108,7 @@ const agent = {
   installs: 0, catalogKey: 'minutes', originId: null, official: false, installed: false, runs: 4, hasKnowledge: false,
   updatedAt: at,
   process: { mode: 'base', base: 'minutes', bundles: [], review: '', needsReview: false,
-    chain: ['비교할 대안의 자료를 읽습니다', '빠진 정보가 있으면 먼저 물어봅니다', '회의록을 씁니다'] },
+    chain: ['비교할 대안의 자료를 읽습니다', '빠진 정보가 있으면 먼저 물어봅니다', '회의록을 작성합니다'] },
 }
 
 function sse(events: unknown[]) {
@@ -160,10 +160,10 @@ async function fixture(page: Page, testInfo: TestInfo) {
     message('c1', 'user', '이 자기소개서 답이 700자 안에 드는지 봐 주세요.'),
     message('c2', 'assistant', '[제출용 답안 1]\n저는 데이터로 문제를 푸는 사람입니다…\n\n공백 포함 684자로 700자 안에 듭니다.', {
       routing: { run: { id: 'rchat', pipeline: 'career-docs', flow: 'finish', status: 'done', parentId: null, fromStage: null, stages: [
-        { ...stage('answer-normalize', '답 다듬기', 'compute', 'done', { summary: '' }), rerunnable: false },
+        { ...stage('answer-normalize', '답변 다듬기', 'compute', 'done', { summary: '' }), rerunnable: false },
         { ...stage('check:answer-grounding', '근거 확인', 'check', 'done', { summary: '자료에 없는 수치 1개 지움' }), rerunnable: false },
         { ...stage('text-fit', '글자 수 맞추기', 'compute', 'done', { summary: '684/700자' }), rerunnable: false },
-        { ...stage('answer-replace', '답 바꾸기', 'io', 'skipped', { reason: 'nothing changed' }), rerunnable: false },
+        { ...stage('answer-replace', '답변 교체', 'io', 'skipped', { reason: 'nothing changed' }), rerunnable: false },
       ] } },
       steps: [{ id: 'skills-applied', type: 'thinking', label: '스킬 1개 적용', status: 'done', skills: [{ id: 'k1', name: '자기소개서', catalogKey: null, estimatedTokens: 900 }], estimatedTokens: 900 }] }),
   ])
@@ -264,7 +264,7 @@ test('report: stage list, evidence, marks, fill, rerun', { tag: '@phone' }, asyn
   const shot = shooter(page, testInfo)
   await page.goto(`/s/${reportSession}?artifact=${artifactId}`)
   await expect(page.getByText('회의록을 만들었습니다.')).toBeVisible({ timeout: 15_000 })
-  const timeline = page.getByRole('button', { name: /보고서를 썼습니다/ }).first()
+  const timeline = page.getByRole('button', { name: /보고서를 작성했습니다/ }).first()
   if (phone) {
     // On a phone the panel covers the transcript; wait for it to open before closing it,
     // or the close finds nothing and the panel stays.
@@ -291,13 +291,13 @@ test('report: stage list, evidence, marks, fill, rerun', { tag: '@phone' }, asyn
   await list.getByRole('button', { name: '품질 점검 근거 보기', exact: true }).click()
   await list.getByRole('button', { name: '검증 단계 메뉴' }).focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('menuitem', { name: '이 단계부터 다시' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '이 단계부터 다시 실행' })).toBeVisible()
   await shot('rerun-menu')
   await page.keyboard.press('Escape')
 
   if (!phone) {
     // The document: blanks, the blanked value, a flagged sentence.
-    await expect(panel(page).getByRole('navigation', { name: '문서 표시 이동' })).toBeVisible({ timeout: 10_000 })
+    await expect(panel(page).getByRole('navigation', { name: '확인 표시 이동' })).toBeVisible({ timeout: 10_000 })
     await expect(panel(page).getByText('빈칸 3개')).toBeVisible()
     await expect(panel(page).getByText('확인할 곳 3개')).toBeVisible()
     await shot('doc-marks')
@@ -306,13 +306,13 @@ test('report: stage list, evidence, marks, fill, rerun', { tag: '@phone' }, asyn
     await panel(page).getByRole('button', { name: '다음 표시' }).click()
     // hover() waits for the mark to stop moving (the jump scrolls smoothly).
     await panel(page).locator('.doc-ungrounded').first().hover()
-    await expect(panel(page).getByText('자료에 없음: 원래 값 120명 → [인원] · 근거 확인')).toBeVisible()
+    await expect(panel(page).getByText('자료에 없는 값을 변경함: 120명 → [인원] · 근거 확인')).toBeVisible()
     await shot('ungrounded-tooltip')
     await panel(page).locator('[data-marker]').first().hover()
     await shot('finding-marker')
     // Fill a blank where it stands.
-    await panel(page).getByRole('button', { name: /빈칸 \[회의 일시\], 눌러서 채우기/ }).click()
-    const fill = panel(page).getByRole('dialog', { name: '[회의 일시] 채우기' })
+    await panel(page).getByRole('button', { name: /빈칸 \[회의 일시\], 눌러서 입력/ }).click()
+    const fill = panel(page).getByRole('dialog', { name: '[회의 일시] 입력' })
     await expect(fill).toBeVisible()
     await fill.getByRole('textbox').fill('2026년 10월 7일 14시')
     await shot('fill-blank')
@@ -330,14 +330,14 @@ test('report: stage list, evidence, marks, fill, rerun', { tag: '@phone' }, asyn
     await page.keyboard.press('Escape')
   }
 
-  // 「이 단계부터 다시」 → confirm → the new run streams in.
+  // 「이 단계부터 다시 실행」 → confirm → the new run streams in.
   await list.getByRole('button', { name: '검증 단계 메뉴' }).click()
-  await page.getByRole('menuitem', { name: '이 단계부터 다시' }).click()
+  await page.getByRole('menuitem', { name: '이 단계부터 다시 실행' }).click()
   await expect(list.getByRole('button', { name: '다시 만들기' })).toBeVisible()
   await shot('rerun-confirm')
   await list.getByRole('button', { name: '다시 만들기' }).click()
   await expect(page.getByText('「검증」 단계부터 다시 만들었습니다.')).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('button', { name: /보고서를 썼습니다/ }).last().click().catch(() => undefined)
+  await page.getByRole('button', { name: /보고서를 작성했습니다/ }).last().click().catch(() => undefined)
   await page.waitForTimeout(400)
   await shot('after-rerun')
   expect(state.posts).toContain(`POST /sessions/${reportSession}/runs/${runId}/rerun`)
@@ -363,7 +363,7 @@ test('chat: compact stage list beside tool steps', async ({ page }, testInfo) =>
   const shot = shooter(page, testInfo)
   await page.goto(`/s/${chatSession}`)
   await expect(page.getByText('공백 포함 684자로 700자 안에 듭니다.')).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: /답했습니다/ }).first().click()
+  await page.getByRole('button', { name: /답변했습니다/ }).first().click()
   await expect(page.locator('[data-category="pipeline"]')).toBeVisible()
   // Chat rows offer no rerun.
   await expect(page.getByRole('button', { name: /단계 메뉴/ })).toHaveCount(0)
@@ -376,7 +376,7 @@ test('agents: how it works, in one line, and no 워크플로 anywhere', async ({
   const shot = shooter(page, testInfo)
   await page.goto(`/customize/agents/${agent.id}`)
   const chain = page.getByTestId('process-chain')
-  await expect(chain).toContainText('이렇게 일합니다: 비교할 대안의 자료를 읽습니다 → 빠진 정보가 있으면 먼저 물어봅니다', { timeout: 15_000 })
+  await expect(chain).toContainText('진행 순서: 비교할 대안의 자료를 읽습니다 → 빠진 정보가 있으면 먼저 물어봅니다', { timeout: 15_000 })
   for (const internal of ['check:gaps', 'gap-check', 'grounding-check', '입출력', '워크플로', '작동 단계']) {
     await expect(page.getByText(internal, { exact: false })).toHaveCount(0)
   }

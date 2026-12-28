@@ -13,7 +13,7 @@ const AS_USER = `async (path) => {
   return r.ok ? await r.json() : null
 }`
 
-/** Narration is generated and billed (about 1,000 credits); video only shows its quote (a clip is 12,000). */
+/** Narration is generated and billed (about 1,000 credits). */
 test('내레이션을 만들면 오디오 아티팩트로 남는다', async ({ page }) => {
   test.setTimeout(300_000)
   await signIn(page)
@@ -24,8 +24,6 @@ test('내레이션을 만들면 오디오 아티팩트로 남는다', async ({ p
   )
 
   test.skip(!(await surfaceOn(page, 'av')), 'av 표면이 꺼져 있습니다')
-  await page.getByRole('button', { name: /^종류/ }).click()
-  await page.getByRole('menuitemcheckbox', { name: '오디오' }).click()
   // No 효과음: nothing serves it.
   await page.getByRole('button', { name: /^유형/ }).click()
   await expect(page.getByRole('menuitem', { name: '효과음' })).toHaveCount(0)
@@ -73,7 +71,7 @@ test('내레이션을 만들면 오디오 아티팩트로 남는다', async ({ p
   const stored = await fresh()
 
   // The spoken text sits folded on the result card.
-  await page.getByText('읽은 글 보기').first().click()
+  await page.getByText('읽은 내용 보기').first().click()
   await expect(page.getByTestId('spoken-text').first()).toContainText('자동 검증용 음성')
   expect(stored.data.audioKind).toBe('narration')
   expect(stored.data.src).toContain('/api/files/')
@@ -91,16 +89,4 @@ test('내레이션을 만들면 오디오 아티팩트로 남는다', async ({ p
       { timeout: 30_000, message: '오디오 생성이 과금되지 않았습니다' },
     )
     .toBeGreaterThan(before)
-})
-
-test('영상 모드는 만들기 전에 값을 알려 준다', async ({ page }) => {
-  test.setTimeout(120_000)
-  await signIn(page)
-  test.skip(!(await surfaceOn(page, 'av')), 'av 표면이 꺼져 있습니다')
-  await page.getByRole('button', { name: /^종류/ }).click()
-  await page.getByRole('menuitemcheckbox', { name: '동영상' }).click()
-
-  // The quote comes from the same table the pass-through bills from.
-  await expect(page.getByText(/예상 [1-9][0-9,]* 크레딧/)).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByText(/아직 준비 중/)).toHaveCount(0)
 })

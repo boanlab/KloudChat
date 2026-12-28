@@ -116,7 +116,7 @@ function BundleRow({
   // Note names only what ticking does here; a held file export always named with where it runs.
   const exportElsewhere = cannot.some((i) => i.kind === 'export')
   const listed = summary || (cannot.length > 0 ? items.map((i) => t(i.label)).join(' · ') : t(bundle.description))
-  const note = exportElsewhere ? `${listed} · ${t('파일로 내보내기(문서 과정에서)')}` : listed
+  const note = exportElsewhere ? `${listed} · ${t('파일로 내보내기(문서 과정 전용)')}` : listed
   const exportItem = items.find((i) => i.kind === 'export')
   return (
     <div className="rounded-control border border-line" data-testid="bundle-row">
@@ -137,21 +137,21 @@ function BundleRow({
             {note}
             {on && cannot.some((i) => i.kind === 'export') && (
               <span className="block text-warn" data-testid="bundle-cannot">
-                {t('파일 내보내기는 문서를 쓰는 과정에서만 됩니다 — 진행 과정에서 기본 과정(보고서)을 고르세요.')}
+                {t('파일 내보내기는 문서를 작성하는 과정에서만 사용할 수 있습니다. 진행 과정에서 기본 과정(보고서)을 선택하세요.')}
                 {onDocumentBase && (
                   <button type="button" className="ml-1 text-accent underline-offset-2 hover:underline" onClick={onDocumentBase}>
-                    {t('기본 과정(보고서)으로 바꾸기')}
+                    {t('기본 과정(보고서)으로 변경')}
                   </button>
                 )}
               </span>
             )}
             {on && cannot.some((i) => i.kind !== 'export') && (
               <span className="block text-warn">
-                {t('이 과정에서는 하지 않는 일')}: {cannot.filter((i) => i.kind !== 'export').map((i) => t(i.label)).join(' · ')}
+                {t('이 과정에서 제외되는 작업')}: {cannot.filter((i) => i.kind !== 'export').map((i) => t(i.label)).join(' · ')}
               </span>
             )}
             {bundle.risky && bundle.review !== 'approved' && (
-              <span className="block text-warn">{t('공유하면 관리자가 승인한 뒤 다른 사람에게도 적용됩니다.')}</span>
+              <span className="block text-warn">{t('공유한 뒤 관리자가 승인하면 다른 사람에게도 적용됩니다.')}</span>
             )}
           </p>
         </div>
@@ -212,7 +212,7 @@ function BundleRow({
                 <label htmlFor={id} className={cn('text-base', (!on || always) && 'text-muted')}>
                   {t(item.label)}
                 </label>
-                {always && <span className="text-sm text-faint">{t('이 과정은 늘 합니다')}</span>}
+                {always && <span className="text-sm text-faint">{t('항상 포함')}</span>}
                 {item.kind === 'export' && on && !!value && (
                   <Select
                     aria-label={t('파일 형식')}
@@ -270,7 +270,7 @@ function SaveAsBundle({ steps, onSaved }: { steps: PipelineStep[]; onSaved: () =
           </>
         }
       >
-        <Field label={t('묶음 이름')} hint={t('저장하면 내 모든 에이전트의 「추가로 할 일」에 나옵니다.')}>
+        <Field label={t('묶음 이름')} hint={t('저장하면 내 모든 에이전트의 「추가로 할 일」에 표시됩니다.')}>
           <Input
             value={name}
             maxLength={80}
@@ -281,7 +281,7 @@ function SaveAsBundle({ steps, onSaved }: { steps: PipelineStep[]; onSaved: () =
               e.preventDefault()
               if (name.trim()) void save()
             }}
-            placeholder={t('예: 두 번 검토하고 PDF로')}
+            placeholder={t('예: 두 번 검토 후 PDF로 내보내기')}
           />
         </Field>
         {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
@@ -393,21 +393,21 @@ export function ProcessSection({
             const before = on
             const undo = onSurface('report')
             setToast({
-              text: t('「이 에이전트가 만드는 것」을 보고서(문서)로 바꿨습니다.'),
+              text: t('「이 에이전트가 만드는 것」을 보고서(문서)로 변경했습니다.'),
               action: { label: t('실행 취소'), run: () => (undo ? undo() : onSurface(before)) },
             })
             surfaceRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
             surfaceRef.current?.focus()
           }}
         >
-          {t('「이 에이전트가 만드는 것」에서 보고서(문서)를 고르세요')}
+          {t('「이 에이전트가 만드는 것」에서 보고서(문서)를 선택하세요')}
         </button>
       )
     }
     if (p.code === 'nothing_to_ask' && onAskQuestions) {
       return (
         <button type="button" className="ml-7 text-sm text-accent hover:underline" data-testid="ask-fix" onClick={onAskQuestions}>
-          {t('빠진 정보 질문에서 추가')}
+          {t('「빠진 정보 질문」에서 추가')}
         </button>
       )
     }
@@ -453,10 +453,10 @@ export function ProcessSection({
           'direct',
           '바로 답하기',
           on !== 'chat'
-            ? '요청을 받아 곧바로 답합니다.'
+            ? '요청에 바로 답변합니다.'
             : documentBase
-              ? '요청을 받아 대화로 답합니다 (파일로 받으려면 기본 과정을 고르세요).'
-              : '요청을 받아 대화로 답합니다 (파일로 받으려면 고급 › 처음 여는 화면을 보고서로 하고 마무리하기의 파일로 내보내기를 켜세요).',
+              ? '요청에 대화로 답변합니다(파일로 받으려면 기본 과정을 선택하세요).'
+              : '요청에 대화로 답변합니다(파일로 받으려면 「고급 › 처음 여는 화면」을 보고서로 설정하고 「마무리하기」에서 파일로 내보내기를 선택하세요).',
           fixed,
         )}
         {value.mode === 'direct' && on === 'chat' && wantsFile && toDocumentBase && documentBase && (
@@ -466,10 +466,10 @@ export function ProcessSection({
           >
             <Info size={14} className="shrink-0 text-warn" aria-hidden />
             <span className="min-w-0 flex-1 basis-56">
-              {t('바로 답하기는 파일을 만들지 않습니다. 파일로 받으려면 문서를 쓰는 기본 과정으로 바꾸세요.')}
+              {t('「바로 답하기」는 파일을 만들지 않습니다. 파일로 받으려면 문서를 작성하는 기본 과정으로 변경하세요.')}
             </span>
             <Button type="button" size="sm" onClick={toDocumentBase}>
-              {t('「{name}」 과정으로 바꾸기').replace('{name}', baseLabel(documentBase.name, documentBase.templateName))}
+              {t('「{name}」 과정으로 변경').replace('{name}', baseLabel(documentBase.name, documentBase.templateName))}
             </Button>
           </div>
         )}
@@ -477,11 +477,11 @@ export function ProcessSection({
           'base',
           '기본 과정에서 시작',
           cat
-            ? '기본 에이전트가 일하는 순서를 그대로 따릅니다.'
+            ? '기본 에이전트의 진행 순서를 그대로 따릅니다.'
             : catState.status === 'error'
               ? '기본 과정을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'
               : catState.slow
-                ? '기본 과정을 불러오는 중… 평소보다 오래 걸립니다.'
+                ? '기본 과정을 불러오는 중입니다… 평소보다 오래 걸리고 있습니다.'
                 : '기본 과정을 불러오는 중…',
           !cat,
         )}
@@ -506,7 +506,7 @@ export function ProcessSection({
               ))}
             </Select>
             {base && (
-              <ol className="space-y-0.5 text-sm text-muted" aria-label={t('이렇게 일합니다')}>
+              <ol className="space-y-0.5 text-sm text-muted" aria-label={t('진행 순서')}>
                 {base.steps.map((line, i) => (
                   <li key={line} className="flex gap-2">
                     <span className="w-4 shrink-0 text-right tabular-nums text-faint">{i + 1}</span>
@@ -517,20 +517,20 @@ export function ProcessSection({
             )}
           </div>
         )}
-        {customOffered && radio('custom', '직접 구성 (고급)', '단계를 하나씩 골라 순서를 짭니다.')}
+        {customOffered && radio('custom', '직접 구성 (고급)', '단계를 하나씩 선택해 순서를 구성합니다.')}
         {value.mode === 'custom' && (
           <div className="ml-7 space-y-3" data-testid="process-custom">
             {onSurface && !base && (
-              <Field label={t('이 에이전트가 만드는 것')} hint={t('문서를 만들어야 내보내기 단계를 쓸 수 있습니다.')}>
+              <Field label={t('이 에이전트가 만드는 것')} hint={t('내보내기 단계를 사용하려면 문서를 작성하는 과정이 필요합니다.')}>
                 <Select ref={surfaceRef} value={on} onChange={(e) => onSurface(e.target.value as SessionKind)} className="w-auto">
                   <option value="report">{t('보고서(문서)')}</option>
-                  <option value="chat">{t('대화(답)')}</option>
+                  <option value="chat">{t('대화(답변)')}</option>
                 </Select>
               </Field>
             )}
             {value.edges ? (
               <p className="rounded-control border border-line bg-elevated/40 px-3 py-2 text-sm text-muted" data-testid="process-branched">
-                {t('이 순서에는 갈래(조건)가 있어 캔버스에서만 고칩니다.')}
+                {t('조건 분기가 포함된 순서는 캔버스에서만 수정할 수 있습니다.')}
               </p>
             ) : (
               <StepList
@@ -546,7 +546,7 @@ export function ProcessSection({
                 <Link to={`/customize/agents/${agent.id}/chain`} className="text-accent hover:underline">
                   {t('캔버스에서 편집')}
                 </Link>{' '}
-                · {t('갈래(조건)는 캔버스에서 넣습니다. 여기서 바꾼 것은 먼저 저장하세요.')}
+                · {t('조건 분기는 캔버스에서 추가합니다. 여기서 변경한 내용을 먼저 저장하세요.')}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2">
@@ -610,7 +610,7 @@ export function ProcessSection({
   )
 }
 
-/** 「이렇게 일합니다: a → b → c」 and, behind 자세히 보기, the 묶음 it ticks. */
+/** 「진행 순서: a → b → c」 and, behind 자세히 보기, the 묶음 it ticks. */
 export function ProcessChain({ agent }: { agent: Agent }) {
   const t = useT()
   const cat = useProcessCatalogue()
@@ -623,7 +623,7 @@ export function ProcessChain({ agent }: { agent: Agent }) {
   return (
     <div className="space-y-1.5" data-testid="process-chain">
       <p className="text-base text-fg">
-        <span className="font-medium">{t('이렇게 일합니다')}: </span>
+        <span className="font-medium">{t('진행 순서')}: </span>
         {p.chain.map((line) => t(line)).join(' → ')}
       </p>
       {(ticked.length > 0 || p.mode === 'custom') && (
@@ -633,7 +633,7 @@ export function ProcessChain({ agent }: { agent: Agent }) {
       )}
       {open && (
         <ul className="space-y-0.5 pl-4 text-sm text-muted">
-          {p.mode === 'custom' && <li>{t('직접 구성한 순서로 일합니다.')}</li>}
+          {p.mode === 'custom' && <li>{t('직접 구성한 순서대로 진행합니다.')}</li>}
           {ticked.map((b) => (
             <li key={b.ref}>
               {t(b.name)}

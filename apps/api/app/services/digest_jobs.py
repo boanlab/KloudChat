@@ -230,6 +230,8 @@ async def run_one() -> bool:
             return False
         file_id, attempts, claimed_at = stored.id, stored.digest_attempts, stored.digest_claimed_at
         try:
+            if attempts > MAX_ATTEMPTS:
+                raise RuntimeError("taken over too often")
             await process(db, stored)
         except asyncio.CancelledError:
             raise

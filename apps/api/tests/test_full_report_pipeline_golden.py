@@ -143,8 +143,7 @@ async def test_the_finished_report_passes_the_quality_gate(model):
     assert "```mermaid" not in text
     assert "프롬프트 인젝션" in text and "생성형 AI 보안 시장은" in text
     assert "『AI 보안 위협 대응 매뉴얼』" in text
-    # The kpi repeats a figure the text gives, so it goes (drop_redundant_kpi); either way
-    # no fence is left on the end of a sentence.
+    # kpi blocks dropped (`drop_kpi`); no fence left at a sentence's end
     assert "다음과 같습니다. ```" not in text and "세 가지입니다.\n\n```callout" in text
     step = next(e for e in events if e.get("id") == "quality")
     assert step["status"] == "done"

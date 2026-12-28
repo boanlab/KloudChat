@@ -1,9 +1,8 @@
-"""What the agent's sheet tools do to an `.xlsx`: read it as text, and change it by ops written the
-way a person talks about a sheet (A1 addresses, 1-based rows), applied through `sheet_patch`, the
-same writer the editor's saves use. A formula stays a formula; the values the formulas give are
-calculated again after the ops (`sheet_calc`) so a file read without a calculation engine is true.
+"""Agent sheet tools on an `.xlsx`: read as text; edit by ops in A1 addresses and 1-based rows
+through `sheet_patch` (the editor's writer). Formula values recalculated after the ops
+(`sheet_calc`) so a reader without a calculation engine sees true values.
 
-Ops apply in order and all together: one that fails stops the call and nothing is saved.
+Ops apply in order, all or nothing.
 """
 
 from __future__ import annotations
@@ -62,14 +61,14 @@ def col_of(text: Any) -> int:
     """A column as a 0-based index: `C`, or a number counted from 1."""
     if isinstance(text, int) and not isinstance(text, bool):
         if text < 1:
-            raise SheetError(f"열 번호는 1부터입니다: {text}")
+            raise SheetError(f"열 번호는 1부터 시작합니다: {text}")
         return text - 1
     m = re.fullmatch(r"\$?([A-Za-z]{1,3})", str(text or "").strip())
     if m is None:
-        raise SheetError(f"열은 A, B, C처럼 적으세요: {text!r}")
+        raise SheetError(f"열은 A, B, C처럼 지정하세요: {text!r}")
     index = column_index_from_string(m.group(1).upper()) - 1
     if index >= MAX_COLS:
-        raise SheetError(f"열이 범위를 넘었습니다: {text}")
+        raise SheetError(f"열이 범위를 벗어났습니다: {text}")
     return index
 
 
@@ -78,7 +77,7 @@ def row_of(value: Any) -> int:
     try:
         number = int(value)
     except (TypeError, ValueError):
-        raise SheetError(f"행은 1부터 시작하는 번호로 적으세요: {value!r}") from None
+        raise SheetError(f"행은 1부터 시작하는 번호로 지정하세요: {value!r}") from None
     if not 1 <= number <= MAX_ROWS:
         raise SheetError(f"행 번호가 범위를 벗어났습니다: {value}")
     return number - 1
@@ -87,7 +86,7 @@ def row_of(value: Any) -> int:
 def cell_of(text: Any) -> tuple[int, int]:
     m = _CELL.match(str(text or "").strip())
     if m is None:
-        raise SheetError(f"칸은 B2처럼 적으세요: {text!r}")
+        raise SheetError(f"셀은 B2처럼 지정하세요: {text!r}")
     row = row_of(m.group(2))
     return row, col_of(m.group(1))
 
@@ -109,7 +108,7 @@ def range_of(text: Any, rows: int, cols: int) -> tuple[int, int, int, int]:
         r1, r2 = row_of(m.group(1)), row_of(m.group(2) or m.group(1))
         c1, c2 = 0, max(cols, 1) - 1
     else:
-        raise SheetError(f"범위는 B2:D9, C:C, 3:3처럼 적으세요: {text!r}")
+        raise SheetError(f"범위는 B2:D9, C:C, 3:3처럼 지정하세요: {text!r}")
     return min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2)
 
 
@@ -161,12 +160,13 @@ def _formula_ok(text: str) -> str:
     if not _well_formed(text):
         raise SheetError(
             f"「{text[:60]}」은 수식으로 읽을 수 없습니다. 수식은 =SUM(B2:B9)처럼 괄호가 닫히고 "
-            "연산자로 끝나지 않아야 하고, 글자를 = 로 시작하려면 앞에 작은따옴표나 공백을 두세요.")
+            "연산자로 끝나지 않아야 하고, 텍스트를 =로 시작하려면 앞에 작은따옴표나 공백을 "
+            "입력하세요.")
     # a quoted string may hold anything: only what is outside quotes is checked
     outside = "".join(re.split(r'("(?:[^"]|"")*")', body)[0::2])
     if _UNSAFE.search(outside):
         raise SheetError(
-            f"수식 「{text[:60]}」은 쓸 수 없습니다(외부 파일·주소를 부르거나 무언가를 "
+            f"수식 「{text[:60]}」은 사용할 수 없습니다(외부 파일·주소를 불러오거나 프로그램을 "
             "실행하는 함수, 다른 통합 문서 참조).")
     return body
 
@@ -197,8 +197,8 @@ def ui_formula_ok(ops: list[Any]) -> None:
         outside = "".join(re.split(r'("(?:[^"]|"")*")', formula.lstrip("="))[0::2])
         if _UNSAFE.search(outside):
             raise sheet_guard.PatchError(
-                "외부 파일·주소를 부르거나 무언가를 실행하는 함수, "
-                "다른 통합 문서를 가리키는 수식은 쓸 수 없습니다.")
+                "외부 파일·주소를 불러오거나 프로그램을 실행하는 함수, "
+                "다른 통합 문서를 참조하는 수식은 사용할 수 없습니다.")
 
 
 def typed(value: Any) -> tuple[Any, str | None]:
@@ -209,10 +209,10 @@ def typed(value: Any) -> tuple[Any, str | None]:
         return value, None
     if isinstance(value, (int, float)):
         if value != value or value in (float("inf"), float("-inf")):
-            raise SheetError("숫자가 아닌 값(NaN, 무한대)은 넣을 수 없습니다.")
+            raise SheetError("숫자가 아닌 값(NaN, 무한대)은 입력할 수 없습니다.")
         return value, None
     if not isinstance(value, str):
-        raise SheetError(f"칸에는 글자·숫자·참거짓·수식만 넣을 수 있습니다: {value!r}")
+        raise SheetError(f"셀에는 텍스트·숫자·논리값·수식만 입력할 수 있습니다: {value!r}")
     text = value[:MAX_TEXT]
     if m := _DATE.match(text.strip()):
         try:
@@ -272,7 +272,7 @@ def _sheet_name(name: Any, names: list[str]) -> str:
     if not wanted:
         if len(names) == 1:
             return names[0]
-        raise SheetError(f"어느 시트인지 sheet에 적으세요: {', '.join(f'「{n}」' for n in names)}")
+        raise SheetError(f"sheet에 시트 이름을 지정하세요: {', '.join(f'「{n}」' for n in names)}")
     for candidate in names:
         if candidate == wanted:
             return candidate
@@ -290,9 +290,13 @@ def _patch(data: bytes, ops: list[dict[str, Any]]) -> bytes:
         code, _, arg = str(error).partition(":")
         text = {
             "no_sheet": f"시트 「{arg}」이 없습니다.",
-            "bad_sheet_name": f"시트 이름으로 쓸 수 없습니다(31자까지, [ ] : * ? / \\ 불가): {arg}",
+            "bad_sheet_name": f"시트 이름으로 사용할 수 없습니다(31자까지, [ ] : * ? / \\ 불가): "
+                              f"{arg}",
             "sheet_exists": f"같은 이름의 시트가 이미 있습니다: {arg}",
-            "last_sheet": "마지막 시트는 지울 수 없습니다.",
+            "last_sheet": "마지막 시트는 삭제할 수 없습니다.",
+            "table_shape": "Excel 표의 열을 추가·삭제하거나 머리글 행이나 데이터 행 전체를 "
+                           "삭제할 수 없습니다. "
+                           "표 바깥의 행·열을 바꾸거나 표 안의 셀 값을 수정하세요.",
             "bad_range": "행·열 위치나 개수가 올바르지 않습니다.",
         }.get(code, str(error))
         raise SheetError(text) from None
@@ -389,7 +393,7 @@ _BORDER_STYLES = ("thin", "medium", "thick", "dashed", "dotted", "double", "hair
 
 def _color(value: Any, what: str) -> str:
     if not isinstance(value, str) or not _COLOR.match(value.strip()):
-        raise SheetError(f"{what}은 #RRGGBB 색으로 적으세요: {value!r}")
+        raise SheetError(f"{what}은 #RRGGBB 색상으로 지정하세요: {value!r}")
     return "#" + value.strip().lstrip("#").upper()
 
 
@@ -405,9 +409,9 @@ def _style_of(op: dict[str, Any]) -> dict[str, Any]:
         try:
             size = float(op["size"])
         except (TypeError, ValueError):
-            raise SheetError(f"size는 글자 크기(pt)입니다: {op['size']!r}") from None
+            raise SheetError(f"size는 글자 크기(pt)여야 합니다: {op['size']!r}") from None
         if not 4 <= size <= 72:
-            raise SheetError("size는 4~72 사이로 적으세요.")
+            raise SheetError("size는 4~72 사이로 지정하세요.")
         font["sz"] = size
     if "color" in op:
         font["color"] = _color(op["color"], "color")
@@ -420,11 +424,11 @@ def _style_of(op: dict[str, Any]) -> dict[str, Any]:
     align: dict[str, Any] = {}
     if "align" in op:
         if op["align"] not in ("left", "center", "right"):
-            raise SheetError("align은 left, center, right 중 하나입니다.")
+            raise SheetError("align은 left, center, right 중 하나여야 합니다.")
         align["h"] = op["align"]
     if "valign" in op:
         if op["valign"] not in ("top", "center", "bottom"):
-            raise SheetError("valign은 top, center, bottom 중 하나입니다.")
+            raise SheetError("valign은 top, center, bottom 중 하나여야 합니다.")
         align["v"] = op["valign"]
     if "wrap" in op:
         align["wrap"] = bool(op["wrap"])
@@ -440,7 +444,7 @@ def _borders(op: dict[str, Any], box: tuple[int, int, int, int], r: int, c: int)
         return {}
     style = str(op.get("border_style") or "thin")
     if style not in _BORDER_STYLES:
-        raise SheetError(f"border_style은 {', '.join(_BORDER_STYLES)} 중 하나입니다.")
+        raise SheetError(f"border_style은 {', '.join(_BORDER_STYLES)} 중 하나여야 합니다.")
     color = _color(op.get("border_color") or "#000000", "border_color")
     line = {"style": style, "color": color}
     r1, c1, r2, c2 = box
@@ -453,7 +457,7 @@ def _borders(op: dict[str, Any], box: tuple[int, int, int, int], r: int, c: int)
         "none": {"t": None, "b": None, "l": None, "r": None},
     }
     if mode not in sides:
-        raise SheetError("border는 all, outline, top, bottom, none 중 하나입니다.")
+        raise SheetError("border는 all, outline, top, bottom, none 중 하나여야 합니다.")
     return sides[mode]
 
 
@@ -477,7 +481,7 @@ def _grid(values: Any) -> list[list[Any]]:
     if values and all(not isinstance(v, list) for v in values):
         return [values]
     if not all(isinstance(row, list) for row in values):
-        raise SheetError("values는 행의 목록입니다: [[칸, 칸], [칸, 칸]]")
+        raise SheetError("values는 행의 목록이어야 합니다: [[셀, 셀], [셀, 셀]]")
     return values
 
 
@@ -491,7 +495,7 @@ def apply(data: bytes, ops: list[dict[str, Any]]) -> Result:
     out = data
     for number, op in enumerate(ops, 1):
         if not isinstance(op, dict) or op.get("op") not in OPS:
-            raise SheetError(f"op {number}: op는 {', '.join(OPS)} 중 하나입니다.")
+            raise SheetError(f"op {number}: op는 {', '.join(OPS)} 중 하나여야 합니다.")
         try:
             out = _one(out, op, changes, notes)
         except SheetError as error:
@@ -519,14 +523,15 @@ def _one(data: bytes, op: dict[str, Any], changes: list[str], notes: list[str]) 
     if kind == "rename_sheet":
         name = " ".join(str(op.get("name") or "").split())
         out = _patch(data, [{"op": "renameSheet", "sheet": sheet, "name": name}])
-        changes.append(f"시트 「{sheet}」 이름을 「{name}」으로 바꿈(수식의 참조도 따라감)")
+        changes.append(f"시트 이름 변경: 「{sheet}」 → 「{name}」(수식 참조도 함께 변경)")
         return out
     if kind == "delete_sheet":
         out = _patch(data, [{"op": "deleteSheet", "sheet": sheet}])
         out = sheet_patch.map_formulas(
             out, lambda text, home: _drop_sheet_refs(text, home, sheet))
         changes.append(f"시트 「{sheet}」 삭제")
-        notes.append(f"「{sheet}」를 가리키던 수식은 #REF!가 됩니다: 필요하면 다시 쓰세요.")
+        notes.append(
+            f"「{sheet}」 시트를 참조하던 수식은 #REF! 오류가 됩니다. 필요하면 수정하세요.")
         return out
     if kind == "set_cells":
         r0, c0 = cell_of(op.get("at"))
@@ -535,36 +540,36 @@ def _one(data: bytes, op: dict[str, Any], changes: list[str], notes: list[str]) 
         if size == 0:
             raise SheetError("values가 비어 있습니다.")
         if size > MAX_CELLS:
-            raise SheetError(f"한 번에 {MAX_CELLS}칸까지 쓸 수 있습니다.")
+            raise SheetError(f"한 번에 {MAX_CELLS}셀까지 입력할 수 있습니다.")
         if r0 + len(grid) > MAX_ROWS or c0 + max(len(r) for r in grid) > MAX_COLS:
-            raise SheetError("시트 범위를 넘습니다.")
+            raise SheetError("시트 범위를 벗어납니다.")
         cell_ops = [_cell_ops(sheet, r0 + i, c0 + j, value)
                     for i, row in enumerate(grid) for j, value in enumerate(row)]
         formulas = sum(1 for o in cell_ops if "f" in o)
         out = _patch(data, cell_ops)
         box = (r0, c0, r0 + len(grid) - 1, c0 + max(len(r) for r in grid) - 1)
-        changes.append(f"「{sheet}」 {span(box)}에 {size}칸 씀"
-                       + (f"(수식 {formulas}칸)" if formulas else ""))
+        changes.append(f"「{sheet}」 {span(box)}에 셀 {size}개 입력"
+                       + (f"(수식 {formulas}개)" if formulas else ""))
         return out
     if kind in ("merge", "unmerge", "clear", "format"):
         box = range_of(op.get("range"), rows, cols)
         if kind in ("merge", "unmerge"):
             if _count(box) < 2 and kind == "merge":
-                raise SheetError("병합은 두 칸 이상의 범위입니다.")
+                raise SheetError("병합하려면 셀을 두 개 이상 지정하세요.")
             out = _patch(data, [{"op": kind, "sheet": sheet, "ref": span(box)}])
             changes.append(f"「{sheet}」 {span(box)} {'병합' if kind == 'merge' else '병합 해제'}")
             return out
         if _count(box) > MAX_CELLS:
-            raise SheetError(f"한 번에 {MAX_CELLS}칸까지 다룰 수 있습니다.")
+            raise SheetError(f"한 번에 {MAX_CELLS}셀까지 처리할 수 있습니다.")
         if kind == "clear":
             cell_ops = [{"sheet": sheet, "r": r, "c": c, "v": None}
                         for r in range(box[0], box[2] + 1) for c in range(box[1], box[3] + 1)]
-            changes.append(f"「{sheet}」 {span(box)} 비움")
+            changes.append(f"「{sheet}」 {span(box)} 내용 지움")
             return _patch(data, cell_ops)
         base = _style_of(op)
         if not base and "border" not in op:
             raise SheetError("format에는 numFmt, bold, fill, color, align, border 같은 "
-                             "서식 항목이 하나는 있어야 합니다.")
+                             "서식 항목이 하나 이상 있어야 합니다.")
         cell_ops = []
         for r in range(box[0], box[2] + 1):
             for c in range(box[1], box[3] + 1):
@@ -573,7 +578,7 @@ def _one(data: bytes, op: dict[str, Any], changes: list[str], notes: list[str]) 
                     style["border"] = side
                 if style:
                     cell_ops.append({"sheet": sheet, "r": r, "c": c, "s": style})
-        changes.append(f"「{sheet}」 {span(box)} 서식 바꿈")
+        changes.append(f"「{sheet}」 {span(box)} 서식 변경")
         return _patch(data, cell_ops)
     if kind == "width":
         spec = op.get("cols") or op.get("col")
@@ -584,9 +589,9 @@ def _one(data: bytes, op: dict[str, Any], changes: list[str], notes: list[str]) 
         try:
             px = int(op.get("px"))
         except (TypeError, ValueError):
-            raise SheetError("px는 열 너비(화면 픽셀)입니다.") from None
+            raise SheetError("px는 열 너비(화면 픽셀)를 나타내는 숫자여야 합니다.") from None
         if not 20 <= px <= 800:
-            raise SheetError("px는 20~800 사이로 적으세요.")
+            raise SheetError("px는 20~800 사이로 지정하세요.")
         out = _patch(data, [{"op": "width", "sheet": sheet, "c": c, "px": px}
                             for c in range(min(c1, c2), max(c1, c2) + 1)])
         changes.append(f"「{sheet}」 {get_column_letter(min(c1, c2) + 1)}"
@@ -600,16 +605,16 @@ def _one(data: bytes, op: dict[str, Any], changes: list[str], notes: list[str]) 
     try:
         count = int(op.get("count", 1))
     except (TypeError, ValueError):
-        raise SheetError("count는 개수입니다.") from None
+        raise SheetError("count는 숫자여야 합니다.") from None
     if not 1 <= count <= 1000:
-        raise SheetError("count는 1~1000 사이로 적으세요.")
+        raise SheetError("count는 1~1000 사이로 지정하세요.")
     axis = "row" if rows_axis else "col"
     out = _patch(data, [{"op": _LINES[kind], "sheet": sheet, "at": at, "count": count}])
     out = sheet_patch.map_formulas(
         out, lambda text, home: shift_refs(text, home or sheet, sheet, axis, at, count, delete))
     label = (f"{at + 1}행" if rows_axis else f"{get_column_letter(at + 1)}열")
     changes.append(f"「{sheet}」 {label}부터 {'행' if rows_axis else '열'} {count}개 "
-                   f"{'삭제' if delete else '끼움'}(아래·오른쪽 칸과 수식의 참조가 따라감)")
+                   f"{'삭제' if delete else '삽입'}(이후의 셀과 수식 참조도 함께 이동)")
     return out
 
 

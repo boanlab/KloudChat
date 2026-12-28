@@ -139,7 +139,7 @@ const sharedConversation = {
 test('a shared link the server failed to open says so and opens on 다시 시도', async ({ page }) => {
   await sharedRoutes(page, [{ status: 502, json: { detail: 'Bad Gateway' } }, { status: 200, json: sharedConversation }])
   await page.goto('/share/tok123')
-  await expect(page.getByRole('heading', { name: '지금은 열지 못했습니다' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: '지금은 열 수 없습니다' })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('shared-error')).not.toContainText('철회')
   await page.getByRole('button', { name: '다시 시도' }).click()
   await expect(page.getByText('신청은 3월 2일까지입니다.')).toBeVisible()
@@ -149,6 +149,6 @@ test('a revoked shared link reads as one, with nothing to retry', async ({ page 
   await sharedRoutes(page, [{ status: 404, json: { detail: 'not_found' } }])
   await page.goto('/share/tok123')
   await expect(page.getByRole('heading', { name: '열 수 없는 링크입니다' })).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByTestId('shared-error')).toContainText('링크가 철회되었거나 주소가 올바르지 않습니다.')
+  await expect(page.getByTestId('shared-error')).toContainText('공유가 중지되었거나 주소가 올바르지 않습니다.')
   await expect(page.getByRole('button', { name: '다시 시도' })).toHaveCount(0)
 })

@@ -79,7 +79,7 @@ export interface UserPage {
 
 /* ── models ─────────────────────────────────────────────────────────── */
 
-type Modality = 'chat' | 'image' | 'audio' | 'video'
+type Modality = 'chat' | 'image' | 'audio'
 
 /** Declared run facts of a model (`kchat_*` in model_info); all optional, `quantization: 'unknown'` = not stated. */
 export interface ModelRunInfo {
@@ -95,7 +95,6 @@ export interface ModelRunInfo {
   policy?: string
 }
 
-/** What one answer ran on (`routing.runInfo`): public, shown to whoever can read the answer. */
 /** One stage of a staged report or deck: who ran it and what it spent. */
 export interface RunStage {
   stage: 'plan' | 'hard' | 'repair'
@@ -107,6 +106,7 @@ export interface RunStage {
   fallbacks: number
 }
 
+/** What one answer ran on (`routing.runInfo`): public, shown to whoever can read the answer. */
 export interface AnswerRunInfo extends ModelRunInfo {
   /** A staged document: each stage's model and tokens, what sent work up, the self-hosted share. */
   stages?: RunStage[]
@@ -142,18 +142,19 @@ export interface ModelInfo {
   vendor: string
   /** LiteLLM routing provider (`hosted_vllm`, `openrouter`, …). */
   provider: string
-  /** From proxy metadata only; missing means `unknown`, never inferred from the id. */
+  /** `local/` models run inside: `self_hosted`, or `hybrid` when a saturated turn may go to its
+   * OpenRouter twin (not in a local-only conversation); every other model is `external`. */
   dataBoundary: 'self_hosted' | 'hybrid' | 'external' | 'unknown'
   strictLocal: boolean
   privacyOnly: boolean
+  /** OpenRouter model a saturated `local/` turn may go to; absent when none. */
+  openrouterTwin?: string | null
   modality: Modality
-  /** Video only: credits per second, keyed `<resolution>:<sound|silent>`. */
-  creditPerSecond?: Record<string, number>
   /** Credits per generated picture; zero for non-image models. */
   creditPerImage?: number
   /** Image only: the ratios a picture from it can have. The composer offers no other. */
   aspects?: string[]
-  /** Image only: changes a given picture as told (「이미지 고치기」); generation-only models do not. */
+  /** Image only: changes a given picture as told (「이미지 수정」); generation-only models do not. */
   editsImages?: boolean
   /** Image only: draws a new picture from a prompt; false for an edit-only model, which is on no surface. */
   drawsImages?: boolean
@@ -165,7 +166,7 @@ export interface ModelInfo {
   creditPerCall?: number
   /** Which of the five surfaces may select this model. */
   kinds: SessionKind[]
-  /** Credits per unit — per 1k output tokens for chat, per asset for image/audio/video. */
+  /** Credits per unit — per 1k output tokens for chat, per asset for image/audio. */
   creditCost: number
   /** Credits per 1k input tokens; 0 for non-conversational or self-hosted models. */
   inputCreditCost: number
@@ -179,14 +180,12 @@ export interface ModelInfo {
   /** Whether the composer's 빠르게/깊게 can change this model's reasoning (effort levels, or a
    *  self-hosted thinking switch). */
   reasoningControl?: boolean
-  /** Set when the model is not reachable through LiteLLM and uses an adapter. */
-  adapter?: string
   description: string
 }
 
 /* ── sessions ───────────────────────────────────────────────────────── */
 
-/** `av` covers audio and video: one surface, producing an `audio` or `video` artifact by mode. */
+/** `av` is the audio surface (narration and music). */
 export type SessionKind = 'chat' | 'report' | 'slides' | 'image' | 'av' | 'sheet'
 /** `super` picks model, effort and tools per turn; `super_strict` does so among strict-local models; `auto`/`auto_quality` are not offered. */
 export type RoutingMode = 'manual' | 'auto' | 'auto_quality' | 'super' | 'super_strict'
@@ -247,7 +246,6 @@ export interface PendingQuestion {
   freeText?: boolean
 }
 
-/** A generation waiting on the person who asked for it. */
 /** What a report is written as: the HTML report, or an HWP or Word file. */
 export type ReportOutput = 'web' | 'hwp' | 'docx'
 /** What a deck is made as: the deck screen's own, or a PowerPoint file beside a chat. */
@@ -255,6 +253,7 @@ export type SlidesOutput = 'deck' | 'pptx'
 /** A file sent as a turn's `outputFormat`: a report's, or PowerPoint for a deck (web slides send none). */
 export type TurnOutput = ReportOutput | 'pptx'
 
+/** A generation waiting on the person who asked for it. */
 export interface PendingPlan {
   /** `clarify` holds a question, `outline` the plan, `figures` the offer to draw the planned pictures. */
   stage: 'clarify' | 'outline' | 'figures'
@@ -295,6 +294,8 @@ export interface Session {
   model: string
   /** Under `auto`, `model` is the quality ceiling. */
   routingMode: RoutingMode
+  /** Keeps to self-hosted (`local/`) models, no twin fallback; off only before the first turn. */
+  localOnly?: boolean
   /** The composer's reasoning chip; absent or null is `auto`. */
   reasoningMode?: ReasoningMode | null
   createdAt: string
@@ -335,7 +336,6 @@ export interface Preferences {
   responseStyle?: string
   /** The model picked on each surface, kept with the account across browsers. */
   modelByKind?: Partial<Record<SessionKind, string>>
-  avModelByMode?: Partial<Record<'audio' | 'video', string>>
   /** Picture model when a picture must stay strict-local and none was picked; '' = first listed. */
   strictImageModel?: string
   /** Push notice per event; a missing key is the event's default (`PUSH_DEFAULTS`). */
@@ -784,31 +784,6 @@ export interface Message {
   failure?: 'no_answer' | 'interrupted' | 'stopped'
 }
 
-/* ── jobs ───────────────────────────────────────────────────────────── */
-
-type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
-
-export interface Job {
-  id: string
-  sessionId: string
-  kind: SessionKind
-  status: JobStatus
-  /** 0–100; 0 when the provider reports no percent (the card then shows elapsed time). */
-  progress: number
-  stage: string
-  /** Charged on success only; a failed job never deducted anything. */
-  creditsUsed: number
-  creditsEstimated: number
-  error?: string
-  createdAt: string
-  finishedAt: string | null
-  prompt: string
-  model: string
-  params: Record<string, unknown> | null
-  /** Shown before the server has answered; it has no server row yet, so it cannot be cancelled. */
-  pending?: boolean
-}
-
 /* ── artifacts ──────────────────────────────────────────────────────── */
 
 export type ArtifactKind =
@@ -1251,7 +1226,7 @@ export interface Project {
   formRows?: FileRow[]
   /** 디자인 지침. */
   designBrief?: string
-  /** Web search in this project's strict-local turns; null follows the admin. Absent on older servers. */
+  /** Web search in this project's strict-local turns; null follows the admin. */
   strictLocalWebSearch?: SearchConsentMode | null
   updatedAt: string
 }
@@ -1459,7 +1434,7 @@ export interface Agent {
   guide: string
   /** 담당 부서·연락처: said as written when the material does not answer the question. */
   contact?: string
-  /** The owner's published bot of this agent (공개 챗봇): its dashboard id, address and state. */
+  /** The owner's published bot of this agent (공유 챗봇): its dashboard id, address and state. */
   publication?: AgentPublication | null
   starters: string[]
   /** `sealed`: copies run the author's prompt without being able to read it. */
@@ -1672,7 +1647,7 @@ export interface ToolCatalogEntry {
   name: string
   label: string
   available: boolean
-  /** 「기본 도구」 or the connector's name; older servers send none. */
+  /** 「기본 도구」 or the connector's name. */
   group?: string
   /** Short name a person reads; the raw `name` is technical detail. */
   title?: string

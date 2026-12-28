@@ -105,7 +105,7 @@ def _pixels(data: bytes) -> tuple[int, int]:
         with Image.open(io.BytesIO(data)) as picture:
             return picture.size
     except Exception as exc:  # noqa: BLE001
-        raise _err("그림 파일을 읽지 못했습니다.") from exc
+        raise _err("이미지 파일을 읽지 못했습니다.") from exc
 
 
 def _picture(deck: pe._Deck, entry: pe._Slide, data: bytes, replace: pe._Item | None) -> None:
@@ -123,7 +123,7 @@ def _picture(deck: pe._Deck, entry: pe._Slide, data: bytes, replace: pe._Item | 
 def _replace_picture(item: pe._Item, entry: pe._Slide, data: bytes) -> None:
     blip = item.shape._element.find(".//" + qn("a:blip"))
     if blip is None:
-        raise _err("replace_picture: 그림이 아닙니다.")
+        raise _err("replace_picture: 이미지가 아닙니다.")
     _, rid = entry.slide.part.get_or_add_image_part(io.BytesIO(data))
     blip.set(qn("r:embed"), rid)
     wide, high = _pixels(data)
@@ -176,25 +176,26 @@ def resolve(deck: pe._Deck, op: dict, pictures: dict[str, tuple[str, bytes]]) ->
         item = pe._item(deck, op.get("table"), ("table",))
         tbl = pe._tbl(item.shape)
         if pe._merged(tbl):
-            raise _err(f"{kind}: 병합된 칸이 있는 표의 열은 바꿀 수 없습니다.")
+            raise _err(f"{kind}: 병합된 셀이 있는 표의 열은 변경할 수 없습니다.")
         name = "after" if kind == "insert_table_column" else "col"
         try:
             col = int(op.get(name))  # type: ignore[arg-type]
         except (TypeError, ValueError) as exc:
-            raise _err(f"{kind}: {name}은 0부터 세는 숫자입니다.") from exc
+            raise _err(f"{kind}: {name}은 0부터 시작하는 숫자여야 합니다.") from exc
         cols = pe._shape_of(tbl)[1]
         if not 0 <= col < cols:
             raise _err(f"{kind}: c{col} 열이 없습니다 (0~{cols - 1}).")
         if kind == "delete_table_column" and cols < 2:
             raise _err("delete_table_column: 열이 하나뿐인 표의 열은 삭제할 수 없습니다.")
         if kind == "insert_table_column" and cols >= office_edit.MAX_TABLE_COLS:
-            raise _err(f"insert_table_column: 표는 {office_edit.MAX_TABLE_COLS}칸까지입니다.")
+            raise _err(f"insert_table_column: 표는 {office_edit.MAX_TABLE_COLS}열까지 만들 수 "
+                       "있습니다.")
         return item, col
     if kind in ("insert_picture", "replace_picture"):
         name = str(op.get("file") or "").strip()
         if name not in pictures:
-            raise _err(f"{kind}: 그림 파일 「{name}」을 찾지 못했습니다. 이 대화에 첨부했거나 "
-                       "만든 PNG·JPEG 그림의 이름이나 id를 주세요.")
+            raise _err(f"{kind}: 이미지 파일 「{name}」을 찾지 못했습니다. 이 대화에 첨부했거나 "
+                       "만든 PNG·JPEG 이미지의 이름이나 id를 지정하세요.")
         data = pictures[name][1]
         if kind == "insert_picture":
             entry = deck.slides[pe._slide_ref(deck, op.get("slide"))]
@@ -207,7 +208,7 @@ def resolve(deck: pe._Deck, op: dict, pictures: dict[str, tuple[str, bytes]]) ->
     if kind == "change_layout":
         entry = deck.slides[pe._slide_ref(deck, op.get("slide"))]
         return entry, _layout(deck, str(op.get("layout") or ""))
-    raise _err(f"모르는 op {kind!r}")
+    raise _err(f"지원하지 않는 op {kind!r}")
 
 
 def run(deck: pe._Deck, op: dict, target: Any) -> str:
@@ -216,7 +217,7 @@ def run(deck: pe._Deck, op: dict, target: Any) -> str:
         entry, rows, replace = target
         _table(deck, entry, rows, replace)
         where = f"{op['replace']} 자리에" if replace is not None else f"{op['slide']}에"
-        return f"{where} 표 추가 ({len(rows)}줄 × {len(rows[0])}칸)"
+        return f"{where} 표 추가 ({len(rows)}행 × {len(rows[0])}열)"
     if kind == "insert_table_column":
         item, col = target
         _insert_column(item, col)
@@ -229,13 +230,13 @@ def run(deck: pe._Deck, op: dict, target: Any) -> str:
         entry, data, replace = target
         _picture(deck, entry, data, replace)
         where = f"{op['replace']} 자리에" if replace is not None else f"{op['slide']}에"
-        return f"{where} 그림 「{op['file']}」 넣음"
+        return f"{where} 이미지 「{op['file']}」 추가"
     if kind == "replace_picture":
         item, entry, data = target
         _replace_picture(item, entry, data)
-        return f"{op['id']} 그림을 「{op['file']}」로 바꿈"
+        return f"{op['id']} 이미지를 「{op['file']}」 파일로 변경"
     if kind == "change_layout":
         entry, layout = target
         _change_layout(entry, layout)
         return f"{op['slide']} 레이아웃 → 「{layout.name}」"
-    raise _err(f"모르는 op {kind!r}")
+    raise _err(f"지원하지 않는 op {kind!r}")

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { shellRead } from './shell-mocks'
 
-/** A web report whose response drops mid-write: the screen keeps stop, then opens the finished report. Every call is mocked. */
+/** A report whose response drops mid-write: the screen keeps stop, then shows the finished file. Every call is mocked. */
 
 test.use({ serviceWorkers: 'block' })
 
@@ -42,7 +42,7 @@ test('a report whose stream dropped is followed until the server has written it'
     id: 'm2', role: 'assistant', content: '이렇게 구성하려고 합니다. 확인해 주세요.', createdAt: at,
   }
   const approval = { id: 'm3', role: 'user', content: '이대로 생성해 주세요', createdAt: at }
-  const pending = { stage: 'outline', request, attachments: [], answers: {}, output: 'web',
+  const pending = { stage: 'outline', request, attachments: [], answers: {}, output: 'hwp',
     plan: { title: '보안 점검 결과', sections: headings } }
   const session = {
     id: sessionId, kind: 'report', title: '보안 점검', projectId: null, agentId: null,
@@ -50,12 +50,10 @@ test('a report whose stream dropped is followed until the server has written it'
     renderTemplateId: null, pinned: false, createdAt: at, updatedAt: at, preview: null,
     messageCount: 2, made: null, pending, messages: [question, outline],
   }
-  const sections = headings.map((heading, i) => (
-    { id: `s${i}`, heading, level: 1, status: 'done', content: `완성된 본문 ${i + 1}.` }))
   const artifact = {
-    id: artifactId, title: '보안 점검 결과', kind: 'report', version: 1, partial: false,
+    id: artifactId, title: '보안 점검 결과.hwpx', kind: 'hwp', version: 1, partial: false,
     sessionId, projectId: null, createdAt: at, updatedAt: at,
-    data: { kind: 'report', title: '보안 점검 결과', sources: [], sections },
+    data: { format: 'hwpx', size: 1024, text: headings.join('\n') },
   }
   const written = {
     id: 'm4', role: 'assistant', content: '보고서를 만들었습니다.', createdAt: at,
@@ -131,16 +129,14 @@ test('a report whose stream dropped is followed until the server has written it'
   await page.goto(`/s/${sessionId}`)
   await page.getByRole('button', { name: '이대로 생성' }).click()
 
-  // Still being written, not cut off: the draft stays and the stop button with it.
-  await expect(page.getByText('연결이 끊겼지만 서버에서 계속 쓰고 있습니다')).toBeVisible()
-  await expect(page.getByText('연결이 끊겨 답변이 중간에 멈췄습니다')).toHaveCount(0)
+  // Still being written, not cut off: the stop button stays.
+  await expect(page.getByText('연결이 끊겼지만 작성은 계속되고 있습니다')).toBeVisible()
+  await expect(page.getByText('연결이 끊겨 답변이 중단되었습니다')).toHaveCount(0)
   await expect(page.getByLabel('중지')).toBeVisible()
-  const panel = page.locator('[data-panel="artifact"]')
-  await expect(panel.getByRole('heading', { name: headings[0] })).toBeVisible()
 
-  // The server's report replaces the draft (two 3 s polls, with slack).
-  await expect(panel.getByText('완성된 본문 2.')).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByText('보고서를 만들었습니다.')).toBeVisible()
+  // The server's answer and its file arrive (two 3 s polls, with slack).
+  await expect(page.getByText('보고서를 만들었습니다.')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('보안 점검 결과.hwpx').first()).toBeVisible()
   await expect(page.getByLabel('중지')).toBeHidden()
   expect(unexpected).toEqual([])
 })

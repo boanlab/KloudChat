@@ -1,7 +1,7 @@
 # Two stages: build the bundle, then nginx serves it and proxies /api and /llm.
 #
-# The browser only ever talks to the KloudChat API; neither the LiteLLM URL
-# nor the master key reaches this image.
+# The browser only ever talks to the KloudChat API; neither the KloudLLM address
+# nor any key reaches this image.
 #
 # The bundle is architecture-independent, so the build stage runs on the
 # build host: rolldown hangs at "rendering chunks" under QEMU, and only the
@@ -9,8 +9,8 @@
 FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 
-# Dependency layer separate from source, so a source-only rebuild skips it. `npm ci` applies patches/ (patch-package,
-# the postinstall script: our Korean patch of open-docx-editor) and fails if a patch no longer applies.
+# Dependency layer separate from source, so a source-only rebuild skips it. `npm ci` applies patches/
+# (patch-package postinstall: the Korean patch of open-docx-editor) and fails if a patch does not apply.
 COPY package.json package-lock.json* ./
 COPY patches ./patches
 RUN npm ci --no-audit --no-fund
@@ -35,6 +35,8 @@ COPY rhwp/build-studio.sh ./
 RUN ./build-studio.sh /rhwp/studio
 
 FROM nginx:1.31-alpine
+# Fixes published since the base image was built.
+RUN apk upgrade --no-cache
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY --from=rhwp /rhwp/studio /usr/share/nginx/html/rhwp
 COPY nginx.conf /etc/nginx/templates/default.conf.template

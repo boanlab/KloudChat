@@ -4,5 +4,5 @@ import type { UserStatus } from '@/types'
 export const USER_STATUS_LABEL: Record<UserStatus, string> = {
   active: '활성',
   pending: '승인 대기',
-  suspended: '정지',
+  suspended: '정지됨',
 }

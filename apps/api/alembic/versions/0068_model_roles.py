@@ -1,7 +1,7 @@
 """Model roles decided in the admin screen; the environment only seeds them.
 
 - `system_settings` rows per model role (`models.chat`, `models.report`, `models.slides`,
-  `models.image`, `models.audio`, `models.video`, `models.title`, `models.code`,
+  `models.image`, `models.audio`, `models.title`, `models.code`,
   `models.code_fallback`), the thinking switches (`thinking.self_hosted`, `thinking.external`) and
   `credits.default_monthly`, seeded from the environment (`DEFAULT_CHAT_MODEL`, `TITLE_MODEL`, ...).
   A stored key is left alone.
@@ -34,14 +34,14 @@ depends_on: str | Sequence[str] | None = None
 
 #: Stored key → `Settings` field it is seeded from. Frozen here: the app's own map may move.
 # The helper-work roles (`models.title`, `models.code`, `models.code_fallback`) were seeded here
-# once; they are gone (helper work runs on the Super Agent table), so a fresh install skips them.
+# once; they are gone (helper work runs on the Super Agent table), so a fresh install skips them,
+# as it does `models.video` (no video generation).
 MODEL_KEYS: dict[str, str] = {
     "models.chat": "default_chat_model",
     "models.report": "default_report_model",
     "models.slides": "default_slides_model",
     "models.image": "default_image_model",
     "models.audio": "default_audio_model",
-    "models.video": "default_video_model",
 }
 FLAG_KEYS: dict[str, str] = {
     "thinking.self_hosted": "self_hosted_chat_thinking",

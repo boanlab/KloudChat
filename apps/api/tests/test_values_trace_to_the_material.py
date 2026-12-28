@@ -198,7 +198,7 @@ async def test_a_written_report_is_traced_and_the_step_records_it(monkeypatch):
     assert "11월 초(확인 필요)까지 오지호가" in text and "[시기]" not in text
     assert "2026-10-21(수)" in text
     steps = {e["id"]: e for e in events if e["type"] == "step"}
-    assert "근거 없는 값 → 확인 필요" in steps["format_checks"]["detail"]
+    assert "근거 없는 값(확인 필요로 표시)" in steps["format_checks"]["detail"]
 
 
 _TOOL_NUMBERS = check_skills.options_for(None, {"tool_numbers": True})

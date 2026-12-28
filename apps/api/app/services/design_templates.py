@@ -160,7 +160,7 @@ class DesignTemplate:
     doc_format_def: Any = None
     #: User template form as text for the writer (never an export base).
     form_reference: str = ""
-    #: Shown in pickers; unlisted still usable by id (old sessions, agents).
+    #: Shown in pickers; unlisted still usable by id (existing sessions, agents).
     listed: bool = True
 
     @property

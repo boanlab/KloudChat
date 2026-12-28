@@ -45,7 +45,7 @@ async def _transcript(db) -> tuple[User, ChatSession, list[Message]]:
     rows = [
         Message(id="m1", session_id="s1", role=Role.user, content="써 줘", created_at=_T0),
         Message(id="m2", session_id="s1", role=Role.assistant, created_at=_T0 + dt.timedelta(1),
-                content="시작하기 전에 확인할 것이 있습니다."),
+                content="시작하기 전에 확인할 내용이 있습니다."),
         Message(id="m3", session_id="s1", role=Role.assistant, created_at=_T0 + dt.timedelta(2),
                 content="4개 섹션으로 보고서를 작성했습니다."),
         Message(id="m4", session_id="s1", role=Role.assistant, created_at=_T0 + dt.timedelta(3),

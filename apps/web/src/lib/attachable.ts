@@ -1,4 +1,4 @@
-/** Composer picker filter and pre-upload refusals; the server reads most types, so only binaries, archives, empty files and files over the upload limit are refused. */
+/** Composer picker filter and pre-upload refusals: binaries, archives, empty files and files over the upload limit. */
 
 import { overLimit } from './uploadLimit'
 
@@ -18,7 +18,7 @@ const BINARY = new Set([
   '.so', '.dylib', '.class', '.o', '.obj',
 ])
 
-const SUPPORTED_FORMATS = 'PDF·한글(HWP·HWPX)·워드·엑셀·파워포인트·텍스트·CSV·그림·녹음'
+const SUPPORTED_FORMATS = 'PDF·한글(HWP·HWPX)·Word·Excel·PowerPoint·텍스트·CSV·이미지·녹음'
 
 /** Why `file` is not uploaded, or null when it may be. */
 export function attachRefusal(file: File, t: (key: string) => string): string | null {
@@ -28,7 +28,7 @@ export function attachRefusal(file: File, t: (key: string) => string): string | 
   const dot = file.name.lastIndexOf('.')
   const suffix = dot >= 0 ? file.name.slice(dot).toLowerCase() : ''
   if (BINARY.has(suffix)) {
-    return t('읽을 수 없는 형식입니다. {formats} 파일을 올려 주세요.').replace('{formats}', t(SUPPORTED_FORMATS))
+    return t('지원하지 않는 형식입니다. {formats} 파일을 올리세요.').replace('{formats}', t(SUPPORTED_FORMATS))
   }
   return null
 }

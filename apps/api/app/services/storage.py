@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +21,10 @@ log = logging.getLogger(__name__)
 
 #: boot loop interval
 _INTERVAL = 30 * 60
+
+
+#: an account's directory is its id (`models.user._uuid`)
+_ACCOUNT = re.compile(r"[0-9a-f]{32}")
 
 
 @dataclass(slots=True)
@@ -45,7 +50,8 @@ async def orphan_directories(db: AsyncSession, root: Path) -> list[Path]:
     """Per-account directories whose account is gone."""
     if not root.exists():
         return []
-    directories = [d for d in root.iterdir() if d.is_dir()]
+    # account ids only: `branding/` and the like are the service's own
+    directories = [d for d in root.iterdir() if d.is_dir() and _ACCOUNT.fullmatch(d.name)]
     if not directories:
         return []
     living = set(

@@ -131,8 +131,8 @@ const groups: Record<string, Group> = {
   },
   // skills chosen for a turn: the limit, the timeline, refusals that hand the draft back
   'skill-runtime': { files: ['skill-runtime.spec.ts'], projects: { desktop } },
-  // the video options a model can make; cancelling a clip job
-  'media-jobs': { files: ['av-options.spec.ts', 'job-cancel.spec.ts'], projects: { desktop } },
+  // the audio surface's options
+  audio: { files: ['av-options.spec.ts'], projects: { desktop } },
   'phone-dictation': { files: ['phone-hold-to-talk.spec.ts'], projects: { phone: touchPhone } },
   // 이미지 고치기: the action, its off state and reason, 전후 비교 and versions; desktop and phone
   'image-edit': { files: ['image-edit.spec.ts'], projects: { desktop, phone: touchPhone } },
@@ -184,8 +184,8 @@ const groups: Record<string, Group> = {
     projects: { desktop },
   },
   'failed-saves': { files: ['saves-that-fail.spec.ts'], projects: { desktop } },
-  // screens a product walk-through found broken: project rows and boxes, the template picker
-  // and a failed answer at phone widths (390 and 360), 접근 제한, an empty history, a mind map
+  // project rows and boxes, the template picker and a failed answer at phone widths (390, 360),
+  // 접근 제한, an empty history, a mind map
   'screen-states': { files: ['screen-states.spec.ts'], projects: { desktop, phone: touchPhone } },
   // 지식 서가: sources panel, source viewer, studio, quiz player, notes
   'knowledge-shelf': { files: ['knowledge-shelf.spec.ts'], projects: { desktop, phone: touchPhone } },

@@ -35,7 +35,7 @@ async def test_calculation_requirement_precedes_tool_free_routing_and_key_issue(
         "contextWindow": 64_000,
     }
     classifier = {
-        **_external_model("strict-local/classifier"),
+        **_external_model("local/classifier"),
         "dataBoundary": "self_hosted",
         "strictLocal": True,
         "privacyOnly": True,

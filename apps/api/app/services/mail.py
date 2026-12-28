@@ -31,7 +31,7 @@ def _describe(exc: Exception) -> str:
     if isinstance(exc, smtplib.SMTPRecipientsRefused):
         return "받는 주소가 거부되었습니다."
     if isinstance(exc, smtplib.SMTPSenderRefused):
-        return "보내는 주소가 거부되었습니다. 릴레이가 소유한 주소인지 확인하세요."
+        return "보내는 주소가 거부되었습니다. 메일 서버에서 허용하는 주소인지 확인하세요."
     if isinstance(exc, ssl.SSLError):
         return "TLS 협상에 실패했습니다. 보안 방식(STARTTLS/SSL)과 포트를 확인하세요."
     if isinstance(exc, TimeoutError | OSError):
@@ -91,10 +91,10 @@ def reset_message(*, name: str, link: str, minutes: int) -> tuple[str, str]:
     subject = "KloudChat 비밀번호 재설정"
     body = (
         f"{name}님,\n\n"
-        "KloudChat 비밀번호 재설정이 요청되었습니다. 아래 주소에서 새 비밀번호를 정하세요.\n\n"
+        "KloudChat 비밀번호 재설정 요청을 받았습니다. 아래 링크에서 새 비밀번호를 설정하세요.\n\n"
         f"{link}\n\n"
-        f"이 링크는 {minutes}분 뒤에 만료되고, 한 번만 쓸 수 있습니다.\n"
-        "직접 요청하지 않았다면 이 메일은 무시해도 됩니다. 비밀번호는 그대로입니다.\n"
+        f"이 링크는 {minutes}분 뒤에 만료되며, 한 번만 사용할 수 있습니다.\n"
+        "직접 요청하지 않았다면 이 메일을 무시하세요. 비밀번호는 변경되지 않습니다.\n"
     )
     return subject, body
 
@@ -104,11 +104,11 @@ def verification_message(*, name: str, link: str, minutes: int) -> tuple[str, st
     subject = "KloudChat 가입 확인"
     body = (
         f"{name}님,\n\n"
-        "KloudChat 에 이 주소로 가입 요청이 들어왔습니다. 본인이 맞다면 아래 주소를 눌러 "
-        "확인해 주세요.\n\n"
+        "이 주소로 KloudChat 가입 요청을 받았습니다. 직접 요청했다면 아래 링크를 열어 "
+        "가입을 확인하세요.\n\n"
         f"{link}\n\n"
-        f"이 링크는 {minutes}분 뒤에 만료되고, 한 번만 쓸 수 있습니다.\n"
-        "가입한 적이 없다면 이 메일은 무시해도 됩니다. 확인하지 않은 요청은 그대로 지나갑니다.\n"
+        f"이 링크는 {minutes}분 뒤에 만료되며, 한 번만 사용할 수 있습니다.\n"
+        "가입을 요청하지 않았다면 이 메일을 무시하세요. 확인하지 않으면 가입되지 않습니다.\n"
     )
     return subject, body
 

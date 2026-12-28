@@ -19,7 +19,7 @@ async function submitAuthForm(page: Page, mode: 'login' | 'signup') {
     .click()
   if (mode === 'signup') await page.getByLabel('이름').fill(E2E_ADMIN.name)
   await page.getByLabel('이메일').fill(E2E_ADMIN.email)
-  await page.getByLabel('비밀번호').fill(E2E_ADMIN.password)
+  await page.getByRole('textbox', { name: /^비밀번호/ }).fill(E2E_ADMIN.password)
   // Wait for the response, not the click: navigating mid-POST drops the session cookie.
   await Promise.all([
     page.waitForResponse(
@@ -32,7 +32,7 @@ async function submitAuthForm(page: Page, mode: 'login' | 'signup') {
 /** Signs in as the shared admin, creating it on first run; retries login after a signup race. */
 export async function signIn(page: Page) {
   await page.goto('/')
-  const shell = page.getByRole('button', { name: '사이드바 토글' })
+  const shell = page.getByRole('button', { name: '사이드바 열기·닫기' })
   if (await shell.isVisible().catch(() => false)) return
 
   await submitAuthForm(page, 'login')
@@ -52,7 +52,7 @@ export async function signIn(page: Page) {
   await submitAuthForm(page, 'login')
 
   // On an instance that already has an admin a fresh signup lands in `pending`; say so.
-  const pending = page.getByRole('heading', { name: '승인을 기다리는 중입니다' })
+  const pending = page.getByRole('heading', { name: '승인 대기 중입니다' })
   if (await pending.isVisible({ timeout: 3_000 }).catch(() => false)) {
     throw new Error(
       `${E2E_ADMIN.email} 계정이 승인 대기 상태입니다. ` +
@@ -68,14 +68,14 @@ export async function signInAs(page: Page, email: string, password: string) {
   await page.goto('/')
   await page.getByRole('button', { name: '로그인', exact: true }).first().click()
   await page.getByLabel('이메일').fill(email)
-  await page.getByLabel('비밀번호').fill(password)
+  await page.getByRole('textbox', { name: /^비밀번호/ }).fill(password)
   await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/api/auth/login') && r.request().method() === 'POST',
     ),
     page.locator('form').getByRole('button', { name: '로그인', exact: true }).click(),
   ])
-  await expect(page.getByRole('button', { name: '사이드바 토글' })).toBeVisible({
+  await expect(page.getByRole('button', { name: '사이드바 열기·닫기' })).toBeVisible({
     timeout: 15_000,
   })
 }
@@ -97,7 +97,7 @@ export async function seedPendingUser(
 /** Opens the sidebar on viewports where it starts collapsed.
  *  Waits for the shell first, so the visibility question is asked of a rendered page. */
 export async function openSidebar(page: Page) {
-  const toggle = page.getByRole('button', { name: '사이드바 토글' })
+  const toggle = page.getByRole('button', { name: '사이드바 열기·닫기' })
   await expect(toggle).toBeVisible({ timeout: 20_000 })
   // The toggle cycles full → rail → hidden; 대화 빠른 검색 exists only in the full panel.
   const probe = page.getByLabel('대화 빠른 검색')
@@ -127,11 +127,11 @@ export async function gotoWorkspace(page: Page, name: string) {
 export async function approveOnce(page: Page, timeout = 480_000): Promise<boolean> {
   const stop = page.getByLabel('중지')
   // The card renames its button once the outline has been edited.
-  const approve = page.getByRole('button', { name: /이대로 생성|고친 대로 생성/ })
+  const approve = page.getByRole('button', { name: /이대로 생성|수정한 대로 생성/ })
   // Unconditional; 이대로 계속 needs every question answered first.
   const carryOn = page.getByRole('button', { name: '있는 자료로 진행' })
   // Figures offer, declined: each figure costs a model call and differs every run.
-  const noFigures = page.getByRole('button', { name: '그림 없이 생성' })
+  const noFigures = page.getByRole('button', { name: '이미지 없이 생성' })
   const card = approve.or(carryOn).or(noFigures).first()
 
   // Both conditions together: "not streaming" also holds before a turn starts, and a
@@ -178,9 +178,9 @@ export async function approveOnce(page: Page, timeout = 480_000): Promise<boolea
 export async function approvePlan(page: Page, timeout = 480_000) {
   // clarify can precede outline; bounded, since a card that never clears is a failure.
   const card = page
-    .getByRole('button', { name: /이대로 생성|고친 대로 생성/ })
+    .getByRole('button', { name: /이대로 생성|수정한 대로 생성/ })
     .or(page.getByRole('button', { name: '있는 자료로 진행' }))
-    .or(page.getByRole('button', { name: '그림 없이 생성' }))
+    .or(page.getByRole('button', { name: '이미지 없이 생성' }))
     .first()
   // Up to four presses: clarify, outline, figures, one spare.
   for (let round = 0; round < 4; round++) {
@@ -377,7 +377,7 @@ export async function editMode(page: Page, on = true) {
   if (((await toggle.getAttribute('aria-pressed')) === 'true') !== on) await toggle.click()
 }
 
-/** Picks an item of the header's ⋯ menu: 목차, 원문 편집, 버전 기록, 이걸로 새로 시작 … */
+/** Picks an item of the header's ⋯ menu: 목차, 원문 편집, 버전 기록, 이 내용으로 새로 시작 … */
 export async function moreMenu(page: Page, item: string | RegExp) {
   await panelHeader(page).getByRole('button', { name: '더보기' }).click()
   await page.locator('[role="menu"]:visible').getByRole('menuitem', { name: item }).first().click()

@@ -4,31 +4,35 @@ title: Glossary
 
 # Glossary
 
-| Term | Meaning |
+| Term | Description |
 |---|---|
-| Screen (Chat · Report · Slides · Image · Audio/Video · Sheet) | The screen you choose on the home page. Administrators turn each one on and off |
-| Conversation (대화) | The record of one piece of work. One row in the sidebar |
-| Artifact (아티팩트) | A document, deck, chart or other file produced in a conversation. The right-hand panel and the gallery |
-| Form · form file (양식 · 양식 파일) | A PowerPoint (.pptx · .potx) or Word (.docx · .dotx) file that reports and slides are written on. Attached in the conversation or kept as a project's or agent's Default form files. Its own text is not read as material |
-| Design brief (디자인 지침) | A document look written in words on a project or agent (colors, fonts, how tables are drawn, density). What is read from it shows as Read as chips |
-| Look (모양) | The style, accent color and typeface of one document. Changed under Look in the report or slides panel |
-| Project (프로젝트) | A workspace that groups material, instructions, and conversations |
-| Agent (에이전트) | A helper with set instructions, process, tools, and material. Start one from **+** → **Agents** in the composer |
-| How it works (진행 과정) | The order an agent works in: Answer directly · Start from a base process · Set it up yourself (advanced) |
-| Base process (기본 과정) | The working order of a built-in agent (Bullet-style briefing, Minutes, …). Used only by agents that already started from it |
-| Bundle (묶음) | A group of things an agent does before and after writing. Ticked under Extra work in the agent settings |
-| Skill (스킬) | A way of working you keep on in a conversation. Up to 3 in the composer, up to 6 set to Always on an agent; skills not picked are pulled in by the model when needed. Brings its document format, checks and missing-information questions |
-| Official skill (공식 스킬) | A skill the administrator shares with everyone, for jobs such as minutes or a bullet-style briefing. Picking it in the composer adds it to your skills |
-| Hidden (숨김) | A built-in skill or MCP server kept but not shown in the lists, the store or the pickers. It still works in bundles and earlier conversations; administrators see it with Show hidden |
-| MCP | An external tool (an MCP server) the model uses. Turned on and off for the whole account |
-| Memory (메모리) | A fact remembered beyond one conversation. Settings › Memory |
-| strict-local | A mark on a model confirmed not to send anything outside |
-| Super Agent | A conversation mode that picks the model and reasoning effort for each request by its task type (with a strict-local-only entry) |
-| Credit (크레딧) | The unit of usage. Free models do not use it |
-| Processing steps (작업 단계) | The "Done · N steps" line above an answer. It shows the items used |
-| Turn (턴) | One question and its answer. Shown on the screen in forms such as "Attachment from an earlier turn" |
-| Image · picture · diagram | An image file you attach or generate · a picture you place in a document (UI label) · a flow chart or structure chart a text model draws |
-| Outline card (개요 카드) | The card that confirms the structure before a report or slide deck is written |
+| Screen (Chat · Report · Slides · Image · Audio · Sheet) | The screen you choose on the home screen. Administrators can turn each one on or off |
+| Conversation (대화) | The record of one piece of work. One item in the sidebar |
+| Artifact (아티팩트) | A document, slides, a chart or another item created in a conversation. Shown in the right panel and on the Artifacts screen |
+| Form · form file (양식 · 양식 파일) | A PowerPoint (.pptx · .potx) or Word (.docx · .dotx) file that reports and slides are based on. Attach it to the conversation or add it to the Default form files of a project or agent. Text in the form isn't used as source material |
+| Design brief (디자인 지침) | A description of a document's design in your own words, set on a project or agent (colors, fonts, table style, density). What's recognized is shown as Detected settings chips |
+| Appearance (모양) | The style, accent color and font of one document. Changed under Appearance in the report or slides panel |
+| Project (프로젝트) | A workspace that groups files, instructions and conversations |
+| Agent (에이전트) | An assistant with set instructions, process, tools and sources. Start one from **+** → **Agents** in the composer |
+| How it works (진행 과정) | The steps an agent follows: Answer directly · Start from a base process · Custom (advanced) |
+| Base process (기본 과정) | The steps of a built-in process (Bullet-style briefing, Minutes and others). Used only by agents that already started from it |
+| Bundle (묶음) | A group of tasks an agent does before and after writing. Selected under Extra work in the agent settings |
+| Skill (스킬) | A way of working you apply to a conversation. Select up to 3 in the composer, or set up to 6 to Always on an agent. The model uses other skills when needed. Includes a document format, checks and missing-information questions |
+| Official skill (공식 스킬) | A skill the administrator has shared with everyone, for work such as minutes or a bullet-style briefing. Selecting it in the composer adds it to your skills |
+| Hidden (숨김) | A built-in skill or MCP server that isn't shown in the lists, the store or the picker but hasn't been deleted. It still works in bundles and in conversations that already used it. Administrators can see it with Show hidden |
+| MCP server (MCP 서버) | An external tool (MCP) the model uses. The on or off setting applies to the whole account |
+| Memory (메모리) | A fact remembered across conversations. Settings › Memory |
+| Internal model (내부 모델) | A model that runs on your organization's own servers. Its name starts with `local/` |
+| External model (외부 모델) | A model provided by an external service. Questions and files are sent outside your organization |
+| May switch to external (외부 전환 가능) | A label for an internal model that may switch to the same model on an external service (OpenRouter) during busy times |
+| Internal only (내부 전용) | A label for an internal model that never switches to an external one. Turn on **Internal-only conversation** in the model picker to apply this to a whole conversation |
+| strict-local | The name for "Internal only" in the API, as in `kloudchat/super-agent-strict-local` |
+| Super Agent | A conversation mode that selects the model and reasoning effort for each request by its task type. Super Agent (internal only) uses internal models only |
+| Credit (크레딧) | The unit of usage. Free models don't use credits |
+| Processing steps (작업 단계) | The "Answered · Web search · …" line above an answer. It shows the items used |
+| Earlier attachments (이전 메시지 첨부) | Shows that files attached to earlier messages were also used for this answer |
+| Image · diagram | An image file you attach, generate or place in a document · a flowchart or structure diagram drawn by a text model |
+| Outline card (개요 카드) | The card where you confirm the structure before a report or slides are written |
 | Masking (마스킹) | Replacing personal data with a placeholder before sending |
-| Chatbot (챗봇) | An agent shared so others can ask it. Scopes: your organization, anyone with the link, anyone |
+| Chatbot (챗봇) | An agent shared so other people can ask it questions. Scopes: your organization, anyone with the link, anyone |
 | Feedback & issues (문의·신고) | Bug reports, feature requests and questions sent to the administrators |

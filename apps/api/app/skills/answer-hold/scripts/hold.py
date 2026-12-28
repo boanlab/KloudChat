@@ -91,9 +91,9 @@ def check(text: str, material: str = "", computed=None, options=None) -> list[di
         grams = _pairs(found)
         if any(len(g := _pairs(s)) and len(g & grams) >= _SUPPORT * len(g) for s in said):
             return []
-        why = "찾은 자료와 맞는 문장이 없음"
+        why = "찾은 내용과 맞는 문장이 없음"
     else:
-        why = "자료에서 찾은 대목이 없음"
+        why = "자료에서 관련 내용을 찾지 못함"
     return [{"kind": "unsupported_answer", "text": (text or "").strip()[:80], "line": 0,
              "start": 0, "end": 0, "why": why,
              "placeholder": message(str(opts.get("contact") or ""))}]
@@ -106,7 +106,7 @@ def fix(text: str, findings: list[dict]) -> str:
 def summary(findings: list[dict]) -> str:
     if not findings:
         return ""
-    return f"근거 없는 답 보류: {findings[0].get('why') or ''} → 담당 부서 안내"
+    return f"근거 없는 답변 보류: {findings[0].get('why') or ''} → 담당 부서 안내"
 
 
 def run(options: dict) -> dict:
@@ -121,7 +121,7 @@ def main(argv: list[str]) -> int:
         options = json.loads(argv[1]) if len(argv) > 1 else json.load(sys.stdin)
         result = run(options if isinstance(options, dict) else {})
     except json.JSONDecodeError as exc:
-        print(json.dumps({"ok": False, "error": f"인자 JSON 오류: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     if result.get("summary"):
         print(result["summary"])

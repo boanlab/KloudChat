@@ -12,7 +12,7 @@ from app.services import design_extract, design_templates, report_checks
 
 def test_stage_labels_say_template() -> None:
     assert labels.label("format-find") == "템플릿 검사"
-    assert labels.label("format-amend") == "템플릿대로 고치기"
+    assert labels.label("format-amend") == "템플릿에 맞게 수정"
     assert labels.label("format-step") == "템플릿 점검 결과"
     old_words = ("서식", "양식", "디자인")
     assert not any(word in text for text in labels.LABELS.values() for word in old_words)
@@ -38,4 +38,4 @@ def test_an_unreadable_document_names_a_theme(monkeypatch: pytest.MonkeyPatch, r
     monkeypatch.setattr(design_extract, "_complete", fake_complete)
     with pytest.raises(design_extract.ExtractError) as caught:
         asyncio.run(design_extract.extract(source="공문 " * 40, model="m", api_key="k"))
-    assert str(caught.value) == "문서에서 테마를 읽어내지 못했습니다. 잠시 뒤 다시 시도하세요."
+    assert str(caught.value) == "문서에서 테마를 가져오지 못했습니다. 잠시 뒤 다시 시도하세요."

@@ -21,7 +21,7 @@ function priceLabel(m: ModelInfo, t: (s: string) => string): string {
 export function ApiSetupPage() {
   const t = useT()
   const { models } = useStore()
-  const avModelByMode = useStore((s) => s.avModelByMode)
+  const defaultAudio = useStore((s) => s.modelByKind.av)
   const dictationEnabled = useStore((s) => s.dictationEnabled)
   const base = `${window.location.origin}/llm`
 
@@ -48,11 +48,11 @@ export function ApiSetupPage() {
   ].join('\n')
 
   // Speech stays inside: the internal Whisper and a strict-local speech model, never an outside one.
-  const speech = pickSpeechModel(models, avModelByMode.audio)
+  const speech = pickSpeechModel(models, defaultAudio)
   const speechSnippet = [
     ...(dictationEnabled
       ? [
-          `# ${t('받아쓰기 — 내부 Whisper')}`,
+          `# ${t('전사: 내부 Whisper 모델')}`,
           'with open("question.wav", "rb") as f:',
           '    heard = client.audio.transcriptions.create(model="whisper-1", file=f, language="ko")',
           'print(heard.text)',
@@ -61,7 +61,7 @@ export function ApiSetupPage() {
     ...(dictationEnabled && speech ? [''] : []),
     ...(speech
       ? [
-          `# ${t('읽어 주기 — strict-local 음성 모델, WAV')}`,
+          `# ${t('읽어 주기: 내부 음성 모델, WAV 형식')}`,
           'spoken = client.audio.speech.create(',
           `    model="${speech.id}",`,
           `    voice="${speech.voices?.[0] ?? 'sohee'}",`,
@@ -89,7 +89,7 @@ export function ApiSetupPage() {
     'from litellm import completion',
     '',
     'reply = completion(',
-    `    model="openai/${modelId}",  # openai/ ${t('접두사가 프로토콜을 고른다')}`,
+    `    model="openai/${modelId}",  # openai/ ${t('접두사로 프로토콜을 지정')}`,
     `    api_base="${base}/v1",`,
     `    api_key="<${t('발급받은 키')}>",`,
     '    messages=[{"role": "user", "content": "안녕하세요"}],',
@@ -118,7 +118,7 @@ export function ApiSetupPage() {
       <PageBody>
         <h1 className="text-2xl font-semibold tracking-tight">{t('API 연동')}</h1>
         <p className="mt-1 text-base text-muted">
-          {t('이 인스턴스의 모델을 OpenAI·LiteLLM SDK로 코드에서 부릅니다.')}
+          {t('OpenAI·LiteLLM SDK를 사용해 이 서비스의 모델을 코드에서 호출합니다.')}
         </p>
 
         <Card className="mt-6 flex flex-wrap items-center gap-3 p-4">
@@ -127,7 +127,7 @@ export function ApiSetupPage() {
           <div className="min-w-0 flex-1 basis-56">
             <p className="text-base font-medium">{t('먼저 키를 발급하세요')}</p>
             <p className="text-base text-muted">
-              {t('발급 직후 한 번만 보이고 다시 확인할 수 없습니다.')}
+              {t('키는 발급 직후 한 번만 표시되며 다시 확인할 수 없습니다.')}
             </p>
           </div>
           <Link to="/settings/keys">
@@ -140,7 +140,7 @@ export function ApiSetupPage() {
         <section className="mt-6">
           <h2 className="text-base font-medium">{t('모델 선택')}</h2>
           <p className="mt-1 mb-2 text-base text-muted">
-            {t('고른 모델의 이름이 아래 예제에 그대로 들어갑니다.')}
+            {t('선택한 모델 이름이 아래 예제에 자동으로 입력됩니다.')}
           </p>
           <Dropdown
             className="min-w-[360px]"
@@ -169,7 +169,7 @@ export function ApiSetupPage() {
         <section className="mt-6">
           <h2 className="text-base font-medium">Python · OpenAI SDK</h2>
           <p className="mt-1 mb-2 text-base text-muted">
-            {t('base_url만 이 인스턴스로 바꾸면 됩니다.')}
+            {t('base_url만 이 서비스 주소로 변경하면 됩니다.')}
           </p>
           <Snippet text={openaiSnippet} />
         </section>
@@ -177,7 +177,7 @@ export function ApiSetupPage() {
         <section className="mt-5">
           <h2 className="text-base font-medium">{t('스트리밍')}</h2>
           <p className="mt-1 mb-2 text-base text-muted">
-            {t('긴 답은 흘려 받습니다. 위에서 만든 client를 그대로 씁니다.')}
+            {t('긴 답변을 생성되는 대로 받습니다. 위에서 만든 client를 그대로 사용합니다.')}
           </p>
           <Snippet text={streamSnippet} />
         </section>
@@ -186,7 +186,7 @@ export function ApiSetupPage() {
           <section className="mt-5">
             <h2 className="text-base font-medium">{t('음성')}</h2>
             <p className="mt-1 mb-2 text-base text-muted">
-              {t('녹음과 글은 이 인스턴스 밖으로 나가지 않습니다. 내부 모델만 씁니다.')}
+              {t('녹음과 텍스트는 내부 모델에서만 처리되며 외부로 전송되지 않습니다.')}
             </p>
             <Snippet text={speechSnippet} />
           </section>
@@ -195,7 +195,7 @@ export function ApiSetupPage() {
         <section className="mt-5">
           <h2 className="text-base font-medium">Python · LiteLLM SDK</h2>
           <p className="mt-1 mb-2 text-base text-muted">
-            {t('LiteLLM을 이미 쓰는 코드에 맞습니다.')}
+            {t('이미 LiteLLM을 사용하는 코드에 적합합니다.')}
           </p>
           <Snippet text={litellmSnippet} />
         </section>
@@ -203,30 +203,30 @@ export function ApiSetupPage() {
         <section className="mt-5">
           <h2 className="text-base font-medium">{t('바로 확인')}</h2>
           <p className="mt-1 mb-2 text-base text-muted">
-            {t('키와 주소가 맞는지 코드를 쓰기 전에 한 줄로 확인합니다.')}
+            {t('코드를 작성하기 전에 명령 한 줄로 키와 주소를 확인합니다.')}
           </p>
           <ShellSnippet
             commands={{ linux: curlSnippet, mac: curlSnippet, windows: curlPowershell }}
-            note={{ windows: t('PowerShell에서는 curl이 Invoke-WebRequest의 별칭이라 curl.exe로 부릅니다.') }}
+            note={{ windows: t('PowerShell에서 curl은 Invoke-WebRequest의 별칭이므로 curl.exe를 사용하세요.') }}
           />
         </section>
 
         <section className="mt-6">
-          <h2 className="text-base font-medium">{t('알아 둘 것')}</h2>
+          <h2 className="text-base font-medium">{t('알아 두기')}</h2>
           <ul className="mt-2 space-y-1.5 text-base text-muted">
             <li>
-              {t('이 키로 쓴 양은 사용량 화면의 API 키 항목에 따로 집계됩니다.')}{' '}
+              {t('이 키의 사용량은 사용량 화면의 API 키 항목에 따로 집계됩니다.')}{' '}
               <Link to="/usage" className="underline">
                 {t('사용량')}
               </Link>
             </li>
             <li>
-              {t('월 한도는 계정에 걸려 있어 키를 늘려도 늘지 않습니다.')}
+              {t('월 한도는 계정 단위로 적용됩니다. 키를 추가해도 한도는 늘어나지 않습니다.')}
             </li>
             <li>
-              {t('임베딩도 같은 주소로 받습니다 — client.embeddings.create(model="local/bge-m3", input=[...]).')}
+              {t('임베딩도 같은 주소를 사용합니다: client.embeddings.create(model="local/bge-m3", input=[...])')}
             </li>
-            <li>{t('키를 폐기하면 즉시 막힙니다. 코드 쪽 설정도 함께 제거하세요.')}</li>
+            <li>{t('폐기한 키는 즉시 사용할 수 없습니다. 코드에서도 키를 제거하세요.')}</li>
           </ul>
         </section>
       </PageBody>

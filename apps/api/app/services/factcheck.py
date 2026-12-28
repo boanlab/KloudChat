@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
-from app.services import settings_store, tools_gateway, usage_fields
+from app.services import saturation, settings_store, tools_gateway, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ async def _complete(
     model: str, prompt: str, api_key: str, max_tokens: int
 ) -> tuple[str, dict[str, int]]:
     base, _ = await settings_store.litellm_config()
-    async with httpx.AsyncClient(
+    async with saturation.client(
         base_url=base.rstrip("/"),
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -220,14 +220,14 @@ async def _judge(claim: str, model: str, api_key: str) -> tuple[dict, dict[str, 
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
         log.info("factcheck judge failed: %s", exc)
         return (
-            {"verdict": "uncertain", "note": "판정하지 못했습니다.", "sourceUrl": ""},
+            {"verdict": "uncertain", "note": "확인 결과를 받지 못했습니다.", "sourceUrl": ""},
             _spend(),
         )
 
     data = _json_block(raw, "{", "}")
     if not isinstance(data, dict):
         return (
-            {"verdict": "uncertain", "note": "판정을 읽지 못했습니다.", "sourceUrl": ""},
+            {"verdict": "uncertain", "note": "확인 결과를 읽지 못했습니다.", "sourceUrl": ""},
             spent,
         )
 
@@ -243,7 +243,7 @@ async def _judge(claim: str, model: str, api_key: str) -> tuple[dict, dict[str, 
     # confident verdict without citable source → uncertain
     if verdict in ("supported", "unsupported") and not url:
         verdict = "uncertain"
-        note_suffix = " (근거로 지목된 자료가 없어 판정을 보류합니다)"
+        note_suffix = " (근거 자료가 없어 판정을 보류했습니다)"
     else:
         note_suffix = ""
 

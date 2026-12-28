@@ -140,7 +140,7 @@ async def test_an_answer_becomes_the_meeting_day(monkeypatch):
 
 async def test_the_card_is_not_put_up_twice_in_a_row(monkeypatch):
     asked = Message(session_id="s", role=Role.assistant,
-                    content="시작하기 전에 확인할 것이 있습니다.",
+                    content="시작하기 전에 확인할 내용이 있습니다.",
                     routing={"askedCard": {"ids": ["gap:meeting_date"], "attachments": []}})
     response, seen, _session, _db = await _send(monkeypatch, content=_MINUTES, history=[asked])
 

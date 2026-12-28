@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { useT } from '@/lib/useT'
 import { useStore } from '@/store/useStore'
 
-/** 「이미지 고치기」: puts the picture in the composer of `sessionId`; disabled with a reason when no model can edit it. */
+/** 「이미지 수정」: puts the picture in the composer of `sessionId`; disabled with a reason when no model can edit it. */
 export function ImageEditAction({
   sessionId,
   source,
@@ -44,7 +44,7 @@ export function ImageEditAction({
     t,
   })
   const tipId = useId()
-  const label = t('이미지 고치기')
+  const label = t('이미지 수정')
   const switchTo = block?.switchTo
   const switchModel = () => {
     if (!switchTo) return
@@ -59,7 +59,7 @@ export function ImageEditAction({
     if (block) {
       setToast({
         text: block.reason,
-        ...(switchTo ? { action: { label: t('모델 바꾸기'), run: switchModel } } : {}),
+        ...(switchTo ? { action: { label: t('모델 변경'), run: switchModel } } : {}),
       })
       return
     }
@@ -74,8 +74,8 @@ export function ImageEditAction({
       data-testid="image-edit"
       aria-disabled={block ? 'true' : undefined}
       aria-describedby={block ? tipId : undefined}
-      aria-label={iconOnly ? t('{name} 고치기').replace('{name}', source.name) : undefined}
-      title={block ? undefined : t('고칠 내용을 입력창에 적습니다')}
+      aria-label={iconOnly ? t('{name} 수정').replace('{name}', source.name) : undefined}
+      title={block ? undefined : t('입력창에서 수정할 내용을 작성합니다.')}
       className={cn(block && 'cursor-not-allowed text-muted opacity-70', className)}
       onClick={start}
     >
@@ -106,7 +106,7 @@ export function ImageEditAction({
           setSaid(false)
           switchModel()
         }}>
-          {t('고칠 수 있는 모델로 바꾸기')}
+          {t('이미지 수정이 가능한 모델로 변경')}
         </Button>
       )}
       {block && said && (

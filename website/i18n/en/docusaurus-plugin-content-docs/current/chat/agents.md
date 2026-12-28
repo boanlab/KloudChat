@@ -4,182 +4,188 @@ title: Agents and skills
 
 # Agents and skills
 
-An agent is an assistant with a role, instructions, tools, and material already configured. You make your own for work you do often, such as English conversation practice, meeting minutes, or paper review, or import one a colleague has published.
+An agent is an assistant with a role, instructions, tools and sources already set up. Create your own for work you do often, such as English conversation practice, meeting minutes or paper reviews, or add one a colleague has shared.
 
-Field-by-field examples are in [Agent examples](agent-examples).
+For examples of what to enter in each field, see [Agent examples](agent-examples).
 
 ![The agent selection menu](/img/guide/at-menu.png)
 
 ## Starting a conversation with an agent
 
-**+** → **Agents** in the composer and **Run** in the agent list both start a new conversation with that agent.
+To start a new conversation with an agent, select it under **+** → **Agents** in the composer, or select **Run** in the agent list.
 
-Jobs such as minutes or a bullet-point report are **official skills**. For minutes, on the report screen choose **+** → **Skills** → **회의록 작성** (Meeting minutes) in the composer, attach or paste the recording transcript or notes, and send 「회의록으로 정리해 주세요」. Work you do often becomes an agent of your own with that skill kept on ([Working with skills and building agents](skill-recipes)).
+For work such as minutes or a bullet-style briefing, use an **official skill**. On the report screen, select **+** → **Skills** → **Meeting minutes** in the composer, attach or paste a transcript or notes, and send "Organize this as meeting minutes". For work you do often, create your own agent with that skill applied ([Working with skills and building agents](skill-recipes)).
 
-The buttons that create a report or slides in an agent conversation (**보고서 만들기** and **슬라이드 만들기**) open a menu to pick the format (HWP or Word for a report; PowerPoint for slides).
+When you turn an agent conversation into a report or slides, a menu opens where you select the format. Reports are created in HWP or Word, and slides in PowerPoint.
 
-- The first screen of the conversation shows the agent's **How to use** text and its **opening prompts**, up to six of them. Select an opening prompt to send it as it is.
-- An agent conversation uses the model, tools, and material set on the agent. When material is registered, the model searches it with the **Find in files** tool. Not all of the material is sent with every request.
-- Within the same project, other conversations reference the conclusions that the agent left through **Shared notes**.
+- The first screen of the conversation shows the agent's **How to use** text and up to six **Conversation starters**. Select one to send it as is.
+- An agent conversation uses the model, tools and sources set for the agent. If the agent has sources, the model searches them with the **Search knowledge** tool. The full sources aren't sent with every request.
+- Within the same project, other conversations can refer to the conclusions the agent saved as **shared notes**.
 
-There are no built-in agents. Jobs such as Regulations and procedures, Bullet-style briefing, Compare and decide, Extract and tally and Minutes are done by official skills of the same names.
+There are no built-in agents. Work such as Regulations and procedures, Bullet-style briefing, Compare and decide, Data extraction and totals, and Minutes is handled by official skills.
 
 ## Creating an agent
 
-**Customize** → **Agents** → **Add** → **Create an agent**. **Create agent** at the end of the composer's **+** → **Agents** list opens it too.
+Go to **Customize** → **Agents** → **Add** → **Create agent**, or select **Create agent** at the end of the **+** → **Agents** list in the composer.
 
 ![The agent list](/img/guide/agents.png)
 
-The form runs from top to bottom like this:
+The screen has, in order:
 
-1. The **name**, the **one-line description** and the **instructions** (the role and rules the agent always follows). Instructions for one surface only go under a line `[채팅에서]` (chat), `[보고서에서]` (report) or `[슬라이드에서]` (slides); what comes before the first such line applies everywhere.
-2. **How it works** (진행 과정): Answer directly · Start from a base process · Set it up yourself (advanced) (see "How it works" below).
-3. **Extra work**: the bundle checkboxes (see "Bundles"). Set it up yourself has none; you build steps instead.
-4. **Detailed settings**: shown only for an agent that writes reports (see "Detailed settings and templates I made").
-5. **Missing-information questions**: what to ask before writing when the material lacks it; up to four at a time while "Ask for missing information first" is on. A * marks a field you must fill.
-6. Under **More settings**: **Format & design**, **Conversation start**, **Sources**, **Skills and tools**, **Advanced** and **Share** (see "Format & design and sources").
+1. **Name**, **One-line description** and **Instructions** (the role and rules the agent always follows). To apply instructions to one screen only, write them below a line with `[채팅에서]` (chat), `[보고서에서]` (report) or `[슬라이드에서]` (slides). Text above these lines applies to every screen.
+2. **How it works**: Answer directly · Start from a base process · Custom (advanced). See "How it works" below.
+3. **Extra work**: the bundles to run (see "Bundles"). With Custom, you build steps instead.
+4. **Detailed settings**: shown only for agents that write reports (see "Detailed settings and your templates").
+5. **Missing-information questions**: what to ask before writing when the sources don't say. With "Ask for missing information first" on, up to four are asked at a time. * marks a required field.
+6. Under **More settings**: **Format & design**, **Conversation start screen**, **Sources**, **Skills and tools**, **Advanced** and **Share** (see "Format, design and sources"). Under **Skills and tools** › **Skills**, set each skill to **Always** or **When needed** (see "An agent's skills").
 
-A new agent is saved only when you press **Create**. The instructions go with every conversation of that agent, so write only the role and rules it should always follow. An agent works when you open a conversation and ask; it never runs by itself on a schedule such as weekly, nor re-summarises its sources.
+A new agent is saved only when you select **Create**. Its instructions apply to every conversation, so include only what it should always follow. An agent works when you ask in a conversation. It never runs by itself on a schedule, such as weekly, or re-summarizes its sources.
 
-The enable toggle pauses an agent. Deleting it also deletes its sources, index and custom order; past conversations stay. The overview says how it works in one line, with the ticked bundles behind **Show details**.
+Use the toggle to pause an agent. Deleting an agent also deletes its sources, index and custom process. Past conversations are kept. The overview on the agent's detail screen shows how it works, and **View details** shows the selected bundles.
 
 ## How it works
 
-Pick one of three under **How it works** in the create-agent form. A new agent and its process are saved together: if the process is refused, no agent is made and the form stays as it was.
+Select one of three options under **How it works** on the Create agent screen. The agent and its process are saved together. If there's a problem with the process, the agent isn't created and what you entered stays on the screen.
 
-- **Answer directly**: answers the request right away. An agent that answers in the chat makes no file (DOCX, HWPX, PDF).
-- **Start from a base process**: follows the working order of a built-in agent (Bullet-style briefing, Minutes, Compare and decide, …). When no base process can be picked this option is hidden; it shows only on an agent that already started from one (which keeps it). A new agent does the same job with **Answer directly** plus skills set to **Always** and bundles. To get a file, set **Advanced** › first screen to **Report** and tick **Export a file when done** under Finish.
-- **Set it up yourself (advanced)**: pick questions, calculations, checks, reviews, other agents and exports one step at a time. It starts with one "This agent" step. Choose **Report (document)** or **Chat (answer)** under **What this agent makes**; an export step works only with Report (document). With Chat (answer) and an export step, the button under the warning switches that field to Report (document), and **Undo** on the notice switches it back. Presentation has no custom order.
+- **Answer directly**: Answers the request right away. An agent that answers in chat doesn't create files (DOCX, HWPX, PDF).
+- **Start from a base process**: Follows the steps of a built-in process (Bullet-style briefing, Minutes, Compare and decide and others). If no base process is available to select, this option is shown only for agents that already started from one. For a new agent, you can get the same result with **Answer directly** plus skills set to **Always** and bundles. To get a file, set **Advanced** › Opening screen to **Report** and select **Export to a file after writing** under Finish.
+- **Custom (advanced)**: Build your own order from questions, calculations, checks, reviews, other agents and exports. It starts with one step, "This agent". Under **What this agent makes**, select **Report (document)** or **Chat (answer)**. Export steps work only with Report (document). If you add an export step to Chat (answer), a warning appears with a button that switches to Report (document). You can undo this from the notification. Custom processes aren't available for presentations.
 
 ## Condition steps and run records
 
-A **condition** step in a custom order looks at what earlier steps produced and goes on along one branch only. Steps are joined by lines; a condition has one line per branch.
+Add a **Condition** step to a custom process to continue along only one branch, depending on the results of earlier steps. Steps are connected by lines, and a condition step has one line for each branch.
 
-- **Rule**: compares a value an earlier step left (greater than · equals · is empty · contains). No model is called; the branches are **Yes** and **No**. Values: the request (attachments · attachment types · text), an agent (result kind · sections · characters · text), a calculation (result), a check (found · left), a review (findings · fixed · left), the question card (blanks · answers), the outline approval (sections).
-- **AI judgement**: the judge model answers your question by picking one of 2–4 branches, and its reason goes into the run record. A strict-local conversation uses only models that stay inside; the tokens count toward that turn's credits.
-- **No value**: when the step a rule reads did not run or left no value, the rule takes **No**; when the judgement names no branch, the last branch is taken. The record says why.
-- **Checked before saving**: a line back to an earlier step (a loop), a branch with nothing after it, a step the first step never reaches, an unfinished condition, or two lines out of a step that is not a condition stop the save. Every branch's last agent must make the same thing (a document or an answer), and no condition may sit between the question card and its agent. Bundles hold no conditions.
-- **Run records**: steps on a branch not taken are recorded as skipped. Each run shows every step's status, a short summary of what it got and handed on, and the branch taken; only the person who ran it sees it.
+- **Rule**: Compares a value from an earlier step (is greater than · equals · is empty · contains). No model is called. The branches are **Yes** and **No**. The values depend on the step: a request (attachments, attachment types, request text), an agent (result type, sections written, length, result text), a calculation (result), a check (issues found, issues not fixed), a review (review comments, issues fixed, unresolved comments), questions (missing items, answers received) and outline approval (outline sections).
+- **AI judgment**: The judge model uses your question to select one of 2–4 branches and records the reason in the run history. Internal-only conversations use internal models only. The tokens count toward that request's credits.
+- **If there's no value**: The rule goes to **No**. If the AI judgment can't decide, the last branch is used. The run history shows why.
+- **Checks before saving**: You can't save if there's a connection back to an earlier step (a loop), a branch with nothing after it, a step that isn't connected to the first step, a condition with empty required fields, or a step other than a condition that connects to more than one next step. The last agent in every branch must produce the same type of output (a document or an answer), and you can't place a condition step between a question and the agent that follows it. Bundles can't contain conditions.
+- **Run history**: For each run, you can see the status, input and output of each step and the branch selected. Steps on other branches show as skipped. Only the person who ran it can see it.
 
 ## Pipeline canvas
 
-An agent of yours that works in a custom order opens its steps as a picture with **Edit on the pipeline canvas** on its page (or **Edit on the canvas** under the custom order). The tabs are **Edit** · **Runs** · **List view**; either way the same order is saved.
+If your agent uses a custom process, you can open its steps as a diagram with **Edit in pipeline canvas** on its detail screen (or **Edit on the canvas** under the custom process). The tabs are **Edit** · **Runs** · **List view**, and changes in either view are saved to the same process.
 
-- **Adding steps**: click an item on the left to add it after the selected step, or drag it onto the canvas to place it there. Draw a line from the dot on a step's right to the next step, or pick it under **Next step** in the side panel (this works from the keyboard too). A step that is not a condition leads to one next step, and the step joined to **Request** is saved as the first step. An item that would not save where it would go (an export after a chat agent, a question card with no agent after it) is shown dashed in the list with the reason and the fix.
-- **Skills**: dropping a skill opens an agent draft made from it; once saved, the new agent comes in as a step. The chips under an agent are its skills (filled = always, dashed = when needed). The side panel changes the name, instructions, model and how each skill applies.
-- **What to check**: a step the pre-save checks flag carries a 「!」 and a notice appears on top.
-- **Runs**: the last 30 runs by number (#N), status and the start of the request, each step's status (done · waiting · failed · skipped) and what it got, did and handed on. **Refresh** reads them again.
-- An order with branches is read-only in the list view and the agent form; edit it on the canvas. On a phone, **Add step** under the canvas opens the step list.
+- **Add steps**: Select an item on the left to add it after the selected step, or drag it onto the canvas. To connect steps, draw a line from the connection point on the right of a step to the next step, or use **Next step** in the side panel (this also works with the keyboard). Only a condition step can connect to more than one next step. The step connected to **Request** is saved as the first step. Items that can't be saved after the selected step, such as an export after a chat agent or a question with no agent after it, are shown with a dashed outline along with the reason and how to fix it.
+- **Skills**: Drop a skill on the canvas to open a draft agent with that skill. When you save it, the new agent is added as a step. The chips under an agent are its skills (filled = always, dashed = when needed). Use the side panel to edit the name, instructions, model and how each skill applies.
+- **Issues to check**: Steps with a problem found before saving are marked with "!", and a notice appears at the top.
+- **Runs**: Shows the last 30 runs with their number (#N), status and the beginning of the request, plus the status (Done · Waiting · Failed · Skipped), input, processing and output of each step. Select **Refresh** to reload.
+- A process with branches is read-only in the list view and on the agent screen. Edit it on the canvas. On a phone, select **Add step** below the canvas to open the list of steps.
 
 ## Bundles
 
-A bundle groups a few things an agent does before and after writing. Each bundle is one checkbox under **Extra work** in the create-agent form; **Details** opens its items as checkboxes.
+A bundle is a group of tasks done before and after writing. Select bundles under **Extra work** on the Create agent screen, and use **Details** to turn their items on or off.
 
 | Bundle | Items |
 |---|---|
-| Prepare before writing | Ask for missing information first · Work out dates ahead · Work out amounts and totals ahead |
-| Review after writing | Check everything against the material (accept numbers only from tool output · check job titles and product names too) · Format checks · Fix what is off and check again |
-| Finish | Strip stock phrases · Export a file when done (DOCX, PDF, HWPX or MD) |
+| Prepare before writing | Ask for missing information first · Calculate dates in advance · Calculate amounts and totals in advance |
+| Review after writing | Check everything against the sources (Accept only numbers calculated by tools · Also verify job titles and product names) · Format checks · Fix errors and check again |
+| Finish | Remove clichés · Export to a file after writing (DOCX, PDF, HWPX or MD) |
 
-- **Get a file**: with **Finish** ticked, a separate **Export a file when done** checkbox shows under it; tick it and pick the format beside it (HWPX for 공문-type documents, else DOCX). The base processes come with Finish ticked and export off. Export works only in a process that writes a document.
-- On the report screen, date and amount calculations, format checks and fix-and-check-again always happen in report writing ("Always done"). The chat screen has no format checks and no export.
-- Base processes are built from the same bundles: Minutes is Prepare + Review + Finish (export off). The **회의록 작성** skill and the **Minutes** document format carry those checks.
-- **Your own bundles**: **Customize** → **Agents** → **Add** → **Create a bundle**, or **Save this order as a bundle** in a custom order. They appear under Extra work in all your agents; edit and share them from **Manage bundles**.
-- Sharing works like skills (Only me · Everyone). A bundle or custom order that exports files, has another model review or calls another agent reaches others only once an administrator approves it under **Process review**; base processes and built-in bundles are shared at once.
+- **Getting a file**: When you select **Finish**, a separate **Export to a file after writing** checkbox appears below it. Select it and choose a file format (HWPX by default for official letters, DOCX for others). In base processes, Finish is selected and export is off. Export works only in processes that write a document.
+- On the report screen, calculations, format checks and fixing errors are part of writing, so they're marked "Always included". The chat screen has no format checks or export.
+- Base processes use the same bundles. Minutes, for example, has all three, with export off. The **Meeting minutes** skill and the **Minutes** document format include the same checks.
 
-## Format & design and sources
+## Creating and sharing bundles
 
-These sit under **More settings** in the create-agent form.
+- **My bundles**: Create one under **Customize** → **Agents** → **Add** → **Create bundle**, or with **Save this order as a bundle** in a custom process. They appear under Extra work for all your agents. Edit and share them under **Manage bundles**.
+- Sharing works the same way as for skills (Only me · Your organization). A bundle or custom process that exports files, has another model review the work or calls another agent applies to others only after an administrator approves it under **Process review**. Agents that use only base processes and built-in bundles are shared right away.
 
-- **Format & design**: **Default form files** (PowerPoint, Word, Hangul and Excel forms) and the **Design brief** (colours, fonts, how tables are drawn and density, in words). Output is written on the form file when there is one, else to the design brief. The agent's come before the project's, and a form attached in the conversation comes first. A report-writing agent on Answer directly or Set it up yourself also shows the **Document format** field. Left on **From the request**, the format is picked from the request; pick one and the report's head fields, section rules and the blanks to ask about are fixed to it.
-- **Conversation start**: **How to use** (shown on the conversation's first screen) and **Conversation starters** (one per line, up to six).
-- **Sources**: files and web addresses the agent searches and cites (**Attach file**, **Add URL**). They are not sent whole with every conversation; the agent looks things up when needed. A URL stores the page as it was when added and does not follow later changes. Sources are not re-read or re-summarised on a schedule, and an agent never runs by itself at set times; it works when you open a conversation and ask.
-- **Skills and tools** and **Advanced** (screens, first screen, model, output language, web search default, variety, colour, use memory). Adding a screen while no first screen is chosen makes it the first screen. Setting a skill that works only on reports or slides to **Always** (회의록 작성, 개조식 보고, …) sets the first screen to that screen when none is chosen, and a line under the skills says where each one works. **Share**: **Only me** or **Everyone**, and when shared, **Let others take and edit it** or **Let others take it but keep the content private**.
+## Format, design and sources {#format--design-and-sources}
+
+These are under **More settings** on the Create agent screen.
+
+- **Format & design**: Set **Default form files** (PowerPoint, Word, Hangul and Excel forms) and a **Design brief** (colors, fonts, table style and density, in your own words). Documents follow the form file if there is one, and the design brief if not. A form attached to the conversation takes priority, then the agent's, then the project's. For agents that write reports with Answer directly or Custom, there's also a **Document format** field. With **Based on the request**, the format is selected for each request. Select one to fix the header fields, section rules and questions for missing details.
+- **Conversation start screen**: **How to use** (shown on the first screen of a conversation) and **Conversation starters** (one per line, up to six).
+- **Sources**: The files and web addresses the agent searches and cites (**Attach file**, **Add URL**). They aren't sent in full. The agent searches for what it needs. A URL is saved as it was when you added it, and later changes aren't picked up. Sources aren't read again or re-summarized on a schedule, and an agent never runs by itself at set times. It works when you open a conversation and ask.
+- **Skills and tools** and **Advanced** (screens, opening screen, model, output language, web search default, variety, color, use memory). If you add a screen before choosing an opening screen, that screen becomes the opening screen. So does setting a skill that works only in reports or slides (such as Meeting minutes) to **Always**. The screens where each skill works are shown below the skills.
+- **Share**: Select **Only me** or **Your organization**. When you share with your organization, select **Allow copying and editing** or **Allow copying · contents hidden**.
 
 ## Output language, web search and memory
 
-These are under **Advanced** in the agent form.
+These are under **Advanced** on the Create agent screen.
 
-- **Output language**: pick **Auto (the request's language)**, 한국어, English, 日本語 or 中文, or type a language name under **Type one in**. Once set, every answer, report and slide deck of this agent is written in that language, whatever language the question or the material is in. A turn that asks for another language itself ("영어로", "in Korean") follows that request. A published bot answers in it too.
-- **Web search default**: whether the composer's web search starts on **Auto**, **Always** or **Off** in a new conversation with this agent. You can change it per turn in the composer. With **Off**, a question about current facts is not searched first (asking "search for it" still searches). A turn sent through the API without a web search setting uses this value.
-- **Use memory**: when off, your memories are not added to this agent's conversations, and those conversations create no automatic memories or shared notes.
+- **Output language**: Select **Auto (language of the request)**, 한국어, English, 日本語 or 中文, or type a language under **Enter a language**. All answers, reports and slides are then written in that language, whatever the language of the question or sources. If a message asks for another language ("in Korean"), that answer uses the requested language. The setting also applies to shared chatbots.
+- **Web search default**: Sets whether web search in the composer starts as **Auto**, **Always** or **Off** in a new conversation with this agent. You can change it for each message in the composer. With **Off**, questions about current facts aren't searched first, but asking it to "search for it" still works. API requests that don't include a web search setting use this value.
+- **Use memory**: When this is off, your memories aren't used in this agent's conversations, and those conversations don't create automatic memories or shared notes.
 
-## Detailed settings and templates I made
+## Detailed settings and your templates {#detailed-settings-and-templates-i-made}
 
-An agent that writes reports can turn on **Set for this agent** under **Detailed settings** below the process and change what its document format sets, starting from the format's values. Turned off, the calculations, checks and structure the document format sets apply as they are.
+For an agent that writes reports, turn on **Customize for this agent** under **Detailed settings**, below How it works, to change the settings of its document format. You start from the format's own values. When this is off, the format's calculations, checks and structure are used as they are.
 
-- **Calculate before writing**: built-in calculations such as dates, quote totals, staffing, total cost per option, must-haves and weighted scores, career periods; and the **date basis** (the material's date or the meeting day).
-- **How it writes**: no web search, figures only when asked, a fixed outline.
-- **Structure rules**: sections in order, required tables (columns), summary lines at the top, bullet style, page limit. Checked by code.
-- **Review rules**: rules in your own words. After writing, a judge model shows the sentences that break them; nothing is rewritten.
-- **Calculation checks**, **Judged checks**, **Value fixes**, **Fill in what is missing**: built-in checks and repair steps attached by name.
-- **When the material disagrees**: left empty, the writing says which value it used and why.
+- **Calculations before writing**: Select built-in calculations such as dates, quote totals, staffing, total cost per option, must-haves and weighted scores, and career periods. You can also set the **Date basis** (the date in the sources or the day of the meeting).
+- **Writing options**: No web search, add images only when asked, fixed outline.
+- **Structure rules**: Outline (in order), required tables (column names), lines in the summary at the top, bullet-point style and page limit. These are checked in code.
+- **Review rules**: Rules you write in your own words. After writing, a judge model points out sentences that don't follow them. Nothing is changed automatically.
+- **Calculation checks**, **AI-judged checks**, **Value corrections**, **Fill in missing content**: Select the built-in checks and correction steps to add.
+- **When sources disagree**: If you leave this blank, the text states which value was used and why.
 
-**Customize** › **Agents** lists the document templates you made under **Templates I made**. **Move to an agent** carries a template's document format, questions, checks and process into a new agent; the template itself stays. To make something new, make it as an agent from the start and set the document's look with a form file or the design brief under **Format & design**.
+Under **Customize** › **Agents**, **Your templates** lists the document templates you made. **Move to an agent** copies a template's document format, questions, checks and process into a new agent, and the template is kept. For anything new, create an agent from the start and set the document's design with a form file or the design brief under **Format & design**.
 
 ## An agent's skills
 
-**Skills and tools** › **Skills** lists the skills the agent uses, one per row, each with how it applies.
+**Skills and tools** › **Skills** lists the skills the agent uses. Choose how each one applies.
 
-- **Always**: added to the instructions on every turn of every conversation with this agent, the same way as a skill picked in the composer; one in both goes in once. Up to six, about 8,000 tokens together. If a skill later grows past that, they go in in order and only what no longer fits is left out of that turn.
-- **When needed**: not added every turn; on the Chat screen a tool-calling model reads the skill's description and pulls it in when it needs it. A skill that works only on reports or slides (Meeting minutes and the like) has no model there to pull it in, so on that screen it applies as if set to **Always**.
-- Each row shows **Preview the body** and its rough token count, and the **Always** total is shown.
-- **Use defaults**: all your skills are available when needed, and any skill can be picked in the composer. Add only the ones to use every turn and set them to **Always**.
-- **Choose**: only the skills in the list are used, and only these can be picked in the composer. With none listed the agent uses no skills, not even ones picked in the composer; the form says so.
-- **+ Add a skill (store included)** lists your skills and the store's (official skills and ones colleagues shared). **Install and add** on a store skill copies it into your skills and lists it.
+- **Always**: Added to the instructions for every request in every conversation with this agent, the same way as a skill you select in the composer. If a skill is in both places, it's applied once. You can add up to six, about 8,000 tokens in total. If a skill is later edited and the total goes over the limit, skills are applied in order and the ones that don't fit are left out of that request.
+- **When needed**: Not added to every request. On the Chat screen, a model that supports tools reads the skill's description and uses it when needed. Skills that work only in reports or slides, such as Meeting minutes, always apply on those screens even when set to **When needed**.
+- Each skill has **Preview content** and an approximate token count. The **Always** total is also shown.
+- **Use defaults**: All your skills are available when needed, and you can select any skill in the composer. Add only the skills you always want to use and set them to **Always**.
+- **Set manually**: Only the skills in the list are used, and only these can be selected in the composer. If the list is empty, the agent doesn't use any skills.
+- **+ Add skill (including the store)**: Lists your skills and those in the store (official skills and skills colleagues have shared). Select **Install and add** on a store skill to copy it to your skills and add it to the list.
 
-## Make an agent from a skill
+## Creating an agent from a skill {#make-an-agent-from-a-skill}
 
-**Make an agent from this skill** on a skill's page (or the agent button on a skill card) opens the create-agent screen filled in. Check the name and press **Create**.
+Select **Create an agent with this skill** on a skill's detail screen, or the agent button on a skill card, to open the Create agent screen with the details filled in. Check the name and select **Create**.
 
-- The name and one-line description come from the skill; the instructions from its description and when-to-use. The skill's body goes in every turn as an **Always** skill, so it is not copied into the instructions.
-- The skill is set to **Always**; the screens follow the skill's, and the tools its required tools (none required: **Use defaults**).
-- A store skill is installed into your skills when you press **Create**. One already installed is used as it is, not installed again.
+- The name and one-line description come from the skill, and the instructions from its description and when to use it. The skill's content is added to every request as an **Always** skill, so it isn't copied into the instructions.
+- The skill is set to **Always**. The screens follow those of the skill, and the tools follow its required tools (**Use defaults** if it has none).
+- A skill from the store is installed in your skills when you select **Create**. If it's already installed, your existing copy is used.
 
-## Save as agent
+## Saving a conversation as an agent {#save-as-agent}
 
-Keep a conversation that went well as an agent. **Save as agent** in the **⋯** menu of an artifact card, or of the report or slides panel, opens the create-agent screen filled in. Nothing is made until you press **Save**.
+You can turn a good conversation into an agent. Select **Save as agent** in the **⋯** menu of an artifact card or of the report or slides panel to open the Create agent screen with the details filled in. Nothing is created until you select **Save**.
 
-- The **instructions** start with "Settled in this conversation" (the reader, the length, what to always include …). Only your own messages are read, by the model the conversation used. A strict-local conversation is summarised only by its strict-local model and nothing leaves. The other fields fill in first; the instructions are added when the summary is done. If it cannot be made, the banner says so and offers **Retry**.
-- The conversation's skills, base process and bundles are filled in, and you choose whether to save the conversation's files as sources.
-- A privately shared agent's instructions are never copied.
+- The **Instructions** are filled in with what you decided in the conversation (the reader, the length, what to always include and so on). Only your own messages are read, by the model the conversation used. Internal-only conversations are summarized only by internal models, and nothing is sent outside. The other fields are filled in first, and the instructions are added when the summary is ready. If the summary fails, a notice with a **Retry** button appears at the top.
+- The conversation's skills, base process and bundles are filled in, and you can choose whether to save the conversation's files as **Sources**.
+- Instructions of an agent shared with its contents hidden aren't copied.
 
 ## Workspace store
 
-**Shared agents** under **Explore** on **Customize** → **Agents** shows, with their makers' names, the agents other users have published and the agents [shared with your organization as chatbots](bots.md). An **Official** badge marks an item published by an administrator. Select **Add** to create a **copy** in your own list.
+Under **Customize** → **Agents** → **Explore**, **Shared agents** shows the agents other users have shared and the agents [shared with your organization as chatbots](bots.md), with their owners' names. An **Official** badge marks an item shared by an administrator. Select **Add** to create a **copy** in your own list.
 
-- A copy does not include the original author's knowledge files. Its process and bundles come along (a custom order still waiting for approval stays behind; the copy uses the base process).
-- A copy of an agent published as "contents stay private" cannot be edited, and any change to the original applies to the copy as well.
-- Other copies are managed independently, so a change to the original does not affect them.
+- A copy doesn't include the original author's knowledge files. The process and bundles are copied too. If a custom process is still awaiting approval, the copy uses the base process instead.
+- You can't edit a copy of an agent shared with its contents hidden, and any change to the original also applies to the copy.
+- Other copies are managed independently, so changes to the original don't affect them.
 
 ## Skills
 
-A skill is a working method kept on in a conversation: select up to three from **+** → **Skills** (again to turn one off). Unpicked skills are used too (see "Skills used when needed"). An **official skill** is added to your skills when picked. A skill brings its document format, checks and questions.
+A skill is a way of working that you apply to a conversation. Select up to three under **+** → **Skills** in the composer, and they stay on until the conversation ends. Select a skill again to turn it off. Skills you haven't selected can also be used when needed (see "Skills used when needed"). When you select an **official skill**, it's added to your skills and applied right away. A skill includes its own document format, checks and questions.
 
 ![The Skills screen](/img/guide/skills.png)
 
-- Use **Customize** → **Skills** to install a skill, stop using one, or build your own with a name, description, when to use it, steps, required tools, and visibility. A published skill is listed in the store, and other users import it as a copy.
-- **Customize › Skills › Add › Upload skill** takes a SKILL.md (.md) or a .zip/.skill file containing one, several at a time. A .md file needs YAML front matter with `name` and `description`; .md and .txt files under `resources/` are appended to the body under 「참고 자료」 (References). Before anything is saved, each file shows a preview and its security-scan findings (blocked or warning). Python scripts under `scripts/` are stored with the skill and run only in the code execution sandbox; other scripts (.sh, .js and the like) are left out. A published skill with scripts can be copied by others only after an administrator approves it under **Skill review**. The checks are heuristic and will not catch every risk. **Upload as draft** saves the skill switched off.
-- A skill's **⋯ → Export (SKILL.md)** downloads your skill as a SKILL.md file. Sharing is refused while a skill contains key- or token-like strings or invisible direction-control characters.
-- A skill that requires tools works only on the Chat screen, with a tool-calling model and that tool connected. When a condition is not met, the reason is shown.
-- Skills you pick with **Choose skills** on a project's **Skills** tab appear first in that project's composer.
+## Managing skills
+
+- Under **Customize** → **Skills**, you can install skills, stop using them, or create your own with a name, description, when to use it, steps, required tools and sharing scope. Under **Automatic checks and scripts**, you can also set the **Checks to run**, **Web search** and **Image**, and **Missing-information questions**. A shared skill is listed in the store, and others add a copy of it.
+- **Customize › Skills › Add › Upload skill** accepts a SKILL.md (.md) or a .zip or .skill file that contains one. You can upload several files at once. A .md file needs YAML front matter with `name` and `description`. The .md and .txt files under `resources/` are added to the end of the body as references. Before you upload, you see a preview and the security check results (blocked or warning) for each file. Python scripts under `scripts/` are stored with the skill and run only in the code execution sandbox. Other scripts (.sh, .js and so on) are left out. Others can copy a shared skill with scripts only after an administrator approves it under **Skill review**. The automatic checks can't find every risk. **Upload as draft** saves the skill turned off.
+- Use **⋯ → Export (SKILL.md)** on a skill's detail screen to download your skill as a SKILL.md file. You can't share a skill that contains text that looks like a key or token, or invisible direction-control characters.
+- A skill that requires tools works only on the Chat screen, with a model that supports tool calling and with the tool connected. If a condition isn't met, the reason is shown.
+- Skills you select with **Choose skills** on a project's **Skills** tab appear first in that project's composer.
 
 ## Skills used when needed
 
-A skill does not have to be picked to be used. On the Chat screen with a tool-calling model, the model sees the descriptions of your switched-on skills that this turn does not already apply (store copies you installed included, up to twelve) and pulls one in when the request needs it. In a conversation with an agent set to **Choose**, only the skills in its list are offered. To have a skill used on every turn, pick it in the composer or set it to **Always** in an agent.
+Skills you haven't selected can also be used. On the Chat screen, a model that supports tools reads the descriptions of your skills and uses the ones a request needs. It considers up to twelve active skills, including copies you installed from the store, and leaves out those already applied to the request. In a conversation with an agent set to **Set manually**, only the skills in its list are considered. To use a skill for every request, select it in the composer or set it to **Always** in an agent.
 
-A skill's own Python scripts (the `scripts/` of an uploaded skill) are stored with it. On a chat turn that uses the skill, the model runs them with the skill-script tool, only in the code execution sandbox and never on the server itself.
+Python scripts in a skill (the `scripts/` folder of an uploaded skill) are stored with it. When you use the skill in chat, the model runs them with the skill script tool. Scripts run only in the code execution sandbox, never directly on the server.
 
-## Tool skills on reports and slides
+## Tool skills in reports and slides {#tool-skills-on-reports-and-slides}
 
-On the Report and Slides screens you can pick a skill that needs tools when the server does its work around the writing: it calculates or checks before or after, such as **Calculation and unit check**, **Date calculation**. The picker shows "The server calculates and checks around the writing". Other skills that need tools can be picked only on the Chat screen.
+Some skills that need tools can also be selected on the Report and Slides screens. These are skills that calculate or check automatically before and after writing, such as **Calculation and unit check** and **Date calculation**. The picker shows "Runs calculations and checks automatically before and after writing". Other skills that need tools can be selected only on the Chat screen.
 
 ## Built-in skills
 
-Built-in skills are skills the administrator account made and shared with everyone. They appear under **Explore** in **Customize** › **Skills** as **By: Official**; **Add** puts a copy in your list (**Original: Official**). A copy follows the administrator's newer versions while you leave it unedited, and stays yours once you edit it. The checks agents and document formats use (grounding check, asking for missing information and so on) run without adding anything.
+Built-in skills are skills an administrator account created and shared with everyone. They appear under **Customize** › **Skills** › **Explore** as **Created by: Official**. Select **Add** to put a copy in your list. Copies are labeled **Original: Official**, and copies you've edited are labeled **Edited by me · Original: Official**. Unedited copies get the administrator's new versions, and edited copies stay as they are. The checks that agents and document formats use (grounding check, asking for missing details and so on) run even if you don't add the skills.
 
-The lists show the eleven work skills (including Translation, Press release and Make a chart) under [Official skills](skill-recipes#official-skills) and **Grounding check** (근거 대조), **Ask for missing information** (빠진 정보 묻기), **Calculation and unit check** (계산·단위 검증), **Date calculation** (날짜 계산), **Excel cleanup** (엑셀 정리), **PDF table → Excel** (PDF 표 → 엑셀) and **Mask personal information** (개인정보 가리기).
+The lists show the eleven work skills under [Official skills](skill-recipes#official-skills), plus **Grounding check**, **Ask for missing details**, **Calculation and unit check**, **Date calculation**, **Spreadsheet cleanup**, **PDF table → Excel** and **Mask personal data**.
 
-- **Excel cleanup** strips title, blank, total and note rows and records what it changed on a change-log sheet. Rows whose values are all the same are not removed, only marked 「중복 의심」 (suspected duplicate); ask for them to be removed if you want that.
-- **PDF table → Excel** reads only PDFs whose text can be selected (text PDFs). Scanned PDFs (images) cannot be read.
-- The other skills (copy, proofreading, stock-phrase stripping and so on) are not shown in the lists, the store and the pickers. They still run in bundles (such as Finish's stock-phrase stripping) and in conversations that used them, and the editors still let you pick them by name. Administrators see them with **Show hidden** (숨김 포함).
+- **Spreadsheet cleanup** removes title, blank, total and note rows and records what it changed on a change log sheet. Rows whose values are all identical aren't deleted, only marked 「중복 의심」 (suspected duplicate). To delete them, ask for the duplicate rows to be deleted.
+- **PDF table → Excel** reads only PDFs with selectable text. It can't read scanned PDFs (images).
+- Other skills (copy editing, proofreading, removing clichés and so on) aren't shown in the lists, the store or the picker. They still run in bundles (such as removing clichés under Finish) and in conversations that already used them, and you can select them by name in the editors. Administrators can see them with **Show hidden**.

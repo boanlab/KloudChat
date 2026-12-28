@@ -21,9 +21,9 @@ export function useBlankSheet(projectId?: string | null) {
     busy.current = true
     setOpening(true)
     try {
-      setStage(t('대화를 만드는 중…'))
+      setStage(t('새 대화 만드는 중…'))
       const id = await ensureSession(await newSession('sheet', projectId ? { projectId } : undefined))
-      setStage(t('빈 시트를 만드는 중…'))
+      setStage(t('빈 시트 만드는 중…'))
       const row = await artifactsApi.createSheet({ sessionId: id, title: t('새 시트') })
       rememberBlank(id, row.id)
       navigate(`/s/${id}?artifact=${row.id}`)

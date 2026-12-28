@@ -29,7 +29,7 @@ test('슬라이드를 복제하고 내용을 유지한 채 레이아웃을 바�
 
   // Both edits go to the server with one 저장.
   await saveDeck(page)
-  await expect(deckPanel(page).getByText('그사이 다른 판이 저장되어 저장하지 않았습니다.')).toHaveCount(0)
+  await expect(deckPanel(page).getByText('그사이 다른 버전이 저장되어 편집 내용을 저장하지 않았습니다.')).toHaveCount(0)
 
   await page.reload()
   await expect(page.locator('[data-panel="artifact"]')).toBeVisible({ timeout: 20_000 })

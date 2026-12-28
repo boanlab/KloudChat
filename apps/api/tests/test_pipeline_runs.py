@@ -156,7 +156,7 @@ async def test_the_gap_card_is_a_stage_the_run_waits_at():
         "id": "gap:meeting_date", "fact": "meeting_date", "label": "회의 일시",
         "why": "회의록 머리에 적힙니다.", "placeholder": "[회의 일시]", "freeText": True}
     assert events[-1]["stage"]["status"] == "waiting"
-    assert events[-1]["label"].endswith("답 기다림")
+    assert events[-1]["label"].endswith("답변 대기")
 
 
 @pytest.mark.parametrize(("card", "gaps", "reason"), [
@@ -287,7 +287,7 @@ async def engine():
         await engine.dispose()
 
 
-_MODEL = {"id": "strict-local/writer", "label": "w", "kinds": ["report"], "creditCost": 1,
+_MODEL = {"id": "local/writer", "label": "w", "kinds": ["report"], "creditCost": 1,
           "dataBoundary": "self_hosted"}
 
 
@@ -308,7 +308,9 @@ def wired(monkeypatch, engine):
         return "u", "fresh-key"
 
     async def policy():
-        return SimpleNamespace(intent_filter=False, pii_masking=False, blocked_categories=[])
+        return SimpleNamespace(intent_filter=False, pii_masking=False,
+                               external_data_guard=False, blocked_categories=[],
+                               internal_data_strict_local=False)
 
     monkeypatch.setattr(sessions, "SessionLocal", local)
     monkeypatch.setattr(sessions, "settle", lambda *_a, **k: settled.append(k))
@@ -343,6 +345,11 @@ def _events(chunks: list[str]) -> list[dict]:
 
 
 async def test_a_run_is_rerun_from_a_stage_as_a_new_version(monkeypatch, wired):
+    async def kept_web(*_args):
+        # an HTML report the conversation keeps: its versions are the stored sections
+        return None
+
+    monkeypatch.setattr(sessions, "_office_target", kept_web)
     a, b = _Count("t-a", "A"), _Count("t-b", "B")
     for stage in (a, b, _Answers()):
         monkeypatch.setitem(registry._STAGES, stage.name, stage)
@@ -419,6 +426,73 @@ async def test_a_run_is_rerun_from_a_stage_as_a_new_version(monkeypatch, wired):
         listed = await runs_router.list_runs(session.id, user, db)
         assert [r["id"] for r in listed] == [rerun.id, "first"]
         assert "evidence" not in listed[0]["stages"][1]
+
+
+async def test_a_rerun_of_a_turn_kept_inside_stays_on_the_strict_view(monkeypatch, wired):
+    from app.services import models as model_service
+
+    hybrid = {**_MODEL, "id": "local/hybrid", "dataBoundary": "hybrid", "strictLocal": False}
+
+    async def catalogue():
+        return {"models": [hybrid]}
+
+    monkeypatch.setattr(runs_router.model_service, "list_models_for_egress", catalogue)
+    a = _Count("t-a", "A")
+    monkeypatch.setitem(registry._STAGES, a.name, a)
+    pipe = registry.Pipeline(name="fake", flows={"write": ("t-a", "report-save")})
+    monkeypatch.setattr(runs_router.pipeline_registry, "pipeline", lambda _name: pipe)
+    seen: dict = {}
+
+    async def capture(work, *_a, **_k):
+        seen["model"] = work.request.turn["model"]
+        seen["local_only"] = model_service.TURN_LOCAL_ONLY.get()
+        seen["may_leave"] = model_service.TURN_MAY_LEAVE.get()
+        yield "data: {}\n\n"
+
+    async with wired.local() as db:
+        user = User(email="k@example.com", name="k", password_hash="x")
+        db.add(user)
+        await db.commit()
+        session = ChatSession(user_id=user.id, kind=SessionKind.report, title="보고")
+        db.add(session)
+        await db.commit()
+    strict_view = model_service.local_only_view(hybrid)
+    turn = sessions._report_turn(
+        user_id=user.id, model=strict_view, outline_model=None, project_id=None,
+        routing={"action": "internal_strict_local"}, skills_event=None, context_steps=None,
+        carry_from=None, carry_note="")
+    work = Bundle(request=Request(text="보고서", model=hybrid["id"], api_key="k",
+                                  approved_plan={"title": "보고"}, session_id=session.id,
+                                  turn=turn))
+    work.usage = {"inputTokens": 0, "outputTokens": 0}
+    recorder = runs.Recorder("kept")
+    recorder.pipeline, recorder.flow = "fake", "write"
+    [c async for c in runs_router._write_pass(
+        work, pipe, recorder, session_id=session.id, user_id=user.id, start=None,
+        carried=None, attempts={}, parent=None)]
+    monkeypatch.setattr(runs_router, "_write_pass", capture)
+
+    async with wired.local() as db:
+        user = await db.get(User, user.id)
+        response = await runs_router.rerun(
+            session.id, "kept", runs_router.RerunIn(from_stage="t-a"), user, db)
+        [c async for c in response.body_iterator]
+
+    # The catalogue row is hybrid, but the turn policy kept inside reruns strict, with no
+    # hand-over to the twin.
+    assert seen["model"]["strictLocal"] is True
+    assert seen["model"]["dataBoundary"] == "self_hosted"
+    assert seen["local_only"] is True and seen["may_leave"] is False
+
+
+def test_a_rerun_of_an_ordinary_turn_may_leave():
+    policy = SimpleNamespace(internal_data_strict_local=False)
+    session = SimpleNamespace(local_only=False, project_id=None)
+    turn = {"model": {"id": "local/x", "dataBoundary": "hybrid", "strictLocal": False},
+            "routing": {"action": "none"}}
+    assert runs_router._rerun_strict(turn, session, policy) is False
+    assert runs_router._rerun_strict(turn, SimpleNamespace(local_only=True, project_id=None),
+                                     policy) is True
 
 
 async def test_a_rerun_is_refused_for_someone_else_or_a_stage_never_recorded(monkeypatch, wired):

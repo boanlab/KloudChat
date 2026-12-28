@@ -1,7 +1,5 @@
-/** Reads a written text aloud, one block after another: a chat answer, a report, a deck's notes.
- * The text on the screen is not touched; each block goes to the self-hosted voice, which puts it into
- * spoken words first (`/audio/speak`, the same path the voice conversation uses). One reading at a time;
- * the next blocks are voiced while one plays, but only a couple ahead, so stopping wastes little. */
+/** 「읽어 주기」: a text read aloud block by block through the self-hosted voice (`/audio/speak`).
+ *  One reading at a time; only a couple of blocks are voiced ahead, so stopping wastes little. */
 import { useSyncExternalStore } from 'react'
 import { speakApi } from './api'
 import { aborted, playbackRefused, speakProblem, STRIKES, unlockAudio, type SpeakProblem } from './speakProblems'
@@ -26,7 +24,7 @@ export interface ReadPiece {
 }
 
 /** More than this is not read at once; the rest is left with a line saying so. */
-export const READ_MAX_CHARS = 20_000
+const READ_MAX_CHARS = 20_000
 /** Blocks voiced ahead of the one playing. */
 const AHEAD = 2
 const PROBLEM_MS = 5000

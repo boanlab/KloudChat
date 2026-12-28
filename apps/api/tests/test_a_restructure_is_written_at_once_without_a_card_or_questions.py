@@ -49,6 +49,13 @@ async def _restructure(monkeypatch, surface, *, carry_from):
     monkeypatch.setattr(service, "write", writer)
     monkeypatch.setattr(sessions, "SessionLocal", lambda: store)
     monkeypatch.setattr(sessions, "_store_document", artifact)
+
+    async def kept_web(*_args):
+        # the open document is a web one: restructured as one
+        return None
+
+    monkeypatch.setattr(sessions, "_office_target", kept_web)
+    monkeypatch.setattr(sessions, "_deck_office_target", kept_web)
     monkeypatch.setattr(sessions, "_settle_plan_turn", settle_plan)
     monkeypatch.setattr(sessions, "settle", lambda *_a, **kw: store.settlements.append(kw))
     monkeypatch.setattr(sessions, "record_searches", lambda *_a, **_kw: None)

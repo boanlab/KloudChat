@@ -96,7 +96,8 @@ async def test_an_outline_reading_of_words_with_no_edit_is_asked_back(monkeypatc
     reason, events = await _stopped_with(bundle)
     text = "".join(e.get("text", "") for e in events if e["type"] == "delta")
     assert reason == "what to change" and bundle.document.sections == CHARTED
-    assert text == "바꾼 것이 없습니다. 어디를 어떻게 고칠지 알려 주세요. 예: 「3장을 표로 바꿔줘」"
+    assert text == ("변경한 내용이 없습니다. 수정할 부분과 방법을 입력하세요. "
+                    "예: 「3장을 표로 바꿔줘」")
 
 
 OPTIONS = ("| 안 | 인하 폭 | 비고 |\n| --- | --- | --- |\n| A안 | 5% | 상대 측 요구 수치 |\n"

@@ -41,7 +41,7 @@ def _external(model_id: str) -> dict:
     }
 
 
-A, B, C = _strict("strict-local/a"), _strict("strict-local/b"), _strict("strict-local/c")
+A, B, C = _strict("local/a"), _strict("local/b"), _strict("local/c")
 EXTERNAL = _external("external/model")
 CATALOGUE = [A, B, C, EXTERNAL]
 
@@ -118,7 +118,7 @@ async def test_only_strict_local_chat_models_can_be_listed(catalogue) -> None:
 
 @pytest.mark.asyncio
 async def test_a_model_no_longer_strict_local_drops_out_of_the_read_order(catalogue) -> None:
-    policy = Governance(privacy_safe_model_ids=[B["id"], "strict-local/gone", A["id"]])
+    policy = Governance(privacy_safe_model_ids=[B["id"], "local/gone", A["id"]])
     read = await usage_router.get_governance(_admin(), _Db(policy))
     assert read["privacySafeModelIds"] == [B["id"], A["id"]]
 
@@ -197,11 +197,13 @@ async def test_internal_material_without_a_twin_goes_to_the_first_listed_model(m
 
 
 @pytest.mark.asyncio
-async def test_internal_material_prefers_the_chosen_models_own_strict_local_twin(
+async def test_internal_material_keeps_the_chosen_local_model_as_strict_local(
     monkeypatch,
 ) -> None:
     monkeypatch.setattr(governance.settings, "jwt_secret", "test-secret-that-is-at-least-32-bytes")
-    local = {**_external("local/a"), "dataBoundary": "self_hosted"}
+    # the chosen model has an OpenRouter twin; internal material runs on it without the twin
+    local = {**_external("local/d"), "dataBoundary": "hybrid",
+             "openrouterTwin": "openrouter/d"}
     policy = Governance(
         external_data_guard=True,
         internal_data_strict_local=True,
@@ -220,5 +222,6 @@ async def test_internal_material_prefers_the_chosen_models_own_strict_local_twin
         internal_data=True,
     )
     assert isinstance(routed, _PrivacyResolution)
-    # local/a's twin strict-local/a, though strict-local/b is first in the list.
-    assert routed.models == [A]
+    # local/d itself, though local/b is first in the list
+    assert [(m["id"], m["dataBoundary"], m["strictLocal"]) for m in routed.models] == [
+        ("local/d", "self_hosted", True)]

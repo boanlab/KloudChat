@@ -37,7 +37,7 @@ class Wait(Stop):
 
 
 #: `step` label suffix per non-done status
-STATUS_WORDS = {"skipped": "해당 없음", "stopped": "멈춤", "failed": "실패", "waiting": "답 기다림",
+STATUS_WORDS = {"skipped": "해당 없음", "stopped": "멈춤", "failed": "실패", "waiting": "답변 대기",
                 "cancelled": "중단"}
 
 

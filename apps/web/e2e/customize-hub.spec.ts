@@ -40,8 +40,8 @@ test('tabs, 내 항목 / 탐색, search, filter and sort are kept in the address
   await page.getByRole('searchbox', { name: '검색' }).fill('')
 
   if (phone) {
-    await page.getByRole('button', { name: '필터·정렬' }).click()
-    const sheet = page.getByRole('dialog', { name: '필터·정렬' })
+    await page.getByRole('button', { name: '필터 · 정렬' }).click()
+    const sheet = page.getByRole('dialog', { name: '필터 · 정렬' })
     await sheet.getByRole('button', { name: '보고서' }).click()
     await sheet.getByRole('button', { name: '이름' }).click()
     await sheet.getByRole('button', { name: '완료' }).click()
@@ -189,7 +189,7 @@ test('account menu: one 사용자 지정 item, 대화 기록 beside it, 계정 u
   const state = await hubFixture(page, testInfo)
   await page.goto('/customize')
   await expect(page.getByRole('heading', { level: 1, name: '사용자 지정' })).toBeVisible({ timeout: 15_000 })
-  if (viewport(testInfo) === 'phone') await page.getByRole('button', { name: '사이드바 토글' }).click()
+  if (viewport(testInfo) === 'phone') await page.getByRole('button', { name: '사이드바 열기·닫기' }).click()
   await expect(page.getByRole('link', { name: '사용자 지정' })).toBeVisible()
   // No separate 챗봇: members' published agents are in 사용자 지정 › 에이전트.
   await expect(page.locator('aside nav').first().getByRole('link')).toHaveText(['새 대화', '프로젝트', '아티팩트', '파일함', '사용자 지정'])
@@ -210,7 +210,7 @@ test('sidebar: pinned, then the 15 most recent, then 모든 대화 보기; the b
   const rows = conversationRows(40)
   const old = rows[33]
   await page.goto('/customize')
-  if (viewport(testInfo) === 'phone') await page.getByRole('button', { name: '사이드바 토글' }).click()
+  if (viewport(testInfo) === 'phone') await page.getByRole('button', { name: '사이드바 열기·닫기' }).click()
   const side = page.locator('aside')
   await expect(side.getByText('고정됨')).toBeVisible({ timeout: 15_000 })
   // Day headings (오늘 · 어제 · 이번 주 · 이전) group the recent list.
@@ -228,7 +228,7 @@ test('sidebar: pinned, then the 15 most recent, then 모든 대화 보기; the b
 
   // An older conversation, once open, stays in view.
   await page.goto(`/s/${old.id}`)
-  if (viewport(testInfo) === 'phone') await page.getByRole('button', { name: '사이드바 토글' }).click()
+  if (viewport(testInfo) === 'phone') await page.getByRole('button', { name: '사이드바 열기·닫기' }).click()
   await expect(side.getByRole('link', { name: old.title, exact: true })).toBeVisible({ timeout: 15_000 })
   await side.getByRole('link', { name: '모든 대화 보기' }).click()
   await expect(page).toHaveURL(/\/history$/)
@@ -268,8 +268,8 @@ test('a built-in connector is marked and can be switched off, not removed', asyn
   await expect(time.getByRole('switch', { name: '시간 사용' })).toBeVisible()
   await time.getByRole('button', { name: /시간/ }).first().click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('기본 제공 MCP 서버는 삭제할 수 없습니다')
-  await expect(dialog.getByRole('button', { name: '제거' })).toHaveCount(0)
+  await expect(dialog).toContainText('기본 제공 MCP 서버는 제거할 수 없습니다')
+  await expect(dialog.getByRole('button', { name: '제거', exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await wiki.getByRole('button', { name: /사내 위키/ }).first().click()
@@ -324,9 +324,9 @@ test('a server the person added is shared from its detail, and the card then say
   // Only an administrator sees shared values, the tool-address key and the default switch.
   await expect(page.getByTestId('connector-admin-share')).toHaveCount(0)
   await share.getByRole('button', { name: '우리 조직과 공유' }).click()
-  await share.getByRole('button', { name: '자격 추가' }).click()
+  await share.getByRole('button', { name: '인증 정보 추가' }).click()
   await share.getByLabel('변수 이름').fill('wiki_token')
-  await share.getByLabel('화면에 보일 이름').fill('위키 토큰')
+  await share.getByLabel('표시 이름').fill('위키 토큰')
   await share.getByRole('button', { name: '공유 설정 저장' }).click()
   await expect.poll(() => state.calls.find((c) => c.method === 'PATCH' && c.path === '/connectors/n2')?.body).toMatchObject({
     visibility: 'org', requiredEnv: [{ key: 'WIKI_TOKEN', label: '위키 토큰', hint: '', secret: true }],
@@ -336,8 +336,8 @@ test('a server the person added is shared from its detail, and the card then say
   // A shared server is deleted only after the sharing ends.
   await wiki.getByRole('button', { name: /사내 위키/ }).first().click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('공유를 끊은 뒤에 삭제할 수 있습니다')
-  await expect(dialog.getByRole('button', { name: '제거' })).toHaveCount(0)
+  await expect(dialog).toContainText('공유를 중지한 뒤 제거할 수 있습니다')
+  await expect(dialog.getByRole('button', { name: '제거', exact: true })).toHaveCount(0)
   expect(state.problems).toEqual([])
   expect(state.unexpected).toEqual([])
 })
@@ -349,16 +349,16 @@ test('stopping the sharing of a server others use asks first, and says how many 
   const wiki = page.getByTestId('connector-list').locator('[data-connector="wiki"]')
   await wiki.getByRole('button', { name: /사내 위키/ }).first().click()
   const detail = page.getByRole('dialog', { name: '사내 위키' })
-  await expect(detail.getByTestId('connector-installs')).toHaveText('3명이 이 서버를 쓰고 있습니다.')
+  await expect(detail.getByTestId('connector-installs')).toHaveText('3명이 이 서버를 사용하고 있습니다.')
   // The administrator's own server also carries the shared values, tool-address key and default switch.
   await expect(detail.getByTestId('connector-admin-share')).toBeVisible()
   await expect(detail.getByTestId('connector-default')).toBeEnabled()
   await detail.getByRole('button', { name: '공유 안 함' }).click()
   await detail.getByRole('button', { name: '공유 설정 저장' }).click()
-  const confirm = page.getByRole('dialog', { name: '공유를 끊을까요?' })
-  await expect(confirm).toContainText('3명이 쓰고 있어, 끊으면 그분들의 이 서버가 멈춥니다.')
+  const confirm = page.getByRole('dialog', { name: '공유를 중지할까요?' })
+  await expect(confirm).toContainText('3명이 사용 중입니다. 공유를 중지하면 이 사용자들은 서버를 더 이상 사용할 수 없습니다.')
   expect(state.calls.some((c) => c.method === 'PATCH' && c.path === '/connectors/n2')).toBe(false)
-  await confirm.getByRole('button', { name: '공유 끊기' }).click()
+  await confirm.getByRole('button', { name: '공유 중지' }).click()
   await expect.poll(() => state.calls.find((c) => c.method === 'PATCH' && c.path === '/connectors/n2')?.body).toMatchObject({ visibility: 'private' })
   expect(state.problems).toEqual([])
   expect(state.unexpected).toEqual([])
@@ -369,7 +369,7 @@ test('a reference whose sharing ended cannot run and can only be removed', async
   const state = await hubFixture(page, testInfo, { connectors: [gone] })
   await page.goto('/customize?tab=connectors&view=mine')
   const card = page.getByTestId('connector-list').locator('[data-connector="old"]')
-  await expect(card).toContainText('공유가 끝나 쓸 수 없습니다', { timeout: 15_000 })
+  await expect(card).toContainText('공유가 종료되어 사용할 수 없습니다', { timeout: 15_000 })
   await expect(card.getByRole('switch')).toHaveCount(0)
   await expect(card.getByRole('button', { name: '다시 연결' })).toHaveCount(0)
   await card.getByRole('button', { name: '제거' }).click()
@@ -378,14 +378,14 @@ test('a reference whose sharing ended cannot run and can only be removed', async
   expect(state.unexpected).toEqual([])
 })
 
-test('a card keeps 바로 쓰기 in words and inside the screen, a phone included', { tag: '@phone' }, async ({ page }, testInfo) => {
+test('a card keeps 지금 사용 in words and inside the screen, a phone included', { tag: '@phone' }, async ({ page }, testInfo) => {
   const state = await hubFixture(page, testInfo)
   await page.goto('/customize?tab=agents&view=explore')
   const card = page.getByTestId('item-card').first()
   await expect(card).toBeVisible({ timeout: 15_000 })
   const name = (await card.getByRole('button').first().textContent())!.trim()
-  const button = card.getByRole('button', { name: `${name} 바로 쓰기` })
-  await expect(button).toContainText('바로 쓰기')
+  const button = card.getByRole('button', { name: `${name} 바로 사용` })
+  await expect(button).toContainText('지금 사용')
   await expect(button).toBeInViewport({ ratio: 1 })
   const width = await button.evaluate((el) => el.getBoundingClientRect().width)
   expect(width).toBeGreaterThan(48)

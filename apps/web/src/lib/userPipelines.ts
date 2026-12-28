@@ -1,7 +1,7 @@
 import type { Agent, UserPipeline } from '@/types'
 
 export const REVIEW_LABEL: Record<UserPipeline['review'], string> = {
-  '': '비공개',
+  '': '나만 사용',
   pending: '승인 대기',
   approved: '공유됨',
   rejected: '반려됨',

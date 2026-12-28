@@ -239,7 +239,7 @@ test('every action of the chrome lands in the saved file', async ({ page }) => {
   await thumbs(page).nth(4).dragTo(thumbs(page).nth(3))
   await wait(page, 700)
   await thumbs(page).nth(3).click({ button: 'right' })
-  await page.locator('.kc-ctx').getByRole('menuitem', { name: '아래로 이동' }).click()
+  await page.locator('.kc-ctx').getByRole('menuitem', { name: '아래로 옮기기' }).click()
   await wait(page, 600)
 
   // notes, zoom

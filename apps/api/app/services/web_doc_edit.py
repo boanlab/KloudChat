@@ -173,15 +173,30 @@ def outline(data: dict, title: str, *, deck: bool) -> str:
 # ── ops ──
 
 
+#: a part's number as read, carried through the call's ops and dropped at the end
+_READ = "__read"
+
+
 def _ref(parts: list, at: object, *, zero: bool = False) -> int:
+    """Where the part numbered `at` when the document was read stands now (-1: before all)."""
     text = str(at if at is not None else "").strip()
     if isinstance(at, int) or text.isdigit():
         text = f"s{text}"
     found = re.fullmatch(r"s(\d{1,4})", text)
-    low = 0 if zero else 1
-    if not found or not low <= int(found.group(1)) <= len(parts):
-        raise WebDocError(f"{at!r}이 없습니다 ({'s0~' if zero else 's1~'}s{len(parts)}).")
-    return int(found.group(1)) - 1
+    number = int(found.group(1)) if found else -1
+    if zero and number == 0:
+        return -1
+    here = next((i for i, part in enumerate(parts) if part.get(_READ) == number), None)
+    if number < 1 or here is None:
+        known = sorted(part[_READ] for part in parts if part.get(_READ))
+        raise WebDocError(f"{at!r}이 없습니다 (마지막으로 읽은 번호 중 남은 것: "
+                          + (", ".join(f"s{n}" for n in known) or "없음") + ").")
+    return here
+
+
+def _said(part: dict) -> str:
+    """「s3」 of a part as read; a part added in this call has no number."""
+    return f"s{part[_READ]}" if part.get(_READ) else "새 부분"
 
 
 def _text(op: dict, name: str = "text", *, empty: bool = True) -> str:
@@ -189,9 +204,9 @@ def _text(op: dict, name: str = "text", *, empty: bool = True) -> str:
     if isinstance(value, list) and all(isinstance(v, (str, int, float)) for v in value):
         value = "\n".join(map(str, value))
     if not isinstance(value, str):
-        raise WebDocError(f"{op.get('op')}: {name}은 글자여야 합니다.")
+        raise WebDocError(f"{op.get('op')}: {name}은 텍스트여야 합니다.")
     if not empty and not value.strip():
-        raise WebDocError(f"{op.get('op')}: {name}이 비었습니다.")
+        raise WebDocError(f"{op.get('op')}: {name}이 비어 있습니다.")
     if len(value) > 20000:
         raise WebDocError(f"{op.get('op')}: {name}이 너무 깁니다.")
     return value.replace("\r\n", "\n")
@@ -201,7 +216,7 @@ def _int(op: dict, name: str) -> int:
     try:
         return int(op.get(name))  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
-        raise WebDocError(f"{op.get('op')}: {name}은 0부터 세는 숫자입니다.") from exc
+        raise WebDocError(f"{op.get('op')}: {name}은 0부터 시작하는 숫자여야 합니다.") from exc
 
 
 def _theme(data: dict, op: dict) -> str:
@@ -216,16 +231,16 @@ def _theme(data: dict, op: dict) -> str:
     if op.get("accent") not in (None, ""):
         found = _HEX.fullmatch(str(op["accent"]).strip())
         if not found:
-            raise WebDocError("set_theme: accent는 '#1F3A68'처럼 16진 색입니다.")
+            raise WebDocError("set_theme: accent는 '#1F3A68'처럼 16진수 색상이어야 합니다.")
         design["accent"] = "#" + found.group(1).upper()
         said.append(design["accent"])
     if op.get("font") not in (None, ""):
         if op["font"] not in FONTS:
-            raise WebDocError("set_theme: font는 gothic 또는 serif입니다.")
+            raise WebDocError("set_theme: font는 gothic 또는 serif여야 합니다.")
         design["font"] = op["font"]
         said.append(op["font"])
     if not said:
-        raise WebDocError("set_theme: visual_style, accent, font 중 하나는 주세요.")
+        raise WebDocError("set_theme: visual_style, accent, font 중 하나 이상을 지정하세요.")
     data["design"] = design
     return "디자인: " + ", ".join(said)
 
@@ -269,7 +284,9 @@ def apply(data: dict, title: str, ops: list, *, deck: bool, request: str = "") -
     office_edit.check_ops(ops, WebDocError)
     data = copy.deepcopy(data)
     key = "slides" if deck else "sections"
-    parts: list[dict] = list(data.get(key) or [])
+    parts: list[dict] = [{**part, _READ: n} for n, part in enumerate(data.get(key) or [], 1)]
+    #: `(part, table) → (row numbers, column numbers)` as read, for table ops of one call
+    grids: dict[tuple[Any, int], tuple[list, list]] = {}
     allowed = DECK_OPS if deck else REPORT_OPS
     changes: list[str] = []
     for op in ops:
@@ -277,7 +294,7 @@ def apply(data: dict, title: str, ops: list, *, deck: bool, request: str = "") -
             raise WebDocError('op마다 {"op": ...} 객체여야 합니다.')
         kind = op.get("op")
         if kind not in allowed:
-            raise WebDocError(f"모르는 op {kind!r}: {', '.join(allowed)} 중 하나.")
+            raise WebDocError(f"지원하지 않는 op {kind!r}: {', '.join(allowed)} 중 하나.")
         if kind == "set_title":
             title = " ".join(_text(op, "title", empty=False).split())[:200]
             changes.append(f"제목 → 「{short(title)}」")
@@ -288,7 +305,7 @@ def apply(data: dict, title: str, ops: list, *, deck: bool, request: str = "") -
             fields = op.get("fields")
             names = [str(f[0]) for f in head.get("fields") or [] if f]
             if not isinstance(fields, dict) or not fields:
-                raise WebDocError("set_head: fields는 {\"작성일\": \"…\"} 꼴입니다.")
+                raise WebDocError("set_head: fields는 {\"작성일\": \"…\"} 형식이어야 합니다.")
             missing = [k for k in fields if k not in names]
             if missing:
                 raise WebDocError(f"set_head: 머리 칸 {', '.join(missing)}이 없습니다 "
@@ -311,13 +328,14 @@ def apply(data: dict, title: str, ops: list, *, deck: bool, request: str = "") -
                     parts[i] = {**parts[i], "content": body}
                 total += n
             if not total:
-                raise WebDocError(f"replace_text: 「{short(find)}」이 없습니다. read의 글을 "
-                                  "그대로 옮겨 find에 주세요.")
+                raise WebDocError(f"replace_text: 「{short(find)}」이 없습니다. read가 반환한 "
+                                  "텍스트를 "
+                                  "find에 그대로 지정하세요.")
             changes.append(f"「{short(find)}」 → 「{short(new)}」 ({total}곳)")
         elif kind == "fill_blank":
             blank = str(op.get("blank") or "").strip()
             if not BLANK.fullmatch(blank):
-                raise WebDocError(f"fill_blank: {blank!r}은 「[이름]」 꼴 빈칸이 아닙니다.")
+                raise WebDocError(f"fill_blank: {blank!r}은 「[이름]」 형식의 빈칸이 아닙니다.")
             value = _text(op, "value")
             where = op.get("at")
             targets = [_ref(parts, where)] if where not in (None, "") else range(len(parts))
@@ -347,13 +365,19 @@ def apply(data: dict, title: str, ops: list, *, deck: bool, request: str = "") -
             if loss := revise.shortening_loss(before, text, request):
                 raise WebDocError(f"set_section {op['section']}: {loss}")
             parts[i] = {**parts[i], "content": text, "format": "markdown", "status": "done"}
-            changes.append(f"s{i + 1} 「{short(_part_name(parts[i], False))}」 고쳐 씀")
+            grids = {k: v for k, v in grids.items() if k[0] != parts[i].get(_READ)}
+            changes.append(f"{_said(parts[i])} 「{short(_part_name(parts[i], False))}」 다시 작성")
         elif kind == "rename_section":
             i = _ref(parts, op.get("section"))
             parts[i] = {**parts[i], "heading": " ".join(_text(op, "heading", empty=False).split())}
-            changes.append(f"s{i + 1} 제목 → 「{short(parts[i]['heading'])}」")
+            changes.append(f"{_said(parts[i])} 제목 → 「{short(parts[i]['heading'])}」")
         elif kind in ("insert_section", "insert_slide"):
-            at = _ref(parts, op.get("after", f"s{len(parts)}"), zero=True)
+            at = _ref(parts, op["after"], zero=True) if op.get("after") not in (None, "") \
+                else len(parts) - 1
+            anchor = "맨 앞" if at < 0 else f"{_said(parts[at])} 뒤"
+            # several added after one part keep the order they were given in
+            while at + 1 < len(parts) and not parts[at + 1].get(_READ):
+                at += 1
             if deck:
                 made = {"id": f"sl{uuid.uuid4().hex[:8]}",
                         "title": _text(op, "title", empty=False).strip(),
@@ -376,41 +400,42 @@ def apply(data: dict, title: str, ops: list, *, deck: bool, request: str = "") -
                         "format": "markdown", "content": _text(op)}
                 name = made["heading"]
             parts.insert(at + 1, made)
-            changes.append(f"{'맨 앞' if at < 0 else f's{at + 1} 뒤'}에 「{short(name)}」 추가")
+            changes.append(f"{anchor}에 「{short(name)}」 추가")
         elif kind in ("delete_section", "delete_slide"):
             i = _ref(parts, op.get("section" if not deck else "slide"))
             if len(parts) < 2:
                 raise WebDocError("마지막 하나는 삭제할 수 없습니다.")
             gone = parts.pop(i)
-            changes.append(f"s{i + 1} 「{short(_part_name(gone, deck))}」 삭제")
+            changes.append(f"{_said(gone)} 「{short(_part_name(gone, deck))}」 삭제")
         elif kind in ("move_section", "move_slide"):
             i = _ref(parts, op.get("section" if not deck else "slide"))
             after = _ref(parts, op.get("after"), zero=True)
             if after in (i, i - 1):
-                raise WebDocError("이미 그 자리에 있습니다.")
+                raise WebDocError("이미 해당 위치에 있습니다.")
             name = _part_name(parts[i], deck)
+            where = "맨 앞" if after < 0 else f"{_said(parts[after])} 뒤"
             parts = revise.moved(parts, i, after)
-            where = "맨 앞" if after < 0 else f"s{after + 1} 뒤"
-            changes.append(f"「{short(name)}」을 {where}로 옮김")
+            changes.append(f"「{short(name)}」을 {where}로 이동")
         elif kind == "duplicate_slide":
             i = _ref(parts, op.get("slide"))
             made = {**copy.deepcopy(parts[i]), "id": f"sl{uuid.uuid4().hex[:8]}"}
+            made.pop(_READ, None)
             parts.insert(i + 1, made)
-            changes.append(f"s{i + 1} 복제")
+            changes.append(f"{_said(parts[i])} 복제")
         elif kind == "set_text":
             i = _ref(parts, op.get("slide"))
             field = str(op.get("field") or "")
             if field not in TEXT_FIELDS:
                 raise WebDocError(f"set_text: field는 {', '.join(TEXT_FIELDS)} 중 하나.")
             parts[i] = {**parts[i], field: _text(op)}
-            changes.append(f"s{i + 1} {field} → 「{short(_text(op))}」")
+            changes.append(f"{_said(parts[i])} {field} → 「{short(_text(op))}」")
         elif kind == "set_list":
             i = _ref(parts, op.get("slide"))
             field = str(op.get("field") or "bullets")
             items = op.get("items")
             if field not in LIST_FIELDS or not isinstance(items, list) or not items:
                 raise WebDocError(f"set_list: field는 {', '.join(LIST_FIELDS)} 중 하나, items는 "
-                                  "목록입니다.")
+                                  "목록이어야 합니다.")
             if field == "bullets":
                 items = [str(x) for x in items][:10]
             else:
@@ -419,77 +444,113 @@ def apply(data: dict, title: str, ops: list, *, deck: bool, request: str = "") -
             parts[i] = {**parts[i], field: items}
             if field != "bullets" or parts[i].get("layout") in ("table", "chart"):
                 parts[i]["layout"] = field if field != "bullets" else "bullets"
-            changes.append(f"s{i + 1} {field} {len(items)}개")
+            changes.append(f"{_said(parts[i])} {field} {len(items)}개")
         elif kind == "set_table":
             i = _ref(parts, op.get("slide"))
             rows = office_edit.table_arg(op, WebDocError)
             slide = {k: v for k, v in parts[i].items() if k not in LIST_FIELDS and k != "chart"}
             parts[i] = {**slide, "layout": "table", "rows": rows}
-            changes.append(f"s{i + 1} 표로 ({len(rows)}줄 × {len(rows[0])}칸)")
+            grids = {k: v for k, v in grids.items() if k[0] != parts[i].get(_READ)}
+            changes.append(f"{_said(parts[i])} 표로 변경 ({len(rows)}행 × {len(rows[0])}열)")
         elif kind in ("set_cell", "insert_table_row", "delete_table_row", "insert_table_column",
                       "delete_table_column", "insert_table"):
-            changes.append(_table_op(parts, op, deck))
+            changes.append(_table_op(parts, op, deck, grids))
         else:
-            raise WebDocError(f"모르는 op {kind!r}")
-    data[key] = parts
+            raise WebDocError(f"지원하지 않는 op {kind!r}")
+    data[key] = [{k: v for k, v in part.items() if k != _READ} for part in parts]
     return Result(data, title, changes)
 
 
-def _table_op(parts: list[dict], op: dict, deck: bool) -> str:
+def _table_op(parts: list[dict], op: dict, deck: bool,
+              grids: dict[tuple[Any, int], tuple[list, list]]) -> str:
+    """One table op; row and column numbers are those of the last read (`grids`)."""
     kind = op["op"]
     where = "slide" if deck else "section"
     i = _ref(parts, op.get(where))
     if kind == "insert_table":
         if deck:
-            raise WebDocError("슬라이드는 set_table을 쓰세요.")
+            raise WebDocError("슬라이드에는 set_table을 사용하세요.")
         rows = office_edit.table_arg(op, WebDocError)
         body = str(parts[i].get("content") or "").rstrip("\n")
         made = _put_grid([], 0, 0, rows)
         parts[i] = {**parts[i], "content": f"{body}\n\n{made}" if body else made}
-        return f"s{i + 1} 끝에 표 추가 ({len(rows)}줄 × {len(rows[0])}칸)"
+        return f"{_said(parts[i])} 끝에 표 추가 ({len(rows)}행 × {len(rows[0])}열)"
     if deck:
         rows = [list(map(str, r)) for r in parts[i].get("rows") or []]
         if not rows:
-            raise WebDocError(f"s{i + 1}에는 표가 없습니다.")
-        lines, start, end = [], 0, 0
+            raise WebDocError(f"{_said(parts[i])}에는 표가 없습니다.")
+        lines, start, end, number = [], 0, 0, 1
     else:
         number = int(op.get("table") or 1)
         lines, start, end, rows = _grid(str(parts[i].get("content") or ""), number)
     width = max(len(r) for r in rows)
     rows = [r + [""] * (width - len(r)) for r in rows]
+    row_ids, col_ids = grids.setdefault(
+        (parts[i].get(_READ), number), (list(range(len(rows))), list(range(width))))
+
+    def filled(key: str, count: int) -> list[str]:
+        cells = op.get(key)
+        cells = [cells] if isinstance(cells, (str, int, float)) else cells or []
+        if not isinstance(cells, list) or len(cells) > count:
+            raise WebDocError(f"{kind}: {key}는 {count}개 이하의 목록이어야 합니다.")
+        return [" ".join(str(c).split()) for c in cells] + [""] * (count - len(cells))
+
+    def unread(ids: list, n: int, name: str, key: str) -> None:
+        # after an insert the next number may mean the new line or the one read there
+        if kind == "set_cell" and None in ids and (
+                n not in ids or (ids.index(n) and ids[ids.index(n) - 1] is None)):
+            raise WebDocError(
+                f"{name}{n}: 이 호출에서 추가한 {'행' if name == 'r' else '열'}과 번호가 겹칩니다. "
+                f"새 {'행' if name == 'r' else '열'}의 내용은 추가할 때 {key}로 넣고, 기존 셀은 "
+                "다시 읽은 뒤 바꾸세요.")
+
+    def at_row(name: str) -> int:
+        n = _int(op, name)
+        unread(row_ids, n, "r", "cells")
+        if n not in row_ids:
+            raise WebDocError(f"r{n} 행이 없습니다 (마지막으로 읽은 표 기준, 0부터).")
+        return row_ids.index(n)
+
+    def at_col(name: str) -> int:
+        n = _int(op, name)
+        unread(col_ids, n, "c", "cells")
+        if n not in col_ids:
+            raise WebDocError(f"c{n} 열이 없습니다 (마지막으로 읽은 표 기준, 0부터).")
+        return col_ids.index(n)
+
+    here = _said(parts[i])
     if kind == "set_cell":
-        r, c = _int(op, "row"), _int(op, "col")
-        if not (0 <= r < len(rows) and 0 <= c < width):
-            raise WebDocError(f"r{r}c{c} 칸이 없습니다 (표 {len(rows)}×{width}, 0부터).")
+        r, c = at_row("row"), at_col("col")
         rows[r][c] = " ".join(_text(op).split())
-        said = f"s{i + 1} 표 r{r}c{c} → 「{short(rows[r][c])}」"
+        said = f"{here} 표 r{op['row']}c{op['col']} → 「{short(rows[r][c])}」"
     elif kind == "insert_table_row":
-        r = _int(op, "after")
-        if not 0 <= r < len(rows):
-            raise WebDocError(f"r{r} 줄이 없습니다.")
-        rows.insert(r + 1, [""] * width)
-        said = f"s{i + 1} 표 r{r} 아래에 줄 추가"
+        r = at_row("after")
+        rows.insert(r + 1, filled("cells", width))
+        row_ids.insert(r + 1, None)
+        said = f"{here} 표 r{op['after']} 아래에 행 추가"
     elif kind == "delete_table_row":
-        r = _int(op, "row")
-        if not 1 <= r < len(rows):
-            raise WebDocError(f"r{r} 줄을 삭제할 수 없습니다 (머리 줄 r0 제외, 1~{len(rows) - 1}).")
+        r = at_row("row")
+        if r == 0:
+            raise WebDocError("머리글 행(r0)은 삭제할 수 없습니다.")
         rows.pop(r)
-        said = f"s{i + 1} 표 r{r} 줄 삭제"
+        row_ids.pop(r)
+        said = f"{here} 표 r{op['row']} 행 삭제"
     elif kind == "insert_table_column":
-        c = _int(op, "after")
-        if not 0 <= c < width:
-            raise WebDocError(f"c{c} 열이 없습니다.")
-        header = str(op.get("text") or "")
-        for n, row in enumerate(rows):
-            row.insert(c + 1, header if n == 0 else "")
-        said = f"s{i + 1} 표 c{c} 오른쪽에 열 추가"
+        c = at_col("after")
+        cells = filled("cells", len(rows))
+        cells[0] = cells[0] or str(op.get("text") or "")
+        for row, cell in zip(rows, cells, strict=True):
+            row.insert(c + 1, cell)
+        col_ids.insert(c + 1, None)
+        said = f"{here} 표 c{op['after']} 오른쪽에 열 추가"
     else:
-        c = _int(op, "col")
-        if not 0 <= c < width or width < 2:
-            raise WebDocError(f"c{c} 열을 삭제할 수 없습니다.")
+        c = at_col("col")
+        if width < 2:
+            raise WebDocError("마지막 열은 삭제할 수 없습니다.")
         for row in rows:
             row.pop(c)
-        said = f"s{i + 1} 표 c{c} 열 삭제"
+        col_ids.pop(c)
+        said = f"{here} 표 c{op['col']} 열 삭제"
     if deck:
         parts[i] = {**parts[i], "rows": rows}
     else:

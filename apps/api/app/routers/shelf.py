@@ -335,12 +335,12 @@ async def studio_export(item_id: str, user: CurrentUser, db: DbSession,
 
 
 class SheetRequest(Wire):
-    format: Literal["web", "hwp", "docx"] = "hwp"
+    format: Literal["hwp", "docx"] = "hwp"
 
 
 @router.post("/studio/{item_id}/sheet")
 async def studio_sheet(item_id: str, payload: SheetRequest, user: CurrentUser, db: DbSession):
-    """A quiz as a printable sheet (web report, 한글 or Word) in a conversation of its own."""
+    """A quiz as a printable sheet (한글 or Word) in a conversation of its own."""
     item = await _item(db, user, item_id)
     try:
         session_id, artifact_id = await studio.save_sheet(db, user, item, payload.format)

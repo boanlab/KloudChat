@@ -7,13 +7,13 @@ import { useStore } from '@/store/useStore'
 import type { DeckArtifact, Slide } from '@/types'
 
 /** What a hand edit of the web slides changes: the slides and the deck's design. */
-export interface DeckContent {
+interface DeckContent {
   slides: Slide[]
   design: DeckArtifact['design']
 }
 
 /** Why the panel asks: the shared reasons, plus a server step on this deck and a download. */
-export type DeckAskReason = AskReason | 'op' | 'export'
+type DeckAskReason = AskReason | 'op' | 'export'
 
 type Ask = { resolve: (go: boolean) => void; reason: DeckAskReason }
 
@@ -24,10 +24,7 @@ const COALESCE_MS = 1200
 
 const snapshot = (content: DeckContent) => JSON.stringify(content)
 
-/**
- * Web slides as an office document (`useOfficeDocument`): edits stay local until 저장, which saves a new version
- * conditional on the base version. Undo covers the whole deck and resets when another version comes in.
- */
+/** Web slides as an office document: local edits until 저장 (conditional on the base version); deck-wide undo, reset on a new version. */
 export function useDeckDocument(deck: DeckArtifact) {
   const t = useT()
   const noteArtifactVersion = useStore((s) => s.noteArtifactVersion)
@@ -170,11 +167,13 @@ export function useDeckDocument(deck: DeckArtifact) {
     }
   }, [deck, noteArtifactVersion, refreshArtifact, t])
 
-  /** The newest saved version, the edits dropped (「최신 판 불러오기」, 버리기). */
+  /** The newest saved version, the edits dropped (「최신 버전 불러오기」, 버리기). */
   const load = useCallback(async (): Promise<boolean> => {
     try {
+      // `refreshArtifact` answers null on a failure: the edits stay
       const fresh = await refreshArtifact(deck.id)
-      if (fresh && fresh.kind === 'deck') {
+      if (!fresh) throw new Error('not_loaded')
+      if (fresh.kind === 'deck') {
         deck.slides = fresh.slides
         deck.design = fresh.design
         deck.version = fresh.version
@@ -196,8 +195,7 @@ export function useDeckDocument(deck: DeckArtifact) {
     if (started.current?.version === from) started.current = { ...started.current, version: to }
   }, [])
 
-  // A tab close or reload asks while edits are unsaved; keyed as an office document, so the
-  // shared guard (not the generic form guard) asks on in-app navigation.
+  // Unsaved-edits guard, keyed as an office document for in-app navigation too.
   useMarkUnsaved(`office:${deck.id}`, dirty, () => dirtyRef.current)
 
   const ask = useCallback((reason: DeckAskReason) =>

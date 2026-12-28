@@ -74,13 +74,13 @@ export function FilePreview({ row, onClose, start }: { row: FileRow | null; onCl
         return
       }
       if (row.mime.startsWith('video/') || row.mime.startsWith('audio/')) {
-        // streamed with seeking, never fetched whole
+        // Streamed with seeking, never fetched whole.
         if (alive) setShown({ kind: 'player' })
         return
       }
       if (mediaOf(row.mime)) {
         const blob = await fileBlob(row.id)
-        // the server types by the bytes: a 「picture」 that is not one comes back as an attachment
+        // Server types by content: a fake picture comes back as an attachment.
         const kind = mediaOf(blob.type)
         if (kind) {
           url = URL.createObjectURL(blob)
@@ -95,7 +95,6 @@ export function FilePreview({ row, onClose, start }: { row: FileRow | null; onCl
     load().catch((err) => alive && setShown({ kind: 'failed', message: errorMessage(err, t('미리보기를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')) }))
     if (officeKindOf(row.name)) {
       filesApi.documents(row.id)
-        // a copy whose conversation is gone has nowhere to reopen
         .then((found) => alive && setCopies(found.filter((doc) => doc.sessionId)))
         .catch(() => undefined)
     }
@@ -111,7 +110,7 @@ export function FilePreview({ row, onClose, start }: { row: FileRow | null; onCl
     const id = row.id
     filesApi.text(id)
       .then(({ text, truncated }) => setShown({
-        kind: 'text', text, truncated, note: t('모양은 그리지 못해 글자만 보여 줍니다.'),
+        kind: 'text', text, truncated, note: t('레이아웃을 표시할 수 없어 텍스트만 표시합니다.'),
       }))
       .catch((err) => setShown({ kind: 'failed', message: errorMessage(err, t('미리보기를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')) }))
   }
@@ -123,7 +122,6 @@ export function FilePreview({ row, onClose, start }: { row: FileRow | null; onCl
     setError(null)
     try {
       const fresh = await newSession('chat', { projectId: row.projectId })
-      // the chat is named after the file, not left as 「새 작업」
       await renameSession(fresh, row.name)
       const id = await ensureSession(fresh)
       const made = await artifactsApi.createDocument(office, { sessionId: id, fileId: row.id })
@@ -178,8 +176,8 @@ export function FilePreview({ row, onClose, start }: { row: FileRow | null; onCl
                   .replace('{version}', String(latest.version))
                   .replace('{when}', relativeTime(latest.updatedAt))
                 : phone
-                  ? t('휴대폰에서는 읽기만 합니다. 고치려면 대화에서 에이전트에게 부탁하세요.')
-                  : t('편집하면 사본이 새 대화의 편집기에서 열립니다. 이 파일은 그대로입니다.')}
+                  ? t('휴대폰에서는 읽기만 할 수 있습니다. 수정하려면 대화에서 에이전트에게 요청하세요.')
+                  : t('편집하면 새 대화의 편집기에서 사본이 열립니다. 이 파일은 변경되지 않습니다.')}
             </p>
           )}
           <Button
@@ -260,10 +258,10 @@ export function FilePreview({ row, onClose, start }: { row: FileRow | null; onCl
             {shown.text.trim() ? (
               <>
                 <pre className="whitespace-pre-wrap break-words font-sans text-base text-fg">{shown.text}</pre>
-                {shown.truncated && <p className="pt-3 text-sm text-faint">{t('앞부분만 보여 줍니다. 전체는 내려받아 보세요.')}</p>}
+                {shown.truncated && <p className="pt-3 text-sm text-faint">{t('앞부분만 표시됩니다. 전체 내용을 보려면 파일을 내려받으세요.')}</p>}
               </>
             ) : (
-              <p className="py-12 text-center text-base text-muted">{t('미리볼 내용이 없습니다. 내려받아 여세요.')}</p>
+              <p className="py-12 text-center text-base text-muted">{t('미리 볼 내용이 없습니다. 파일을 내려받아 여세요.')}</p>
             )}
           </div>
         )}

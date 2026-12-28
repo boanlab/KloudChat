@@ -16,8 +16,7 @@ export function pagedSheetCss(css: string, settings: PageSettings): string {
       html, body { margin: 0; padding: 0; background: white; }
       h1 { string-set: document-title content(text); }
       ${css}
-      /* After the template's css: its own @page (20mm 18mm) would otherwise outrank these
-         margins, and the page settings would have no effect. */
+      /* After the template's css so its own @page does not outrank the page settings. */
       @page {
         size: A4;
         margin: ${settings.margins.top}mm ${settings.margins.right}mm ${settings.margins.bottom}mm ${settings.margins.left}mm;
@@ -26,16 +25,11 @@ export function pagedSheetCss(css: string, settings: PageSettings): string {
         @bottom-right { content: ${settings.pageNumbers === 'none' ? 'none' : settings.pageNumbers === 'page' ? 'counter(page)' : 'counter(page) " / " counter(pages)'}; color: #777; font-size: 8pt; }
       }
       @page:first { @top-left { content: ${settings.firstPageHeader ? (settings.header ? `"${escapeCssContent(settings.header)}"` : 'string(document-title)') : 'none'}; } }
-      /* The sheet's screen box (padded, a page high) must not reach Paged.js, or the cover
-         inside it is pushed to page two and page one comes out blank. */
+      /* Screen box kept from Paged.js, else the cover moves to page two. */
       .page { min-height: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
-      /* The seed repeats the document name on every printed sheet as a fixed element; Paged.js
-         pulls fixed elements into the flow of each page and the running header above already
-         carries the name, so the copy would only push the text down page by page. */
+      /* Running header already names the document; the seed's fixed copy would push text down each page. */
       .doc-foot { display: none !important; }
-      /* A cover taller than the page cannot be split, and Paged.js retries it forever: it is
-         clipped to the sheet. A cover page (seed \`cover-page\`, a format's \`tb-cover\`) ends
-         at its own break-after; its height is its content, never a screen height. */
+      /* An unsplittable tall cover makes Paged.js retry forever: clipped to the sheet. */
       .cover { margin: 0 !important; box-sizing: border-box; max-height: ${297 - settings.margins.top - settings.margins.bottom - 4}mm !important; overflow: hidden; }
       .cover { min-height: 0 !important; }
       section { break-inside: auto; }

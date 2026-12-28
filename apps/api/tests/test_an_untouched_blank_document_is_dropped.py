@@ -23,7 +23,6 @@ from app.models.workspace import (
     Artifact,
     ArtifactVersion,
     BlankDocSeen,
-    Job,
     Share,
     StoredFile,
 )
@@ -49,6 +48,8 @@ _DDL = (
         running_turn TEXT, running_since DATETIME, pinned BOOLEAN DEFAULT 0,
         publication_id TEXT, visitor_id TEXT, publication_version_id TEXT,
         shared_at DATETIME, viewable BOOLEAN NOT NULL DEFAULT 0,
+        local_only BOOLEAN NOT NULL DEFAULT 0,
+        internal_data BOOLEAN NOT NULL DEFAULT 0,
         created_at DATETIME, updated_at DATETIME,
         title_set_by_user BOOLEAN NOT NULL DEFAULT 0
     )
@@ -75,7 +76,7 @@ async def stack(tmp_path, monkeypatch):
     async with engine.begin() as conn:
         for statement in _DDL:
             await conn.exec_driver_sql(statement)
-        for model in (StoredFile, Job, Share, BlankDocSeen):
+        for model in (StoredFile, Share, BlankDocSeen):
             await conn.run_sync(lambda sync, m=model: m.__table__.create(sync))
 
     def local():
@@ -194,8 +195,6 @@ async def _touch(local, sid: str, aid: str, what: str) -> None:
             ))
         elif what == "second_artifact":
             db.add(Artifact(user_id=ME.id, session_id=sid, kind="html", title="x", data={}))
-        elif what == "job":
-            db.add(Job(user_id=ME.id, session_id=sid, kind="video", status="running", data={}))
         elif what == "pinned":
             row = await db.get(ChatSession, sid)
             row.pinned = True

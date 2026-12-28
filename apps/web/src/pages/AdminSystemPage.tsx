@@ -5,7 +5,7 @@ import { TopBar } from '@/components/layout/TopBar'
 import { PageHeader } from '@/components/ui'
 import { adminApi, errorMessage, type SystemSettings } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { useT } from '@/lib/useT'
+import { useT, useTIn } from '@/lib/useT'
 import { SuperAgentSection } from './settings/SuperAgentSection'
 import { BrandingSection } from './settings/BrandingSection'
 import { FeaturesSection } from './settings/FeaturesSection'
@@ -49,6 +49,7 @@ function Group({
 
 export function AdminSystemPage() {
   const t = useT()
+  const tTab = useTIn('settings')
   // Shared by tabs; a save in one refreshes the others.
   const [settings, setSettings] = useState<SystemSettings | null>(null)
   // Our own API's answer, not LiteLLM's: a failed fetch is said, never left as 「확인하는 중」.
@@ -60,7 +61,7 @@ export function AdminSystemPage() {
       setSettings(data)
       setStatus({ loading: false, error: null, checkedAt: new Date().toISOString() })
     } catch (err) {
-      setStatus((f) => ({ ...f, loading: false, error: errorMessage(err, t('설정을 불러오지 못했습니다. 잠시 후 다시 시도하세요.')) }))
+      setStatus((f) => ({ ...f, loading: false, error: errorMessage(err, t('설정을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')) }))
     }
   }, [t])
 
@@ -78,7 +79,7 @@ export function AdminSystemPage() {
       <PageBody>
         <PageHeader
           title={t('시스템 설정')}
-          description={t('인스턴스 전체 설정입니다. 저장하면 바로 적용됩니다.')}
+          description={t('이 서비스 전체에 적용되는 설정입니다. 저장하면 바로 적용됩니다.')}
         />
 
         {/* Labels overflow a phone width, so a phone wraps them. Links to pages: a nav with aria-current, not tabs. */}
@@ -97,7 +98,7 @@ export function AdminSystemPage() {
                 )
               }
             >
-              {t(tab.label)}
+              {tTab(tab.label)}
             </NavLink>
           ))}
         </nav>
@@ -110,8 +111,8 @@ export function AdminSystemPage() {
             path="models"
             element={
               <Group
-                title={t('모델')}
-                description={t('어떤 모델이 어떤 일을 맡을지 정합니다.')}
+                title={tTab('모델')}
+                description={t('작업별로 사용할 모델을 지정합니다.')}
               >
                 <ModelRolesSection settings={settings} onSaved={reload} failed={!!status.error} />
               </Group>
@@ -123,7 +124,7 @@ export function AdminSystemPage() {
               <div className="space-y-5">
                 <Group
                   title={t('모델 자동 라우팅')}
-                  description={t('질문마다 작업에 맞는 모델과 추론 강도를 고릅니다.')}
+                  description={t('질문마다 작업에 맞는 모델과 추론 강도를 자동으로 선택합니다.')}
                 >
                   <SuperAgentSection />
                 </Group>
@@ -136,19 +137,19 @@ export function AdminSystemPage() {
               <div className="space-y-5">
                 <Group
                   title={t('사용할 기능')}
-                  description={t('사용자에게 어떤 화면을 열어 둘지 정합니다.')}
+                  description={t('사용자에게 제공할 기능을 선택합니다.')}
                 >
                   <FeaturesSection settings={settings} onSaved={reload} />
                 </Group>
                 <Group
                   title={t('기능 연동')}
-                  description={t('웹 검색, 문서 가져오기, 코드 실행, 심층 조사, 음성 전사, 글자 읽기를 연결합니다.')}
+                  description={t('웹 검색, 문서 가져오기, 코드 실행, 심층 조사, 자료 검색, 텍스트 인식(OCR)을 연결합니다.')}
                 >
                   <ToolsSection settings={settings} onSaved={reload} />
                 </Group>
                 <Group
-                  title={t('글자 읽기(OCR)')}
-                  description={t('스캔본과 문서 사진의 글자를 읽는 방식과 모델을 정합니다.')}
+                  title={t('텍스트 인식(OCR)')}
+                  description={t('스캔 문서와 문서 사진의 텍스트를 인식하는 방식과 모델을 설정합니다.')}
                 >
                   <OcrSection settings={settings} onSaved={reload} />
                 </Group>
@@ -160,7 +161,7 @@ export function AdminSystemPage() {
             element={
               <Group
                 title={t('브랜딩')}
-                description={t('사이드바와 로그인 화면에 보이는 이름과 로고입니다.')}
+                description={t('사이드바와 로그인 화면에 표시할 이름과 로고입니다.')}
               >
                 <BrandingSection settings={settings} onSaved={reload} />
               </Group>
@@ -172,7 +173,7 @@ export function AdminSystemPage() {
             element={
               <Group
                 title={t('회원 가입')}
-                description={t('누가, 어떤 주소로 가입할 수 있는지, 주소를 메일로 확인할지 정합니다.')}
+                description={t('가입할 수 있는 사람과 이메일 주소, 이메일 확인 여부를 설정합니다.')}
               >
                 <SignupSection settings={settings} onSaved={reload} />
               </Group>
@@ -183,7 +184,7 @@ export function AdminSystemPage() {
             element={
               <Group
                 title={t('정책')}
-                description={t('대화가 지킬 개인정보 정책과 보관 기간을 정합니다.')}
+                description={t('대화에 적용할 개인정보 정책과 보관 기간을 설정합니다.')}
               >
                 <SecuritySection />
               </Group>

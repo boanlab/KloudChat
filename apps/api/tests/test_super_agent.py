@@ -19,11 +19,9 @@ def _model(model_id: str, *, boundary: str = "external", strict: bool = False, c
 
 
 CATALOGUE = [
-    _model("local/qwen3.8-flash", boundary="hybrid", cost=0),
+    # with OpenRouter twins: strict (`local_only_view`) on a strict turn
+    _model("local/qwen3.8-flash", boundary="hybrid", cost=0, vision=True),
     _model("local/qwen3.8-27b", boundary="hybrid", cost=0),
-    _model("strict-local/qwen3.8-flash", boundary="self_hosted", strict=True, cost=0,
-           vision=True),
-    _model("strict-local/qwen3.8-27b", boundary="self_hosted", strict=True, cost=0),
     _model("deepseek/deepseek-v4.1-flash", reasoning={
         "efforts": ["none", "low", "high", "max"], "default": "high", "mandatory": False}),
     _model("z-ai/glm-5.3", reasoning={
@@ -119,7 +117,7 @@ def test_strict_never_picks_a_model_that_may_leave() -> None:
     rules = sa.normalise_rules({"reasoning": {"strictModel": "deepseek/deepseek-v4.1-flash"}})
     for task in sa.CLASSES:
         model, _ = sa.pick(rules, task, CATALOGUE, kind="chat", strict=True, allowed=set(),
-                           default=CATALOGUE[4])
+                           default=CATALOGUE[2])
         assert model is not None and sa.strict_model(model), task
     only_external = [m for m in CATALOGUE if m["dataBoundary"] == "external"]
     assert sa.pick(rules, "chat", only_external, kind="chat", strict=True, allowed=set(),
@@ -137,7 +135,7 @@ def test_a_long_conversation_needs_a_window_that_holds_it() -> None:
 def test_pictures_need_a_vision_model() -> None:
     model, _ = sa.pick(RULES, "chat", CATALOGUE, kind="chat", strict=True, allowed=set(),
                        needs_vision=True)
-    assert model["id"] == "strict-local/qwen3.8-flash"
+    assert model["id"] == "local/qwen3.8-flash"
 
 
 def test_admin_rules_merge_over_defaults_and_store_only_changes() -> None:
@@ -153,16 +151,16 @@ def test_admin_rules_merge_over_defaults_and_store_only_changes() -> None:
 
 def test_effort_fields_by_model_family() -> None:
     assert sa.reasoning_fields("deepseek/deepseek-v4.1-flash", "default") == {}
-    assert sa.reasoning_fields("deepseek/deepseek-v4.1-flash", "high", CATALOGUE[4]) == {
+    assert sa.reasoning_fields("deepseek/deepseek-v4.1-flash", "high", CATALOGUE[2]) == {
         "reasoning": {"effort": "high"}}
     # reasoning that cannot be turned off goes to its lowest level
-    assert sa.reasoning_fields("z-ai/glm-5.3", "none", CATALOGUE[5]) == {
+    assert sa.reasoning_fields("z-ai/glm-5.3", "none", CATALOGUE[3]) == {
         "reasoning": {"effort": "low"}}
-    assert sa.reasoning_fields("z-ai/glm-5.3", "high", CATALOGUE[5]) == {
+    assert sa.reasoning_fields("z-ai/glm-5.3", "high", CATALOGUE[3]) == {
         "reasoning": {"effort": "high"}}
     assert sa.reasoning_fields("local/deepseek-v4-flash", "none") == {
         "chat_template_kwargs": {"thinking": False}}
-    assert sa.reasoning_fields("strict-local/qwen3.8-flash", "none") == {
+    assert sa.reasoning_fields("local/qwen3.8-flash", "none") == {
         "chat_template_kwargs": {"enable_thinking": False}}
 
 
@@ -170,7 +168,7 @@ def test_the_picker_estimate_spans_the_table() -> None:
     estimate = sa.estimate(RULES, CATALOGUE, strict=False, allowed=set())
     assert estimate["min"] == 0 and estimate["max"] > 0
     strict = sa.estimate(RULES, CATALOGUE, strict=True, allowed=set())
-    assert strict == {"min": 0, "max": 0, "models": ["strict-local/qwen3.8-flash"]}
+    assert strict == {"min": 0, "max": 0, "models": ["local/qwen3.8-flash"]}
 
 
 def test_the_classifier_payload_is_short() -> None:
@@ -205,10 +203,10 @@ async def test_classifier_answer_is_parsed_and_failures_return_none(monkeypatch)
     monkeypatch.setattr(sa.httpx, "AsyncClient", Client)
     monkeypatch.setattr(sa.settings_store, "litellm_config", config)
     turn = sa.Turn(text="회비 정산 좀")
-    first = await sa.classify_with_model(turn, model_id="strict-local/c", user_id="u", api_key="k")
+    first = await sa.classify_with_model(turn, model_id="local/c", user_id="u", api_key="k")
     assert first is not None and first.task_class == "calc" and first.input_tokens == 300
     assert sent[0]["disable_fallbacks"] is True and sent[0]["max_tokens"] <= 40
-    assert await sa.classify_with_model(turn, model_id="strict-local/c", user_id="u",
+    assert await sa.classify_with_model(turn, model_id="local/c", user_id="u",
                                         api_key="k") is None
 
 
@@ -259,10 +257,10 @@ async def test_admin_table_stores_changes_and_refuses_bad_picks(monkeypatch) -> 
     policy = Governance()
     await _put(monkeypatch, policy, GovernanceIn(super_agent_rules={
         **{name: dict(rule) for name, rule in sa.DEFAULT_RULES.items()},
-        "code": {"model": "z-ai/glm-5.3", "strictModel": "strict-local/qwen3.8-27b",
+        "code": {"model": "z-ai/glm-5.3", "strictModel": "local/qwen3.8-27b",
                  "effort": "low"}}))
     assert policy.super_agent_rules == {"code": {"model": "z-ai/glm-5.3",
-                                                 "strictModel": "strict-local/qwen3.8-27b",
+                                                 "strictModel": "local/qwen3.8-27b",
                                                  "effort": "low"}}
     for rules, code in (
         ({"code": {"strictModel": "deepseek/deepseek-v4.1-flash"}},
@@ -418,14 +416,14 @@ def test_hard_classes_go_to_deepseek_with_reasoning_high() -> None:
     for name in ("calc", "visual", "current", "long", "reasoning", "escalation"):
         rule = sa.DEFAULT_RULES[name]
         assert (rule["model"], rule["effort"]) == ("deepseek/deepseek-v4.1-flash", "high"), name
-        assert rule["strictModel"] == "strict-local/qwen3.8-flash", name
+        assert rule["strictModel"] == "local/qwen3.8-flash", name
     assert sa.rule_effort(sa.DEFAULT_RULES["escalation"], strict=True) == "high"
     assert sa.rule_effort(sa.DEFAULT_RULES["visual"], strict=True) == "none"
     # everyday turns, code and the document body on self-hosted flash without reasoning
     for name in ("simple", "chat", "transform", "code", "document"):
         rule = sa.DEFAULT_RULES[name]
         assert (rule["model"], rule["strictModel"], rule["effort"]) == (
-            "local/qwen3.8-flash", "strict-local/qwen3.8-flash", "none"), name
+            "local/qwen3.8-flash", "local/qwen3.8-flash", "none"), name
     assert sa.ROUTER_VERSION == "super-agent-2026-11-21.v1"
 
 

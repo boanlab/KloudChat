@@ -581,10 +581,9 @@ def _mark_after(text: str, end: int) -> str:
 
 
 def fix_written_sums(text: str, printed=()) -> str:
-    """Wrong sum/difference results replaced; ≥1000× off left as written. A sum written after its
-    listed amounts and a table's total row are recomputed too. A stated result that code printed
-    itself (`printed`: script stdout) is marked, never rewritten: the printed run and the written
-    operands disagree and code cannot tell which is meant (every writer, as `code_checked`)."""
+    """Wrong sum/difference results replaced (listed-amount sums and table totals too); ≥1000× off
+    left as written. A result code printed itself (`printed`) is marked, never rewritten: code
+    cannot tell whether the printed run or the written operands are meant."""
     if not text:
         return text
     values = _printed_values(printed)
@@ -722,11 +721,8 @@ def _cell_amount(cell: str) -> tuple[float, str, str] | None:
 
 
 def fix_table_totals(text: str, *, printed=(), fixes: dict[str, str] | None = None) -> str:
-    """A table's 「합계」 row set to the sum of the rows above it where those rows are plain amounts
-    of
-    one unit; where they are not (a subtotal, a blank, a second total), a total matching no reading
-    is marked 「(확인 필요)」. Rates, averages, unit prices and other non-additive columns are left
-    alone."""
+    """A table's 「합계」 row set to the sum of the plain same-unit amounts above it; otherwise a
+    total matching no reading is marked 「(확인 필요)」. Non-additive columns left alone."""
     if not text or "|" not in text:
         return text
     printed_values = printed if isinstance(printed, list) else _printed_values(printed)
@@ -940,12 +936,9 @@ def _significand(value: float) -> str:
 
 
 def mark_scaled_restatements(text: str, reference: str = "") -> str:
-    """An amount with the same digits as a worked result in the answer (or `reference`, the whole
-    document) but a power of ten off is marked 「(확인 필요)」 (「175억 2천만 원」 vs 「1조 7,520억
-    원」
-    over 「8조 7,600억 원 × 2% = 1,752억 원」). Only results of three significant digits or more
-    count, so 「1억」 and 「10억」 never read as one figure; marked, not rewritten, since code knows
-    the result, not that the restatement means it."""
+    """An amount with a worked result's digits (in the answer or `reference`) but a power of ten
+    off, marked 「(확인 필요)」, not rewritten. Results of three or more significant digits only, so
+    「1억」 and 「10억」 never read as one figure."""
     if not text:
         return text
     whole = f"{text}\n{reference}"
@@ -1080,11 +1073,8 @@ def _constant(token: re.Match) -> bool:
 
 
 def label_estimates(text: str, known_text: str) -> str:
-    """Each worked result in `text` that is none of `known_text`'s figures (the person's material
-    and what code printed) gets 「(추정)」 after it: on a turn whose code calculation did not finish
-    those are the writer's own arithmetic. Results already marked (「(추정)」, 「(확인 필요)」,
-    「(가정)」)
-    stay."""
+    """「(추정)」 after each worked result that is none of `known_text`'s figures (the material and
+    code output): the writer's own arithmetic. Already-marked results stay."""
     if not text or "=" not in text:
         return text
     known = _printed_values([known_text])

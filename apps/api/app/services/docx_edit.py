@@ -365,15 +365,11 @@ def _pictured(paragraph: etree._Element) -> bool:
 
 
 def _set_cell(cell: etree._Element, text: str, *, whole: bool = False) -> None:
-    """Cell text made `text`, one line per text paragraph: unchanged lines keep their runs, changed
-    ones keep the format around the change (`_rewrite`); extra lines become paragraphs like the
-    last,
-    surplus text paragraphs go. Nested tables and picture paragraphs stay.
-    `whole`: empty the cell to one paragraph with `text` (nested tables too), cell properties
-    kept."""
+    """Cell text set to `text`, one line per paragraph, keeping run formats around changes;
+    nested tables and picture paragraphs stay. `whole`: one paragraph only, cell properties kept."""
     paragraphs = _cell_paragraphs(cell)
     if not paragraphs:
-        raise DocxError("문단 없는 칸입니다.")
+        raise DocxError("문단이 없는 셀입니다.")
     if whole:
         for block in _body_blocks(cell):
             if block is not paragraphs[0]:
@@ -516,12 +512,13 @@ def _cell(table: etree._Element, row: object, col: object) -> etree._Element:
     try:
         r, c = int(row), int(col)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
-        raise DocxError("row·col은 0부터 세는 숫자입니다.") from exc
+        raise DocxError("row·col은 0부터 시작하는 숫자여야 합니다.") from exc
     for at_r, at_c, cell in _cells(table):
         if (at_r, at_c) == (r, c):
             return cell
     rows, cols = _shape(table)
-    raise DocxError(f"r{r}c{c} 칸이 없습니다 (표 {rows}×{cols}, 0부터; 병합된 칸은 시작 칸으로).")
+    raise DocxError(
+        f"r{r}c{c} 셀이 없습니다 (표 {rows}×{cols}, 0부터; 병합된 셀은 시작 셀로 지정).")
 
 
 def _everywhere(doc: _Doc) -> list[etree._Element]:
@@ -574,14 +571,14 @@ def _vertical(table: etree._Element) -> bool:
 
 def _row(table: etree._Element, at: object) -> tuple[int, list[etree._Element]]:
     if _vertical(table):
-        raise DocxError("세로로 병합된 칸이 있는 표는 줄을 넣거나 뺄 수 없습니다.")
+        raise DocxError("세로로 병합된 셀이 있는 표에서는 행을 추가하거나 삭제할 수 없습니다.")
     rows = list(table.iterchildren(_TR))
     try:
         index = int(at)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
-        raise DocxError("row는 0부터 세는 숫자입니다.") from exc
+        raise DocxError("row는 0부터 시작하는 숫자여야 합니다.") from exc
     if not 0 <= index < len(rows):
-        raise DocxError(f"r{index} 줄이 없습니다 (0~{len(rows) - 1}).")
+        raise DocxError(f"r{index} 행이 없습니다 (0~{len(rows) - 1}).")
     return index, rows
 
 
@@ -608,7 +605,7 @@ def apply(data: bytes, ops: list[dict],
         elif kind == "fill_blank":
             blank = str(op.get("blank") or "").strip()
             if not BLANK.fullmatch(blank):
-                raise DocxError(f"fill_blank: {blank!r}은 「[이름]」 꼴 빈칸이 아닙니다.")
+                raise DocxError(f"fill_blank: {blank!r}은 「[이름]」 형식의 빈칸이 아닙니다.")
             _text_arg(op, "value")
             places = _places(doc, op.get("at")) if op.get("at") else _everywhere(doc)
             if not any(blank in _own_text(p) for p in places):
@@ -626,16 +623,16 @@ def apply(data: bytes, ops: list[dict],
             paragraph = _paragraph(doc, op.get("id"))[1]
             if paragraph.find(f"{_PPR}/{_SECT}") is not None:
                 raise DocxError(
-                    f"{op.get('id')}에는 구역 설정이 있어 삭제할 수 없습니다. 글만 비우세요."
+                    f"{op.get('id')}에는 구역 설정이 있어 삭제할 수 없습니다. 내용만 비우세요."
                 )
             if len(doc.paragraphs) < 2:
-                raise DocxError("문서의 마지막 문단은 삭제할 수 없습니다. 글만 비우세요.")
+                raise DocxError("문서의 마지막 문단은 삭제할 수 없습니다. 내용만 비우세요.")
             plan.append((op, paragraph))
         elif kind in ("insert_table_row", "delete_table_row"):
             table = _table(doc, op.get("table"))
             index, rows = _row(table, op.get("after" if kind == "insert_table_row" else "row"))
             if kind == "delete_table_row" and len(rows) < 2:
-                raise DocxError("줄이 하나뿐인 표의 줄은 삭제할 수 없습니다.")
+                raise DocxError("행이 하나뿐인 표의 행은 삭제할 수 없습니다.")
             plan.append((op, (table, rows[index])))
         elif kind == "insert_table":
             rows = office_edit.table_arg(op, DocxError)
@@ -678,16 +675,18 @@ def apply(data: bytes, ops: list[dict],
                 for stale in fresh.findall(f"{_TRPR}/{_w(name)}"):
                     stale.getparent().remove(stale)
             row.addnext(fresh)
-            changes.append(f"{op['table']} r{op['after']} 아래에 줄 추가")
+            changes.append(f"{op['table']} r{op['after']} 아래에 행 추가")
         elif kind == "delete_table_row":
             table, row = target
+            if len(list(table.iterchildren(_TR))) < 2 or row.getparent() is not table:
+                raise DocxError("표의 마지막 행은 삭제할 수 없습니다. 표 전체를 삭제하세요.")
             table.remove(row)
-            changes.append(f"{op['table']} r{op['row']} 줄 삭제")
+            changes.append(f"{op['table']} r{op['row']} 행 삭제")
         elif kind == "insert_table":
             anchor, rows = target
             for made in reversed(_new_table(doc, rows)):
                 anchor.addnext(made)
-            changes.append(f"{op['after']} 뒤에 표 추가 ({len(rows)}줄 × {len(rows[0])}칸)")
+            changes.append(f"{op['after']} 뒤에 표 추가 ({len(rows)}행 × {len(rows[0])}열)")
         elif kind in docx_ops.OPS:
             changes.append(docx_ops.run(doc, op, target))
     out = io.BytesIO()

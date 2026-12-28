@@ -37,7 +37,8 @@ _DDL = (
         visitor_id TEXT,
         publication_version_id TEXT,
         shared_at DATETIME,
-        viewable BOOLEAN NOT NULL DEFAULT 0,
+        viewable BOOLEAN NOT NULL DEFAULT 0, local_only BOOLEAN NOT NULL DEFAULT 0,
+        internal_data BOOLEAN NOT NULL DEFAULT 0,
         created_at DATETIME,
         updated_at DATETIME,
         title_set_by_user BOOLEAN NOT NULL DEFAULT 0

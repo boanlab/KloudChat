@@ -53,7 +53,7 @@ export function SetExports({ item, onError }: { item: StudioItem; onError: (mess
         </Button>
       )}
     >
-      <MenuItem icon={<Download size={14} />} onClick={() => void download('csv')}>{t('CSV (엑셀)')}</MenuItem>
+      <MenuItem icon={<Download size={14} />} onClick={() => void download('csv')}>{t('CSV (Excel)')}</MenuItem>
       <MenuItem icon={<Download size={14} />} onClick={() => void download('anki')}>{t('Anki 가져오기용 텍스트')}</MenuItem>
       {item.kind === 'quiz' && (
         <>
@@ -99,10 +99,10 @@ export function QuizPlayer({ item, onClose }: { item: StudioItem | null; onClose
     <Modal open onClose={onClose} title={item.title} width="max-w-2xl">
       <div className="flex flex-wrap items-center gap-2" data-testid="quiz-player">
         <Badge tone="accent">
-          {done ? t('결과') : t('{n}/{total}번').replace('{n}', String(at + 1)).replace('{total}', String(deck.length))}
+          {done ? t('결과') : t('{total}문제 중 {n}번').replace('{n}', String(at + 1)).replace('{total}', String(deck.length))}
         </Badge>
         <span className="text-sm text-muted" data-testid="quiz-score">
-          {t('맞힘 {right}/{total}').replace('{right}', String(score)).replace('{total}', String(deck.length))}
+          {t('정답 {right}/{total}').replace('{right}', String(score)).replace('{total}', String(deck.length))}
         </span>
         <span className="ml-auto flex gap-1.5">
           <Button size="sm" variant="ghost" onClick={() => restart(shuffled(all))}>
@@ -150,11 +150,11 @@ export function QuizPlayer({ item, onClose }: { item: StudioItem | null; onClose
               }}
             >
               <Input
-                aria-label={t('답')}
+                aria-label={t('답변')}
                 value={typed}
                 disabled={!!answered}
                 onChange={(e) => setTyped(e.target.value)}
-                placeholder={t('답을 쓰세요')}
+                placeholder={t('답을 입력하세요')}
               />
               <Button type="submit" disabled={!!answered || !typed.trim()}>{t('확인')}</Button>
             </form>
@@ -163,7 +163,7 @@ export function QuizPlayer({ item, onClose }: { item: StudioItem | null; onClose
             <div className="space-y-2 rounded-control border border-line bg-elevated px-3 py-2.5" data-testid="quiz-feedback">
               <p className={cn('flex items-center gap-1.5 font-medium', answered.right ? 'text-success' : 'text-danger')}>
                 {answered.right ? <Check size={14} /> : <X size={14} />}
-                {answered.right ? t('맞았습니다') : t('틀렸습니다')}
+                {answered.right ? t('정답입니다') : t('오답입니다')}
                 {question.type === 'short' && (
                   <span className="font-normal text-muted">
                     {t('정답: {answer}').replace('{answer}', String(question.answer))}
@@ -177,7 +177,7 @@ export function QuizPlayer({ item, onClose }: { item: StudioItem | null; onClose
                   variant="ghost"
                   onClick={() => setAnswers((current) => ({ ...current, [question.id]: { ...answered, right: true } }))}
                 >
-                  {t('맞은 것으로 치기')}
+                  {t('정답으로 처리')}
                 </Button>
               )}
             </div>
@@ -193,7 +193,7 @@ export function QuizPlayer({ item, onClose }: { item: StudioItem | null; onClose
       {done && (
         <div className="space-y-3 text-center" data-testid="quiz-result">
           <p className="text-xl font-semibold">
-            {t('{right}/{total} 맞혔습니다').replace('{right}', String(score)).replace('{total}', String(deck.length))}
+            {t('{total}문제 중 {right}문제를 맞혔습니다').replace('{right}', String(score)).replace('{total}', String(deck.length))}
           </p>
           <div className="flex flex-wrap justify-center gap-2">
             <Button
@@ -202,9 +202,9 @@ export function QuizPlayer({ item, onClose }: { item: StudioItem | null; onClose
               onClick={() => restart(deck.filter((q) => !answers[q.id]?.right))}
             >
               <RotateCcw size={14} />
-              {t('틀린 문제만 다시')}
+              {t('틀린 문제만 다시 풀기')}
             </Button>
-            <Button onClick={() => restart(all)}>{t('처음부터')}</Button>
+            <Button onClick={() => restart(all)}>{t('처음부터 다시')}</Button>
           </div>
         </div>
       )}

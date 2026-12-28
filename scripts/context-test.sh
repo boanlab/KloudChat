@@ -9,11 +9,11 @@ set -u
 # shellcheck source=scripts/lib/env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/env.sh"
 
-API=${API:-http://localhost:8100/api}
+API=${API:-http://localhost:5173/api}
 # ADMIN_* as in the other scripts; EMAIL / PASS also accepted.
 EMAIL=${ADMIN_EMAIL:-${EMAIL:-admin@example.com}}
 PASS=${ADMIN_PASS:-${PASS:-KloudChat-Admin-1234}}
-MODEL=${MODEL:-local/qwen3.6-27b}
+MODEL=${MODEL:-local/qwen3.8-27b}
 J=$(mktemp -d); ok=0; fail=0
 chk() { if [ "$2" = "$3" ]; then echo "  ok   $1"; ok=$((ok+1)); else echo "  FAIL $1 — got $2, want $3"; fail=$((fail+1)); fi; }
 TOK=$(curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["accessToken"])')
@@ -101,17 +101,6 @@ PYEOF
 )
 chk "the upload error is in Korean" "$HANGUL" "True"
 
-echo "== 7. an MCP connector tool is called =="
-curl -s -o /dev/null -X POST "$API/connectors/install/time" -H "$A"
-# Install returns the existing row unchanged, so enable it explicitly.
-CID=$(curl -s "$API/connectors" -H "$A" | python3 -c "
-import json,sys
-print(next((c['id'] for c in json.load(sys.stdin) if c['slug']=='time'), ''))")
-curl -s -o /dev/null -X PATCH "$API/connectors/$CID" -H "$A" -H "$JSON" -d '{"enabled":true}'
-SID7=$(mksession "{\"kind\":\"chat\",\"model\":\"$MODEL\"}")
-say "$SID7" '{"content":"시간 도구를 써서 지금 서울의 현재 시각을 알려줘."}' > "$J/r7.json"
-chk "the MCP tool step is visible" "$(jq_ "$J/r7.json" "any('시간' in s for s in d['steps'])")" "True"
-
 echo "== 7b. the web search toggle actually searches =="
 # With no search backend the tool drops out and the model says it is not permitted.
 SID7B=$(mksession "{\"kind\":\"chat\",\"model\":\"$MODEL\"}")
@@ -140,7 +129,7 @@ chk "a short snippet is not an artifact" "$([ "$A2" -eq "$B2" ] && echo same || 
 echo "== 7e. a comparison choice persists in the conversation =="
 SID7E=$(mksession '{"kind":"chat"}')
 curl -sN -X POST "$API/sessions/$SID7E/compare" -H "$A" -H "$JSON" \
-  -d '{"content":"광합성을 한 문장으로","models":["local/qwen3.6-27b","local/glm-4.7-flash"]}' > /dev/null
+  -d '{"content":"광합성을 한 문장으로","models":["local/qwen3.8-27b","local/qwen3.8-flash"]}' > /dev/null
 curl -s "$API/sessions/$SID7E/messages" -H "$A" > "$J/cmp.json"
 chk "the comparison turn's content is not empty" "$(jq_ "$J/cmp.json" "
 str(any(m['content'] for m in d if m.get('variants')))")" "True"
@@ -148,10 +137,10 @@ chk "exactly one variant is chosen by default" "$(jq_ "$J/cmp.json" "
 str(sum(1 for m in d if m.get('variants') for v in m['variants'] if v.get('chosen')))")" "1"
 MID=$(jq_ "$J/cmp.json" "next(m['id'] for m in d if m.get('variants'))")
 curl -s -o /dev/null -X POST "$API/sessions/$SID7E/messages/$MID/variant" -H "$A" -H "$JSON" \
-  -d '{"model":"local/glm-4.7-flash"}'
+  -d '{"model":"local/qwen3.8-flash"}'
 curl -s "$API/sessions/$SID7E/messages" -H "$A" > "$J/cmp2.json"
 chk "changing the choice is stored" "$(jq_ "$J/cmp2.json" "
-next(v['model'] for m in d if m.get('variants') for v in m['variants'] if v.get('chosen'))")" "local/glm-4.7-flash"
+next(v['model'] for m in d if m.get('variants') for v in m['variants'] if v.get('chosen'))")" "local/qwen3.8-flash"
 chk "the body becomes the chosen answer" "$(jq_ "$J/cmp2.json" "
 str(next(m['content'] == next(v['content'] for v in m['variants'] if v['chosen']) for m in d if m.get('variants')))")" "True"
 

@@ -40,9 +40,9 @@ test('an attached scan shows its pages being read, then what to check', { tag: '
     name: '스캔 규정.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 scan'),
   })
   const chip = page.locator('[data-ocr]').filter({ hasText: '스캔 규정.pdf' })
-  await expect(chip).toContainText('글자 읽는 중 0/3쪽')
-  await expect(chip).toContainText('글자 읽는 중 2/3쪽', { timeout: 15_000 })
-  await expect(chip).toContainText('OCR로 읽음 · 확인 필요 1쪽', { timeout: 15_000 })
+  await expect(chip).toContainText('텍스트 인식 중 0/3페이지')
+  await expect(chip).toContainText('텍스트 인식 중 2/3페이지', { timeout: 15_000 })
+  await expect(chip).toContainText('OCR로 인식 · 확인 필요 1페이지', { timeout: 15_000 })
   await expect(chip).toHaveAttribute('data-ocr', 'done')
   // Once read, nobody asks again.
   const settled = polls
@@ -62,24 +62,24 @@ const admin = {
 
 function settings(ocr: Record<string, unknown>) {
   return {
-    litellm: { baseUrl: 'http://litellm', baseUrlSource: 'environment', masterKeySet: true, masterKeyPreview: '…abcd',
-      masterKeySource: 'environment' },
+    litellm: { baseUrl: 'http://litellm', baseUrlSource: 'environment', kloudllmBaseUrl: '', kloudllmBaseUrlEffective: 'http://kloudllm:8080', appKeySet: true, appKeyPreview: '…abcd',
+      appKeySource: 'environment' },
     smtp: { host: '', port: '', security: 'starttls', username: '', from: '', appBaseUrl: '', passwordSet: false,
       passwordPreview: '', hostSource: 'environment', passwordResetEnabled: false },
     status: 'ok', brand: { name: 'KloudChat', logo: '' }, contact: { email: 'admin@example.test', source: 'admin' },
     signup: { mode: 'approval', modeSource: 'environment', domains: [], verifyEmail: false, verificationActive: false },
     enabledKinds: ['report', 'slides'],
     tools: {
-      backendBaseUrl: 'http://gateway:8080',
+      toolsBaseUrl: 'http://gateway:8080',
       features: [
         { key: 'index', label: '자료 검색', url: 'http://gateway:8080/tools/index', source: 'backend' },
-        { key: 'ocr', label: '글자 읽기(OCR)', url: 'http://gateway:8080/tools/ocr', source: 'backend' },
+        { key: 'ocr', label: '텍스트 인식(OCR)', url: 'http://gateway:8080/tools/ocr', source: 'backend' },
       ],
     },
     ocr: {
       enabled: true, mode: 'both', visionModel: '', maxPages: 300, modeInForce: 'both',
-      visionModelInForce: 'strict-local/qwen3.8-27b', engineConfigured: true,
-      visionChoices: [{ id: 'strict-local/qwen3.8-27b', label: 'Qwen 27B (내부)' }], ...ocr,
+      visionModelInForce: 'local/qwen3.8-27b', engineConfigured: true,
+      visionChoices: [{ id: 'local/qwen3.8-27b', label: 'Qwen 27B (내부)' }], ...ocr,
     },
     credits: { perUsd: 1000, budgetHeadroom: 1.2 },
     unpricedModels: [],
@@ -134,18 +134,18 @@ test('the administrator picks how pages are read, and only a strict-local vision
   await page.goto('/admin/system/features')
   const card = page.locator('[data-section="ocr"]')
   await expect(card).toBeVisible({ timeout: 15_000 })
-  await expect(card.getByRole('status')).toContainText('지금 쓰는 방식: OCR 엔진 + 비전 모델')
+  await expect(card.getByRole('status')).toContainText('현재 방식: OCR 엔진 + 비전 모델')
   // The vision model list holds the strict-local one only.
   const models = card.getByRole('combobox', { name: /^비전 모델/ })
   await expect(models.locator('option')).toHaveText(['자동 (Qwen 27B (내부))', 'Qwen 27B (내부)'])
-  await card.getByLabel('읽는 방식').selectOption('engine')
-  await models.selectOption('strict-local/qwen3.8-27b')
-  await card.getByLabel('문서 하나에서 읽는 최대 쪽 수').fill('120')
+  await card.getByLabel('인식 방식').selectOption('engine')
+  await models.selectOption('local/qwen3.8-27b')
+  await card.getByLabel('문서당 최대 인식 페이지 수').fill('120')
   await card.getByRole('button', { name: '저장' }).click()
   await expect(card.getByText('저장했습니다')).toBeVisible()
-  expect(puts.at(-1)).toEqual({ ocrEnabled: '1', ocrMode: 'engine', ocrVisionModel: 'strict-local/qwen3.8-27b',
+  expect(puts.at(-1)).toEqual({ ocrEnabled: '1', ocrMode: 'engine', ocrVisionModel: 'local/qwen3.8-27b',
     ocrMaxPages: '120' })
   // The address sits with the other features.
-  await expect(page.getByLabel('글자 읽기(OCR) 주소')).toBeVisible()
+  await expect(page.getByLabel('텍스트 인식(OCR) 주소')).toBeVisible()
   expect(unexpected).toEqual([])
 })

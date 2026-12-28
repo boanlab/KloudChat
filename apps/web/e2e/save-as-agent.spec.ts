@@ -12,7 +12,7 @@ test('the form is prefilled from the conversation and nothing is saved before �
   await expect(form).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('draft-notice')).toBeVisible()
   await expect(form.getByRole('textbox', { name: '이름' })).toHaveValue(agentDraft.name)
-  await expect(form.getByRole('textbox', { name: '지시' })).toHaveValue(/이 대화에서 정한 것:\n- 보고 대상은 팀장/)
+  await expect(form.getByRole('textbox', { name: '지침' })).toHaveValue(/이 대화에서 정한 것:\n- 보고 대상은 팀장/)
   await expect(form.getByRole('radio', { name: /기본 과정에서 시작/ })).toBeChecked()
   await expect(page.getByTestId('process-base').getByRole('combobox', { name: '기본 과정' })).toHaveValue('gaejo-report')
   const files = page.getByTestId('draft-files')
@@ -46,7 +46,7 @@ test('a conversation with an official agent saves as an agent', async ({ page },
   await page.goto('/customize/agents/new?from=session:c0000000000000000000000000000000')
   const form = page.getByTestId('agent-form')
   await expect(form.getByRole('textbox', { name: '이름' })).toHaveValue('회의록 에이전트', { timeout: 15_000 })
-  await expect(form.getByRole('textbox', { name: '지시' })).toHaveValue(/^이 대화에서 정한 것:/)
+  await expect(form.getByRole('textbox', { name: '지침' })).toHaveValue(/^이 대화에서 정한 것:/)
   await form.getByRole('button', { name: '만들기' }).click()
   await expect(page).toHaveURL(/\/customize\/agents\/a9999999999999999999999999999999$/)
   const sent = state.calls.find((c) => c.method === 'POST' && c.path === '/agents')?.body as Record<string, unknown>
@@ -61,7 +61,7 @@ test('a refused save says which field to fix', async ({ page }, testInfo) => {
   const form = page.getByTestId('agent-form')
   await expect(form.getByRole('textbox', { name: '이름' })).toHaveValue('회의록 에이전트', { timeout: 15_000 })
   await form.getByRole('button', { name: '만들기' }).click()
-  await expect(page.getByText('문서 형식을 찾을 수 없습니다. 형식·디자인에서 다시 고르세요.')).toBeVisible()
+  await expect(page.getByText('문서 형식을 찾을 수 없습니다. 형식·디자인에서 다시 선택하세요.')).toBeVisible()
   // The refusal opens the group that holds the field.
   await expect(page.getByTestId('agent-output-group')).toHaveAttribute('open', '')
   await expect(page.getByText('doc_format_unknown')).toHaveCount(0)
@@ -81,18 +81,18 @@ test('a failed distillation says so and 다시 시도 fills the 지시', async (
   // The rest of the form is usable while the 지시 is being read.
   await expect(form.getByRole('textbox', { name: '이름' })).toHaveValue(agentDraft.name, { timeout: 15_000 })
   await expect(notice).toHaveAttribute('data-state', 'pending')
-  await expect(notice).not.toContainText('채워 두었습니다. 고친 뒤')
+  await expect(notice).not.toContainText('입력해 두었습니다. 내용을 확인하고')
   await expect(notice).toHaveAttribute('data-state', 'failed')
   await expect(notice).toContainText('정리하지 못했습니다')
-  await expect(form.getByRole('textbox', { name: '지시' })).toHaveValue('')
-  await form.getByRole('textbox', { name: '지시' }).fill('표로 정리한다.')
+  await expect(form.getByRole('textbox', { name: '지침' })).toHaveValue('')
+  await form.getByRole('textbox', { name: '지침' }).fill('표로 정리한다.')
   const drafts = state.reads.filter((p) => p.endsWith('/agent-draft')).length
   const asked = state.reads.filter((p) => p.endsWith('/agent-draft/decided')).length
   await notice.getByRole('button', { name: '다시 시도' }).click()
   await expect(notice).toHaveAttribute('data-state', 'ok')
-  await expect(notice).toContainText('이 대화에서 정한 것을 채워 두었습니다')
+  await expect(notice).toContainText('이 대화에서 정한 내용을 입력해 두었습니다')
   // What was typed meanwhile stays; the distilled section is added below it.
-  await expect(form.getByRole('textbox', { name: '지시' })).toHaveValue(`표로 정리한다.\n\n${agentDraft.systemPrompt}`)
+  await expect(form.getByRole('textbox', { name: '지침' })).toHaveValue(`표로 정리한다.\n\n${agentDraft.systemPrompt}`)
   // Only the distillation is requested again.
   expect(state.reads.filter((p) => p.endsWith('/agent-draft')).length).toBe(drafts)
   expect(state.reads.filter((p) => p.endsWith('/agent-draft/decided')).length).toBe(asked + 1)
@@ -104,6 +104,6 @@ test('nothing settled says so instead of 「채워 두었습니다」', async ({
   await page.goto('/customize/agents/new?from=session:c0000000000000000000000000000000')
   const notice = page.getByTestId('draft-notice')
   await expect(notice).toHaveAttribute('data-state', 'empty', { timeout: 15_000 })
-  await expect(notice).toContainText('따로 정한 규칙은 찾지 못했습니다')
-  await expect(page.getByTestId('agent-form').getByRole('textbox', { name: '지시' })).toHaveValue('')
+  await expect(notice).toContainText('따로 정한 규칙을 찾지 못했습니다')
+  await expect(page.getByTestId('agent-form').getByRole('textbox', { name: '지침' })).toHaveValue('')
 })

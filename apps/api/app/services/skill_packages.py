@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent / "skills"
 
-#: former catalogue key → current key, for stored rows
+#: alias key in stored rows → catalogue key
 RENAMED = {"calculation-unit-check": "calc-check"}
 
 _FIELDS = ("name", "description", "when_to_use", "kinds", "required_tools", "version", "status",
@@ -25,8 +25,6 @@ STAGES = ("pre", "post")
 
 #: drafts hidden unless settings.skill_drafts; then admin-private
 _STATUSES = ("published", "draft")
-
-#: hidden from pickers only; still runs by name/bundles; no run_skill_script gate
 
 
 class PackageError(ValueError):
@@ -118,6 +116,15 @@ class SkillPackage:
         return digest.hexdigest()[:16]
 
 
+class _PlainLoader(yaml.SafeLoader):
+    """YAML without aliases: a few nested ones expand to more than memory holds."""
+
+    def compose_node(self, parent, index):
+        if self.check_event(yaml.events.AliasEvent):
+            raise PackageError("front matter may not use YAML aliases")
+        return super().compose_node(parent, index)
+
+
 def split_front_matter(text: str) -> tuple[dict, str]:
     if not text.startswith("---"):
         raise PackageError("SKILL.md must open with a --- front matter block")
@@ -125,7 +132,11 @@ def split_front_matter(text: str) -> tuple[dict, str]:
     head, marker, body = rest.partition("\n---")
     if not marker:
         raise PackageError("front matter is not closed")
-    meta = yaml.safe_load(head) or {}
+    try:
+        meta = yaml.load(head, Loader=_PlainLoader) or {}  # noqa: S506 — a SafeLoader
+    except (ValueError, RecursionError) as exc:
+        # an impossible date, or brackets nested past the parser
+        raise PackageError("front matter does not parse") from exc
     if not isinstance(meta, dict):
         raise PackageError("front matter must be a mapping")
     return meta, body.partition("\n")[2].strip()
@@ -238,7 +249,7 @@ def packages() -> dict[str, SkillPackage]:
 
 
 def package_for(key: str | None) -> SkillPackage | None:
-    """Package for a catalogue key (former keys included)."""
+    """Package for a catalogue key or its alias."""
     if not key:
         return None
     key = key.strip()

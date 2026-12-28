@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 const sessionId = 'egress-record'
 const now = '2026-11-21T00:00:00.000Z'
 const external = 'external/flash'
-const strict = 'strict-local/qwen3.8-flash'
+const strict = 'local/qwen3.8-flash'
 const shots = process.env.EGRESS_SCREENSHOT_DIR
 
 const maskedRouting = {
@@ -112,7 +112,7 @@ test('외부로 가려 보낸 답은 보낸 내용과 가린 개수를 보여 �
   // only the masked external answer carries it
   await expect(toggles).toHaveCount(1)
   // the strict-local question was kept as typed: no 「가려진 채 저장」 notice on it
-  await expect(page.getByText('기록에는 가려진 채 저장됩니다. 이 대화를 다시 열면 여기에도 자리표시자만 남습니다.'))
+  await expect(page.getByText('대화 기록에는 가린 상태로 저장됩니다. 이 대화를 다시 열면 여기에도 자리표시자만 표시됩니다.'))
     .toHaveCount(1)
   const toggle = toggles.first()
   await expect(toggle).toContainText('외부로 보낸 내용 보기')

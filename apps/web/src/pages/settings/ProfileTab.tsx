@@ -4,6 +4,7 @@ import { Badge, Button, Card, Field, Input } from '@/components/ui'
 import { USER_STATUS_LABEL } from '@/lib/userStatus'
 import { formatDate } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
+import { errorMessage } from '@/lib/api'
 import { useT } from '@/lib/useT'
 
 /** Name only: email is the login identity; password under 보안. */
@@ -30,8 +31,12 @@ function ProfileFields() {
               nameRef.current?.focus()
               return
             }
-            await updateProfile({ name: name.trim() })
-            setSaved(true)
+            try {
+              await updateProfile({ name: name.trim() })
+              setSaved(true)
+            } catch (err) {
+              setNameError(errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+            }
           }}
         >
           <Field label={t('이름')} required error={nameError}>
@@ -47,7 +52,7 @@ function ProfileFields() {
             />
           </Field>
           <div className="flex items-center gap-2 pt-7">
-            <Button type="submit" disabled={name === user?.name} title={name === user?.name ? t('바뀐 내용이 없습니다') : undefined}>
+            <Button type="submit" disabled={name === user?.name} title={name === user?.name ? t('변경된 내용이 없습니다') : undefined}>
               {t('저장')}
             </Button>
             {saved && <span className="text-sm text-success">{t('저장됨')}</span>}
@@ -103,7 +108,7 @@ export function ProfileTab() {
           />
         </div>
         <p className="mt-1.5 text-xs text-faint">
-          {t('{date}에 {n} 크레딧으로 다시 채워지며, 남은 크레딧은 이월되지 않습니다.')
+          {t('{date}에 {n} 크레딧으로 다시 충전되며, 남은 크레딧은 이월되지 않습니다.')
             .replace('{date}', user ? formatDate(user.cycleResetsAt) : '')
             .replace('{n}', user?.monthlyCredits.toLocaleString() ?? '0')}
         </p>

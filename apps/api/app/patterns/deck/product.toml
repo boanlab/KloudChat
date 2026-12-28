@@ -54,6 +54,6 @@ layouts = ["closing"]
 id = "audience"
 label = "대상 고객"
 question = "누구에게 보여 줄 자료인가요? (업종·직무)"
-why = "문제와 효과를 그 고객의 말로 씁니다."
+why = "대상 고객에게 맞는 표현으로 문제와 효과를 설명합니다."
 placeholder = "[대상 고객]"
 detector = { type = "regex", pattern = '''(?:고객|대상|업종|담당자|팀장|기관|병원|학교|회사|기업)''' }

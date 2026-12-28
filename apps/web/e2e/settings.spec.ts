@@ -109,7 +109,7 @@ test('관리자 시스템이 탭으로 나뉘고 각 탭이 URL을 가진다', a
   await expect(page.getByLabel(/LiteLLM 주소/)).toBeVisible({ timeout: 20_000 })
 })
 
-test('시스템 화면이 연결 상태를 보여 주고 마스터 키는 노출하지 않는다', async ({ page }) => {
+test('시스템 화면이 연결 상태를 보여 주고 앱 키는 노출하지 않는다', async ({ page }) => {
   await page.goto('/admin/system')
   // The settled state: /LiteLLM 에 연결/ alone also matches the checking string.
   await expect(page.getByText(/LiteLLM 에 연결(되어 있습니다|되지 않았습니다)/)).toBeVisible({
@@ -117,7 +117,7 @@ test('시스템 화면이 연결 상태를 보여 주고 마스터 키는 노출
   })
 
   // The key field starts empty even with a key configured.
-  await expect(page.getByLabel(/마스터 키/)).toHaveValue('')
+  await expect(page.getByLabel(/KloudLLM 앱 키/)).toHaveValue('')
 
   await page.getByRole('button', { name: '연결 테스트', exact: true }).click()
   await expect(page.getByText(/연결됨 · 모델 [0-9]+종|연결하지 못했습니다/)).toBeVisible({
@@ -140,7 +140,7 @@ test('모델 목록을 새로고침하면 몇 종을 받아 왔는지 알려 준
   ])
   expect(refreshed.ok()).toBe(true)
 
-  await expect(page.getByText(/모델 목록을 다시 읽었습니다 · 모델 [0-9]+종/)).toBeVisible({
+  await expect(page.getByText(/모델 목록을 새로 고쳤습니다 · 모델 [0-9]+개/)).toBeVisible({
     timeout: 30_000,
   })
 })
@@ -164,7 +164,7 @@ test('잘못된 주소를 저장하면 연결이 끊기고, 되돌리면 복구�
   } finally {
     // Instance-wide configuration: always revert. Through the UI, since `page.request` has no token.
     await page
-      .getByRole('button', { name: '환경변수로 되돌리기' })
+      .getByRole('button', { name: '환경 변수 값으로 되돌리기' })
       .click({ timeout: 15_000 })
       .catch(() => {})
   }

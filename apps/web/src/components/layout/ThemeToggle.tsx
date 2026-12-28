@@ -26,8 +26,8 @@ export function ThemeToggle({ className }: { className?: string }) {
       variant="ghost"
       size="icon"
       onClick={toggleTheme}
-      aria-label={t(dark ? '화면 밝기: 어둡게' : '화면 밝기: 밝게')}
-      title={t(dark ? '밝게 바꾸기' : '어둡게 바꾸기')}
+      aria-label={t(dark ? '화면 모드: 어둡게' : '화면 모드: 밝게')}
+      title={t(dark ? '밝은 모드로 전환' : '어두운 모드로 전환')}
       className={className}
     >
       <Icon size={16} />

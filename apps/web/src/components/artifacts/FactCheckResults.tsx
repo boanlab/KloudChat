@@ -48,7 +48,7 @@ export function FactCheckResults({
           {t('팩트체크')}
         </span>
         <Badge tone={weak > 0 ? 'warn' : 'success'}>
-          {weak > 0 ? t('확인 필요 {n}').replace('{n}', String(weak)) : t('전부 근거 있음')}
+          {weak > 0 ? t('확인 필요 {n}').replace('{n}', String(weak)) : t('모두 근거 있음')}
         </Badge>
       </div>
       <div className="space-y-2.5">
@@ -70,7 +70,7 @@ export function FactCheckResults({
                       className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
                     >
                       <ExternalLink size={10} />
-                      {t('근거 열기')}
+                      {t('출처 열기')}
                     </a>
                   )}
                   {onFix && c.verdict !== 'supported' && (
@@ -79,7 +79,7 @@ export function FactCheckResults({
                       className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
                     >
                       <Wrench size={10} />
-                      {t('이 대목 고치기')}
+                      {t('이 부분 수정')}
                     </button>
                   )}
                 </div>

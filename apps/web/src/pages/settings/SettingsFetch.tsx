@@ -28,8 +28,8 @@ export function SettingsFetchNotice({
     >
       <span className="min-w-0 flex-1 max-sm:basis-40">
         {settings
-          ? t('설정을 새로 불러오지 못했습니다. 화면에 보이는 것은 마지막으로 받은 내용입니다.')
-          : t('설정을 불러오지 못해 이 화면을 채울 수 없습니다.')}{' '}
+          ? t('설정을 새로 불러오지 못했습니다. 마지막으로 불러온 내용을 표시합니다.')
+          : t('설정을 불러오지 못해 이 화면을 표시할 수 없습니다.')}{' '}
         <span className="text-muted">{status.error}</span>
       </span>
       <Button size="sm" disabled={status.loading} onClick={onRetry}>

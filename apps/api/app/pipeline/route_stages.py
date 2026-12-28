@@ -10,12 +10,11 @@ from app.pipeline.stage import Base, Context
 
 #: target → record label
 TARGETS = {
-    "page": "페이지 쓰기",
-    "handover": "파일로 건네기",
-    "revise": "문서 고치기",
-    "report": "보고서 쓰기",
-    "deck": "슬라이드 쓰기",
-    "chat": "대화로 답하기",
+    "handover": "파일로 내보내기",
+    "revise": "문서 수정",
+    "report": "보고서 작성",
+    "deck": "슬라이드 작성",
+    "chat": "대화로 답변",
 }
 
 
@@ -23,8 +22,6 @@ def decide(facts: dict[str, Any]) -> str:
     """Turn target from the router's settled facts."""
     kind = str(facts.get("kind") or "")
     documents = kind in ("report", "slides")
-    if facts.get("page_template"):
-        return "page"
     if facts.get("revising") and documents and facts.get("files_only"):
         return "handover"
     if facts.get("revising") and documents:

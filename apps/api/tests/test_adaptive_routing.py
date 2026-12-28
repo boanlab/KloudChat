@@ -412,7 +412,7 @@ async def test_classifier_request_is_strict_redacted_and_rejects_non_object(monk
     monkeypatch.setattr(adaptive_routing.settings_store, "litellm_config", config)
 
     result = await adaptive_routing.classify(
-        model_id="strict-local/classifier",
+        model_id="local/classifier",
         context='{"conversation":[]}',
         user_id="user-1",
         api_key="virtual-user-key",
@@ -424,7 +424,7 @@ async def test_classifier_request_is_strict_redacted_and_rejects_non_object(monk
         "x-litellm-enable-message-redaction": "true",
     }
     assert calls[1]["json"]["disable_fallbacks"] is True
-    assert calls[1]["json"]["model"] == "strict-local/classifier"
+    assert calls[1]["json"]["model"] == "local/classifier"
 
 
 @pytest.mark.asyncio
@@ -530,7 +530,7 @@ async def test_classifier_malformed_nested_shapes_keep_quality(monkeypatch, payl
 
     assert (
         await adaptive_routing.classify(
-            model_id="strict-local/classifier",
+            model_id="local/classifier",
             context='{"conversation":[]}',
             user_id="user-1",
             api_key="virtual-user-key",

@@ -120,7 +120,7 @@ test('privacy decision preserves a draft and retries with the bound action', asy
   const close = modal.getByRole('button', { name: '닫기' })
   await expect(close).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(modal.getByRole('button', { name: '편집으로 돌아가기' })).toBeFocused()
+  await expect(modal.getByRole('button', { name: '메시지 수정으로 돌아가기' })).toBeFocused()
 
   await page.keyboard.press('Escape')
   await expect(modal).toBeHidden()
@@ -131,7 +131,7 @@ test('privacy decision preserves a draft and retries with the bound action', asy
   await composer.press('Enter')
   await expect(modal).toBeVisible()
   expect(messageUrls[1]).toBe(messageUrls[0])
-  await modal.getByRole('button', { name: '가린 뒤 기존 모델 사용' }).click()
+  await modal.getByRole('button', { name: '개인정보를 가리고 기존 모델 사용' }).click()
 
   await expect(page).toHaveURL(/\/s\//)
   await expect
@@ -208,7 +208,7 @@ test('model changes after a decision update the hidden reusable session', async 
   await composer.press('Enter')
   const modal = page.getByRole('dialog', { name: '개인정보가 포함된 요청입니다' })
   await expect(modal).toBeVisible()
-  await modal.getByRole('button', { name: '편집으로 돌아가기' }).click()
+  await modal.getByRole('button', { name: '메시지 수정으로 돌아가기' }).click()
   await expect(page).toHaveURL(/\/new\/chat/)
 
   await page.getByRole('button', { name: /External One/ }).click()
@@ -312,7 +312,7 @@ test('가려진 채 저장된다는 사실을 그 턴 안에서 말한다', asyn
 
   await expect(page.getByText('이메일 1')).toBeVisible()
   await expect(
-    page.getByText('기록에는 가려진 채 저장됩니다. 이 대화를 다시 열면 여기에도 자리표시자만 남습니다.'),
+    page.getByText('대화 기록에는 가린 상태로 저장됩니다. 이 대화를 다시 열면 여기에도 자리표시자만 표시됩니다.'),
   ).toBeVisible()
   await expect(page.getByText(typed)).toBeVisible()
 })

@@ -35,9 +35,10 @@ and the image builds run separately.
 You do not need a model backend to work on most of the app. Projects, skills,
 memory, agents, history, sharing and administration all function without one;
 model calls and tools report "not connected". The app is then at `http://localhost:5173` (sign up first; the first account becomes
-administrator). Point `BACKEND_BASE_URL` at a
-running [`KloudChat-LLM`](https://github.com/boanlab/KloudChat-LLM)
-when you need to exercise a generation path.
+administrator). Point `KLOUDLLM_BASE_URL` and `KLOUDLLM_APP_KEY` at a
+running [`KloudLLM`](https://github.com/boanlab/KloudLLM)
+when you need to exercise a generation path, and start the tools profile
+([tools.md](tools.md)) for search, code execution and retrieval.
 
 ## Web app
 
@@ -98,7 +99,7 @@ ruff check .
 pytest -q
 ```
 
-Python 3.11+ (the image and CI use 3.12), FastAPI, SQLModel over asyncpg, Alembic.
+Python 3.11+ (the image uses 3.15, CI 3.12), FastAPI, SQLModel over asyncpg, Alembic.
 
 Most unit tests exercise pure functions and the document pipelines against
 fake model replies (`tests/conftest.py` turns web search off unless a test
@@ -150,6 +151,7 @@ Four layers, in increasing cost:
 
 ```bash
 cd apps/api && pytest -q
+cd apps/web && npm run test:unit
 ```
 
 No services required.
@@ -180,12 +182,10 @@ computes the measured values from CI timings).
 Non-destructive: each run creates its own accounts and workspace objects and
 removes them at the end.
 
-The scripts default to `API=http://localhost:8100/api`, which compose does not
-publish; against a compose stack, set `API=http://localhost:5173/api` (exported, or in
-front of each command).
+The scripts call `http://localhost:5173/api`, the compose stack's web container; set
+`API` (exported, or in front of each command) for another address.
 
 ```bash
-export API=http://localhost:5173/api
 bash scripts/smoke-test.sh      # auth, approval, rotation, suspension
 bash scripts/workspace-test.sh  # workspace CRUD
 bash scripts/context-test.sh    # context assembly reaches the answer
@@ -240,12 +240,12 @@ failures that have nothing to do with the app. Isolation would mean an account
 per file, and an account needs administrator approval — one worker is the
 cheaper honest answer.
 
-**Some specs spend real money**: roughly 4,400 credits for an image, 1,000 for
-audio, 12,000 for a video. Each creates exactly one artifact, and the numbers
-exist to check that the quote and the charge agree. Skip them while iterating:
+**The image and audio specs spend real credits.** Each creates at most
+one artifact, to check that the quote and the charge agree. Skip them while
+iterating:
 
 ```bash
-npx playwright test --project=desktop --grep-invert "video|audio|image"
+npx playwright test --project=desktop --grep-invert "audio|image"
 ```
 
 Three projects are defined — `desktop` (1440×900), `laptop` (1280×800) and
@@ -261,7 +261,8 @@ before and after a change is guarding nothing.
 
 `.github/workflows/ci.yml` runs one job per surface, so a red job names what broke:
 web lint/build, the five e2e shards, the HWP editor, the API (`ruff`, `pytest`), the
-user-guide build, `shellcheck`, compose validation and the image builds.
+tools' unit tests, the user-guide build, `shellcheck`, compose validation and the image
+builds.
 
 **What a pull request runs.** The `Changes` job feeds the PR's files to
 `.github/ci/changes.sh`, which decides the jobs; `codeql.yml` uses the same script for
@@ -269,10 +270,12 @@ its languages. A push to `main`, a manual run and a release run everything.
 
 | Change | Runs |
 |---|---|
-| `docs/`, root `*.md`, `LICENSE`, `NOTICE` | the API tests that read the docs (`test_documented_defaults.py`) |
+| `docs/`, root `*.md`, `LICENSE`, `NOTICE` | the API tests that read the docs (`test_documented_defaults.py`); a Markdown file inside an app counts as that app's code and runs everything |
 | `website/` | the user-guide build, the API tests that read it (`test_app_help.py`), CodeQL JS |
 | `apps/api/`, `apps/media/`, `mcp/` | the API job, CodeQL Python, that image; no e2e (the e2e suite stubs the API) |
 | `apps/print/` | the print image, CodeQL Python |
+| `tools/` | the tools' unit tests, CodeQL Python, that tool's image |
+| `scripts/` | only `shellcheck` and compose validation |
 | `apps/web/` | everything web, and the API job (its tests read web sources) |
 | workflows, compose files, the Makefile, anything else | everything |
 
@@ -290,11 +293,8 @@ flaky. Wait for a state (`expect(...).toBeVisible()`, `expect.poll`,
 `expect(...).toPass()`), not a time; bound a scan's speed with `linear_scan`, not
 seconds.
 
-**Before a PR**, run the same jobs on a clean copy of your commit. Maintainers keep a
-local mirror outside the repo that does this in containers with a runner's CPU
-(`ci-local.sh --changed` for the jobs your diff against `origin/main` needs, by the same
-`changes.sh`; `--full` for all of them); without it, `make check` and the commands above
-cover the same ground.
+**Before a PR**, run `make check` and the commands above on a clean copy of your
+commit.
 
 ## Adding things
 
@@ -324,10 +324,8 @@ and model selection accuracy degrades well before twenty of them.
 goes under `mcp/` and runs via `uv run --script`, shared by an administrator.
 Only add servers you have actually started and whose tool count you have checked.
 
-**A model the proxy does not know about.** `app/services/adapters.py`. Video
-models live there because OpenRouter serves them from a separate endpoint that
-`/model/info` does not cover — and only models `videogen.submit` can actually
-call belong in that list.
+**A fact the proxy does not state about a model** (a label, vision support).
+`MODEL_OVERRIDES` in `app/services/adapters.py`, merged over `/model/info`.
 
 ## Troubleshooting
 
@@ -352,7 +350,7 @@ bill real money against a 0-credit counter.
 **Playwright fails on unrelated specs.** Check that you have not overridden
 `--workers`, and that `scripts/e2e-seed.sh` has run.
 
-**A generated image or video does not display.** Media elements fetch with the
+**A generated image or an uploaded video does not display.** Media elements fetch with the
 access token in the query string (`?t=…`) because `<img>` and `<video>` cannot
 send an `Authorization` header. If a proxy in front strips query strings, this
 is what breaks.

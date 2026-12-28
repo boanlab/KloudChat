@@ -52,7 +52,7 @@ test('대학원생 — 프로젝트 지식을 올리고 그 안에서만 아는 
   )
 
   await page.getByRole('tab', { name: /지식/ }).click()
-  await page.getByLabel('지식 파일 선택').setInputFiles({
+  await page.getByLabel('참고 파일 선택').setInputFiles({
     name: 'results.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from(`run,macro_f1\n${token},0.9142\n`, 'utf-8'),

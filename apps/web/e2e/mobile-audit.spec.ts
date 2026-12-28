@@ -53,7 +53,7 @@ test('모바일 감사 — 390px 에서 일이 끝나는가', async ({ page }) =
   // The drawer, and the way back out.
   await page.goto('/')
   await page.waitForTimeout(700)
-  const toggle = page.getByRole('button', { name: '사이드바 토글' })
+  const toggle = page.getByRole('button', { name: '사이드바 열기·닫기' })
   checks++
   if ((await toggle.count()) === 0) {
     note('drawer-open', '사이드바', '/', '좁은 화면에서 사이드바를 열 방법이 없다')
@@ -113,7 +113,7 @@ test('모바일 감사 — 390px 에서 일이 끝나는가', async ({ page }) =
     await page.goto(route)
     await page.waitForTimeout(700)
     checks++
-    if ((await page.getByRole('button', { name: '사이드바 토글' }).count()) === 0) {
+    if ((await page.getByRole('button', { name: '사이드바 열기·닫기' }).count()) === 0) {
       note('no-way-out', where, route, '좁은 화면에서 이 화면을 벗어날 방법이 없다')
     }
   }

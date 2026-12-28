@@ -24,13 +24,14 @@ from app.services import (
 from app.services.tools import builtin, catalog
 
 KEY = "k" * 64
+STT_KEY = "sk-stt"
 GATEWAY = "http://gateway.test:8080"
+LITELLM = "http://kloudllm.test:8080/litellm"
 BACKENDS = settings_store.ToolBackends(
     search=f"{GATEWAY}/tools/search",
     fetch=f"{GATEWAY}/tools/fetch",
     exec=f"{GATEWAY}/tools/exec",
     research=f"{GATEWAY}/tools/research",
-    stt=f"{GATEWAY}/tools/stt",
     index=f"{GATEWAY}/tools/index",
 )
 
@@ -102,7 +103,15 @@ def sent(monkeypatch):
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
     monkeypatch.setattr(settings_store, "tools_config", backends)
     monkeypatch.setattr(netguard, "refusal", public)
+    async def litellm():
+        return LITELLM, "sk-app"
+
+    async def stt_key():
+        return STT_KEY
+
     monkeypatch.setattr(settings, "tools_gateway_key", KEY)
+    monkeypatch.setattr(settings_store, "litellm_config", litellm)
+    monkeypatch.setattr(catalog.litellm_service, "stt_key", stt_key)
     return seen
 
 
@@ -121,7 +130,7 @@ def _all_carry_the_key(seen: list[httpx.Request]) -> None:
     [
         (f"{GATEWAY}/tools/search/search?q=1", f"{GATEWAY}/tools/search", True),
         (f"{GATEWAY}/tools/search", f"{GATEWAY}/tools/search/", True),
-        ("HTTP://GATEWAY.test:8080/tools/stt/v1", f"{GATEWAY}/tools/stt", True),
+        ("HTTP://GATEWAY.test:8080/tools/index/v1", f"{GATEWAY}/tools/index", True),
         ("https://kllm.example/tools/exec/exec", "https://kllm.example:443/tools/exec", True),
         # A sibling path that merely starts with the same letters
         (f"{GATEWAY}/tools/searchx", f"{GATEWAY}/tools/search", False),
@@ -229,9 +238,12 @@ async def test_the_retrieval_index_sends_the_key(sent):
 
 
 @pytest.mark.asyncio
-async def test_transcription_sends_the_key(sent):
-    await transcribe._whisper(BACKENDS.stt, b"RIFF", "a.wav", "ko")
-    _all_carry_the_key(sent)
+async def test_transcription_goes_to_kloudllm_without_the_tools_key(sent):
+    gateway: transcribe._Gateway = (LITELLM, "sk-app")
+    await transcribe._whisper(gateway, b"RIFF", "a.wav", "ko")
+    assert [str(r.url) for r in sent] == [f"{LITELLM}/v1/audio/transcriptions"]
+    assert sent[0].headers["Authorization"] == "Bearer sk-app"
+    assert "X-Tools-Key" not in sent[0].headers
 
 
 @pytest.mark.asyncio
@@ -291,9 +303,10 @@ def _reference(slug: str, env: dict | None = None, *, origin: str | None = None)
 
 
 @pytest.mark.asyncio
-async def test_the_youtube_connector_gets_the_key_for_the_stt_address(sent):
+async def test_the_youtube_connector_gets_a_transcription_only_key(sent):
     env = await catalog.connector_env(_reference("youtube"))
-    assert env == {"WHISPER_URL": BACKENDS.stt, "TOOLS_GATEWAY_KEY": KEY}
+    assert env == {"WHISPER_URL": LITELLM, "WHISPER_API_KEY": STT_KEY,
+                   "WHISPER_MODEL": settings.stt_model}
 
 
 @pytest.mark.asyncio
@@ -308,7 +321,8 @@ async def test_a_youtube_server_pointed_elsewhere_gets_no_key(sent):
 async def test_a_youtube_server_pointed_at_another_tool_gets_no_key(sent):
     catalog.use([_entry("youtube", env=settings_store.encrypt_env(
         {"WHISPER_URL": BACKENDS.exec}))])
-    assert "TOOLS_GATEWAY_KEY" not in await catalog.connector_env(_reference("youtube"))
+    env = await catalog.connector_env(_reference("youtube"))
+    assert "TOOLS_GATEWAY_KEY" not in env and "WHISPER_API_KEY" not in env
 
 
 @pytest.mark.asyncio
@@ -316,8 +330,10 @@ async def test_a_person_cannot_ask_for_the_key_in_their_own_env(sent):
     # Not by naming the variable, not by pointing a reference's own credential at a tool.
     catalog.use([_entry("youtube", required_env=[{"key": "WHISPER_URL"}, {
         "key": "TOOLS_GATEWAY_KEY"}], tools_key_for=None)])
-    mine = _reference("youtube", {"WHISPER_URL": "${TOOLS_STT_URL}", "TOOLS_GATEWAY_KEY": "x"})
-    assert "TOOLS_GATEWAY_KEY" not in await catalog.connector_env(mine)
+    mine = _reference("youtube", {"WHISPER_URL": "${TOOLS_STT_URL}", "TOOLS_GATEWAY_KEY": "x",
+                                  "WHISPER_API_KEY": "mine"})
+    env = await catalog.connector_env(mine)
+    assert "TOOLS_GATEWAY_KEY" not in env and "WHISPER_API_KEY" not in env
     # The shared server's own env never carries one in either.
     catalog.use([_entry("youtube", env=settings_store.encrypt_env(
         {"WHISPER_URL": "${TOOLS_STT_URL}", "TOOLS_GATEWAY_KEY": "x"}), tools_key_for=None)])
@@ -333,5 +349,5 @@ async def test_a_members_shared_server_never_gets_the_key_or_the_shared_env(sent
     own = SimpleNamespace(slug="youtube", origin_id=None, transport="stdio", endpoint="x",
                           env=settings_store.encrypt_env({"WHISPER_URL": "${TOOLS_STT_URL}"}),
                           tools_key_var="WHISPER_URL", tools_key_feature="stt")
-    assert "TOOLS_GATEWAY_KEY" not in await catalog.connector_env(own, owner_is_admin=False)
-    assert (await catalog.connector_env(own, owner_is_admin=True))["TOOLS_GATEWAY_KEY"] == KEY
+    assert "WHISPER_API_KEY" not in await catalog.connector_env(own, owner_is_admin=False)
+    assert (await catalog.connector_env(own, owner_is_admin=True))["WHISPER_API_KEY"] == STT_KEY

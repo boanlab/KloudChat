@@ -123,11 +123,11 @@ def prompt(text: str) -> str:
 
 
 def checker(writer: str, judge: str) -> str:
-    """The model that proofreads: the judge, kept inside a strict-local writer's boundary (its
-    `strict-local/` twin, else the writer itself)."""
-    if writer.startswith("strict-local/") and not judge.startswith("strict-local/"):
-        if judge.startswith("local/"):
-            return "strict-local/" + judge.removeprefix("local/")
+    """The model that proofreads: the judge, kept inside a strict-local turn's boundary (a
+    `local/` judge stays inside, an outside one gives way to the writer)."""
+    from app.services import models as model_service
+
+    if model_service.turn_local_only() and judge and not judge.startswith("local/"):
         return writer
     return judge or writer
 

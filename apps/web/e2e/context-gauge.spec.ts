@@ -63,16 +63,16 @@ test('shows the share of the window, its breakdown, and follows a turn and the d
   await expect(popover(page)).toContainText('기본 시스템 지침')
   await expect(popover(page)).toContainText('첨부·프로젝트 자료')
   await expect(popover(page)).toContainText('대화 기록')
-  await expect(popover(page)).toContainText('지난 답의 실제 입력 12k 토큰')
-  await expect(popover(page)).toContainText('모델 검증 모델 · 창 64k 토큰')
-  await expect(popover(page)).not.toContainText('오래된 대화는 요약되어 이어집니다')
+  await expect(popover(page)).toContainText('지난 답변의 실제 입력 12k 토큰')
+  await expect(popover(page)).toContainText('모델 검증 모델 · 컨텍스트 창 64k 토큰')
+  await expect(popover(page)).not.toContainText('오래된 대화는 요약한 뒤 이어서 진행합니다')
   await page.screenshot({ path: shotPath('context-gauge-1440'), animations: 'disabled' })
 
   // typing is counted at once, without asking the server
   const before = asked.length
   await page.getByLabel('프롬프트 입력').fill('가'.repeat(10_000))
   await expect(gauge(page)).toHaveAttribute('aria-valuenow', '32')
-  await expect(popover(page)).toContainText('입력 중인 글')
+  await expect(popover(page)).toContainText('작성 중인 메시지')
   expect(asked.length).toBe(before)
   await page.getByLabel('프롬프트 입력').fill('')
 
@@ -87,7 +87,7 @@ test('shows the share of the window, its breakdown, and follows a turn and the d
   await expect.poll(() => sends.length).toBe(2)
   await expect(page.getByTestId('context-gauge')).toHaveAttribute('data-level', 'near')
   await details(page).click()
-  await expect(popover(page).getByTestId('context-gauge-summary')).toContainText('오래된 대화는 요약되어 이어집니다')
+  await expect(popover(page).getByTestId('context-gauge-summary')).toContainText('오래된 대화는 요약한 뒤 이어서 진행합니다')
   await page.keyboard.press('Escape')
   expect(unexpected).toEqual([])
 })
@@ -105,7 +105,7 @@ test('switching the model measures against its window', async ({ page }, info) =
   // the same 13.2k against 32k
   await expect(gauge(page)).toHaveAttribute('aria-valuenow', '41')
   await details(page).click()
-  await expect(popover(page).getByTestId('context-gauge-model')).toContainText('모델 로컬 모델 · 창 32k 토큰')
+  await expect(popover(page).getByTestId('context-gauge-model')).toContainText('모델 로컬 모델 · 컨텍스트 창 32k 토큰')
   expect(unexpected).toEqual([])
 })
 

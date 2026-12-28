@@ -166,7 +166,7 @@ async def read(entry: dict, picture: bytes, t: float, api_key: str) -> Reading:
         "model": entry["id"],
         "temperature": 0,
         "max_tokens": _MAX_TOKENS,
-        # strict-local has no outside twin; guard if one appears
+        # frames never routed to an outside fallback
         "disable_fallbacks": True,
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": PROMPT},

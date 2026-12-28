@@ -39,13 +39,12 @@ async def _choose(monkeypatch, catalogue_ids, *, strict, writer_id, rules=None):
 
 def test_helpers_are_internal_whatever_the_table_says():
     rules = super_agent.normalise_rules({"simple": {
-        "model": "deepseek/deepseek-v4.1-flash", "strictModel": "strict-local/qwen3.8-27b"}})
-    assert super_agent.helper_models(rules, strict=False)[0] == "local/qwen3.8-27b"
-    assert super_agent.helper_models(rules, strict=True)[0] == "strict-local/qwen3.8-27b"
+        "model": "deepseek/deepseek-v4.1-flash", "strictModel": "local/qwen3.8-27b"}})
+    # a `local/` call never leaves, so both columns name the same self-hosted models
     for strict in (False, True):
-        assert all(
-            m.startswith("strict-local/" if strict else "local/")
-            for m in super_agent.helper_models(rules, strict=strict))
+        helpers = super_agent.helper_models(rules, strict=strict)
+        assert helpers[0] == "local/qwen3.8-27b"
+        assert all(m.startswith("local/") for m in helpers)
 
 
 @pytest.mark.asyncio
@@ -57,24 +56,23 @@ async def test_titles_use_the_simple_rows_internal_model(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_a_strict_local_conversation_uses_the_strict_local_twin(monkeypatch):
+async def test_a_strict_local_conversation_sees_its_helper_as_strict(monkeypatch):
     chosen = await _choose(
-        monkeypatch,
-        ["local/qwen3.8-flash", "strict-local/qwen3.8-flash", "strict-local/qwen3.8-27b"],
-        strict=True, writer_id="strict-local/qwen3.8-27b")
-    assert chosen["id"] == "strict-local/qwen3.8-flash"
+        monkeypatch, ["local/qwen3.8-flash", "local/qwen3.8-27b"],
+        strict=True, writer_id="local/qwen3.8-27b")
+    assert chosen["id"] == "local/qwen3.8-flash"
 
 
 @pytest.mark.asyncio
 async def test_a_pick_the_gateway_does_not_serve_moves_to_the_next(monkeypatch):
     chosen = await _choose(
-        monkeypatch, ["strict-local/qwen3.8-27b"], strict=True,
-        writer_id="strict-local/other")
-    assert chosen["id"] == "strict-local/qwen3.8-27b"
+        monkeypatch, ["local/qwen3.8-27b"], strict=True,
+        writer_id="local/other")
+    assert chosen["id"] == "local/qwen3.8-27b"
 
 
 @pytest.mark.asyncio
 async def test_nothing_served_leaves_the_writer(monkeypatch):
     chosen = await _choose(
-        monkeypatch, [], strict=True, writer_id="strict-local/other")
-    assert chosen["id"] == "strict-local/other"
+        monkeypatch, [], strict=True, writer_id="local/other")
+    assert chosen["id"] == "local/other"

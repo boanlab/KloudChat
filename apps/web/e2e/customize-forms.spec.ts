@@ -13,11 +13,11 @@ test('skill form: exactly 이름, 설명 and the editor; 초안 keeps it out of 
   await page.getByRole('menuitem', { name: '스킬 만들기' }).click()
   await expect(page).toHaveURL(/\/customize\/skills\/new$/)
   const form = page.getByTestId('skill-form')
-  // Visible text fields: 이름, 설명, 절차. 사용 시점 waits under 「더 설정하기」, closed.
+  // Visible text fields: 이름, 설명, 절차. 사용 시점 waits under 「추가 설정」, closed.
   const fields = form.locator('input[type="text"], input:not([type]), textarea').filter({ visible: true })
   await expect(fields).toHaveCount(3)
   await expect(form.getByRole('textbox', { name: '절차' })).toBeVisible()
-  await expect(form.getByText('공개 범위')).toHaveCount(0)
+  await expect(form.getByText('공유 범위')).toHaveCount(0)
   await expect(form.getByText('필요한 도구')).toBeHidden()
 
   await form.getByRole('textbox', { name: '이름' }).fill('주간 보고 정리')
@@ -25,8 +25,8 @@ test('skill form: exactly 이름, 설명 and the editor; 초안 keeps it out of 
   await form.getByRole('textbox', { name: '절차' }).fill('1. 성과\n2. 막힌 점\n3. 다음 할 일')
   // Line numbers follow the text.
   await expect(form.getByText('3', { exact: true }).first()).toBeVisible()
-  await form.getByRole('switch', { name: '초안으로 두기' }).click()
-  await expect(form.getByText('초안 켜짐 · 입력창에 나오지 않습니다')).toBeVisible()
+  await form.getByRole('switch', { name: '초안으로 유지' }).click()
+  await expect(form.getByText('초안 켜짐 · 입력창에 표시되지 않습니다')).toBeVisible()
   await form.getByRole('button', { name: '만들기' }).click()
 
   await expect(page).toHaveURL(/\/customize\/skills\/k9999999999999999999999999999999$/)
@@ -45,7 +45,7 @@ test('agent form: essentials and 진행 과정 in view, folded groups, tools by 
   await expect(page.getByRole('heading', { level: 1, name: '새 에이전트' })).toBeVisible()
   await expect(form.getByRole('textbox', { name: '이름' })).toBeVisible()
   await expect(form.getByRole('textbox', { name: '한 줄 설명' })).toBeVisible()
-  await expect(form.getByRole('textbox', { name: '지시' })).toBeVisible()
+  await expect(form.getByRole('textbox', { name: '지침' })).toBeVisible()
   // 진행 과정 starts at 바로 답하기; the words 워크플로 and 작동 단계 are nowhere.
   await expect(form.getByRole('radio', { name: /바로 답하기/ })).toBeChecked()
   await expect(form.getByRole('radio', { name: /기본 과정에서 시작/ })).toBeVisible()
@@ -64,16 +64,16 @@ test('agent form: essentials and 진행 과정 in view, folded groups, tools by 
   await expect(form.getByText('@이슈-정리-도우미')).toBeVisible()
   await form.getByRole('button', { name: '바꾸기' }).click()
   await expect(form.getByRole('textbox', { name: '핸들' })).toBeVisible()
-  await form.getByRole('textbox', { name: '지시' }).fill('열린 이슈를 우선순위로 정리한다.')
+  await form.getByRole('textbox', { name: '지침' }).fill('열린 이슈를 우선순위로 정리한다.')
 
   await page.getByText('스킬과 도구', { exact: true }).click()
   const picker = page.getByTestId('tool-picker')
-  await expect(picker.getByRole('button', { name: '기본값 따르기' })).toHaveAttribute('aria-pressed', 'true')
-  await picker.getByRole('button', { name: '직접 고르기' }).click()
-  await picker.getByRole('button', { name: '도구 고르기' }).click()
-  const panel = page.getByRole('dialog', { name: '도구 고르기' })
+  await expect(picker.getByRole('button', { name: '기본값 사용' })).toHaveAttribute('aria-pressed', 'true')
+  await picker.getByRole('button', { name: '직접 설정' }).click()
+  await picker.getByRole('button', { name: '도구 선택' }).click()
+  const panel = page.getByRole('dialog', { name: '도구 선택' })
   await expect(panel.locator('legend')).toHaveText(['기본 도구', 'GitHub'])
-  await expect(panel.getByText('웹에서 최신 자료를 찾아 출처와 함께 답합니다.')).toBeVisible()
+  await expect(panel.getByText('웹에서 최신 자료를 찾아 출처와 함께 답변합니다.')).toBeVisible()
   await expect(page.getByText(/mcp__/)).toHaveCount(0)
   await panel.getByRole('textbox', { name: '도구 검색' }).fill('issues')
   await panel.getByRole('checkbox', { name: /list open issues/ }).check()
@@ -102,7 +102,7 @@ test('agent form: 고급 sets its output language, web search default and memory
   const form = page.getByTestId('agent-form')
   await expect(form).toBeVisible({ timeout: 15_000 })
   await form.getByRole('textbox', { name: '이름' }).fill('번역 도우미')
-  await form.getByRole('textbox', { name: '지시' }).fill('받은 글을 옮긴다.')
+  await form.getByRole('textbox', { name: '지침' }).fill('받은 글을 옮긴다.')
   await page.getByTestId('agent-more-group').locator('summary').click()
   // 자동, 자동, on: today's behaviour until changed.
   await expect(form.getByTestId('agent-output-language')).toHaveValue('auto')

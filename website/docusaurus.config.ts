@@ -7,7 +7,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 // change stays a markdown diff.
 const config: Config = {
   title: 'KloudChat',
-  tagline: '업무에 쓰는 AI를 조직이 직접 운영합니다',
+  tagline: '업무에 사용하는 AI를 조직이 직접 운영합니다',
   favicon: 'img/favicon.svg',
   future: { v4: true },
 

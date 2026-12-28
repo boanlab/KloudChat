@@ -108,16 +108,16 @@ async def test_a_rewrite_that_still_drops_figures_and_the_asked_list_says_both(m
                                            "(Frontier): Sustained"]
     assert doc.dropped == ["4장 64%, 91%"]
     assert save_stages.revision_reply(doc, None, is_deck=True, english=True) == (
-        "Revised slide 4. On slide 4, 64%, 91% dropped out of the rewrite; ask again to put "
-        "them back if they belong there.")
+        "Revised slide 4. 64%, 91% was left out when slide 4 was rewritten. If you still need it, "
+        "ask to add it back.")
     doc.unmet, doc.touched = ["4장 번호 목록으로 바꾸기"], [3]
     assert save_stages.revision_reply(doc, None, is_deck=True, english=True) == (
-        "slide 4 as a numbered list did not show in the result. Please ask again. "
-        "On slide 4, 64%, 91% dropped out of the rewrite; ask again to put them back if they "
-        "belong there.")
+        "Some of your request wasn't applied: slide 4 as a numbered list. Ask again. "
+        "64%, 91% was left out when slide 4 was rewritten. If you still need it, "
+        "ask to add it back.")
     assert save_stages.revision_reply(doc, None, is_deck=True) == (
-        "요청한 4장 번호 목록으로 바꾸기는 반영하지 못했습니다. 다시 요청해 주세요. "
-        "4장에서 64%, 91%가 빠졌습니다. 필요하면 다시 넣어 달라고 해 주세요.")
+        "다음 요청은 반영하지 못했습니다: 4장 번호 목록으로 바꾸기. 다시 요청하세요. "
+        "4장에서 64%, 91%가 빠졌습니다. 필요하면 다시 추가하도록 요청하세요.")
 
 
 def test_an_english_ask_gets_an_english_reply():
@@ -127,12 +127,12 @@ def test_an_english_ask_gets_an_english_reply():
                    missed=["그림 3"])
     assert save_stages.revision_reply(doc, revise.Plan(summary=3), is_deck=True,
                                       english=True) == (
-        "Removed the chart on slide 4, Table 2 from section 2. Put a 3-line summary at the "
-        "top. Revised slides 1, 3–5. However, Figure 3 could not be found in the document. "
-        "Please ask again.")
+        "Removed the chart on slide 4, Table 2 from section 2. Added a 3-line summary at the "
+        "top. Revised slides 1, 3–5. However, couldn't find this in the document: "
+        "Figure 3. Ask again.")
 
 
-#: the slide before and after a numbered-list rewrite (reverify-j d1)
+#: the slide before and after a numbered-list rewrite
 GAP = {"id": "d", "layout": "bullets", "title": "The Long-Context Quality Gap",
        "bullets": ["Local model failed often past 20 pages", "Local: 64 percent",
                    "Cloud: 91 percent", "A 27 point gap"]}
@@ -210,4 +210,4 @@ def test_a_slide_asked_as_a_table_in_english_and_still_bullets_is_said_as_not_do
     assert deck.unmet_asks(bullets, "Make slide 3 a table") == ["표로 바꾸기"]
     doc = Document(touched=[2], changed=1, unmet=["3장 표로 바꾸기"])
     assert save_stages.revision_reply(doc, None, is_deck=True, english=True) == (
-        "slide 3 as a table did not show in the result. Please ask again.")
+        "Some of your request wasn't applied: slide 3 as a table. Ask again.")

@@ -72,13 +72,13 @@ export function MailSection({
           <p className="text-base font-medium">{t('메일 발송')}</p>
           <p className="text-base text-muted">
             {settings?.smtp.passwordResetEnabled
-              ? t('비밀번호 재설정이 켜져 있습니다. 로그인 화면에 재설정 링크가 보입니다.')
-              : t('설정되지 않아 비밀번호 재설정이 꺼져 있습니다. 로그인 화면은 관리자에게 문의하라고 안내합니다.')}
+              ? t('비밀번호 재설정을 사용 중입니다. 로그인 화면에 재설정 링크가 표시됩니다.')
+              : t('메일 서버가 설정되지 않아 비밀번호 재설정을 사용할 수 없습니다. 로그인 화면에는 관리자에게 문의하라는 안내가 표시됩니다.')}
           </p>
         </div>
         <Button
           disabled={busy}
-          title={busy ? t('설정을 불러오거나 저장하는 중입니다') : t('입력한 설정을 저장한 뒤 내 주소로 한 통 보냅니다')}
+          title={busy ? t('설정을 불러오거나 저장하는 중입니다') : t('입력한 설정을 저장한 뒤 내 주소로 테스트 메일을 보냅니다.')}
           onClick={async () => {
             setBusy(true)
             setMailProbe(null)
@@ -163,7 +163,7 @@ export function MailSection({
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('사용자 이름')} hint={t('인증이 필요 없으면 비워 두세요.')}>
+          <Field label={t('사용자 이름')} hint={t('인증이 필요하지 않으면 비워 두세요.')}>
             <Input
               value={smtp.username}
               onChange={(e) => {
@@ -174,7 +174,7 @@ export function MailSection({
               className="font-mono text-base"
             />
           </Field>
-          <Field label={t('비밀번호')} hint={t('저장한 비밀번호는 표시하지 않습니다. 그대로 두면 현재 값을 유지합니다.')}>
+          <Field label={t('비밀번호')} hint={t('저장된 비밀번호는 표시되지 않습니다. 비워 두면 현재 비밀번호를 유지합니다.')}>
             <Input
               type="password"
               value={smtp.password}
@@ -184,7 +184,7 @@ export function MailSection({
               }}
               placeholder={
                 settings?.smtp.passwordSet
-                  ? t('현재 {preview} — 바꾸려면 새 값을 입력').replace('{preview}', settings.smtp.passwordPreview)
+                  ? t('현재 {preview} · 변경하려면 새 값 입력').replace('{preview}', settings.smtp.passwordPreview)
                   : t('설정되지 않음')
               }
               autoComplete="off"
@@ -193,7 +193,7 @@ export function MailSection({
           </Field>
         </div>
 
-        <Field label={t('보내는 주소')} hint={t('메일 서버가 인정하는 주소여야 합니다. 그렇지 않으면 발송이 거부됩니다.')}>
+        <Field label={t('보내는 주소')} hint={t('메일 서버에서 허용하는 주소여야 합니다. 그렇지 않으면 발송이 거부됩니다.')}>
           <Input
             value={smtp.from}
             onChange={(e) => {
@@ -207,7 +207,7 @@ export function MailSection({
 
         <Field
           label={t('서비스 주소')}
-          hint={t('메일 속 링크에 쓸, 사용자가 접속하는 주소입니다.')}
+          hint={t('메일 속 링크에 사용할 주소입니다. 사용자가 접속하는 주소를 입력하세요.')}
         >
           <div className="flex items-center gap-2">
             <Input
@@ -223,13 +223,13 @@ export function MailSection({
               <Button
                 size="sm"
                 className="shrink-0"
-                title={t('지금 이 화면을 연 주소를 넣습니다')}
+                title={t('현재 이 화면의 주소를 입력합니다.')}
                 onClick={() => {
                   setSmtp((v) => ({ ...v, appBaseUrl: window.location.origin }))
                   markDirty(true)
                 }}
               >
-                {t('현재 주소 넣기')}
+                {t('현재 주소 입력')}
               </Button>
             )}
           </div>
@@ -253,7 +253,7 @@ export function MailSection({
             try {
               await save()
             } catch (err) {
-              setError(err instanceof ApiError ? err.detail : t('저장에 실패했습니다. 잠시 뒤 다시 시도하세요.'))
+              setError(err instanceof ApiError ? err.detail : t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
             } finally {
               setBusy(false)
             }

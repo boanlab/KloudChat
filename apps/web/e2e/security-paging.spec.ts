@@ -104,7 +104,7 @@ test('로그인된 기기는 현재 기기를 맨 앞에 두고 10개씩 나누�
   await expect(rows.nth(1)).toContainText('curl')
   await expect(nav).toContainText('1–10 / 전체 21건')
   expect(asked.sessions[0]).toBe('page=1&size=10')
-  await expect(devices.getByRole('button', { name: '다른 기기 모두 로그아웃' })).toBeVisible()
+  await expect(devices.getByRole('button', { name: '다른 모든 기기에서 로그아웃' })).toBeVisible()
 
   // Compact rows: 3.5rem (56px at the desktop root; the phone root is larger), nothing lost.
   const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))
@@ -118,7 +118,7 @@ test('로그인된 기기는 현재 기기를 맨 앞에 두고 10개씩 나누�
   await nav.getByRole('button', { name: '다음 페이지' }).click()
   await expect(nav).toContainText('11–20 / 전체 21건')
   await expect(rows.first()).not.toContainText('현재 기기')
-  await nav.getByRole('button', { name: '3쪽' }).click()
+  await nav.getByRole('button', { name: '3페이지' }).click()
   await expect(nav).toContainText('21–21 / 전체 21건')
   await expect(rows).toHaveCount(1)
   await expect(nav.getByRole('button', { name: '다음 페이지' })).toBeDisabled()
@@ -127,10 +127,10 @@ test('로그인된 기기는 현재 기기를 맨 앞에 두고 10개씩 나누�
   await rows.first().getByRole('button', { name: '종료' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '로그아웃' }).click()
   await expect(nav).toContainText('11–20 / 전체 20건')
-  await expect(nav.getByRole('button', { name: '2쪽' })).toHaveAttribute('aria-current', 'page')
+  await expect(nav.getByRole('button', { name: '2페이지' })).toHaveAttribute('aria-current', 'page')
   await expect(rows).toHaveCount(10)
   await expect(devices.getByRole('heading', { name: /로그인된 기기/ })).toHaveText('로그인된 기기20')
-  await expect(nav.getByRole('button', { name: '3쪽' })).toHaveCount(0)
+  await expect(nav.getByRole('button', { name: '3페이지' })).toHaveCount(0)
 })
 
 test('접속 기록은 20건씩 최신순으로 나눈다', async ({ page }) => {
@@ -149,7 +149,7 @@ test('접속 기록은 20건씩 최신순으로 나눈다', async ({ page }) => 
 
   await nav.getByRole('button', { name: '다음 페이지' }).click()
   await expect(nav).toContainText('21–40 / 전체 45건')
-  await nav.getByRole('button', { name: '3쪽' }).click()
+  await nav.getByRole('button', { name: '3페이지' }).click()
   await expect(nav).toContainText('41–45 / 전체 45건')
   await expect(body).toHaveCount(5)
   await expect(nav.getByRole('button', { name: '다음 페이지' })).toBeDisabled()

@@ -39,7 +39,8 @@ _MCP_SDK = "'mcp<2'"
 #: Shipped 기본 제공 servers, shared by the first administrator as ordinary rows.
 SHIPPED: tuple[dict[str, Any], ...] = (
     {"slug": "time", "name": "시간",
-     "description": "현재 시각과 타임존 변환. '오늘'을 모델이 지어내지 않게 합니다.",
+     "description": "현재 시각을 확인하고 시간대를 변환합니다. 서버 시계를 기준으로 오늘 날짜를 "
+                    "알려 줍니다.",
      "category": "기본", "transport": "stdio",
      "endpoint": f"uvx --with {_MCP_SDK} mcp-server-time --local-timezone=Asia/Seoul",
      "env": None, "tools_key_var": "", "tools_key_feature": "",
@@ -50,7 +51,8 @@ SHIPPED: tuple[dict[str, Any], ...] = (
      "env": {"WHISPER_URL": "${TOOLS_STT_URL}"}, "tools_key_var": "WHISPER_URL",
      "tools_key_feature": "stt", "kinds": ["chat", "report"]},
     {"slug": "deep-research", "name": "심층 리서치",
-     "description": "arXiv·웹을 반복 탐색하는 ReAct 에이전트. 수 분에서 수십 분 걸립니다.",
+     "description": "웹과 arXiv를 여러 번 검색해 출처와 함께 정리합니다. 몇 분에서 수십 분이 "
+                    "걸립니다.",
      "category": "연구", "transport": "http", "endpoint": "${TOOLS_RESEARCH_URL}/mcp",
      "env": None, "tools_key_var": "", "tools_key_feature": "", "kinds": ["chat", "report"]},
 )
@@ -120,7 +122,7 @@ def reference(db: AsyncSession, user: User, source: dict[str, Any],
         auth_type=source.get("auth", "none"), kinds=source.get("kinds", ["chat"]),
         origin_id=source["id"],
         status=ConnectorStatus.connected if specs is not None else ConnectorStatus.error,
-        error=None if specs is not None else "도구 목록을 받지 못했습니다. 다시 연결해 보세요.",
+        error=None if specs is not None else "도구 목록을 불러오지 못했습니다. 다시 연결하세요.",
         last_sync_at=now,
     )
     db.add(connector)

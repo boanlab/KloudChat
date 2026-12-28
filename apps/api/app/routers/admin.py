@@ -9,19 +9,15 @@ from typing import Literal
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sqlalchemy import case, func, or_
-from sqlmodel import col, delete, select
+from sqlmodel import SQLModel, col, delete, select, update
 
 from app.core.config import settings
 from app.core.deps import AdminUser, DbSession, client_ip
 from app.core.security import hash_password
 from app.models.chat import ChatSession, Message
-from app.models.push import PushSent, PushSubscription
 from app.models.user import (
     ApiKey,
     AuditEvent,
-    CreditLedger,
-    EmailVerification,
-    PasswordReset,
     RefreshToken,
     RevokeReason,
     User,
@@ -30,16 +26,15 @@ from app.models.user import (
     utcnow,
 )
 from app.models.workspace import (
-    Agent,
     Artifact,
     ArtifactVersion,
     Connector,
     ConnectorCredential,
     ConnectorTool,
-    Job,
-    Memory,
+    DesignSystem,
     Project,
-    Skill,
+    Share,
+    ShareView,
     StoredFile,
     Visibility,
 )
@@ -88,9 +83,8 @@ _TOOL_FEATURES: list[tuple[str, str, str]] = [
     ("fetch", "문서 가져오기", settings_store.TOOLS_FETCH_URL),
     ("exec", "코드 실행", settings_store.TOOLS_EXEC_URL),
     ("research", "심층 조사", settings_store.TOOLS_RESEARCH_URL),
-    ("stt", "음성 전사", settings_store.TOOLS_STT_URL),
     ("index", "자료 검색", settings_store.TOOLS_INDEX_URL),
-    ("ocr", "글자 읽기(OCR)", settings_store.TOOLS_OCR_URL),
+    ("ocr", "텍스트 인식(OCR)", settings_store.TOOLS_OCR_URL),
 ]
 
 #: per-feature health probe path
@@ -99,7 +93,6 @@ _TOOL_PROBES: dict[str, str] = {
     "fetch": "/health",
     "exec": "/health",
     "research": "/mcp",
-    "stt": "/health",
     "index": "/health",
     "ocr": "/health",
 }
@@ -143,17 +136,17 @@ def _audit(
 #: settings section per audited field (audit target)
 _SETTING_SECTION: dict[str, str] = {
     "baseUrl": "proxy",
-    "masterKey": "proxy",
+    "appKey": "proxy",
+    "kloudllm_base_url": "proxy",
     "brand_name": "branding",
     "contact_email": "branding",
     "enabled_kinds": "features",
     "api_super_agent_enabled": "features",
-    "backend_base_url": "tools",
+    "tools_base_url": "tools",
     "tools_search_url": "tools",
     "tools_fetch_url": "tools",
     "tools_exec_url": "tools",
     "tools_research_url": "tools",
-    "tools_stt_url": "tools",
     "tools_index_url": "tools",
     "tools_ocr_url": "tools",
     "ocr_enabled": "ocr",
@@ -166,7 +159,6 @@ _SETTING_SECTION: dict[str, str] = {
     "model_sheet": "models",
     "model_image": "models",
     "model_audio": "models",
-    "model_video": "models",
     "thinking_self_hosted": "models",
     "thinking_external": "models",
     "default_monthly_credits": "signup",
@@ -233,7 +225,6 @@ _MODEL_ROLE_FIELDS: tuple[tuple[str, str, str, bool], ...] = (
     ("model_sheet", settings_store.MODEL_SHEET, "sheet", True),
     ("model_image", settings_store.MODEL_IMAGE, "image", False),
     ("model_audio", settings_store.MODEL_AUDIO, "audio", False),
-    ("model_video", settings_store.MODEL_VIDEO, "video", False),
 )
 
 #: fields whose value may also be a Super Agent start (`settings_store.ROUTING_CHAT`)
@@ -245,7 +236,7 @@ _ROUTED_ROLE_FIELDS: dict[str, str] = {
 }
 
 #: required only while the catalogue offers one: an instance without them has nothing to pick
-_REQUIRED_WHEN_OFFERED = frozenset({"model_audio", "model_video"})
+_REQUIRED_WHEN_OFFERED = frozenset({"model_audio"})
 
 #: default monthly credit cap (≈ $10,000)
 _MAX_DEFAULT_CREDITS = 1_000_000_000
@@ -276,7 +267,6 @@ def _model_choices(catalogue: dict) -> dict[str, list[dict]]:
         "sheet": of_kind("sheet"),
         "image": of_kind("image"),
         "audio": of_kind("av", "audio"),
-        "video": of_kind("av", "video"),
     }
 
 
@@ -291,7 +281,6 @@ async def _model_role_settings() -> dict:
         "sheet": roles.surface_default("sheet"),
         "image": roles.image,
         "audio": roles.audio,
-        "video": roles.video,
         "selfHostedThinking": roles.self_hosted_thinking,
         "externalThinking": roles.external_thinking,
         "defaultMonthlyCredits": await settings_store.default_monthly_credits(),
@@ -317,7 +306,6 @@ async def _check_model_roles(payload: SystemSettingsIn) -> None:
             settings_store.MODEL_SHEET: in_force.surface_default("sheet"),
             settings_store.MODEL_IMAGE: in_force.image,
             settings_store.MODEL_AUDIO: in_force.audio,
-            settings_store.MODEL_VIDEO: in_force.video,
         }
         for field, key, role, optional, value in wanted:
             if not value:
@@ -340,29 +328,38 @@ async def _check_model_roles(payload: SystemSettingsIn) -> None:
             raise HTTPException(status_code=422, detail="default_monthly_credits_invalid")
 
 
+async def _base_url_source(stored_base: str) -> str:
+    """Where the LiteLLM address in force comes from, in `settings_store.litellm_config`'s
+    order: the admin's saved one, the environment, then derived from the KloudLLM gateway."""
+    if stored_base:
+        return "database"
+    if settings.litellm_base_url:
+        return "environment"
+    return "backend" if await settings_store.kloudllm_base() else "environment"
+
+
 @router.get("/settings")
 async def get_settings(admin: AdminUser, db: DbSession):
-    """Settings with value sources; master key never returned."""
+    """Settings with value sources; the application key is never returned."""
     values = await settings_store.all_values(force=True)
     smtp = await settings_store.smtp_config()
     signup = await settings_store.signup_policy()
     backends = await settings_store.tools_config()
     stored_base = values.get(settings_store.LITELLM_BASE_URL, "")
-    stored_key = values.get(settings_store.LITELLM_MASTER_KEY, "")
+    stored_key = values.get(settings_store.LITELLM_APP_KEY, "")
     base, key = await settings_store.litellm_config()
     return {
         "litellm": {
             "baseUrl": base,
-            "baseUrlSource": (
-                "database"
-                if stored_base
-                else "backend"
-                if values.get(settings_store.BACKEND_BASE_URL)
-                else "environment"
-            ),
-            "masterKeySet": bool(key),
-            "masterKeyPreview": settings_store.preview(key),
-            "masterKeySource": "database" if stored_key else "environment",
+            "baseUrlSource": await _base_url_source(stored_base),
+            # the admin's own saved address ("" = none): `baseUrl` is the one in force
+            "baseUrlOverride": stored_base,
+            # the KloudLLM gateway: LiteLLM at /litellm, GPU metrics at /metrics
+            "kloudllmBaseUrl": values.get(settings_store.KLOUDLLM_BASE_URL, ""),
+            "kloudllmBaseUrlEffective": await settings_store.kloudllm_base(),
+            "appKeySet": bool(key),
+            "appKeyPreview": settings_store.preview(key),
+            "appKeySource": "database" if stored_key else "environment",
         },
         "smtp": {
             "host": smtp.get("host", ""),
@@ -393,7 +390,7 @@ async def get_settings(admin: AdminUser, db: DbSession):
         "enabledKinds": await settings_store.enabled_kinds(),
         "apiSuperAgentEnabled": await settings_store.api_super_agent_enabled(),
         "tools": {
-            "backendBaseUrl": values.get(settings_store.BACKEND_BASE_URL, ""),
+            "toolsBaseUrl": values.get(settings_store.TOOLS_BASE_URL, ""),
             "features": [
                 {
                     "key": feature,
@@ -403,7 +400,7 @@ async def get_settings(admin: AdminUser, db: DbSession):
                         "database"
                         if values.get(setting_key)
                         else "backend"
-                        if values.get(settings_store.BACKEND_BASE_URL)
+                        if values.get(settings_store.TOOLS_BASE_URL) or settings.tools_base_url
                         else "environment"
                     ),
                 }
@@ -440,23 +437,23 @@ async def put_settings(
         )
         before["baseUrl"] = before_stored.get(settings_store.LITELLM_BASE_URL, "")
         after["baseUrl"] = payload.base_url.strip()
-    if payload.master_key is not None:
+    if payload.app_key is not None:
         await settings_store.put(
-            db, settings_store.LITELLM_MASTER_KEY, payload.master_key.strip(), admin.id
+            db, settings_store.LITELLM_APP_KEY, payload.app_key.strip(), admin.id
         )
-        before["masterKey"] = before_stored.get(settings_store.LITELLM_MASTER_KEY, "")
-        after["masterKey"] = payload.master_key.strip()
+        before["appKey"] = before_stored.get(settings_store.LITELLM_APP_KEY, "")
+        after["appKey"] = payload.app_key.strip()
 
     for field, key in (
         ("brand_name", settings_store.BRAND_NAME),
         ("enabled_kinds", settings_store.ENABLED_KINDS),
         ("api_super_agent_enabled", settings_store.API_SUPER_AGENT_ENABLED),
-        ("backend_base_url", settings_store.BACKEND_BASE_URL),
+        ("kloudllm_base_url", settings_store.KLOUDLLM_BASE_URL),
+        ("tools_base_url", settings_store.TOOLS_BASE_URL),
         ("tools_search_url", settings_store.TOOLS_SEARCH_URL),
         ("tools_fetch_url", settings_store.TOOLS_FETCH_URL),
         ("tools_exec_url", settings_store.TOOLS_EXEC_URL),
         ("tools_research_url", settings_store.TOOLS_RESEARCH_URL),
-        ("tools_stt_url", settings_store.TOOLS_STT_URL),
         ("tools_index_url", settings_store.TOOLS_INDEX_URL),
         ("tools_ocr_url", settings_store.TOOLS_OCR_URL),
         ("ocr_enabled", settings_store.OCR_ENABLED),
@@ -532,7 +529,7 @@ async def put_settings(
 async def test_settings(admin: AdminUser):
     """Proxy probe with settings in effect."""
     if not await litellm_service.health(quick=True):
-        return {"ok": False, "detail": "연결하지 못했습니다. 주소와 마스터 키를 확인하세요."}
+        return {"ok": False, "detail": "연결하지 못했습니다. 주소와 KloudLLM 앱 키를 확인하세요."}
     try:
         entries = await litellm_service.model_info()
     except litellm_service.LiteLLMError as exc:
@@ -541,6 +538,14 @@ async def test_settings(admin: AdminUser):
         return {
             "ok": False,
             "detail": "연결은 되지만 모델 목록을 읽지 못했습니다. 서버 로그를 확인하세요.",
+        }
+    if await litellm_service.manages_users() is False:
+        return {
+            "ok": False,
+            "models": len(entries),
+            "detail": "연결은 되지만 이 앱 키로는 사용자별 계정과 키를 만들 수 없습니다. "
+                      "KloudLLM에서 `manage.sh app create --name kloudchat --admin`으로 만든 "
+                      "관리자 앱 키를 입력하세요.",
         }
     return {"ok": True, "models": len(entries)}
 
@@ -566,9 +571,10 @@ async def test_tool(feature: str, admin: AdminUser):
 
     if response.status_code == 401 and await tools_gateway.is_tools_url(url):
         detail = (
-            "게이트웨이가 도구 키를 거부했습니다. 양쪽 TOOLS_GATEWAY_KEY가 같은지 확인하세요."
+            "도구 게이트웨이가 키를 거부했습니다. API와 도구 게이트웨이의 TOOLS_GATEWAY_KEY가 "
+            "같은지 확인하세요."
             if settings.tools_gateway_key
-            else "게이트웨이가 도구 키를 요구합니다. API의 TOOLS_GATEWAY_KEY를 설정하세요."
+            else "도구 게이트웨이가 키를 요구합니다. API의 TOOLS_GATEWAY_KEY를 설정하세요."
         )
         return {"ok": False, "detail": detail}
     if response.status_code < 500:
@@ -589,14 +595,14 @@ async def test_smtp(payload: SmtpTestRequest, admin: AdminUser):
         if not config.get(key)
     ]
     if missing:
-        return {"ok": False, "detail": f"{', '.join(missing)}를 채운 뒤 저장해야 보낼 수 있습니다."}
+        return {"ok": False, "detail": f"먼저 입력하고 저장할 항목: {', '.join(missing)}"}
     recipient = (payload.to or "").strip() or admin.email
     try:
         await mail_service.send(
             to=recipient,
             subject="KloudChat 메일 설정 테스트",
             body=(
-                "이 메일이 도착했다면 KloudChat 의 메일 설정이 올바릅니다.\n"
+                "이 메일이 도착했다면 KloudChat의 메일 설정이 올바릅니다.\n"
                 "비밀번호 재설정 링크도 같은 경로로 발송됩니다.\n"
             ),
         )
@@ -606,11 +612,11 @@ async def test_smtp(payload: SmtpTestRequest, admin: AdminUser):
         return {
             "ok": True,
             "detail": (
-                f"{recipient} 로 테스트 메일을 보냈습니다. 서비스 주소가 비어 있어 "
-                "재설정·확인 링크는 아직 만들 수 없습니다."
+                f"테스트 메일을 보냈습니다: {recipient}. 서비스 주소가 비어 있어 "
+                "비밀번호 재설정·가입 확인 링크는 아직 만들 수 없습니다."
             ),
         }
-    return {"ok": True, "detail": f"{recipient} 로 테스트 메일을 보냈습니다."}
+    return {"ok": True, "detail": f"테스트 메일을 보냈습니다: {recipient}"}
 
 
 @router.get("/users", response_model=list[UserOut])
@@ -882,6 +888,16 @@ async def approve(
     return UserOut.of(user)
 
 
+async def _named_secrets(db: DbSession, user: User) -> list[str]:
+    """Live API keys the account issued itself."""
+    rows = (
+        await db.exec(
+            select(ApiKey).where(ApiKey.user_id == user.id, col(ApiKey.revoked_at).is_(None))
+        )
+    ).all()
+    return [settings_store.decrypt_secret(row.secret) for row in rows]
+
+
 @router.post("/users/{user_id}/suspend", response_model=UserOut)
 async def suspend(user_id: str, request: Request, admin: AdminUser, db: DbSession):
     user = await _load(db, user_id)
@@ -890,7 +906,7 @@ async def suspend(user_id: str, request: Request, admin: AdminUser, db: DbSessio
 
     old_status = user.status.value
     user.status = UserStatus.suspended
-    await litellm_service.set_key_blocked(user, True)
+    await litellm_service.set_key_blocked(user, True, await _named_secrets(db, user))
     db.add(user)
 
     # access tokens live until expiry; refresh stops now
@@ -948,7 +964,7 @@ async def reinstate(user_id: str, request: Request, admin: AdminUser, db: DbSess
         return UserOut.of(user)
 
     user.status = UserStatus.active
-    await litellm_service.set_key_blocked(user, False)
+    await litellm_service.set_key_blocked(user, False, await _named_secrets(db, user))
     if user.cycle_resets_at is None:
         allowance = user.monthly_credits or await settings_store.default_monthly_credits()
         grant_initial_allowance(db, user, allowance)
@@ -1088,7 +1104,11 @@ async def revoke_user_key(
     row = await db.get(ApiKey, key_id)
     if row is None or row.user_id != user.id or row.revoked_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="key_not_found")
-    await litellm_service.delete_key(settings_store.decrypt_secret(row.secret))
+    if not await litellm_service.retire_key(settings_store.decrypt_secret(row.secret)):
+        # the row stays live: the key still works at the gateway
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="litellm_unavailable"
+        )
     row.revoked_at = utcnow()
     db.add(row)
     _audit(db, request, admin, "key.revoke", user.email, row.name)
@@ -1137,8 +1157,7 @@ async def catalogue(admin: AdminUser):
 async def backfill_digests(
     admin: AdminUser, db: DbSession, project_id: str | None = None, force: bool = False
 ) -> dict[str, int]:
-    """Queue digests for project files that lack a current one (`force`: all of them), for
-    every project or one; the background workers make them with the strict-local model."""
+    """Digest jobs for files lacking a current digest (`force`: all); strict-local model."""
     return await digest_jobs.backfill(db, project_id=project_id, force=force)
 
 
@@ -1193,19 +1212,22 @@ async def delete_user(
         if not remaining:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="last_admin")
 
-    await litellm_service.revoke_key(user)
+    named = await _named_secrets(db, user)
     email = user.email
 
-    # messages/jobs reference sessions: delete first
+    # shares reference conversations and artifacts: delete first
+    share_ids = select(Share.id).where(Share.owner_id == user.id)
+    await db.exec(delete(ShareView).where(col(ShareView.share_id).in_(share_ids)))
+    await db.exec(delete(Share).where(col(Share.owner_id) == user.id))
+    await db.exec(update(ShareView).where(col(ShareView.viewer_id) == user.id)
+                  .values(viewer_id=None))
+    # messages reference sessions: delete first
     owned_sessions = (
         await db.exec(select(ChatSession).where(ChatSession.user_id == user.id))
     ).all()
     session_ids = [s.id for s in owned_sessions]
     if session_ids:
         await db.exec(delete(Message).where(col(Message.session_id).in_(session_ids)))
-        await db.exec(delete(Job).where(col(Job.session_id).in_(session_ids)))
-    await db.exec(delete(Job).where(Job.user_id == user.id))
-    if session_ids:
         await db.exec(delete(ChatSession).where(col(ChatSession.id).in_(session_ids)))
 
     connector_ids = []
@@ -1242,24 +1264,22 @@ async def delete_user(
         )
         await db.exec(delete(Artifact).where(col(Artifact.id).in_(artifact_ids)))
 
-    for model, column in (
-        (Project, Project.user_id),
-        (StoredFile, StoredFile.user_id),
-        (Skill, Skill.owner_id),
-        (Memory, Memory.user_id),
-        (Agent, Agent.owner_id),
-        (CreditLedger, CreditLedger.user_id),
-        (RefreshToken, RefreshToken.user_id),
-        (PasswordReset, PasswordReset.user_id),
-        (EmailVerification, EmailVerification.user_id),
-        (PushSubscription, PushSubscription.user_id),
-        (PushSent, PushSent.user_id),
-    ):
-        await db.exec(delete(model).where(column == user.id))
+    own_designs = select(DesignSystem.id).where(DesignSystem.owner_id == user.id)
+    await db.exec(update(Project).where(col(Project.design_system_id).in_(own_designs))
+                  .values(design_system_id=None))
+    # every other table that names the account, children before the rows they reference
+    for table in reversed(SQLModel.metadata.sorted_tables):
+        for key in table.foreign_keys:
+            if key.column.table.name == "users" and not key.parent.nullable:
+                await db.exec(delete(table).where(key.parent == user.id))
 
     await db.delete(user)
     _audit(db, request, admin, "user.delete", email if not purge_files else f"{email} (파일 포함)")
     await db.commit()
+    # after commit only: a failed delete leaves the account working
+    await litellm_service.revoke_key(user)
+    for secret in named:
+        await litellm_service.delete_key(secret)
     # after commit only: rows never outlive bytes
     if purge_files:
         removed = file_service.remove_user_files(user.id)
@@ -1278,15 +1298,9 @@ async def set_allowed_models(
     user.allowed_models = list(payload.models)
     db.add(user)
 
-    secrets = [
-        settings_store.decrypt_secret(k.secret)
-        for k in (
-            await db.exec(
-                select(ApiKey).where(ApiKey.user_id == user.id, col(ApiKey.revoked_at).is_(None))
-            )
-        ).all()
-    ]
-    await litellm_service.sync_allowed_models(user, secrets)
+    if not await litellm_service.sync_allowed_models(user, await _named_secrets(db, user)):
+        # gateway down: the next start pushes every allowlist again
+        await settings_store.put(db, settings_store.LITELLM_ALLOWLISTS_RESYNCED, "0", admin.id)
 
     detail = f"{len(payload.models)}개" if payload.models else "전체"
     _audit(

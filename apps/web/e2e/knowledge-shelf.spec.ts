@@ -41,7 +41,7 @@ const ANSWER = [
 const QUIZ = {
   id: 'q1', projectId, kind: 'quiz', title: '시계와 합의 퀴즈', state: 'done', error: '',
   sourceIds: ['f1', 'f2'], options: { count: 2 }, artifactId: null, sessionId: null,
-  model: 'strict-local/qwen3.8-27b', credits: 0, inputTokens: 900, outputTokens: 300,
+  model: 'local/qwen3.8-27b', credits: 0, inputTokens: 900, outputTokens: 300,
   createdAt: at, updatedAt: at,
   content: {
     language: 'ko', partial: [], strict: true,
@@ -72,12 +72,12 @@ async function fixture(page: Page, info: TestInfo, opts: { strict?: boolean } = 
     files: SOURCES.map(({ kind: _k, digest: _d, guideState: _g, readable: _r, ...file }) => file),
   }
   const session = {
-    id: sessionId, title: '시계 질문', kind: 'chat', model: 'strict-local/qwen3.8-27b', routingMode: 'manual',
+    id: sessionId, title: '시계 질문', kind: 'chat', model: 'local/qwen3.8-27b', routingMode: 'manual',
     projectId, agentId: null, artifactId: null, pending: null, renderTemplateId: null, pinned: false,
     createdAt: at, updatedAt: at, preview: null, messageCount: 2, made: null,
     messages: [
       { id: 'm1', role: 'user', content: '벡터 시계와 래프트를 설명해 줘', createdAt: at },
-      { id: 'm2', role: 'assistant', content: ANSWER, model: 'strict-local/qwen3.8-27b', createdAt: at },
+      { id: 'm2', role: 'assistant', content: ANSWER, model: 'local/qwen3.8-27b', createdAt: at },
     ],
   }
   await page.context().routeWebSocket('**/*', (socket) => socket.close())
@@ -114,7 +114,7 @@ async function fixture(page: Page, info: TestInfo, opts: { strict?: boolean } = 
     }
     if (method === 'GET' && path === `/projects/${projectId}/shelf/guide/f1`) {
       return json({ state: 'done', summary: '논리 시계로 사건 순서를 정하는 법.', topics: ['램포트 시계', '벡터 시계'],
-        questions: ['벡터 시계로 동시성을 어떻게 판단하나요?'], model: 'strict-local/qwen3.8-flash' })
+        questions: ['벡터 시계로 동시성을 어떻게 판단하나요?'], model: 'local/qwen3.8-flash' })
     }
     if (method === 'GET' && path.startsWith(`/projects/${projectId}/shelf/guide/`)) {
       return json({ state: 'none', summary: '', topics: [], questions: [], model: '' })
@@ -134,7 +134,7 @@ async function fixture(page: Page, info: TestInfo, opts: { strict?: boolean } = 
     }
     if (method === 'POST' && path === `/projects/${projectId}/studio/estimate`) {
       writes.push({ method, path, data: body() })
-      return json({ kind: body().kind, sources: body().sourceIds.length, partial: [], model: 'strict-local/qwen3.8-27b',
+      return json({ kind: body().kind, sources: body().sourceIds.length, partial: [], model: 'local/qwen3.8-27b',
         modelLabel: 'Qwen 27B', strict: true, required: true, inputTokens: 1200, outputTokens: 2700, credits: 0, maxCredits: 0 })
     }
     if (method === 'POST' && path === `/projects/${projectId}/studio`) {
@@ -185,14 +185,14 @@ test('a conversation keeps its own source switches, and a citation opens the cit
   await page.getByRole('button', { name: '자료', exact: true }).click()
   const panel = page.getByTestId('sources-panel')
   await expect(panel.getByTestId('sources-count')).toHaveText('3/3개 사용')
-  await expect(panel.getByText('이 자료는 내부 자료라 strict-local 모델만 읽습니다.')).toBeVisible()
+  await expect(panel.getByText('이 자료는 내부 모델로만 처리합니다.')).toBeVisible()
 
   await panel.getByLabel('05강 래프트.mp4 사용').uncheck()
   await expect(panel.getByTestId('sources-count')).toHaveText('2/3개 사용')
   await expect.poll(() => state.writes.filter((w) => w.method === 'PUT').at(-1)?.data).toEqual({ off: ['f2'] })
 
   await panel.getByRole('button', { name: '모두 해제' }).click()
-  await expect(panel.getByRole('status')).toContainText('자료를 모두 껐습니다')
+  await expect(panel.getByRole('status')).toContainText('모든 자료가 꺼져 있습니다')
   await panel.getByRole('button', { name: '모두 선택' }).click()
   await expect(panel.getByTestId('sources-count')).toHaveText('3/3개 사용')
 
@@ -208,7 +208,7 @@ test('a conversation keeps its own source switches, and a citation opens the cit
   const viewer = page.getByTestId('source-viewer')
   await expect(viewer).toBeVisible()
   await expect(viewer.getByTestId('source-highlight')).toContainText('벡터 시계로는 두 사건이 동시에 일어났는지')
-  await expect(viewer).toContainText('2쪽')
+  await expect(viewer).toContainText('2페이지')
   const asked = state.writes.find((w) => w.path.endsWith('/shelf/locate'))?.data as Record<string, string>
   expect(asked).toMatchObject({ name: '02강 시간과 시계.pdf', page: '2' })
   expect(asked.q).toContain('동시에 일어났는지 판단할 수 있습니다')
@@ -236,8 +236,8 @@ test('the studio shows the estimate first, then a quiz is played and the wrong o
   await page.locator('[data-studio-kind="quiz"]').click()
   const estimate = page.getByTestId('studio-estimate')
   await expect(estimate).toContainText('자료 2개')
-  await expect(estimate).toContainText('크레딧 없음')
-  await expect(estimate).toContainText('strict-local')
+  await expect(estimate).toContainText('크레딧 사용 없음')
+  await expect(estimate).toContainText('내부 전용')
   await page.getByRole('dialog').getByRole('button', { name: '만들기' }).click()
   const started = state.writes.find((w) => w.method === 'POST' && w.path.endsWith('/studio'))?.data as Record<string, unknown>
   expect(started).toMatchObject({ kind: 'quiz', sourceIds: ['f1', 'f2'], options: { count: 10 } })
@@ -248,18 +248,18 @@ test('the studio shows the estimate first, then a quiz is played and the wrong o
   await row.getByRole('button', { name: /^시계와 합의 퀴즈 퀴즈/ }).click()
   const player = page.getByRole('dialog', { name: '시계와 합의 퀴즈' })
   await player.getByRole('button', { name: /물리 시각/ }).click()
-  await expect(player.getByTestId('quiz-feedback')).toContainText('틀렸습니다')
+  await expect(player.getByTestId('quiz-feedback')).toContainText('오답입니다')
   await expect(player.getByTestId('quiz-feedback')).toContainText('벡터 시계는 동시성을 판단합니다')
   await shot(page, 'quiz', info)
   await player.getByRole('button', { name: '다음' }).click()
-  await player.getByLabel('답').fill('더 큰 값')
+  await player.getByLabel('답변').fill('더 큰 값')
   await player.getByRole('button', { name: '확인' }).click()
-  await expect(player.getByTestId('quiz-feedback')).toContainText('맞았습니다')
+  await expect(player.getByTestId('quiz-feedback')).toContainText('정답입니다')
   await player.getByRole('button', { name: '결과 보기' }).click()
-  await expect(player.getByTestId('quiz-result')).toContainText('1/2 맞혔습니다')
-  await player.getByRole('button', { name: '틀린 문제만 다시' }).click()
+  await expect(player.getByTestId('quiz-result')).toContainText('2문제 중 1문제를 맞혔습니다')
+  await player.getByRole('button', { name: '틀린 문제만 다시 풀기' }).click()
   await expect(player).toContainText('벡터 시계로 판단할 수 있는 것은?')
-  await expect(player.getByTestId('quiz-score')).toContainText('맞힘 0/1')
+  await expect(player.getByTestId('quiz-score')).toContainText('정답 0/1')
   expect(state.unexpected).toEqual([])
 })
 
@@ -268,22 +268,22 @@ test('a note edit that lost the race offers both versions, and a note becomes a 
   await page.goto(`/projects/${projectId}`)
   await page.getByRole('tab', { name: '메모함' }).click()
   const note = page.locator('[data-note="n1"]')
-  await note.getByRole('button', { name: '고치기' }).click()
-  const editor = page.getByRole('dialog', { name: '메모 고치기' })
+  await note.getByRole('button', { name: '수정' }).click()
+  const editor = page.getByRole('dialog', { name: '메모 수정' })
   await editor.getByLabel('내용').fill('6~10강, 비잔틴 포함')
   await expect(editor.getByText('저장 안 됨')).toBeVisible()
   await editor.getByRole('button', { name: '저장' }).click()
-  await expect(editor.getByRole('alert')).toContainText('다른 곳에서 이 메모를 먼저 저장했습니다')
+  await expect(editor.getByRole('alert')).toContainText('이 메모가 다른 곳에서 먼저 저장되었습니다')
   await expect(editor.getByRole('button', { name: '내 편집 내려받기' })).toBeVisible()
   expect(state.writes.find((w) => w.method === 'PATCH')?.data).toMatchObject({ expected: at })
   // closing with the edit unsaved asks first
   await editor.getByRole('button', { name: '닫기' }).first().click()
-  await expect(editor.getByRole('alertdialog')).toContainText('저장하지 않은 편집이 있습니다.')
+  await expect(editor.getByRole('alertdialog')).toContainText('저장하지 않은 편집 내용이 있습니다.')
   await editor.getByRole('alertdialog').getByRole('button', { name: '버리기' }).click()
   await expect(editor).toHaveCount(0)
   await shot(page, 'notes', info)
   await note.getByRole('button', { name: '자료로 만들기' }).click()
-  await expect(note).toContainText('자료로 쓰는 중')
+  await expect(note).toContainText('자료로 사용 중')
   expect(state.unexpected).toEqual([])
 })
 

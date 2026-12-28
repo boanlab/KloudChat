@@ -177,7 +177,7 @@ async def test_a_question_on_the_deck_screen_is_answered_not_called_a_new_docume
     with pytest.raises(Stop):
         async for event in revise_stages.Route().run(bundle, Context()):
             events.append(event)
-    assert "새로 쓰려면" in "".join(e.get("text", "") for e in events if e["type"] == "delta")
+    assert "새 문서를" in "".join(e.get("text", "") for e in events if e["type"] == "delta")
 
 
 def test_a_question_is_told_from_an_ask(linear_scan):
@@ -279,4 +279,4 @@ async def test_tables_asked_away_and_a_summary_asked_at_the_top_are_both_done(mo
     assert first.count("```callout") == 1
     assert doc.removed == ["2절의 표 2", "3절의 그림 1"] and doc.missed == []
     assert save_stages.revision_reply(doc, bundle.plan.revision, is_deck=False) == (
-        "2절의 표 2, 3절의 그림 1을 뺐습니다. 맨 앞에 3줄 요약을 넣었습니다.")
+        "2절의 표 2, 3절의 그림 1을 제거했습니다. 맨 앞에 3줄 요약을 추가했습니다.")

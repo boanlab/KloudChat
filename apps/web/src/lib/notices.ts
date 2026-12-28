@@ -4,16 +4,15 @@ import { useSyncExternalStore } from 'react'
 import { currentLang, translate } from './i18n'
 import { askPermission, notificationPermission, pushSupport, subscribeThisDevice, wantsEvent } from './push'
 import { useStore } from '@/store/useStore'
-import type { Job, PushEvent, Session } from '@/types'
+import type { PushEvent, Session } from '@/types'
 
 const tr = (text: string) => translate(currentLang(), text)
 
 /** A turn shorter than this is no job worth a notice. */
-export const LONG_RUN_MS = 20_000
+const LONG_RUN_MS = 20_000
 /** The in-app question shows once a turn has run this long. */
-export const ASK_AFTER_MS = 8_000
+const ASK_AFTER_MS = 8_000
 const ASKED_KEY = 'kchat.notify.asked'
-const TERMINAL = new Set(['succeeded', 'failed', 'canceled'])
 
 // ── the one-time question ─────────────────────────────────────────────────
 
@@ -89,7 +88,7 @@ export interface TabNotice {
 }
 
 /** Shows `notice` when this tab is hidden, permission is granted and the event is switched on. */
-export async function showTabNotice(notice: TabNotice, event: PushEvent): Promise<boolean> {
+async function showTabNotice(notice: TabNotice, event: PushEvent): Promise<boolean> {
   if (document.visibilityState === 'visible') return false
   if (notificationPermission() !== 'granted') return false
   if (!wantsEvent(useStore.getState().user?.preferences, event)) return false
@@ -126,12 +125,11 @@ const DONE: Record<string, [string, string]> = {
   slides: ['슬라이드가 완성됐습니다', '슬라이드를 만들지 못했습니다'],
   document: ['문서가 완성됐습니다', '문서를 만들지 못했습니다'],
   chat: ['답변이 준비됐습니다', '답변을 받지 못했습니다'],
-  av: ['영상이 완성됐습니다', '영상을 만들지 못했습니다'],
 }
 
 /** The notice for a session whose run just ended; null when there is nothing to tell (stopped,
  * waiting on the person). */
-export function runNotice(session: Session): { notice: TabNotice; event: PushEvent } | null {
+function runNotice(session: Session): { notice: TabNotice; event: PushEvent } | null {
   if (session.pending) return null
   const last = session.messages[session.messages.length - 1]
   if (last?.failure === 'stopped') return null
@@ -150,19 +148,9 @@ export function runNotice(session: Session): { notice: TabNotice; event: PushEve
   }
 }
 
-export function jobNotice(job: Job, session: Session | undefined): { notice: TabNotice; event: PushEvent } | null {
-  if (job.status === 'canceled') return null
-  const ok = job.status === 'succeeded'
-  const [done, fail] = DONE.av
-  return {
-    event: ok ? 'job_done' : 'job_failed',
-    notice: { title: tr(ok ? done : fail), body: session?.title || 'KloudChat', url: `/s/${job.sessionId}`, tag: `job:${job.sessionId}` },
-  }
-}
-
 // ── watching the store ────────────────────────────────────────────────────
 
-/** Starts watching runs and jobs; returns the stop. Settling waits a moment so the stored
+/** Starts watching runs; returns the stop. Settling waits a moment so the stored
  * transcript (artifact, failure) has replaced the streamed one. */
 export function watchLongJobs({ settleMs = 1500 }: { settleMs?: number } = {}): () => void {
   const started = new Map<string, number>()
@@ -192,17 +180,6 @@ export function watchLongJobs({ settleMs = 1500 }: { settleMs?: number } = {}): 
         const told = session ? runNotice(session) : null
         if (told) void showTabNotice(told.notice, told.event)
       }, settleMs)
-    }
-    if (state.jobs !== prev.jobs) {
-      const before = new Map(prev.jobs.map((j) => [j.id, j.status]))
-      for (const job of state.jobs) {
-        const was = before.get(job.id)
-        if (was === undefined || TERMINAL.has(was) || !TERMINAL.has(job.status)) continue
-        const told = jobNotice(job, state.sessions.find((s) => s.id === job.sessionId))
-        if (told) void showTabNotice(told.notice, told.event)
-      }
-      // a video job starting is a long job starting
-      if (state.jobs.some((j) => !TERMINAL.has(j.status) && !before.has(j.id)) && shouldAsk()) setAsking(true)
     }
   })
   return () => {

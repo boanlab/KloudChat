@@ -266,7 +266,7 @@ function SortMenu({ sort, onSort }: { sort: SortKey; onSort: (next: SortKey) => 
   )
 }
 
-/** Phone's single 「필터·정렬」 sheet. */
+/** Phone's single 「필터 · 정렬」 sheet. */
 function FilterSheet({
   open,
   onClose,
@@ -315,12 +315,12 @@ function FilterSheet({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={t('필터·정렬')}
+        aria-label={t('필터 · 정렬')}
         className="animate-fade-up absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-panel border-t border-line bg-panel px-4 pt-4"
         style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
       >
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-md font-semibold">{t('필터·정렬')}</h2>
+          <h2 className="text-md font-semibold">{t('필터 · 정렬')}</h2>
           <Button variant="ghost" size="icon" aria-label={t('닫기')} onClick={onClose}>
             <X size={16} />
           </Button>
@@ -441,7 +441,7 @@ function Hub() {
       variant={showHidden ? 'secondary' : 'ghost'}
       aria-pressed={showHidden}
       data-testid="show-hidden"
-      title={t('숨긴 스킬도 보여 줍니다.')}
+      title={t('숨긴 스킬도 표시합니다.')}
       onClick={() => update({ hidden: showHidden ? null : '1' })}
     >
       {showHidden ? <Check size={13} /> : null}
@@ -548,7 +548,7 @@ function Hub() {
             onToggleAll={pick.toggleAll}
             onClear={pick.clear}
             title={kindWord}
-            note={tab === 'agents' ? t('붙여 둔 자료와 검색 색인도 함께 삭제됩니다.') : undefined}
+            note={tab === 'agents' ? t('추가한 자료와 검색 색인도 함께 삭제됩니다.') : undefined}
             onDelete={async () => {
               await deleteMany(tab === 'agents' ? 'agents' : 'skills', pick.ids)
               pick.clear()
@@ -563,7 +563,7 @@ function Hub() {
             <EmptyState
               icon={<Plus size={18} />}
               title={t('아직 내 {kind} 항목이 없습니다').replace('{kind}', kindWord)}
-              description={t('탐색에서 마음에 드는 것을 추가하거나, 직접 만들어 보세요.')}
+              description={t('탐색에서 추가하거나 직접 만들어 보세요.')}
               action={
                 <Button variant="primary" onClick={() => update({ view: 'explore' })}>
                   {t('탐색하기')}
@@ -588,7 +588,7 @@ function Hub() {
             <Layers size={14} aria-hidden className="text-faint" />
             <span className="font-medium">{t('묶음')}</span>
             <span className="min-w-0 flex-1 truncate text-sm text-faint">
-              {t('「추가로 할 일」에서 고르는 묶음')}
+              {t('「추가로 할 일」에서 선택하는 묶음')}
             </span>
             <ArrowRight size={14} aria-hidden className="text-faint" />
           </Link>
@@ -608,7 +608,7 @@ function Hub() {
           <EmptyState
             icon={<Search size={18} />}
             title={t('아직 공유된 {kind} 항목이 없습니다').replace('{kind}', kindWord)}
-            description={t('내 항목을 모두에게 공개하면 여기에 올라옵니다.')}
+            description={t('내 항목을 우리 조직과 공유하면 여기에 표시됩니다.')}
           />
         </>
       )
@@ -696,7 +696,7 @@ function Hub() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={t('필터·정렬')}
+                    aria-label={t('필터 · 정렬')}
                     onClick={() => setSheet(true)}
                     className="relative"
                   >

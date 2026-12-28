@@ -1,8 +1,9 @@
 import { ScanText } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button, Card, Field, Input, Select, Switch } from '@/components/ui'
 import { adminApi, errorMessage, type SystemSettings } from '@/lib/api'
 import { useMarkUnsaved } from '@/lib/unsaved'
+import { useServerValue } from '@/lib/useServerValue'
 import { useT } from '@/lib/useT'
 
 type Ocr = SystemSettings['ocr']
@@ -30,13 +31,10 @@ export function OcrSection({
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
-  useEffect(() => {
-    if (!settings) return
-    setEnabled(settings.ocr.enabled)
-    setMode(settings.ocr.mode)
-    setVisionModel(settings.ocr.visionModel)
-    setMaxPages(String(settings.ocr.maxPages))
-  }, [settings])
+  useServerValue(settings?.ocr.enabled, setEnabled)
+  useServerValue(settings?.ocr.mode, setMode)
+  useServerValue(settings?.ocr.visionModel, setVisionModel)
+  useServerValue(settings ? String(settings.ocr.maxPages) : undefined, setMaxPages)
 
   useMarkUnsaved(
     'system.ocr',
@@ -71,8 +69,8 @@ export function OcrSection({
   }
 
   const inForce = !ocr.modeInForce
-    ? t('지금은 글자를 읽을 수 없습니다. 아래 주소나 비전 모델을 확인하세요.')
-    : t('지금 쓰는 방식: {mode}').replace('{mode}', t(MODE_LABEL[ocr.modeInForce]))
+    ? t('현재 텍스트를 인식할 수 없습니다. 아래 주소나 비전 모델을 확인하세요.')
+    : t('현재 방식: {mode}').replace('{mode}', t(MODE_LABEL[ocr.modeInForce]))
 
   return (
     <Card className="space-y-4 p-4" data-section="ocr">
@@ -81,17 +79,17 @@ export function OcrSection({
           <ScanText size={17} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-base font-medium">{t('글자 읽기(OCR)')}</p>
+          <p className="text-base font-medium">{t('텍스트 인식(OCR)')}</p>
           <p className="text-sm text-muted">
-            {t('스캔 PDF와 문서 사진의 글자를 읽어 찾을 수 있게 합니다. 어려운 쪽은 비전 모델이 다시 읽습니다.')}
+            {t('스캔한 PDF와 문서 사진의 텍스트를 인식해 검색할 수 있게 합니다. 인식하기 어려운 페이지는 비전 모델이 다시 처리합니다.')}
           </p>
         </div>
-        <Switch checked={enabled} onChange={setEnabled} label={t('글자 읽기(OCR)')} />
+        <Switch checked={enabled} onChange={setEnabled} label={t('텍스트 인식(OCR)')} />
       </div>
 
       <div className="grid gap-4 border-t border-line pt-4 lg:grid-cols-3">
-        <Field label={t('읽는 방식')}>
-          <Select value={mode} onChange={(e) => setMode(e.target.value as Ocr['mode'])} aria-label={t('읽는 방식')}>
+        <Field label={t('인식 방식')}>
+          <Select value={mode} onChange={(e) => setMode(e.target.value as Ocr['mode'])} aria-label={t('인식 방식')}>
             {(Object.keys(MODE_LABEL) as Ocr['mode'][]).map((key) => (
               <option key={key} value={key}>
                 {t(MODE_LABEL[key])}
@@ -101,7 +99,7 @@ export function OcrSection({
         </Field>
         <Field
           label={t('비전 모델')}
-          hint={t('그림을 읽는 strict-local 모델만 고를 수 있습니다. 쪽 그림은 이 모델 밖으로 나가지 않습니다.')}
+          hint={t('이미지를 인식하는 내부 모델만 선택할 수 있습니다. 페이지 이미지는 외부로 전송되지 않습니다.')}
         >
           <Select value={visionModel} onChange={(e) => setVisionModel(e.target.value)} aria-label={t('비전 모델')}>
             <option value="">
@@ -110,7 +108,7 @@ export function OcrSection({
                     '{name}',
                     (ocr.visionChoices.find((m) => m.id === ocr.visionModelInForce) ?? ocr.visionChoices[0]).label,
                   )
-                : t('쓸 수 있는 모델 없음')}
+                : t('사용할 수 있는 모델 없음')}
             </option>
             {visionModel && !ocr.visionChoices.some((m) => m.id === visionModel) && (
               <option value={visionModel}>
@@ -124,14 +122,14 @@ export function OcrSection({
             ))}
           </Select>
         </Field>
-        <Field label={t('문서 하나에서 읽는 최대 쪽 수')} hint={t('1~2000쪽')}>
+        <Field label={t('문서당 최대 인식 페이지 수')} hint={t('1~2000페이지')}>
           <Input
             type="number"
             min={1}
             max={2000}
             value={maxPages}
             onChange={(e) => setMaxPages(e.target.value)}
-            aria-label={t('문서 하나에서 읽는 최대 쪽 수')}
+            aria-label={t('문서당 최대 인식 페이지 수')}
           />
         </Field>
       </div>
@@ -139,7 +137,7 @@ export function OcrSection({
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
         <p className="min-w-0 flex-1 max-sm:basis-32 text-sm text-muted" role="status">
           {inForce}
-          {!ocr.engineConfigured && ` ${t('OCR 엔진 주소가 없어 PDF 쪽은 읽지 못하고 사진만 비전 모델로 읽습니다.')}`}
+          {!ocr.engineConfigured && ` ${t('OCR 엔진 주소가 없어 PDF 페이지는 인식할 수 없습니다. 사진만 비전 모델로 인식합니다.')}`}
         </p>
         {error && <p className="text-sm text-danger">{error}</p>}
         {saved && !error && <p className="text-sm text-success">{t('저장했습니다')}</p>}

@@ -43,7 +43,7 @@ function Finding({ finding, onFix }: { finding: LintFinding; onFix?: () => Promi
       await onFix()
       setDone(true)
     } catch (err) {
-      setFailed(errorMessage(err, t('고치지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      setFailed(errorMessage(err, t('수정하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setBusy(false)
     }
@@ -79,7 +79,7 @@ function Finding({ finding, onFix }: { finding: LintFinding; onFix?: () => Promi
                 : 'text-muted opacity-0 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100',
             )}
           >
-            {busy ? <Loader2 size={13} className="animate-spin" /> : t('고치기')}
+            {busy ? <Loader2 size={13} className="animate-spin" /> : t('문제 수정')}
           </button>
         ))}
     </li>
@@ -124,7 +124,7 @@ export function LintFindings({
       await onFixAll(all)
       setFixedAll(true)
     } catch (err) {
-      setFixAllError(errorMessage(err, t('고치지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      setFixAllError(errorMessage(err, t('수정하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setFixingAll(false)
     }
@@ -154,9 +154,9 @@ export function LintFindings({
           <Badge tone={wrong.length > 0 ? 'warn' : undefined}>
             {wrong.length > 0 ? <TriangleAlert size={10} /> : <Sparkles size={10} />}
             {wrong.length > 0
-              ? t('고칠 곳 {n}').replace('{n}', String(wrong.length))
+              ? t('수정할 곳 {n}').replace('{n}', String(wrong.length))
               : all.length > 0
-                ? t('볼 곳 {n}').replace('{n}', String(all.length))
+                ? t('확인할 곳 {n}').replace('{n}', String(all.length))
                 : t('검토')}
           </Badge>
         </button>
@@ -169,14 +169,14 @@ export function LintFindings({
             {fixedAll ? (
               <p className="flex items-center gap-1.5 px-0.5 text-sm text-success">
                 <Check size={13} />
-                {t('모두 고쳤습니다.')}
+                {t('모두 수정했습니다.')}
               </p>
             ) : (
               <Button size="sm" onClick={() => void fixAll()} disabled={fixingAll}>
                 {fixingAll && <Loader2 size={13} className="animate-spin" />}
                 {fixingAll
-                  ? t('고치는 중입니다…')
-                  : t('모두 고치기 ({n})').replace('{n}', String(all.length))}
+                  ? t('수정하는 중입니다…')
+                  : t('모두 수정 ({n})').replace('{n}', String(all.length))}
               </Button>
             )}
             {fixAllError && <p className="mt-1 px-0.5 text-sm text-danger">{fixAllError}</p>}
@@ -218,17 +218,17 @@ export function LintFindings({
                 </ul>
               ) : (
                 <p className="px-2.5 pb-2 text-sm text-faint">
-                  {t('고칠 곳을 찾지 못했습니다.')}
+                  {t('수정할 부분을 찾지 못했습니다.')}
                 </p>
               )
             ) : (
               <p className="px-2.5 pb-1.5 text-sm text-faint">
-                {t('쓰지 않은 사람의 눈으로 한 번 읽습니다. 모델을 한 번 호출합니다.')}
+                {t('작성자와 다른 시각에서 문서를 검토합니다. 모델을 한 번 호출합니다.')}
               </p>
             )}
             <div className="px-2 pt-1 pb-2">
               <Button size="sm" onClick={() => void run()} disabled={busy}>
-                {busy ? t('읽는 중…') : critique ? t('다시 검토') : t('검토 받기')}
+                {busy ? t('읽는 중…') : critique ? t('다시 검토') : t('검토 요청')}
               </Button>
             </div>
             {error && <p className="px-2.5 pb-2 text-sm text-danger">{error}</p>}

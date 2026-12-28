@@ -25,7 +25,7 @@ from app.core import db as core_db
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.deps import current_user
-from app.models.chat import ChatSession
+from app.models.chat import ChatSession, Message
 from app.models.shelf import ProjectNote, SourceGuide, SourceSelection, StudioItem
 from app.models.user import CreditLedger, User
 from app.models.workspace import Artifact, ArtifactVersion, Project, StoredFile
@@ -45,7 +45,7 @@ def _jsonb_on_sqlite(type_, compiler, **kw) -> str:
     return "JSON"
 
 
-STRICT = {"id": "strict-local/qwen3.8-27b", "label": "27B", "kinds": ["chat"],
+STRICT = {"id": "local/qwen3.8-27b", "label": "27B", "kinds": ["chat"],
           "dataBoundary": "self_hosted", "strictLocal": True, "creditCost": 0,
           "inputCreditCost": 0, "contextWindow": 131072}
 OUTSIDE = {"id": "openai/gpt-x", "label": "GPT", "kinds": ["chat"], "dataBoundary": "external",
@@ -75,7 +75,8 @@ async def shelf(monkeypatch, tmp_path):
     engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool,
                                  connect_args={"check_same_thread": False})
     tables = [m.__table__ for m in (CreditLedger, Project, StoredFile, ChatSession,
-                                    Artifact, ArtifactVersion, SourceSelection, SourceGuide,
+                                    Message, Artifact, ArtifactVersion, SourceSelection,
+                                    SourceGuide,
                                     ProjectNote, StudioItem)]
     async with engine.begin() as connection:
         # the users table carries Postgres-only defaults: its columns are made plainly
@@ -625,7 +626,9 @@ def test_a_name_glossed_like_the_sources_but_spelt_otherwise_is_mended():
 
 
 async def test_each_output_kind_takes_its_model_and_effort_from_one_table(monkeypatch):
-    flash = {**STRICT, "id": "strict-local/qwen3.8-flash"}
+    # a local model with an OpenRouter twin: a shelf call is direct, so it is used strictly
+    flash = {**STRICT, "id": "local/qwen3.8-flash", "dataBoundary": "hybrid",
+             "strictLocal": False, "openrouterTwin": "qwen/qwen3.8-flash"}
     deepseek = {**OUTSIDE, "id": "deepseek/deepseek-v4.1-flash"}
     rules = SimpleNamespace(internal_data_strict_local=True, external_data_guard=True,
                             pii_masking=False)
@@ -641,6 +644,7 @@ async def test_each_output_kind_takes_its_model_and_effort_from_one_table(monkey
     me = User(id="me", email="me@example.test", password_hash="x", name="Me")
     how = await shelf_calls.route(me, kind="quiz")
     assert (how.model["id"], how.effort, how.strict) == (flash["id"], "high", True)
+    assert how.model["strictLocal"] is True
     assert (await shelf_calls.route(me, kind="briefing")).effort == "none"
     assert (await shelf_calls.route(me, role="guide")).effort == "none"
     # where internal data may leave, the kind's outside pick (masked)
@@ -649,7 +653,7 @@ async def test_each_output_kind_takes_its_model_and_effort_from_one_table(monkey
     assert how.model["id"] == deepseek["id"] and how.mask and not how.strict
     # one setting overrides the table
     monkeypatch.setattr(settings, "knowledge_models",
-                        '{"quiz": {"model": "strict-local/qwen3.8-27b", "effort": "none"}}')
+                        '{"quiz": {"model": "local/qwen3.8-27b", "effort": "none"}}')
     how = await shelf_calls.route(me, kind="quiz")
     assert (how.model["id"], how.effort) == (STRICT["id"], "none")
 
@@ -675,7 +679,7 @@ async def test_thinking_on_widens_the_budget_and_turns_the_template_switch_on(mo
     monkeypatch.setattr(litellm_service, "credentials_for", credentials)
     monkeypatch.setattr(settings, "self_hosted_thinking_models", "qwen3")
     me = User(id="me", email="me@example.test", password_hash="x", name="Me")
-    flash = {"id": "strict-local/qwen3.8-flash"}
+    flash = {"id": "local/qwen3.8-flash"}
     text, usage = await shelf_calls.complete(me, flash, "s", "p", 1000, effort="high")
     assert text == "답" and usage == {"inputTokens": 5, "outputTokens": 7}
     assert sent[0]["chat_template_kwargs"] == {"enable_thinking": True}
@@ -709,7 +713,7 @@ async def test_thinking_that_runs_out_of_room_is_answered_again_without_it(monke
     monkeypatch.setattr(litellm_service, "credentials_for", credentials)
     monkeypatch.setattr(settings, "self_hosted_thinking_models", "qwen3")
     me = User(id="me", email="me@example.test", password_hash="x", name="Me")
-    text, usage = await shelf_calls.complete(me, {"id": "strict-local/qwen3.8-flash"}, "s", "p",
+    text, usage = await shelf_calls.complete(me, {"id": "local/qwen3.8-flash"}, "s", "p",
                                              1000, effort="high")
     assert text == "{}" and usage == {"inputTokens": 10, "outputTokens": 9010}
     assert sent[1]["chat_template_kwargs"] == {"enable_thinking": False}

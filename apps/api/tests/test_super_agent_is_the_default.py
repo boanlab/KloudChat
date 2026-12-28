@@ -163,7 +163,7 @@ async def test_the_admin_default_decides_per_surface(world) -> None:
 
 @pytest.mark.asyncio
 async def test_allowed_models_that_leave_super_agent_nothing_start_on_a_model(world) -> None:
-    only_strict = _user(allowed_models=["strict-local/qwen3.8-flash"])
+    only_strict = _user(allowed_models=["local/qwen3.8-flash"])
     # Super Agent may answer on a strict-local model too: it stays the start
     assert (await start_mode.starting_mode(SessionKind.chat, only_strict))[0] is (
         RoutingMode.super)
@@ -327,7 +327,6 @@ async def test_the_catalogue_says_how_each_surface_starts(monkeypatch) -> None:
 
     monkeypatch.setattr(settings_store, "all_values", all_values)
     monkeypatch.setattr(litellm, "model_info", model_info)
-    monkeypatch.setattr(model_service, "_adapter_entries", lambda: [])
     model_service.invalidate_cache()
     try:
         catalogue = await model_service.list_models(force=True)
@@ -429,6 +428,6 @@ def test_a_sheet_follows_chat_when_its_start_is_empty_and_starts_on_super_by_def
 
 
 def test_a_fresh_install_seeds_the_self_hosted_speech_model_as_the_audio_default() -> None:
-    assert settings_store.model_roles_from({}).audio == "strict-local/qwen3-tts"
+    assert settings_store.model_roles_from({}).audio == "local/qwen3-tts"
     assert settings_store.model_roles_from({"models.audio": "openai/gpt-audio-mini"}).audio == (
         "openai/gpt-audio-mini")

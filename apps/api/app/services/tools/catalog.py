@@ -3,7 +3,7 @@
 A shared server is a `Connector` row with `visibility = org` and no `origin_id`. A person who
 installs it gets a reference row: the address, the shared env and the gateway key are read from
 the shared row at run time, never copied. The shared env and the gateway key are used only while
-the sharer is an administrator now; a member's shared server runs with each person's own
+the sharer is an administrator; a member's shared server runs with each person's own
 credentials, and only to public addresses.
 """
 
@@ -14,6 +14,8 @@ import re
 import time
 from typing import Any
 
+from app.core.config import settings
+from app.services import litellm as litellm_service
 from app.services import netguard, settings_store, tools_gateway
 
 log = logging.getLogger(__name__)
@@ -109,7 +111,7 @@ async def source(source_id: str | None) -> dict[str, Any] | None:
 
 
 def provided(entry: dict[str, Any] | None) -> bool:
-    """Whether a shared server is 기본 제공 now: marked, enabled, an administrator's, and asking
+    """Whether a shared server is 기본 제공: marked, enabled, an administrator's, and asking
     for no credentials."""
     return bool(entry and entry.get("by_default") and entry.get("enabled", True)
                 and entry.get("owner_is_admin") and not entry.get("required_env"))
@@ -123,7 +125,9 @@ async def resolve_urls(text: str) -> str:
     for name, feature in _URL_VARS.items():
         token = "${" + name + "}"
         if token in text:
-            text = text.replace(token, backends.get(feature).rstrip("/"))
+            address = (await settings_store.litellm_config())[0] if feature == "stt" \
+                else backends.get(feature)
+            text = text.replace(token, address.rstrip("/"))
     return text
 
 
@@ -132,7 +136,7 @@ class NotRunnable(RuntimeError):
 
 
 #: What a reference says when the shared server is gone or switched off.
-GONE = "공유된 서버가 더 이상 열려 있지 않아 실행하지 않았습니다."
+GONE = "공유가 종료된 서버라 실행하지 않았습니다."
 
 
 async def _origin(connector: Any) -> dict[str, Any] | None:
@@ -147,7 +151,7 @@ async def _origin(connector: Any) -> dict[str, Any] | None:
 
 async def trusted(connector: Any, *, owner_is_admin: bool) -> bool:
     """Whether the connector may run a command or reach an internal address: a reference row
-    follows its sharer's role now; any other row its owner's."""
+    follows its sharer's current role; any other row its owner's."""
     origin = await _origin(connector)
     return bool(origin["owner_is_admin"]) if origin else owner_is_admin
 
@@ -182,11 +186,21 @@ async def connector_env(connector: Any, *, owner_is_admin: bool = False) -> dict
     if target is None and origin is None and owner_is_admin \
             and getattr(connector, "tools_key_var", ""):
         target = (connector.tools_key_var, connector.tools_key_feature)
+    env.pop("WHISPER_API_KEY", None)
     if target:
         variable, feature = target
-        key = await tools_gateway.key_for(env.get(variable, ""), (feature,))
-        if key:
-            env["TOOLS_GATEWAY_KEY"] = key
+        if feature == "stt":
+            # KloudLLM's Whisper: a key good for the transcription model only, never the
+            # application key, and only while the address is KloudLLM's LiteLLM
+            base = (await settings_store.litellm_config())[0]
+            if base and tools_gateway.under(env.get(variable, ""), base) \
+                    and (key := await litellm_service.stt_key()):
+                env["WHISPER_API_KEY"] = key
+                env["WHISPER_MODEL"] = settings.stt_model
+        else:
+            key = await tools_gateway.key_for(env.get(variable, ""), (feature,))
+            if key:
+                env["TOOLS_GATEWAY_KEY"] = key
     return env
 
 
@@ -311,7 +325,7 @@ def clean_tools_key(var: str, feature: str, env: dict[str, str]) -> tuple[str, s
     var, feature = str(var or ""), str(feature or "")
     if bool(var) != bool(feature):
         raise EntryError("catalog_tools_key")
-    if var and (var not in env or feature not in tools_gateway.FEATURES):
+    if var and (var not in env or feature not in (*tools_gateway.FEATURES, "stt")):
         raise EntryError("catalog_tools_key")
     return var, feature
 

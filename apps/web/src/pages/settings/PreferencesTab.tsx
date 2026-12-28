@@ -17,9 +17,8 @@ export function PreferencesTab() {
   const modelsSettled = useStore((s) => s.modelsSettled)
   const enabledKinds = useStore((s) => s.enabledKinds)
   // No model for a surface: not offered.
-  const offered = (kind: (typeof kindOrder)[number], modality?: 'audio' | 'video') =>
-    !modelsSettled || (enabledKinds.includes(kind) &&
-      models.some((m) => m.kinds.includes(kind) && (!modality || m.modality === modality)))
+  const offered = (kind: (typeof kindOrder)[number]) =>
+    !modelsSettled || (enabledKinds.includes(kind) && models.some((m) => m.kinds.includes(kind)))
   const [allowRawExternal, setAllowRawExternal] = useState<boolean | null>(null)
   // A choice shows once the server keeps it; until then 저장 중…, and a refusal says so.
   const [saving, setSaving] = useState(0)
@@ -28,7 +27,7 @@ export function PreferencesTab() {
     setSaving((n) => n + 1)
     setSaveError(null)
     updateProfile({ preferences: patch })
-      .catch((err: unknown) => setSaveError(errorMessage(err, t('설정을 저장하지 못했습니다. 다시 시도해 주세요.'))))
+      .catch((err: unknown) => setSaveError(errorMessage(err, t('설정을 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
       .finally(() => setSaving((n) => n - 1))
   }
   // Pictures kept inside: picked here, offered only when there is a choice.
@@ -56,38 +55,25 @@ export function PreferencesTab() {
           {saveError ?? t('저장 중…')}
         </p>
       )}
-      <p className="text-sm text-muted">{t('화면·언어·기본 모델 등 사용 환경을 정합니다.')}</p>
+      <p className="text-sm text-muted">{t('화면, 언어, 기본 모델 등 사용 환경을 설정합니다.')}</p>
       <section className="space-y-3">
         <div>
           <h2 className="text-base font-semibold">{t('기본 모델')}</h2>
-          <p className="text-sm text-muted">{t('화면별로 처음 선택되는 모델입니다.')}</p>
+          <p className="text-sm text-muted">{t('화면별로 처음에 선택되는 모델입니다.')}</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {kindOrder.flatMap((kind) => {
             const meta = kindMeta[kind]
             const Icon = meta.icon
-            // av: separate audio and video defaults.
-            const fields =
-              kind === 'av'
-                ? ([
-                    { modality: 'audio', label: '오디오/동영상 · 오디오 모델' },
-                    { modality: 'video', label: '오디오/동영상 · 동영상 모델' },
-                  ] as const)
-                : ([{ modality: undefined, label: meta.label }] as const)
-            return fields.filter((field) => offered(kind, field.modality)).map((field) => (
-              <div key={`${kind}:${field.modality ?? ''}`} className="space-y-1.5">
+            return offered(kind) ? [
+              <div key={kind} className="space-y-1.5">
                 <span className="flex items-center gap-1.5 text-base font-medium">
                   <Icon size={13} style={{ color: meta.color }} />
-                  {t(field.label)}
+                  {t(meta.label)}
                 </span>
-                <ModelPicker
-                  kind={kind}
-                  modality={field.modality}
-                  variant="field"
-                  label={t(field.label)}
-                />
-              </div>
-            ))
+                <ModelPicker kind={kind} variant="field" label={t(meta.label)} />
+              </div>,
+            ] : []
           })}
         </div>
       </section>
@@ -96,7 +82,7 @@ export function PreferencesTab() {
         <div>
           <h2 className="text-base font-semibold">{t('개인정보가 감지된 요청')}</h2>
           <p className="text-sm text-muted">
-            {t('외부 모델로 보내기 전에 검사해 이대로 처리합니다.')}
+            {t('외부 모델로 보내기 전에 개인정보를 검사하고, 선택한 방법으로 처리합니다.')}
           </p>
         </div>
         <label className="block max-w-xl space-y-1.5">
@@ -112,19 +98,19 @@ export function PreferencesTab() {
             }
           >
             <option value="ask">{t('매번 확인')}</option>
-            <option value="route_strict_local">{t('strict-local 모델로 전환')}</option>
-            <option value="mask_external">{t('개인정보를 가린 뒤 기존 모델 사용')}</option>
+            <option value="route_strict_local">{t('내부 모델로 전환')}</option>
+            <option value="mask_external">{t('개인정보를 가린 뒤 선택한 모델 사용')}</option>
             {allowRawExternal === true && (
-              <option value="send_raw_external">{t('원문을 외부 모델로 전송')}</option>
+              <option value="send_raw_external">{t('원문 그대로 외부 모델로 전송')}</option>
             )}
           </Select>
           <span className="block text-sm text-faint">
-            {t('모델 전환은 strict-local 모델을 쓸 수 있을 때만 적용됩니다.')}
+            {t('모델 전환은 내부 모델을 사용할 수 있을 때만 적용됩니다.')}
           </span>
         </label>
         {strictImages.length > 1 && (
           <label className="block max-w-xl space-y-1.5">
-            <span className="text-base font-medium">{t('strict-local 이미지 모델')}</span>
+            <span className="text-base font-medium">{t('내부 이미지 모델')}</span>
             <Select
               value={strictImage}
               onChange={(event) => set({ strictImageModel: event.target.value })}
@@ -136,7 +122,7 @@ export function PreferencesTab() {
               ))}
             </Select>
             <span className="block text-sm text-faint">
-              {t('내부 자료가 있을 때 외부 이미지 모델 대신 쓸 모델입니다.')}
+              {t('내부 자료가 포함된 작업에서 외부 이미지 모델 대신 사용합니다.')}
             </span>
           </label>
         )}
@@ -147,19 +133,19 @@ export function PreferencesTab() {
         {[
           {
             label: '응답 스트리밍',
-            desc: '답을 쓰는 대로 보여 줍니다.',
+            desc: '답변을 작성하는 동안 실시간으로 표시합니다.',
             value: prefs?.streamResponses ?? true,
             set: (v: boolean) => set({ streamResponses: v }),
           },
           {
             label: '메모리 자동 저장',
-            desc: '대화에서 나에 대한 사실을 골라 메모리에 남깁니다.',
+            desc: '대화에서 나에 대한 정보를 찾아 메모리에 저장합니다.',
             value: prefs?.autoMemory ?? false,
             set: (v: boolean) => set({ autoMemory: v }),
           },
           ...(dictationEnabled ? [{
-            label: '스페이스로 말하기',
-            desc: '빈 입력창에서 스페이스를 누른 채 말하면 받아 적습니다.',
+            label: '스페이스바로 음성 입력',
+            desc: '빈 입력창에서 스페이스바를 누른 채 말하면 텍스트로 입력됩니다.',
             value: prefs?.spaceToTalk ?? false,
             set: (v: boolean) => set({ spaceToTalk: v }),
           }] : []),
@@ -179,7 +165,7 @@ export function PreferencesTab() {
           </div>
         ))}
         <p className="pt-1 text-xs text-faint">
-          {t('다른 기기에도 같이 적용됩니다.')}
+          {t('다른 기기에도 동일하게 적용됩니다.')}
         </p>
       </section>
 

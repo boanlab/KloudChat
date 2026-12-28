@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import logging
+from collections.abc import Callable
 from typing import Any
 from uuid import uuid4
 
@@ -383,11 +385,12 @@ def run_out(run: PipelineRun, number: int = 0) -> dict[str, Any]:
         summary = _clip(record.get("summary"))
         title = str(record.get("label") or "") or compose.step_title(step, {})
         if status == "skipped":
-            note = "다른 갈래라 건너뜀" if reason == compose.OTHER_BRANCH else "해당 없음"
+            other = reason in (compose.OTHER_BRANCH, compose.OTHER_BRANCH_STORED)
+            note = compose.OTHER_BRANCH if other else "해당 없음"
         elif status == "failed":
-            note = "이 단계에서 멈췄습니다"
+            note = "이 단계에서 중단되었습니다"
         elif status == "waiting":
-            note = summary or "앞 단계를 기다림"
+            note = summary or "이전 단계 대기 중"
         else:
             note = _clip(branch.get("reason")) if branch else ""
         ran = status in ("done", "waiting") and record.get("startedAt")
@@ -609,19 +612,19 @@ async def apply_process(db: DbSession, user: User, agent: Agent,
     if payload.mode == "direct":
         if fixed:
             raise _process_refused("base_fixed",
-                                   "기본으로 제공되는 에이전트는 기본 과정을 바꿀 수 없습니다.")
+                                   "기본 제공 에이전트의 기본 과정은 바꿀 수 없습니다.")
         agent.base_key = None
     else:
         key = fixed or payload.base or (agent.base_key if custom else None)
         base = bases.get(key, drafts=drafts) if key else None
         if key and base is None:
-            raise _process_refused("base_unknown", "고를 수 없는 기본 과정입니다.")
+            raise _process_refused("base_unknown", "선택할 수 없는 기본 과정입니다.")
         if base is None and not custom:
-            raise _process_refused("base_required", "기본 과정을 골라 주세요.")
+            raise _process_refused("base_required", "기본 과정을 선택하세요.")
         if base is not None and custom and not base.custom:
             raise _process_refused(
                 "custom_not_offered",
-                f"「{base.name}」은 직접 구성할 수 없습니다. 기본 과정 그대로 씁니다.")
+                f"직접 구성할 수 없는 기본 과정입니다(「{base.name}」). 그대로 사용하세요.")
         if not fixed:
             agent.base_key = base.key if base else None
         if base is not None:
@@ -673,9 +676,9 @@ async def apply_process(db: DbSession, user: User, agent: Agent,
         want = {"report": "document", "chat": "answer"}.get(verdict.surface, "")
         if want and _output(agent) != want:
             raise _process_refused("bound_surface", (
-                "마지막 단계가 문서를 쓰니 보고서 에이전트에만 쓸 수 있습니다."
+                "마지막 단계에서 문서를 작성하므로 보고서 에이전트에서만 사용할 수 있습니다."
                 if want == "document" else
-                "마지막 단계가 답을 하니 대화 에이전트에만 쓸 수 있습니다."))
+                "마지막 단계에서 답변을 작성하므로 대화 에이전트에서만 사용할 수 있습니다."))
     if steps is None:
         if own is not None:
             await _drop(db, own)
@@ -740,7 +743,7 @@ async def submit_shared_process(db: DbSession, user: User, agent: Agent) -> None
         row.review, row.review_note, row.updated_at = "pending", "", utcnow()
         db.add(row)
         await push_service.notify_admins(db, push_service.Notice(
-            event="review", title="공유 에이전트 승인 요청이 왔습니다", label=agent.name,
+            event="review", title="에이전트 공유 승인 요청이 있습니다", label=agent.name,
             url="/customize?tab=agents", tag=f"review:{row.id}"), but=user.id)
 
 
@@ -795,28 +798,28 @@ def _bundle_problems(steps: list[dict], agents: dict[str, compose.AgentInfo],
         problems.append({"step": n, "code": "bundle_item", "message": message})
 
     if not steps:
-        say(0, "묶음에 넣을 일을 하나 이상 골라 주세요.")
+        say(0, "묶음에 추가할 작업을 하나 이상 선택하세요.")
     if len(steps) > compose.MAX_STEPS:
-        say(0, f"묶음에는 {compose.MAX_STEPS}개까지 넣을 수 있습니다.")
+        say(0, f"묶음에는 {compose.MAX_STEPS}개까지 추가할 수 있습니다.")
     for n, step in enumerate(steps, 1):
         kind, ref = step["kind"], step["ref"]
         package = skill_packages.package_for(ref) if kind == "check" else None
         if kind == "check" and not (ref in compose.CHECKS or (package and package.stage)):
-            say(n, f"{n}번: 넣을 수 없는 검사입니다.")
+            say(n, f"{n}번: 추가할 수 없는 검사입니다.")
         elif kind == "skill" and ref not in compose.SKILLS:
-            say(n, f"{n}번: 넣을 수 없는 계산입니다.")
+            say(n, f"{n}번: 추가할 수 없는 계산입니다.")
         elif kind == "human" and ref not in compose.HUMAN:
             say(n, f"{n}번: 알 수 없는 확인입니다.")
         elif kind == "export" and not step["settings"].get("formats"):
-            say(n, f"{n}번: 파일 형식을 하나 이상 골라 주세요.")
+            say(n, f"{n}번: 파일 형식을 하나 이상 선택하세요.")
         elif kind == "agent" and ref != compose.SELF and ref not in agents:
-            say(n, f"{n}번: 쓸 수 없는 에이전트입니다.")
+            say(n, f"{n}번: 사용할 수 없는 에이전트입니다.")
         elif kind == "review" and (m := step["settings"].get("model")) and m not in allowed:
-            say(n, f"{n}번: 쓸 수 없는 검토 모델입니다.")
+            say(n, f"{n}번: 사용할 수 없는 검토 모델입니다.")
         elif kind == "condition":
-            say(n, f"{n}번: 묶음에는 조건 단계를 넣을 수 없습니다.")
+            say(n, f"{n}번: 묶음에는 조건 단계를 추가할 수 없습니다.")
         elif kind not in compose.STEP_KINDS:
-            say(n, f"{n}번: 묶음에 넣을 수 없는 종류입니다.")
+            say(n, f"{n}번: 묶음에 추가할 수 없는 종류입니다.")
     return problems
 
 
@@ -938,12 +941,17 @@ async def admin_list(admin: AdminUser, db: DbSession, review: str = "pending"):
 
 
 async def _reviewed(db: DbSession, admin: User, pipeline_id: str, *, approve: bool,
-                    request: HttpRequest | None, note: str = "") -> dict[str, Any]:
-    row = await db.get(UserPipeline, pipeline_id)
+                    request: HttpRequest | None, note: str = "",
+                    version: int | None = None) -> dict[str, Any]:
+    row = await db.get(UserPipeline, pipeline_id, with_for_update=True)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="pipeline_not_found")
     if row.review != "pending":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="not_pending")
+    if version is not None and version != row.version:
+        # the owner edited it after the review was opened
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="review_version_changed")
     row.review = "approved" if approve else "rejected"
     row.visibility = "org" if approve else "private"
     row.review_note = note.strip()[:400]
@@ -960,7 +968,8 @@ async def _reviewed(db: DbSession, admin: User, pipeline_id: str, *, approve: bo
     await db.refresh(row)
     push_service.notify(row.owner_id, push_service.Notice(
         event="decided",
-        title="공유 에이전트가 승인됐습니다" if approve else "공유 에이전트 요청이 반려됐습니다",
+        title=("에이전트 공유가 승인되었습니다" if approve
+               else "에이전트 공유 요청이 반려되었습니다"),
         label=row.name, url=f"/customize/agents/{row.agent_id}" if row.agent_id else "/customize",
         tag=f"decided:{row.id}"))
     return _out(row, {})
@@ -968,8 +977,11 @@ async def _reviewed(db: DbSession, admin: User, pipeline_id: str, *, approve: bo
 
 @router.post("/admin/user-pipelines/{pipeline_id}/approve")
 async def approve(pipeline_id: str, admin: AdminUser, db: DbSession,
-                  request: HttpRequest = None):  # type: ignore[assignment]
-    return await _reviewed(db, admin, pipeline_id, approve=True, request=request)
+                  request: HttpRequest = None,  # type: ignore[assignment]
+                  version: int | None = None):
+    """`version`: the one the administrator read."""
+    return await _reviewed(db, admin, pipeline_id, approve=True, request=request,
+                           version=version)
 
 
 @router.post("/admin/user-pipelines/{pipeline_id}/reject")
@@ -1011,15 +1023,9 @@ def _stream(events) -> StreamingResponse:
                  "X-Accel-Buffering": "no"})
 
 
-async def _refused(message: str, code: str, *, session_id: str, chat: bool):
-    from app.routers import sessions
-
-    try:
-        yield _sse({"type": "error", "code": code, "message": message})
-        yield _sse({"type": "done"})
-    finally:
-        if chat:
-            await sessions._release_turn(session_id)
+async def _refused(message: str, code: str):
+    yield _sse({"type": "error", "code": code, "message": message})
+    yield _sse({"type": "done"})
 
 
 def _definition(row: UserPipeline, steps: list[dict]) -> dict[str, Any]:
@@ -1034,9 +1040,12 @@ async def turn_response(
     untrusted: list[str], design_tokens: dict | None, skills_event: dict | None,
     context_steps: list[dict] | None, web_search: bool, attachments: list[str],
     catalogue: list[dict], agent: Agent | None = None, office: str = "",
+    masker: Callable[[str], tuple[str, int]] | None = None, policy: Any = None,
 ) -> StreamingResponse:
-    """Bound-conversation turn: fresh run, or waiting run resumed. `office`: the file a report
-    is made as (`hwp`, `docx`; `` for the web report), as the plain report path takes it."""
+    """Bound-conversation turn: fresh run, or waiting run resumed. `office`: report file
+    (`hwp`, `docx`; `` for HTML), as in the plain report path. `masker`: what an outside model
+    is sent goes through it, the card's answers and a resumed run's material included."""
+    from app.routers import runs as runs_router
     from app.routers import sessions
 
     chat = session.kind is SessionKind.chat
@@ -1051,19 +1060,34 @@ async def turn_response(
         stored = pipeline_runs.decode((parent.params["request"].get("f") or {}).get("turn")) or {}
         definition = dict(stored.get("compose") or {})
         steps = compose.normalize(definition.get("stages"))
+        if masker is not None and policy is not None and runs_router._rerun_strict(
+                stored, session, policy):
+            # what the first part wrote inside is unmasked: the rest stays inside with it
+            inside = model_service.find(
+                catalogue, str((stored.get("model") or {}).get("id") or ""))
+            view = model_service.local_only_view(inside) if inside else None
+            if view is None or not sessions._strict_model(view):
+                return _stream(_refused(
+                    "앞 단계를 내부 모델이 처리해 외부 모델로 이어서 진행할 수 없습니다. "
+                    "내부 모델을 선택한 뒤 다시 요청하세요.",
+                    "internal_data_requires_strict_local"))
+            model, masker, outline_model = view, None, None
+            web_search = False
+            model_service.TURN_LOCAL_ONLY.set(True)
+            model_service.TURN_MAY_LEAVE.set(False)
     else:
         definition = _definition(row, _steps_for(row, user, agents))
         steps = definition["stages"]
     edges = compose.normalize_edges(definition.get("edges"), steps)
     verdict = compose.validate(steps, agents=agents, self_id=row.id, edges=edges)
     if not verdict.ok:
-        said = f"진행 과정 「{row.name}」을 돌릴 수 없습니다: {verdict.problems[0].message}"
+        said = f"「{row.name}」 진행 과정을 실행할 수 없습니다: {verdict.problems[0].message}"
         return _stream(_refused(said,
-                                "pipeline_invalid", session_id=session.id, chat=chat))
+                                "pipeline_invalid"))
     if verdict.surface != session.kind.value:
-        said = f"진행 과정 「{row.name}」이 만드는 것을 이 화면에서 보여 줄 수 없습니다."
+        said = f"「{row.name}」 진행 과정의 결과는 이 화면에 표시할 수 없습니다."
         return _stream(_refused(said,
-                                "pipeline_surface", session_id=session.id, chat=chat))
+                                "pipeline_surface"))
     used = {s["ref"] for s in steps if s["kind"] == "agent"}
     models = {m["id"]: m for m in catalogue}
     review_ids = {str((s.get("settings") or {}).get("model") or "")
@@ -1086,8 +1110,8 @@ async def turn_response(
             work = pipeline_runs.restore(parent.params["request"], parent.snapshots,
                                          before=start, api_key=api_key)
         except KeyError:
-            return _stream(_refused("멈춘 단계부터 이어 가지 못했습니다. 다시 요청해 주세요.",
-                                    "run_not_resumable", session_id=session.id, chat=chat))
+            return _stream(_refused("중단된 단계부터 이어서 실행하지 못했습니다. 다시 요청하세요.",
+                                    "run_not_resumable"))
         work.usage = {"inputTokens": 0, "outputTokens": 0}
         work.request.api_key = api_key
         work.request.model = model["id"]
@@ -1099,6 +1123,8 @@ async def turn_response(
             work.request.text = request
         work.answers = {} if proceed_as_is else {
             str(k): str(v) for k, v in (pending.get("answers") or {}).items()}
+        if masker is not None:
+            _mask_work(work, masker)
         carried = pipeline_runs.carried(parent.snapshots, before=start)
         names = [s.name for s in compose.compile_steps(steps, agents, edges)]
         earlier = {str(r.get("stage")): int(r.get("attempt") or 1) for r in parent.stages or []}
@@ -1112,11 +1138,27 @@ async def turn_response(
             today=sessions._today(), web_search=web_search, user_id=user.id,
             turn={**turn, "run_id": recorder.run_id}))
         work.material.given = "\n".join([request, *untrusted])
-    return _stream(compose_pass(
+    stopping = asyncio.Event()
+    return _stream(sessions._stoppable(session.id, stopping, compose_pass(
         work, steps, agents, recorder, edges=edges, session_id=session.id, user_id=user.id,
         pipeline=f"{compose.PREFIX}{row.id}", chat=chat, start=start, carried=carried,
         attempts=attempts, parent=parent, opening=None if parent is not None else {
-            "routing": routing, "skills_event": skills_event, "context_steps": context_steps}))
+            "routing": routing, "skills_event": skills_event, "context_steps": context_steps},
+        stopping=stopping)))
+
+
+def _mask_work(work: Bundle, masker: Callable[[str], tuple[str, int]]) -> None:
+    """A resumed run's request, material and answers as an outside model may read them (its
+    first pass may have run inside, unmasked)."""
+    def hide(text: str) -> str:
+        return masker(text)[0] if text else text
+
+    work.answers = {k: hide(v) for k, v in work.answers.items()}
+    work.request.text = hide(work.request.text)
+    work.request.trusted = [hide(t) for t in work.request.trusted or []]
+    work.request.untrusted = [hide(t) for t in work.request.untrusted or []]
+    work.material.given = hide(work.material.given)
+    work.material.parts = [dataclasses.replace(p, text=hide(p.text)) for p in work.material.parts]
 
 
 async def _close_wait(run_id: str, *, approved: bool) -> None:
@@ -1144,69 +1186,79 @@ async def compose_pass(work: Bundle, steps: list[dict], agents: dict[str, compos
                        edges: list[dict] | None = None,
                        pipeline: str, chat: bool, start: str | None = None,
                        carried: dict | None = None, attempts: dict | None = None,
-                       parent: PipelineRun | None = None, opening: dict | None = None):
+                       parent: PipelineRun | None = None, opening: dict | None = None,
+                       stopping: asyncio.Event | None = None):
     """One user-pipeline pass from `start`: records, stored result or wait, usage, `done`."""
     from app.routers import sessions
 
+    runner = Runner(compose.compile_steps(steps, agents, edges),
+                    name=f"{pipeline}.{compose.FLOW}", recorder=recorder)
+    if attempts is not None:
+        names = [s.name for s in runner.stages]
+        again = names[names.index(start):] if start in names else []
+        runner.attempts = {n: attempts.get(n, 1) + (n in again) for n in names}
+    recorder.pipeline, recorder.flow = pipeline, compose.FLOW
+    recorder.begin(work, carried=carried)
+    if event := sessions._run_event(recorder.run_id, pipeline, compose.FLOW,
+                                    parent_id=parent.id if parent else None,
+                                    from_stage=start):
+        yield _sse(event)
+    if opening:
+        if opening.get("routing"):
+            yield _sse({"type": "privacy_route", **opening["routing"]})
+        if opening.get("skills_event"):
+            yield _sse(opening["skills_event"])
+        for step in opening.get("context_steps") or ():
+            yield _sse(sessions._step_event(step))
+    events = runner.run(work, Context(run_id=recorder.run_id), start=start)
+    if stopping is not None:
+        events = sessions._until_stopped(events, stopping)
     try:
-        runner = Runner(compose.compile_steps(steps, agents, edges),
-                        name=f"{pipeline}.{compose.FLOW}", recorder=recorder)
-        if attempts is not None:
-            names = [s.name for s in runner.stages]
-            again = names[names.index(start):] if start in names else []
-            runner.attempts = {n: attempts.get(n, 1) + (n in again) for n in names}
-        recorder.pipeline, recorder.flow = pipeline, compose.FLOW
-        recorder.begin(work, carried=carried)
-        if event := sessions._run_event(recorder.run_id, pipeline, compose.FLOW,
-                                        parent_id=parent.id if parent else None,
-                                        from_stage=start):
+        async for event in events:
+            if event.get("type") in ("usage", "report"):
+                continue
             yield _sse(event)
-        if opening:
-            if opening.get("routing"):
-                yield _sse({"type": "privacy_route", **opening["routing"]})
-            if opening.get("skills_event"):
-                yield _sse(opening["skills_event"])
-            for step in opening.get("context_steps") or ():
-                yield _sse(sessions._step_event(step))
-        try:
-            async for event in runner.run(work, Context(run_id=recorder.run_id), start=start):
-                if event.get("type") in ("usage", "report"):
-                    continue
-                yield _sse(event)
-        except Exception as exc:  # noqa: BLE001 — turn must still settle
-            log.exception("pipeline %s crashed for session %s", pipeline, session_id)
-            yield _sse(sessions._error_event(
-                "진행 과정을 끝까지 돌리지 못했습니다. 잠시 뒤 다시 시도하세요.", exc))
-        finally:
-            if parent is not None:
-                sessions._carry_records(work, parent, start)
-        waiting = next((r for r in work.steps if r.status == "waiting"), None)
-        if waiting is not None:
-            async for chunk in _settle_wait(work, recorder, waiting, session_id=session_id,
-                                            user_id=user_id, parent=parent, start=start):
-                yield chunk
-            return
-        saved = work.document.saved or {}
-        await sessions._persist_run(work, recorder, session_id=session_id, user_id=user_id,
-                                    saved=saved, parent=parent, from_stage=start)
-        if saved.get("artifactId"):
-            yield _sse({"type": "artifact", "artifactId": saved["artifactId"]})
-        elif not saved.get("messageId"):
-            yield _sse(sessions._error_event("진행 과정이 문서나 답을 남기지 못했습니다.",
-                                             code="empty_pipeline"))
-        if sessions._run_status(work.steps) not in ("stopped", "cancelled"):
-            await push_service.notify_session_job(
-                session_id, "chain",
-                ok=bool(saved.get("artifactId") or saved.get("messageId")),
-            )
-        # all counters incl. planner/reviewer (`web/src/lib/usage.ts` sums them)
-        yield _sse({"type": "usage", **compose.usage_counts(work.usage),
-                    "credits": int(saved.get("credits") or 0)})
-        yield _sse({"type": "done", **({"messageId": saved["messageId"]}
-                                       if saved.get("messageId") and chat else {})})
+    except Exception as exc:  # noqa: BLE001 — turn must still settle
+        log.exception("pipeline %s crashed for session %s", pipeline, session_id)
+        yield _sse(sessions._error_event(
+            "진행 과정을 끝까지 실행하지 못했습니다. 잠시 뒤 다시 시도하세요.", exc))
     finally:
-        if chat:
-            await sessions._release_turn(session_id)
+        if parent is not None:
+            sessions._carry_records(work, parent, start)
+    waiting = next((r for r in work.steps if r.status == "waiting"), None)
+    if waiting is not None:
+        async for chunk in _settle_wait(work, recorder, waiting, session_id=session_id,
+                                        user_id=user_id, parent=parent, start=start):
+            yield chunk
+        return
+    saved = work.document.saved or {}
+    if stopping is not None and stopping.is_set() and not (
+            saved.get("artifactId") or saved.get("messageId")):
+        await compose._bill_other_models(work, {})
+        async for chunk in sessions._settle_stopped_document(
+                session_id=session_id, user_id=user_id, model=work.request.turn["model"],
+                outline_model=work.request.turn.get("outline_model"), usage=work.usage,
+                reason="chat.completion" if chat else "report.generate"):
+            yield chunk
+        return
+    await sessions._persist_run(work, recorder, session_id=session_id, user_id=user_id,
+                                saved=saved, parent=parent, from_stage=start)
+    if saved.get("artifactId"):
+        yield _sse({"type": "artifact", "artifactId": saved["artifactId"]})
+    elif not saved.get("messageId"):
+        yield _sse(sessions._error_event("진행 과정이 끝났지만 "
+                                         "문서나 답변이 만들어지지 않았습니다.",
+                                         code="empty_pipeline"))
+    if sessions._run_status(work.steps) not in ("stopped", "cancelled"):
+        await push_service.notify_session_job(
+            session_id, "chain",
+            ok=bool(saved.get("artifactId") or saved.get("messageId")),
+        )
+    # all counters incl. planner/reviewer (`web/src/lib/usage.ts` sums them)
+    yield _sse({"type": "usage", **compose.usage_counts(work.usage),
+                "credits": int(saved.get("credits") or 0)})
+    yield _sse({"type": "done", **({"messageId": saved["messageId"]}
+                                   if saved.get("messageId") and chat else {})})
 
 
 async def _settle_wait(work: Bundle, recorder: pipeline_runs.Recorder, waiting, *,
@@ -1225,8 +1277,8 @@ async def _settle_wait(work: Bundle, recorder: pipeline_runs.Recorder, waiting, 
     questions = list(waiting.evidence.get("questions") or [])
     plan = waiting.evidence.get("plan")
     kind = "outline" if plan else "clarify"
-    said = ("이렇게 구성하려고 합니다. 확인해 주세요." if kind == "outline"
-            else "시작하기 전에 확인할 것이 있습니다.")
+    said = ("다음과 같이 구성하려고 합니다. 확인하세요." if kind == "outline"
+            else "시작하기 전에 확인할 내용이 있습니다.")
     saved: dict[str, Any] = {"messageId": None, "credits": credits}
     async with sessions.SessionLocal() as db:
         session = await db.get(ChatSession, session_id)
@@ -1268,7 +1320,7 @@ async def _settle_wait(work: Bundle, recorder: pipeline_runs.Recorder, waiting, 
 
 async def rerun(session: ChatSession, run: PipelineRun, *, start: str,
                 answers: dict[str, str], user: User, db: DbSession, model: dict,
-                api_key: str):
+                api_key: str, stopping: asyncio.Event | None = None):
     """「이 단계부터 다시」 on a user-pipeline run from `start`."""
     stored = pipeline_runs.decode((run.params["request"].get("f") or {}).get("turn")) or {}
     definition = dict(stored.get("compose") or {})
@@ -1304,7 +1356,8 @@ async def rerun(session: ChatSession, run: PipelineRun, *, start: str,
     return compose_pass(work, steps, agents, recorder, edges=edges, session_id=session.id,
                         user_id=user.id, pipeline=run.pipeline, chat=False, start=start,
                         carried=pipeline_runs.carried(run.snapshots, before=start),
-                        attempts={n: earlier.get(n, 1) for n in names}, parent=run)
+                        attempts={n: earlier.get(n, 1) for n in names}, parent=run,
+                        stopping=stopping)
 
 
 __all__ = ["agents_for", "bound", "clone_process", "compose_pass", "drop_processes",

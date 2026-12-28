@@ -11,7 +11,7 @@ export default function HwpPreview({ bytes, label, onReady, onFail }: OfficePrev
   const host = useRef<HTMLDivElement>(null)
   const pages = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  // the callbacks are the caller's; the editor is made once per file
+  // Editor made once per file; callbacks via ref.
   const latest = useRef({ onReady, onFail })
   useEffect(() => {
     latest.current = { onReady, onFail }
@@ -32,7 +32,7 @@ export default function HwpPreview({ bytes, label, onReady, onFail }: OfficePrev
       editor.element.tabIndex = -1
       editor.element.setAttribute('aria-hidden', 'true')
       const hwpx = isHwpx(bytes)
-      // the studio takes the buffer over: hand it a copy
+      // Studio takes ownership of the buffer: a copy.
       const { pageCount } = await editor.loadFile(bytes.slice(0), hwpx ? 'document.hwpx' : 'document.hwp', {
         skipUnsavedGuard: true,
       })
@@ -43,7 +43,7 @@ export default function HwpPreview({ bytes, label, onReady, onFail }: OfficePrev
         scroller.current,
         pageCount,
         async (page) => safePage(await editor.getPageSvg(page, { profile: 'screen' })),
-        (n) => t('{n}쪽').replace('{n}', String(n)),
+        (n) => t('{n}페이지').replace('{n}', String(n)),
         () => latest.current.onReady(),
         (err) => latest.current.onFail(reasonOf(err)),
       )
@@ -63,7 +63,7 @@ export default function HwpPreview({ bytes, label, onReady, onFail }: OfficePrev
 
   return (
     <div ref={scroller} className="absolute inset-0 overflow-auto bg-elevated" role="region" aria-label={label} data-hwp-preview="">
-      {/* the editor that draws the pages, out of sight and out of the tab order */}
+      {/* Hidden page-drawing editor, out of the tab order. */}
       <div ref={host} aria-hidden="true" className="pointer-events-none absolute h-px w-px overflow-hidden opacity-0" />
       <div ref={pages} className="flex flex-col items-center gap-4 p-4 max-sm:p-2" />
     </div>

@@ -46,8 +46,8 @@ _TEMPLATE_TYPES = {
 }
 
 HWP_FORM_ADVICE = (
-    "이 파일은 예전 한글 형식(.hwp)이라 양식으로 따를 수 없습니다. 한글에서 파일 › 다른 이름으로 "
-    "저장 › 파일 형식 「한글 표준 문서 (*.hwpx)」로 저장한 뒤 다시 올려 주세요. "
+    "이 파일은 이전 한글 형식(.hwp)이라 양식으로 사용할 수 없습니다. 한글에서 파일 › 다른 이름으로 "
+    "저장 › 파일 형식 「한글 표준 문서 (*.hwpx)」로 저장한 뒤 다시 올리세요. "
     "이번에는 이 파일을 자료로만 읽었습니다."
 )
 
@@ -630,16 +630,16 @@ def _xlsx(data: bytes, name: str) -> dict[str, Any]:
     try:
         archive = open_capped_zip(data)
     except (zipfile.BadZipFile, RuntimeError):
-        raise FormError("엑셀 파일을 읽지 못했습니다: 통합 문서 파일이 아닙니다.") from None
+        raise FormError("Excel 파일을 읽지 못했습니다: 통합 문서 파일이 아닙니다.") from None
     with archive:
         names = set(archive.namelist())
         if not {"xl/workbook.xml", "xl/styles.xml"} <= names:
-            raise FormError("엑셀 파일을 읽지 못했습니다: 통합 문서 파일이 아닙니다.")
+            raise FormError("Excel 파일을 읽지 못했습니다: 통합 문서 파일이 아닙니다.")
         macro = "xl/vbaProject.bin" in names
         book = _xml(archive, "xl/workbook.xml")
     sheets = [str(s.get("name")) for s in book.iter(f"{{{_S}}}sheet")] if book is not None else []
     if not macro and not sheets:
-        raise FormError("엑셀 파일을 읽지 못했습니다: 시트가 없습니다.")
+        raise FormError("Excel 파일을 읽지 못했습니다: 시트가 없습니다.")
     look = _xlsx_look(data)
     signals: list[tuple[str, float]] = []
     if _FORM_NAME.search(Path(name).stem):

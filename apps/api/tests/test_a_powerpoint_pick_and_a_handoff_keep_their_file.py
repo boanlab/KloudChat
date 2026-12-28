@@ -26,10 +26,6 @@ def _jsonb_on_sqlite(type_, compiler, **kw) -> str:
     return "JSON"
 
 
-class _User:
-    id = "u1"
-
-
 @pytest.fixture
 async def maker(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "file_storage_dir", str(tmp_path))
@@ -43,17 +39,14 @@ async def maker(tmp_path, monkeypatch):
     await engine.dispose()
 
 
-async def test_a_deck_is_a_powerpoint_file_unless_the_web_deck_is_named(maker):
-    assert sessions._deck_output("") == "pptx"
-    assert sessions._deck_output("pptx") == "pptx"
-    assert sessions._deck_output("web") == ""
+async def test_a_new_deck_is_a_powerpoint_file_and_an_old_web_deck_stays_one(maker):
     async with maker() as db:
         session = ChatSession(user_id="u1", kind=SessionKind.slides)
         db.add(session)
         await db.commit()
-        # a new conversation: the turn's pick
+        # a new conversation: a PowerPoint file, picked or not
         assert await sessions._deck_office_target(db, session, {"office": "pptx"})
-        assert not await sessions._deck_office_target(db, session, {})
+        assert await sessions._deck_office_target(db, session, {})
         # an existing document keeps its kind, whatever the turn says
         web = Artifact(user_id="u1", session_id=session.id, kind=ArtifactKind.deck,
                        title="d", data={"slides": []})
@@ -96,3 +89,36 @@ def test_the_pick_is_part_of_the_contract_and_kept_for_a_retry():
     # a report made by the person's own pipeline is made as the file picked too
     assert "office: str" in inspect.getsource(user_pipelines.turn_response)
     assert "office=(" in source
+
+
+def test_a_new_document_cannot_be_asked_for_as_a_web_page():
+    from pydantic import ValidationError
+
+    from app.routers.shelf import SheetRequest
+
+    for value in ("web", "deck"):
+        with pytest.raises(ValidationError):
+            SendMessage(content="x", outputFormat=value)
+        with pytest.raises(ValidationError):
+            HandoffIn(kind="slides", outputFormat=value)
+    with pytest.raises(ValidationError):
+        SheetRequest(format="web")
+    assert SheetRequest().format == "hwp"
+    # a stored retry option naming the web page falls back to the default
+    source = inspect.getsource(sessions._send_message)
+    assert 'in ("hwp", "docx", "pptx")' in source and '"web"' not in source
+
+
+async def test_a_new_report_with_no_file_named_is_a_hangul_file_and_an_old_web_one_stays(maker):
+    async with maker() as db:
+        session = ChatSession(user_id="u1", kind=SessionKind.report)
+        db.add(session)
+        await db.commit()
+        assert await sessions._office_target(db, session, {}) is ArtifactKind.hwp
+        assert await sessions._office_target(db, session, {"office": "docx"}) is ArtifactKind.docx
+        web = Artifact(user_id="u1", session_id=session.id, kind=ArtifactKind.report,
+                       title="r", data={"sections": []})
+        db.add(web)
+        await db.commit()
+        session.artifact_id = web.id
+        assert await sessions._office_target(db, session, {"office": "hwp"}) is None

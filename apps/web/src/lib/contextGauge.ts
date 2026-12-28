@@ -60,7 +60,7 @@ export function summaryLimit(usage: Pick<ContextUsage, 'window' | 'reserve'>): n
 export type GaugeLevel = 'ok' | 'near' | 'full'
 
 /** Share of the summary limit from which the gauge warns. */
-export const NEAR_SHARE = 0.8
+const NEAR_SHARE = 0.8
 
 /** `full`: this turn cuts older messages; `near`: close to it, or already running on a summary. */
 export function gaugeLevel(usage: Pick<ContextUsage, 'used' | 'window' | 'reserve' | 'summarised'>): GaugeLevel {

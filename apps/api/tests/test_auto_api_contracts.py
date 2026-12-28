@@ -35,7 +35,7 @@ def _model(
 @pytest.mark.asyncio
 async def test_refresh_models_keeps_user_scoped_auto_catalogue_contract(monkeypatch) -> None:
     classifier = _model(
-        "strict-local/classifier",
+        "local/classifier",
         boundary="self_hosted",
         strict=True,
         privacy_only=True,

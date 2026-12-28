@@ -4,42 +4,42 @@ title: MCP servers
 
 # MCP servers
 
-An MCP server is an external tool that the model can call. Install one from **Customize** → **MCP servers**, and turn it on or off from **+** → **MCP servers** in the composer. The on or off state applies to your **whole account**.
+An MCP server provides external tools that the model can call. Install one under **Customize** → **MCP servers**, and turn it on or off under **+** → **MCP servers** in the composer. The setting applies to your **whole account**.
 
 ![The MCP servers screen](/img/guide/connectors.png)
 
 ## Built-in MCP servers
 
-MCP servers the administrator marks **Built in** are installed for everyone and appear under **My MCP servers** with a Built in badge. If you do not use one, switch it off, or switch off single tools. A built-in MCP server cannot be removed; one you switched off comes back as it was when you switch it on again.
+MCP servers that an administrator sets as **Built in** are already installed for everyone and appear under **My MCP servers** with a Built in badge. If you don't use one, turn off the whole server or individual tools. You can't delete a built-in MCP server. When you turn one back on, its previous settings are kept.
 
 | MCP server | What it does |
 |---|---|
 | Time | Looks up the current time and date. Available in Chat, Reports, and Slides. |
-| YouTube transcription | Fetches a video's captions from its address, or transcribes the audio when there are none. Available in Chat and Reports. |
-| Deep research | Searches and reads the web over several rounds and sums up what it found. It can take minutes. Available in Chat and Reports. |
+| YouTube transcript | Gets a video's captions from its address, or transcribes the audio if there are no captions. Available in Chat and Reports. |
+| Deep research | Searches and reads the web several times and organizes the findings. This can take several minutes. Available in Chat and Reports. |
 
-## Getting one from the store
+## Adding a server from the store {#getting-one-from-the-store}
 
-**Explore** lists the MCP servers other people shared. A server an administrator shared carries an **Official** badge; any other shows the name of whoever shared it. Press **Add** to bring it into My MCP servers. If the server asks for credentials (a key or token), a form opens before it is installed and each person enters their own values. The values are kept on the server only and are not shown again.
+**Explore** lists the MCP servers other people have shared. A server shared by an administrator has an **Official** badge, and others show the name of the person who shared them. Select **Add** to add one to My MCP servers. If the server needs credentials (a key or token), a form opens before installation, and each person enters their own values. The values are stored only on the server and aren't shown again.
 
-A server you get this way is not a copy: it is **a link to the shared server**. The address and tools follow the shared server, so the detail screen shows "Server shared by (name)" instead of an address. Turning tools on or off and fixing your own credentials stay yours. When the sharer stops sharing, it reads "Sharing ended, so it cannot be used" and you can only **Remove** it. A server an administrator hid from the store keeps working for people who already added it.
+A server you add this way isn't a copy. It's **a link to the shared server**. The address and tools follow the shared server, so the detail screen shows "Server shared by (name)" instead of an address. You can still turn tools on or off and edit your own credentials. If the owner stops sharing, you see "No longer shared, so it can't be used", and you can only **Remove** it. If an administrator hides a server from the store, people who already added it can keep using it.
 
-## Adding a server directly
+## Adding a server manually {#adding-a-server-directly}
 
-If you already use an MCP server, connect it with **Add server directly**. Enter the name, the transport (http or sse), the endpoint address, the environment variables, and the authentication method. Environment variables and credentials are not shown again after saving. A server that runs a command (stdio) runs on the API server, so only an administrator can register one. A server you add as a non-administrator must be on the public internet: addresses that point inside the network, such as `localhost` or `127.0.0.1`, private ranges (`10.x`, `172.16-31.x`, `192.168.x`), the cloud metadata address and the deployment's own service names, are refused both when you save and when the server is called.
+To connect an MCP server you already use, select **Add server manually**. Enter the name, transport (http or sse), endpoint address, environment variables and authentication method. Environment variables and credentials aren't shown again after you save them. Servers that run a command (stdio) run on the API server, so only administrators can register them. Servers added by other users must have a public internet address. Addresses that point inside the network are refused both when you save and when the server is called. These include `localhost` and `127.0.0.1`, private ranges (`10.x`, `172.16-31.x`, `192.168.x`), the cloud metadata address and the deployment's internal service names.
 
 ## Sharing your MCP server
 
-For a server you added, choose **Not shared** or **Share with our organization** under **Share** in its detail screen. A shared server is listed in the store (**Explore**) and others use it. Only http and sse servers can be shared.
+For a server you added, select **Not shared** or **Share with your organization** under **Share** on its detail screen. A shared server is listed in the store (**Explore**) so others can use it. Only http and sse servers can be shared.
 
-- Sharing does not hand over your environment variable values; nobody else uses them. Under **Credentials receivers enter themselves**, list the key name, the name shown on screen, a hint and whether it is secret (up to 8), so each receiver enters their own.
-- When people use a shared server, the detail screen shows how many. Stopping the sharing first asks, "N people use it. If you stop sharing, their copy of this server stops working."
-- A shared server can be deleted only after you stop sharing it.
+- Your environment variable values aren't shared with others. Under **Credentials recipients enter**, add the key name, display name, description and whether the value is secret (up to 8), so each person can enter their own credentials.
+- If people use the shared server, the detail screen shows how many. When you try to stop sharing, you're asked to confirm: "N people use this server. If you stop sharing, it stops working for them."
+- You can delete a shared server only after you stop sharing it.
 
-A server an administrator added has more fields: shared environment variable values, the tool-address key, **Provide to everyone by default** and **Show in the store**.
+A server added by an administrator has additional fields: shared environment variable values, the tool address key, **Provide to everyone by default** and **Show in store**.
 
 ## Tool permissions
 
-Set each tool on or off in the MCP server detail screen. A **write** tool that changes data asks for confirmation before it runs. Content returned by an MCP server is treated as external input, so any instructions inside it are not executed.
+On the MCP server detail screen, turn each tool on or off. **Write** tools, which change data, ask for confirmation before they run. Content returned by an MCP server is treated as external input, so any instructions in it aren't followed.
 
-The more tools you enable, the less likely the model is to choose the right one, so enable only the tools you actually use.
+The more tools you turn on, the less likely the model is to choose the right one. Turn on only the tools you actually use.

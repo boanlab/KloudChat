@@ -1,13 +1,13 @@
 key = "review"
 order = 2
 name = "다 쓴 뒤 검토하기"
-description = "자료에 없는 값과 형식에 어긋난 곳을 찾아 고치고 다시 확인합니다."
+description = "자료에 없는 값과 형식 오류를 찾아 수정한 뒤 다시 확인합니다."
 
 [[items]]
 id = "ground"
 kind = "check"
 ref = "grounding-check"
-label = "자료에 없는 내용이 없는지 근거 확인하기"
+label = "모든 내용의 자료 근거 확인"
 default = true
 
 [[items]]
@@ -35,5 +35,5 @@ default = true
 id = "repair"
 kind = "flow"
 ref = "repair"
-label = "어긋난 곳 고치고 다시 확인하기"
+label = "오류 수정 후 다시 확인"
 default = true

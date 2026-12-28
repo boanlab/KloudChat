@@ -18,6 +18,9 @@ services:
       # Comma-separated Host headers Vite will answer to; needed behind a
       # reverse proxy. `KCHAT_WEB_HOST=kchat.example.org make dev`.
       WEB_ALLOWED_HOSTS: ${KCHAT_WEB_HOST:-}
+    # Vite answers on 5173; the image's check asks nginx on 80
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:5173/']
     volumes:
       - ./apps/web:/app
     ports: !override

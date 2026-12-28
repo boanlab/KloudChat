@@ -87,6 +87,17 @@ def _number(body: dict, name: str, default: float, low: float, high: float) -> f
     return min(max(value, low), high)
 
 
+#: real containers only: a playlist (HLS, concat, DASH) in an upload would name other files
+_ONLY_MEDIA = ("-protocol_whitelist", "file", "-format_whitelist",
+               "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,asf,flv,mpeg,mpegts,mp3,wav,w64,ogg,"
+               "flac,aac,ac3,amr,amrnb,amrwb,aiff,caf,au")
+
+
+def _source(path: str) -> list[str]:
+    """An upload as an ffmpeg input."""
+    return [*_ONLY_MEDIA, "-i", path]
+
+
 def run(args: list[str], *, timeout: float = STEP_TIMEOUT, slot: bool = True) -> bytes:
     """One ffmpeg/ffprobe run inside a slot (`slot=False`: the caller holds one), at low
     priority; stdout bytes."""
@@ -109,7 +120,7 @@ def run(args: list[str], *, timeout: float = STEP_TIMEOUT, slot: bool = True) ->
 
 def probe(path: str) -> dict:
     raw = run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format",
-               "-show_streams", path], timeout=60)
+               "-show_streams", *_ONLY_MEDIA, path], timeout=60)
     info = json.loads(raw or b"{}")
     streams = info.get("streams") or []
     video = next((s for s in streams if s.get("codec_type") == "video"
@@ -149,7 +160,7 @@ def audio(path: str, body: dict) -> bytes:
         out = os.path.join(folder, "piece.flac")
         run(["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
              "-threads", str(THREADS), "-ss", f"{start:.3f}", "-t", f"{length:.3f}",
-             "-i", path, "-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", "16000",
+             *_source(path), "-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", "16000",
              "-c:a", "flac", out])
         with open(out, "rb") as handle:
             return handle.read()
@@ -183,7 +194,8 @@ def changed(a: bytes, b: bytes) -> float:
 def keyframes(path: str) -> list[float]:
     """Keyframe times from the container's packet index (no decoding)."""
     out = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-               "packet=pts_time,flags", "-of", "csv=p=0", path], timeout=300, slot=False)
+               "packet=pts_time,flags", "-of", "csv=p=0",
+               *_ONLY_MEDIA, path], timeout=300, slot=False)
     times = []
     for line in out.decode("ascii", "replace").splitlines():
         stamp, _, flags = line.partition(",")
@@ -197,14 +209,14 @@ def keyframes(path: str) -> list[float]:
 
 def _small_at(path: str, at: float) -> bytes:
     return run(["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-threads", "1",
-                "-ss", f"{at:.3f}", "-i", path, "-map", "0:v:0", "-frames:v", "1", "-vf",
+                "-ss", f"{at:.3f}", *_source(path), "-map", "0:v:0", "-frames:v", "1", "-vf",
                 EDGES, "-f", "rawvideo", "pipe:1"],
                timeout=120, slot=False)
 
 
 def _small_segment(path: str, start: float, length: float, fps: float) -> list[bytes]:
     raw = run(["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-threads", "1",
-               "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", path, "-map", "0:v:0",
+               "-ss", f"{start:.3f}", "-t", f"{length:.3f}", *_source(path), "-map", "0:v:0",
                "-an", "-sn", "-dn", "-vf", f"fps={fps:g},{EDGES}",
                "-f", "rawvideo", "pipe:1"], slot=False)
     return [raw[i:i + SMALL] for i in range(0, len(raw) - SMALL + 1, SMALL)]
@@ -329,7 +341,7 @@ def frame(path: str, body: dict) -> bytes:
     at = _number(body, "t", 0, 0, MAX_SECONDS)
     width = int(_number(body, "width", 1280, 64, 1920))
     return run(["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-threads",
-                str(THREADS), "-ss", f"{at:.3f}", "-i", path, "-map", "0:v:0", "-frames:v", "1",
+                str(THREADS), "-ss", f"{at:.3f}", *_source(path), "-map", "0:v:0", "-frames:v", "1",
                 "-vf", f"scale='min({width},iw)':-2", "-q:v", "3", "-c:v", "mjpeg",
                 "-f", "image2", "pipe:1"], timeout=120)
 

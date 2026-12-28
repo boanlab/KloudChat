@@ -1,20 +1,16 @@
-"""The time-coded document of a video: what was said and shown, by time.
+"""Time-coded document of a video: what was said and shown, by time (pure functions).
 
-Pure functions (no I/O) used by `video_jobs`: `audio_pieces` (audio cut into slightly overlapping
-Whisper-sized pieces), `merge_said` (one timeline, overlap kept once), `sections` (scenes holding
-their speech, long talks split), `render` (one section per timestamp):
+`render` writes one block per timestamp:
 
     [00:12:30]
     (화면) 슬라이드 — 중독의 뇌 회로 | 글자: Reward · Motivation · Memory
     (말) 보상 회로가 바뀌면 …
 
-Timestamps are always zero-padded `HH:MM:SS`: `knowledge` and the web read them back to cite and
-jump.
+Timestamps always zero-padded `HH:MM:SS`: `knowledge` and the web parse them to cite and jump.
 """
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 
 #: one Whisper request's audio, seconds (16 kHz mono FLAC: ~10 MB, under every upload limit);
@@ -27,28 +23,11 @@ SPLIT_SEC = 75.0
 #: speech characters per section before it is split, whatever the time
 SPLIT_CHARS = 900
 
-STAMP = re.compile(r"\[(\d{2}):([0-5]\d):([0-5]\d)\]")
-
 
 def stamp(seconds: float) -> str:
     """`HH:MM:SS` for seconds (floored)."""
     whole = max(0, int(seconds))
     return f"{whole // 3600:02d}:{whole % 3600 // 60:02d}:{whole % 60:02d}"
-
-
-def short_stamp(seconds: float) -> str:
-    """`M:SS` under an hour, `H:MM:SS` past it — for people, not for parsing."""
-    whole = max(0, int(seconds))
-    hours, rest = divmod(whole, 3600)
-    return f"{hours}:{rest // 60:02d}:{rest % 60:02d}" if hours else f"{rest // 60}:{rest % 60:02d}"
-
-
-def seconds_of(text: str) -> float | None:
-    """Seconds of the first `[HH:MM:SS]` in text, or None."""
-    match = STAMP.search(text or "")
-    if match is None:
-        return None
-    return int(match.group(1)) * 3600 + int(match.group(2)) * 60 + int(match.group(3))
 
 
 def audio_pieces(duration: float, piece: float = PIECE_SEC,
@@ -270,7 +249,6 @@ def frame_cap(duration: float, per_minute: float, ceiling: int) -> int:
 __all__ = [
     "OVERLAP_SEC",
     "PIECE_SEC",
-    "STAMP",
     "Said",
     "Section",
     "Shown",
@@ -280,10 +258,8 @@ __all__ = [
     "frame_cap",
     "merge_said",
     "render",
-    "seconds_of",
     "sections",
     "segments",
-    "short_stamp",
     "stamp",
     "thin",
 ]

@@ -17,7 +17,7 @@ from app.services import audiogen
 KEY = "sk-issued"
 
 LOCAL_TTS = {
-    "id": "strict-local/qwen3-tts", "kinds": ["av"], "speechEndpoint": True,
+    "id": "local/qwen3-tts", "kinds": ["av"], "speechEndpoint": True,
     "dataBoundary": "self_hosted", "strictLocal": True, "voices": ["sohee", "vivian"],
     "creditCost": 0, "inputCreditCost": 0, "creditPerCall": 0,
 }
@@ -78,11 +78,12 @@ def world(monkeypatch):
     async def transcribe(data, filename, language, prompt):
         calls["whisper"].append((data, language))
         if data == b"silence":
-            raise llm_audio.transcribe_service.TranscribeError("들린 말이 없습니다.", "no_speech")
+            raise llm_audio.transcribe_service.TranscribeError(
+                "인식된 음성이 없습니다.", "no_speech")
         return "오늘 날씨 어때?", 3
 
     async def list_models():
-        return {"models": [LOCAL_TTS, OUTSIDE_TTS], "defaultAvModelByMode": {}}
+        return {"models": [LOCAL_TTS, OUTSIDE_TTS], "defaultModelByKind": {}}
 
     async def ensure_key(_user):
         return None
@@ -162,14 +163,14 @@ def test_silence_is_an_empty_transcript(world):
 def test_text_is_read_aloud_by_a_strict_local_model(world):
     answered = world.client.post(
         "/llm/v1/audio/speech",
-        json={"model": "strict-local/qwen3-tts", "input": "안녕하세요.", "voice": "vivian"},
+        json={"model": "local/qwen3-tts", "input": "안녕하세요.", "voice": "vivian"},
     )
     assert answered.status_code == 200
     assert answered.headers["content-type"] == "audio/wav"
     assert answered.content.startswith(b"RIFF")
     (sent,) = world.calls["speech"]
     assert (sent["model"], sent["prompt"], sent["voice"]) == (
-        "strict-local/qwen3-tts", "안녕하세요.", "vivian",
+        "local/qwen3-tts", "안녕하세요.", "vivian",
     )
     # the account's own gateway key, settled here: never the issued key the gateway reads back
     assert sent["api_key"] == "sk-account"
@@ -182,7 +183,7 @@ def test_a_long_text_is_read_in_pieces_of_whole_sentences_and_joined(world):
     sentences = [f"{i}번째 문장입니다. " for i in range(1, 41)]
     text = "".join(sentences).strip()
     answered = world.client.post(
-        "/llm/v1/audio/speech", json={"model": "strict-local/qwen3-tts", "input": text}
+        "/llm/v1/audio/speech", json={"model": "local/qwen3-tts", "input": text}
     )
     assert answered.status_code == 200
     sent = [c["prompt"] for c in world.calls["speech"]]
@@ -210,14 +211,14 @@ def test_a_model_outside_the_deployment_is_never_asked(world, model):
     assert answered.status_code == 404
     error = answered.json()["error"]
     assert error["code"] == "model_not_found"
-    assert "strict-local/qwen3-tts" in error["message"]
+    assert "local/qwen3-tts" in error["message"]
     assert world.calls["speech"] == []
 
 
 def test_a_model_the_account_may_not_use_is_refused(world):
     world.user.allowed_models = ["fixture/chat"]
     answered = world.client.post(
-        "/llm/v1/audio/speech", json={"model": "strict-local/qwen3-tts", "input": "안녕"}
+        "/llm/v1/audio/speech", json={"model": "local/qwen3-tts", "input": "안녕"}
     )
     assert answered.status_code == 404
     assert world.calls["speech"] == []
@@ -226,9 +227,9 @@ def test_a_model_the_account_may_not_use_is_refused(world):
 @pytest.mark.parametrize(
     "body,code",
     [
-        ({"model": "strict-local/qwen3-tts", "input": "안녕", "response_format": "mp3"},
+        ({"model": "local/qwen3-tts", "input": "안녕", "response_format": "mp3"},
          "unsupported_response_format"),
-        ({"model": "strict-local/qwen3-tts", "input": "가" * 2001}, "input_too_long"),
+        ({"model": "local/qwen3-tts", "input": "가" * 2001}, "input_too_long"),
     ],
 )
 def test_what_cannot_be_made_is_refused_plainly(world, body, code):
@@ -244,7 +245,7 @@ def test_no_valid_key_no_speech(world, header):
     headers = {"Authorization": header} if header else {}
     for answered in (
         world.client.post(
-            "/llm/v1/audio/speech", json={"model": "strict-local/qwen3-tts", "input": "안녕"},
+            "/llm/v1/audio/speech", json={"model": "local/qwen3-tts", "input": "안녕"},
             headers=headers,
         ),
         world.client.post(

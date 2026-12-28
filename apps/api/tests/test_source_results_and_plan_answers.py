@@ -307,7 +307,7 @@ async def test_no_transcript_called_means_no_summary(monkeypatch) -> None:
 
     shown = _shown(events)
     assert not calls
-    assert "받아 오지 못했습니다" in shown and "YouTube 전사" in shown
+    assert "가져오지 못했습니다" in shown and "YouTube 전사" in shown
     assert "전사 추출로" not in shown and "명목금리" not in shown
 
 
@@ -324,7 +324,7 @@ async def test_a_failed_server_fetch_ends_the_turn_without_writing(monkeypatch) 
     shown = _shown(events)
     assert calls == [{"url": "https://www.youtube.com/watch?v=EAs8qDciTak"}]
     assert not seen  # the model never wrote from nothing
-    assert "받아 오지 못했습니다" in shown and "도구가 오류를 돌려줘" in shown
+    assert "가져오지 못했습니다" in shown and "도구 오류" in shown
     assert "Whisper" not in shown
 
 

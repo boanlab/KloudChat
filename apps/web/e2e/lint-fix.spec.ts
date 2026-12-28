@@ -100,7 +100,7 @@ test('고치기를 누르면 그 절이 실제로 바뀐다', async ({ page }) =
   // The button appears on hover.
   const row = page.locator('li', { hasText: '威胁' }).last()
   await row.hover()
-  await row.getByRole('button', { name: '고치기' }).click()
+  await row.getByRole('button', { name: '수정' }).click()
 
   // The document changed.
   await expect

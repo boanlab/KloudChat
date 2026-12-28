@@ -123,7 +123,7 @@ test('40절 장문 보고서를 조판하고 DOCX·PDF·HWPX로 내보낸다', a
     const panel = page.getByRole('dialog')
     await expect(panel.getByText(title).first()).toBeVisible({ timeout: 10_000 })
     expect(Date.now() - openedAt).toBeLessThan(5_000)
-    await panel.getByRole('button', { name: '페이지뷰' }).click()
+    await panel.getByRole('button', { name: '페이지 보기' }).click()
     const preview = panel.getByLabel('실제 페이지 미리보기')
     await expect(preview).toHaveAttribute('data-page-count', /\d+/, { timeout: 30_000 })
     expect(Number(await preview.getAttribute('data-page-count'))).toBeGreaterThan(5)

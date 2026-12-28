@@ -8,7 +8,7 @@ import pytest
 from app.core.config import settings
 from app.services import super_agent as sa
 
-FLASH = "strict-local/qwen3.8-flash"
+FLASH = "local/qwen3.8-flash"
 
 
 # -- the thinking budget ------------------------------------------------------------------
@@ -21,7 +21,6 @@ FLASH = "strict-local/qwen3.8-flash"
 def test_flash_thinking_is_capped_by_effort(effort: str, budget: int) -> None:
     assert sa.reasoning_fields(FLASH, effort) == {
         "chat_template_kwargs": {"enable_thinking": True}, "thinking_token_budget": budget}
-    assert sa.reasoning_fields("local/qwen3.8-flash", effort)["thinking_token_budget"] == budget
 
 
 def test_a_zero_budget_sends_no_cap(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -39,8 +38,8 @@ def test_no_budget_where_thinking_is_off_default_or_not_flash() -> None:
         "chat_template_kwargs": {"enable_thinking": False}}
     assert sa.reasoning_fields(FLASH, "default") == {}
     # the 27B and DeepSeek keep their own fields
-    assert "thinking_token_budget" not in sa.reasoning_fields("strict-local/qwen3.8-27b", "high")
-    deepseek = sa.reasoning_fields("strict-local/deepseek-v4-flash", "high")
+    assert "thinking_token_budget" not in sa.reasoning_fields("local/qwen3.8-27b", "high")
+    deepseek = sa.reasoning_fields("local/deepseek-v4-flash", "high")
     assert deepseek == {"chat_template_kwargs": {"thinking": True}}
 
 

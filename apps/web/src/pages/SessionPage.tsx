@@ -9,7 +9,6 @@ import { waitingCardMessageId } from '@/lib/stages'
 import { MessageItem } from '@/components/chat/MessageItem'
 import { ShareButton } from '@/components/share/ShareButton'
 import { TopBar } from '@/components/layout/TopBar'
-import { JobCard } from '@/components/media/JobCard'
 import { CitationLayer, SourcesButton } from '@/components/shelf/CitationLayer'
 import { SourcesPanel } from '@/components/shelf/SourcesPanel'
 import { SelectionNote } from '@/components/shelf/SelectionNote'
@@ -20,7 +19,7 @@ import { templateText } from '@/lib/api'
 import { currentLang } from '@/lib/i18n'
 import { startFailure } from '@/lib/failures'
 import { LeaveCancelled } from '@/lib/officeGuard'
-import { useStore } from '@/store/useStore'
+import { conversationStarting, useStore } from '@/store/useStore'
 import type { Agent, SessionKind, TurnOutput } from '@/types'
 import { useT } from '@/lib/useT'
 import { StartHeading } from '@/components/chat/EmptyStart'
@@ -34,10 +33,10 @@ const AWAY_GAP_PX = 320
 
 /** What the 디자인 지침 reaches per surface; audio and video unaffected. */
 const DESIGN_REACHES: Partial<Record<SessionKind, string>> = {
-  chat: '이 대화의 말투를 디자인 지침에 맞춥니다',
-  report: '보고서의 말투와 색, 서체를 디자인 지침에 맞춥니다',
-  slides: '슬라이드의 말투와 색, 서체를 디자인 지침에 맞춥니다',
-  image: '이미지의 색과 스타일을 디자인 지침에 맞춥니다',
+  chat: '디자인 지침의 말투를 이 대화에 적용합니다',
+  report: '디자인 지침의 말투, 색, 서체를 보고서에 적용합니다',
+  slides: '디자인 지침의 말투, 색, 서체를 슬라이드에 적용합니다',
+  image: '디자인 지침의 색과 스타일을 이미지에 적용합니다',
 }
 
 /** Agent, project and 디자인 지침 of an empty session. */
@@ -65,7 +64,7 @@ function StartingFrom({
     agent && {
       key: 'agent',
       icon: <Bot size={13} />,
-      label: t('이 에이전트가 답합니다'),
+      label: t('이 에이전트가 답변합니다'),
       name: agent.name,
       says: agent.description,
       colour: agent.color,
@@ -73,7 +72,7 @@ function StartingFrom({
     project && {
       key: 'project',
       icon: <Boxes size={13} />,
-      label: t('이 프로젝트의 지침과 자료를 함께 씁니다'),
+      label: t('이 프로젝트의 지침과 자료를 함께 사용합니다'),
       name: `${project.emoji} ${project.name}`.trim(),
       says: project.description,
       colour: undefined,
@@ -99,7 +98,7 @@ function StartingFrom({
   return (
     <div className="animate-fade-up mb-5 rounded-card border border-line bg-panel">
       <p className="border-b border-line px-3.5 py-2 text-xs font-medium tracking-wide text-faint uppercase">
-        {t('이 대화가 가지고 시작하는 것')}
+        {t('이 대화에 적용된 설정')}
       </p>
       <div className="divide-y divide-line">
         {rows.map((row) => (
@@ -136,7 +135,7 @@ function AgentGuide({
 }) {
   const t = useT()
   const navigate = useNavigate()
-  const send = useStore((s) => s.send)
+  const send = useStore((s) => s.sendOrSay)
   const streaming = useStore((s) => !!sessionId && !!s.running[sessionId])
   const surfaces = agent.kinds.length > 1 ? agentKinds(agent) : []
   if (!agent.guide && agent.starters.length === 0 && surfaces.length === 0) return null
@@ -193,7 +192,7 @@ function AgentSurfaces({
   const projectId = useStore((s) => s.sessions.find((c) => c.id === sessionId)?.projectId ?? null)
   const template = useStore((s) => s.designTemplates.find((row) => row.id === agent.renderTemplateId))
   return (
-    <div className="mb-3 flex flex-wrap justify-center gap-2" role="group" aria-label={t('시작할 화면')}>
+    <div className="mb-3 flex flex-wrap justify-center gap-2" role="group" aria-label={t('시작할 화면 선택')}>
       {agentKinds(agent).map((k) => {
         const Icon = kindMeta[k].icon
         const name =
@@ -266,7 +265,7 @@ function HandOffButtons({ agent, sessionId }: { agent: Agent; sessionId: string 
               <Button
                 size="sm"
                 disabled={busy || streaming}
-                title={t('이 대화를 자료로 같은 에이전트가 씁니다: {name}').replace('{name}', name)}
+                title={t('같은 에이전트가 이 대화를 바탕으로 작성합니다: {name}').replace('{name}', name)}
               >
                 <Icon size={14} />
                 {t('{name} 만들기').replace('{name}', name)}
@@ -330,13 +329,13 @@ function Intro({
         />
         {agent?.process?.mode === 'custom' && agent.process.chain.length > 0 && (
           <p className="mt-2 text-sm text-muted" data-testid="chain-start-note">
-            {t.n('보내면 {n}단계가 차례로 돕니다: {chain}', agent.process.chain.length)
+            {t.n('메시지를 보내면 {n}단계가 순서대로 실행됩니다: {chain}', agent.process.chain.length)
               .replace('{chain}', agent.process.chain.map((c) => t(c)).join(' → '))}
           </p>
         )}
         {agent && !agent.guide && agent.process?.mode !== 'custom' && (
           <p className="mt-2 text-sm text-faint">
-            {t('{kind}에서 이 에이전트의 지시대로 답합니다.').replace('{kind}', t(meta.label))}
+            {t('{kind} 화면에서 이 에이전트의 지침에 따라 답변합니다.').replace('{kind}', t(meta.label))}
           </p>
         )}
       </div>
@@ -356,7 +355,6 @@ export function SessionPage() {
     if (gone === 'deleted') navigate('/', { replace: true })
   }, [gone, navigate])
   // Selectors, not the store: `MessageItem`'s memo keys on these rows.
-  const jobs = useStore((s) => s.jobs)
   const projects = useStore((s) => s.projects)
   const agents = useStore((s) => s.agents)
   const artifacts = useStore((s) => s.artifacts)
@@ -396,9 +394,9 @@ export function SessionPage() {
           row.messageCount > 0 ||
           row.artifactId !== null ||
           row.made !== null ||
-          hasUnsentDraft(id) ||
-          useStore.getState().jobs.some((j) => j.sessionId === id)
-        if (!hasWork) void useStore.getState().deleteSession(id)
+          hasUnsentDraft(id)
+        // its first message is on the way: not an empty one
+        if (!hasWork && !conversationStarting(id)) void useStore.getState().deleteSession(id)
       }, 0)
       pendingCleanup.current = { id, timer }
     }
@@ -462,35 +460,14 @@ export function SessionPage() {
     session !== null && session !== undefined && session.messages.length === 0 &&
     (session.messageCount > 0 || !!session.pending) && fetchedId !== session.id
 
-  // Messages and jobs: one timeline by creation. Messages keep the transcript's order (a
-  // reply made on this screen is stamped by the browser clock, its question by the server's).
-  const timeline = useMemo(() => {
-    if (!session) return []
-    const sessionJobs = jobs
-      .filter((j) => j.sessionId === session.id)
-      .sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt))
-    const out: (
-      | { type: 'message'; m: (typeof session.messages)[number] }
-      | { type: 'job'; j: (typeof sessionJobs)[number] }
-    )[] = []
-    let next = 0
-    for (const m of session.messages) {
-      while (next < sessionJobs.length && +new Date(sessionJobs[next].createdAt) < +new Date(m.createdAt)) {
-        out.push({ type: 'job', j: sessionJobs[next++] })
-      }
-      out.push({ type: 'message', m })
-    }
-    for (; next < sessionJobs.length; next++) out.push({ type: 'job', j: sessionJobs[next] })
-    return out
-  }, [session, jobs])
+  const timeline = useMemo(() => session?.messages ?? [], [session])
 
   // Outline card: transcript end while pending, above the running turn once accepted.
   const proposalAt = useMemo(() => {
     if (!session?.pending) return -1
     if (!streaming) return timeline.length
     for (let i = timeline.length - 1; i >= 0; i--) {
-      const item = timeline[i]
-      if (item.type === 'message' && item.m.role === 'user') return i
+      if (timeline[i].role === 'user') return i
     }
     return timeline.length
   }, [session?.pending, streaming, timeline])
@@ -501,9 +478,6 @@ export function SessionPage() {
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const lastLength = session?.messages.at(-1)?.content.length ?? 0
-  const runningProgress = jobs.find(
-    (j) => j.sessionId === session?.id && j.status === 'running',
-  )?.progress
   // Follow only near the bottom; scrolling up stops it, a button or a new question re-engages.
   const following = useRef(true)
   // Own smooth scroll in flight: not the reader leaving the bottom.
@@ -541,7 +515,7 @@ export function SessionPage() {
   useLayoutEffect(() => {
     if (!following.current) return
     scrollToBottom(streaming ? 'auto' : 'smooth')
-  }, [timeline.length, lastLength, lastFailure, runningProgress, streaming, scrollToBottom])
+  }, [timeline.length, lastLength, lastFailure, streaming, scrollToBottom])
   // A failure always ends the follow pause: the reader must see what happened and the retry button.
   useLayoutEffect(() => {
     if (!lastFailure) return
@@ -561,7 +535,7 @@ export function SessionPage() {
   const lastError = session?.messages.at(-1)?.error
   useEffect(() => {
     if (wasStreaming.current && !streaming) {
-      setAnnouncement(lastError ? t('답변이 실패했습니다') : t('답변이 도착했습니다'))
+      setAnnouncement(lastError ? t('답변하지 못했습니다') : t('답변이 도착했습니다'))
     }
     wasStreaming.current = !!streaming
   }, [streaming, lastError, t])
@@ -593,7 +567,7 @@ export function SessionPage() {
     <div className="flex min-h-0 flex-1 items-center justify-center p-6">
       {gone === 'missing' ? (
         <div role="alert" className="flex max-w-sm flex-col items-center gap-3 text-center">
-          <p className="text-base text-muted">{t('대화를 찾을 수 없습니다. 삭제되었거나 볼 수 없는 대화입니다.')}</p>
+          <p className="text-base text-muted">{t('대화를 찾을 수 없습니다. 삭제되었거나 볼 권한이 없는 대화입니다.')}</p>
           <div className="flex gap-2">
             <Button onClick={() => navigate('/', { replace: true })}>{t('새 대화')}</Button>
             {/* A conversation made a moment ago can miss once; asking again is still offered. */}
@@ -698,23 +672,19 @@ export function SessionPage() {
                 <CitationLayer projectId={project?.id}>
                 <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6">
                   {/* Per-message boundary: one malformed turn loses only its bubble. */}
-                  {timeline.map((item, i) =>
-                    item.type === 'message' ? (
-                      <Fragment key={item.m.id}>
-                        {i === proposalAt && proposal}
-                        <ErrorBoundary>
-                          <MessageItem
-                            message={item.m}
-                            sessionId={session.id}
-                            streaming={streaming && i === timeline.length - 1}
-                            last={i === timeline.length - 1}
-                          />
-                        </ErrorBoundary>
-                      </Fragment>
-                    ) : (
-                      <JobCard key={item.j.id} job={item.j} />
-                    ),
-                  )}
+                  {timeline.map((message, i) => (
+                    <Fragment key={message.id}>
+                      {i === proposalAt && proposal}
+                      <ErrorBoundary>
+                        <MessageItem
+                          message={message}
+                          sessionId={session.id}
+                          streaming={streaming && i === timeline.length - 1}
+                          last={i === timeline.length - 1}
+                        />
+                      </ErrorBoundary>
+                    </Fragment>
+                  ))}
                   {proposalAt === timeline.length && proposal}
                 </div>
                 </CitationLayer>

@@ -34,10 +34,10 @@ export function PendingApprovalPage() {
       const code = err instanceof ApiError ? err.detail : ''
       setResent(
         code === 'verify_resend_too_soon'
-          ? t('방금 보냈습니다. 1분 뒤에 다시 시도하세요.')
+          ? t('방금 메일을 보냈습니다. 1분 뒤 다시 시도하세요.')
           : code === 'mail_not_configured'
             ? t('메일 발송이 설정되지 않았습니다. 관리자에게 문의하세요.')
-            : t('보내지 못했습니다. 잠시 후 다시 시도하세요.'),
+            : t('보내지 못했습니다. 잠시 뒤 다시 시도하세요.'),
       )
     } finally {
       setSending(false)
@@ -68,15 +68,15 @@ export function PendingApprovalPage() {
           {suspended
             ? t('계정이 정지되었습니다')
             : unverified
-              ? t('메일의 링크를 눌러 주소를 확인해 주세요')
-              : t('승인을 기다리는 중입니다')}
+              ? t('메일의 링크를 눌러 이메일 주소를 확인하세요')
+              : t('승인 대기 중입니다')}
         </h1>
         <p className="mt-2 text-base leading-relaxed text-muted">
           {suspended
-            ? t('관리자가 이 계정의 접근을 중지했습니다. 사유가 궁금하다면 관리자에게 문의하세요.')
+            ? t('관리자가 이 계정의 접근을 중지했습니다. 자세한 내용은 관리자에게 문의하세요.')
             : unverified
-              ? t('확인 메일의 링크를 누르면 가입이 끝납니다. 메일이 없으면 스팸함을 보거나 다시 보내세요.')
-              : t('관리자가 승인하면 바로 쓸 수 있고, 메일로 알려 드립니다.')}
+              ? t('확인 메일의 링크를 누르면 가입이 완료됩니다. 메일이 보이지 않으면 스팸함을 확인하거나 메일을 다시 보내세요.')
+              : t('관리자가 승인하면 메일로 알려 드리며, 바로 사용할 수 있습니다.')}
         </p>
 
         <Card className="mt-6 space-y-2.5 p-4 text-left">
@@ -84,7 +84,7 @@ export function PendingApprovalPage() {
             [t('이름'), user?.name],
             [t('이메일'), user?.email],
             [t('요청일'), user && formatDate(user.createdAt)],
-            [t('상태'), suspended ? t('정지') : unverified ? t('주소 확인 대기') : t('승인 대기')],
+            [t('상태'), suspended ? t('정지됨') : unverified ? t('이메일 확인 대기') : t('승인 대기')],
           ].map(([k, v]) => (
             <div key={k} className="flex gap-3 text-base">
               <span className="w-16 shrink-0 text-faint">{k}</span>
@@ -128,8 +128,8 @@ export function PendingApprovalPage() {
         {!suspended && (
           <p className="mt-6 text-xs text-faint">
             {unverified
-              ? t('이 화면은 15초마다 상태를 확인합니다. 링크를 누르면 자동으로 넘어갑니다.')
-              : t('이 화면은 15초마다 상태를 확인합니다. 승인되면 자동으로 넘어갑니다.')}
+              ? t('이 화면은 15초마다 상태를 확인합니다. 메일의 링크를 누르면 자동으로 다음 화면으로 이동합니다.')
+              : t('이 화면은 15초마다 상태를 확인합니다. 승인되면 자동으로 다음 화면으로 이동합니다.')}
           </p>
         )}
       </div>

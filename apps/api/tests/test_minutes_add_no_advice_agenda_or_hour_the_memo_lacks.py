@@ -1,6 +1,6 @@
 """A minutes agent's 「필요할 때」 minutes skill reaches its report, and the minutes keep no
 open flag, advice, consequence, next-meeting agenda (in a sentence or a table) or 오전 the memo
-never gives. Shapes from the round 15 re-verify (tc, tc2, fpm)."""
+never gives."""
 
 from __future__ import annotations
 

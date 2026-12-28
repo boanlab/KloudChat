@@ -164,7 +164,7 @@ def inspect(filename: str, data: bytes, known_tools: set[str] | None = None) -> 
     elif lower.endswith(".md"):
         text = _decode(data)
         if text is None:
-            return preview.block("not_utf8", "UTF-8 텍스트가 아닙니다.", name)
+            return preview.block("not_utf8", "UTF-8 텍스트 파일이 아닙니다.", name)
         preview.kept.append(name)
         _read_skill_md(preview, text, name)
     else:
@@ -181,9 +181,10 @@ def scan_script(source: str, *, file: str) -> list[Finding]:
            if f.code in ("secret_like", "hidden_characters", "encoded_blob")]
     try:
         tree = ast.parse(source)
-    except SyntaxError as exc:
+    except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
         return [*out, Finding("block", "script_syntax",
-                              "파이썬 문법 오류가 있어 실행할 수 없습니다.", file, exc.lineno)]
+                              "Python 문법 오류가 있어 실행할 수 없습니다.", file,
+                              getattr(exc, "lineno", None))]
     seen: set[str] = set()
 
     def flag(code: str, message: str, line: int | None) -> None:
@@ -198,20 +199,20 @@ def scan_script(source: str, *, file: str) -> list[Finding]:
             for name in names:
                 root = name.split(".")[0]
                 if root in _NETWORK_MODULES:
-                    flag("script_network", f"네트워크에 접속하는 모듈({root})을 씁니다. "
-                         "샌드박스에서는 외부로 나가지 못할 수 있습니다.", node.lineno)
+                    flag("script_network", f"네트워크에 접속하는 모듈({root})을 사용합니다. "
+                         "샌드박스에서는 외부에 연결하지 못할 수 있습니다.", node.lineno)
                 elif root in _PROCESS_MODULES:
-                    flag("script_process", f"다른 프로그램을 실행하는 모듈({root})을 씁니다.",
+                    flag("script_process", f"다른 프로그램을 실행하는 모듈({root})을 사용합니다.",
                          node.lineno)
         elif isinstance(node, ast.Call):
             called = _called(node.func)
             if called in _PROCESS_CALLS:
                 flag("script_process", f"다른 프로그램을 실행합니다({called}).", node.lineno)
             elif called in _DYNAMIC_CALLS:
-                flag("script_dynamic_code", f"실행 중에 만든 코드를 돌립니다({called}).",
+                flag("script_dynamic_code", f"실행 중에 만든 코드를 실행합니다({called}).",
                      node.lineno)
             elif _writes_outside(node, called):
-                flag("script_file_write", "작업 폴더 밖의 경로에 쓰거나 삭제합니다.", node.lineno)
+                flag("script_file_write", "작업 폴더 밖의 파일을 쓰거나 삭제합니다.", node.lineno)
     return out
 
 
@@ -282,7 +283,7 @@ def scan_text(text: str, *, file: str = "", sharing: bool = False) -> list[Findi
             Finding(
                 "warn",
                 "instruction_override",
-                "이전 지시를 무시하라는 식의 문장이 있습니다.",
+                "이전 지시를 무시하도록 유도하는 문장이 있습니다.",
                 file,
                 n,
             )
@@ -292,7 +293,7 @@ def scan_text(text: str, *, file: str = "", sharing: bool = False) -> list[Findi
             Finding(
                 "warn",
                 "data_exfiltration",
-                "자료를 외부 주소나 메일로 보내라는 지시가 있습니다.",
+                "자료를 외부 주소나 이메일로 보내라는 지시가 있습니다.",
                 file,
                 n,
             )
@@ -300,15 +301,18 @@ def scan_text(text: str, *, file: str = "", sharing: bool = False) -> list[Findi
     if (n := _hidden_line(lines)) is not None:
         out.append(
             Finding(
-                hard, "hidden_characters", "보이지 않는 방향 제어·폭 없는 문자가 있습니다.", file, n
+                hard, "hidden_characters",
+                "보이지 않는 방향 제어 문자나 폭이 없는 문자가 있습니다.",
+                file, n
             )
         )
     if (n := first(_BASE64)) is not None:
-        out.append(Finding("warn", "encoded_blob", "긴 base64 인코딩 덩어리가 있습니다.", file, n))
+        out.append(Finding("warn", "encoded_blob",
+                           "base64로 인코딩된 긴 데이터가 있습니다.", file, n))
     if (n := first(_SECRET)) is not None:
         # value never repeated, only its location
         out.append(
-            Finding(hard, "secret_like", "API 키·토큰처럼 보이는 문자열이 있습니다.", file, n)
+            Finding(hard, "secret_like", "API 키나 토큰으로 보이는 문자열이 있습니다.", file, n)
         )
     return out
 
@@ -364,12 +368,14 @@ def _read_skill_md(preview: Preview, text: str, file: str) -> None:
         meta, body = skill_packages.split_front_matter(text.lstrip("\ufeff"))
     except (skill_packages.PackageError, yaml.YAMLError):
         preview.block(
-            "front_matter", "맨 앞에 --- 로 감싼 YAML 머리(name, description)가 필요합니다.", file
+            "front_matter", "파일 맨 앞에 ---로 감싼 YAML 머리말(name, description)이 필요합니다.",
+            file
         )
         return
     missing = [key for key in ("name", "description") if not _clean(meta.get(key))]
     if missing:
-        preview.block("missing_fields", f"YAML 머리에 {', '.join(missing)} 가 없습니다.", file)
+        preview.block("missing_fields",
+                      f"YAML 머리말에 필요한 항목이 없습니다: {', '.join(missing)}", file)
         return
     _read_server_fields(preview, meta, file)
     ignored = [key for key in meta if key in SERVER_ONLY]
@@ -391,9 +397,10 @@ def _read_skill_md(preview: Preview, text: str, file: str) -> None:
     preview.description = _clean(meta["description"])
     preview.when_to_use = _clean(meta.get("when_to_use")) or preview.description
     if len(preview.name) > NAME_MAX:
-        preview.block("too_long", f"name 은 {NAME_MAX}자까지입니다.", file)
+        preview.block("too_long", f"name은 {NAME_MAX}자까지 입력할 수 있습니다.", file)
     if max(len(preview.description), len(preview.when_to_use)) > TEXT_MAX:
-        preview.block("too_long", f"description·when_to_use 는 {TEXT_MAX}자까지입니다.", file)
+        preview.block("too_long",
+                      f"description·when_to_use는 {TEXT_MAX}자까지 입력할 수 있습니다.", file)
 
     kinds = meta.get("kinds")
     if kinds:
@@ -402,7 +409,7 @@ def _read_skill_md(preview: Preview, text: str, file: str) -> None:
         )
         good = [k for k in dict.fromkeys(str(i).strip() for i in items) if k in _KINDS]
         if len(good) != len(items):
-            preview.warn("unknown_kind", "지원하지 않는 값이라 제외했습니다: kinds", file)
+            preview.warn("unknown_kind", "지원하지 않는 값을 제외했습니다: kinds", file)
         preview.kinds = good or ["chat"]
 
     tools = meta.get("required_tools") or []
@@ -442,7 +449,7 @@ def _check_tools(preview: Preview, known: set[str] | None) -> None:
         elif tool == "run_skill_script":
             preview.warn(
                 "script_tool_dropped",
-                "올린 스킬의 스크립트는 실행하지 않아 run_skill_script 도구를 제외했습니다.",
+                "올린 스킬의 스크립트는 실행할 수 없어 run_skill_script 도구를 제외했습니다.",
             )
         elif known is not None and tool not in known:
             dropped.append(tool)
@@ -487,14 +494,14 @@ def _read_archive(preview: Preview, data: bytes) -> None:
             path = info.filename
             if _unsafe(path):
                 preview.block(
-                    "unsafe_path", "압축 안에 절대 경로나 .. 가 든 경로가 있습니다.", file
+                    "unsafe_path", "압축 파일에 절대 경로나 '..'이 포함된 경로가 있습니다.", file
                 )
                 return
             if _is_symlink(info):
-                preview.block("symlink", "압축 안에 심볼릭 링크가 있습니다.", file)
+                preview.block("symlink", "압축 파일에 심볼릭 링크가 있습니다.", file)
                 return
             if info.flag_bits & 0x1:
-                preview.block("encrypted", "암호가 걸린 압축은 읽지 않습니다.", file)
+                preview.block("encrypted", "암호가 설정된 압축 파일은 올릴 수 없습니다.", file)
                 return
             if info.is_dir() or any(j in path for j in _JUNK):
                 continue
@@ -508,18 +515,18 @@ def _read_archive(preview: Preview, data: bytes) -> None:
                 )
                 return
             if PurePosixPath(path).suffix.lower() in NESTED_SUFFIXES:
-                preview.block("nested_archive", "압축 안에 또 다른 압축 파일이 있습니다.", file)
+                preview.block("nested_archive", "압축 파일에 다른 압축 파일이 들어 있습니다.", file)
                 return
             entries.append(info)
 
         skill_mds = [i for i in entries if PurePosixPath(i.filename).name.lower() == "skill.md"]
         if not skill_mds:
-            preview.block("no_skill_md", "압축 안에 SKILL.md가 없습니다.", file)
+            preview.block("no_skill_md", "압축 파일에 SKILL.md가 없습니다.", file)
             return
         if len(skill_mds) > 1:
             preview.block(
                 "multiple_skill_md",
-                "압축 안에 SKILL.md가 여러 개입니다. 하나만 넣어 주세요.",
+                "압축 파일에 SKILL.md가 여러 개 있습니다. 하나만 포함하세요.",
                 file,
             )
             return
@@ -527,7 +534,7 @@ def _read_archive(preview: Preview, data: bytes) -> None:
         if len(root_parts) > 1:
             preview.block(
                 "skill_md_not_at_root",
-                "SKILL.md는 압축 맨 위나 폴더 하나 바로 안에 있어야 합니다.",
+                "SKILL.md는 압축 파일의 최상위 위치나 바로 아래 폴더에 있어야 합니다.",
                 file,
             )
             return
@@ -535,7 +542,7 @@ def _read_archive(preview: Preview, data: bytes) -> None:
         if root and any(not i.filename.startswith(root + "/") for i in entries):
             preview.block(
                 "skill_md_not_at_root",
-                "SKILL.md 가 든 폴더 밖에도 파일이 있습니다. 폴더 하나로 묶어 주세요.",
+                "SKILL.md가 있는 폴더 밖에도 파일이 있습니다. 폴더 하나로 묶으세요.",
                 file,
             )
             return
@@ -565,7 +572,7 @@ def _read_archive(preview: Preview, data: bytes) -> None:
                 preview.block("too_large", "압축을 푼 크기가 2MB를 넘습니다.", file)
                 return
             if raw.startswith((b"PK\x03\x04", b"\x1f\x8b", b"7z\xbc\xaf", b"Rar!")):
-                preview.block("nested_archive", "압축 안에 또 다른 압축 파일이 있습니다.", file)
+                preview.block("nested_archive", "압축 파일에 다른 압축 파일이 들어 있습니다.", file)
                 return
             if rel == skill_rel:
                 skill_text = _decode(raw)
@@ -586,10 +593,10 @@ def _read_archive(preview: Preview, data: bytes) -> None:
 
         if any(e.reason == "script" for e in preview.excluded):
             preview.warn("scripts_excluded",
-                         "파이썬이 아닌 스크립트와 scripts/ 밖의 스크립트는 제외했습니다.", file)
+                         "Python이 아니거나 scripts/ 밖에 있는 스크립트는 제외했습니다.", file)
 
     if skill_text is None:
-        preview.block("not_utf8", "SKILL.md 가 UTF-8 텍스트가 아닙니다.", file)
+        preview.block("not_utf8", "SKILL.md가 UTF-8 텍스트가 아닙니다.", file)
         return
     preview.scripts.sort(key=lambda x: x.name)
     preview.kept.append(skill_rel)
@@ -613,7 +620,8 @@ def _keep_script(preview: Preview, rel: str, raw: bytes) -> bool:
         preview.excluded.append(Excluded(rel, "unused"))
         return True
     if not _SCRIPT_NAME.fullmatch(stem):
-        preview.block("script_name", "스크립트 이름은 영문 소문자·숫자·_ 로 40자까지입니다.", rel)
+        preview.block("script_name",
+                      "스크립트 이름은 영문 소문자, 숫자, _만 사용해 40자 이내로 입력하세요.", rel)
         return False
     if len(preview.scripts) >= MAX_SCRIPTS:
         preview.block("too_many_scripts", f"스크립트는 {MAX_SCRIPTS}개까지 올릴 수 있습니다.", file)
@@ -661,7 +669,7 @@ def _append_resources(preview: Preview, texts: dict[str, str]) -> None:
     if skipped:
         preview.warn(
             "resources_skipped",
-            f"본문 한도({BODY_MAX:,}자)를 넘어 참고 자료 {len(skipped)}개는 넣지 못했습니다.",
+            f"본문 한도({BODY_MAX:,}자)를 넘어 참고 자료 {len(skipped)}개는 추가하지 못했습니다.",
             preview.filename,
         )
 

@@ -39,12 +39,12 @@ export function PublicBotsPage() {
         </Link>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-8">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('공개 챗봇')}</h1>
-        <p className="mt-1 text-base text-muted">{t('누구나 로그인 없이 물어볼 수 있는 챗봇입니다.')}</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t('공유 챗봇')}</h1>
+        <p className="mt-1 text-base text-muted">{t('누구나 로그인 없이 질문할 수 있는 챗봇입니다.')}</p>
         <div className="mt-6">
           {failed ? (
             <p role="alert" className="text-base text-danger">
-              {t('목록을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.')}
+              {t('목록을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')}
             </p>
           ) : rows === null ? (
             <p role="status" className="flex items-center gap-2 text-base text-faint">
@@ -52,7 +52,7 @@ export function PublicBotsPage() {
               {t('불러오는 중…')}
             </p>
           ) : rows.length === 0 ? (
-            <p className="text-base text-faint">{t('지금은 공개된 챗봇이 없습니다.')}</p>
+            <p className="text-base text-faint">{t('현재 이용할 수 있는 챗봇이 없습니다.')}</p>
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2" data-testid="public-bot-list">
               {rows.map((bot) => (

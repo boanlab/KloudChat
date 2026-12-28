@@ -132,7 +132,6 @@ def test_the_document_has_a_time_mark_per_section_with_what_was_said_and_shown()
 def test_stamps_always_carry_hours():
     assert video_doc.stamp(750) == "00:12:30"
     assert video_doc.stamp(3723.9) == "01:02:03"
-    assert video_doc.seconds_of("앞 [01:02:03] 뒤") == 3723
 
 
 def test_near_duplicate_frames_hash_close_and_different_slides_far():
@@ -385,7 +384,7 @@ class Worker:
         return [{"start": 4.0, "end": 7.0, "text": f"{int(start)}초 조각의 말"}], "ko"
 
     async def model(self):
-        return {"id": "strict-local/qwen3.8-flash"}
+        return {"id": "local/qwen3.8-flash"}
 
     async def read(self, entry, picture, t, key):
         self.vision_calls.append(t)
@@ -544,7 +543,7 @@ async def test_nothing_is_queued_without_a_media_worker(db, monkeypatch):
 
 
 def test_the_estimate_counts_frames_and_charges_only_a_priced_model():
-    free = video_jobs.estimate(600, {"id": "strict-local/x"})
+    free = video_jobs.estimate(600, {"id": "local/x"})
     assert free["frames"] == 40 and free["credits"] == 0 and free["allowed"]
     priced = video_jobs.estimate(600, {"id": "p", "inputCreditCost": 10, "creditCost": 30})
     assert priced["credits"] > 0

@@ -128,7 +128,7 @@ export function tokenRate(model: { inputCreditCost?: number; creditCost?: number
   const input = model.inputCreditCost ?? 0
   const output = model.creditCost ?? 0
   if (!input && !output) return t('크레딧 없음')
-  return t('1천 토큰당 입력 {in} · 출력 {out}크레딧').replace('{in}', String(input)).replace('{out}', String(output))
+  return t('1,000토큰당 입력 {in} · 출력 {out}크레딧').replace('{in}', String(input)).replace('{out}', String(output))
 }
 
 /** Whether every word of `query` is in one of `texts`, ignoring case; an empty query matches. */

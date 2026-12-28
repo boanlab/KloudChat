@@ -13,6 +13,7 @@ import unicodedata
 import zipfile
 import zlib
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 from app.core.config import settings
@@ -47,11 +48,20 @@ def remove_user_files(user_id: str) -> int:
     return freed
 
 
+_NAME_BYTES = 200
+
+
 def safe_name(name: str) -> str:
     """Readable original name, useless as a path."""
     cleaned = unicodedata.normalize("NFC", name).replace("\x00", "")
     cleaned = re.sub(r"[/\\]", "_", cleaned).strip() or "file"
-    return cleaned[:200]
+    # a file name holds 255 bytes, the id prefix and Korean's three bytes a letter included
+    stem, dot, suffix = cleaned.rpartition(".")
+    if not stem or len(suffix) > 12:
+        stem, dot, suffix = cleaned, "", ""
+    tail = dot + suffix
+    room = _NAME_BYTES - len(tail.encode())
+    return stem.encode()[:room].decode("utf-8", "ignore") + tail
 
 
 def blob_path(key: str) -> Path:
@@ -245,12 +255,13 @@ def _from_pdf(data: bytes) -> str:
         texts = pdf_text.page_texts(data)
     except Exception as exc:  # noqa: BLE001 — the readers raise a dozen different types
         log.info("pdf unreadable: %s", exc)
-        raise RuntimeError("손상되었거나 PDF 형식이 아닌 파일입니다.") from None
+        raise RuntimeError("파일이 손상되었거나 PDF 형식이 아닙니다.") from None
     # page markers survive chunking for citations
     pages = [f"[페이지 {i + 1}]\n{body}" for i, body in enumerate(texts) if body.strip()]
     text = "\n\n".join(pages)
     if not text.strip():
-        raise RuntimeError("텍스트를 추출하지 못했습니다. 스캔본이라면 OCR이 필요합니다.")
+        raise RuntimeError("텍스트를 찾지 못했습니다. 스캔한 문서라면 텍스트 인식(OCR)이 "
+                           "필요합니다.")
     return text
 
 
@@ -278,10 +289,10 @@ class CappedZipFile(zipfile.ZipFile):
         with self.open(name, "r", pwd) as handle:
             raw = handle.read(_MAX_MEMBER + 1)
         if len(raw) > _MAX_MEMBER:
-            raise RuntimeError("압축 문서의 항목이 너무 큽니다.")
+            raise RuntimeError("문서 안에 지나치게 큰 항목이 있어 열 수 없습니다.")
         self._unpacked += len(raw)
         if self._unpacked > _MAX_UNPACKED:
-            raise RuntimeError("압축 문서가 너무 큽니다.")
+            raise RuntimeError("문서의 압축을 풀면 너무 커서 열 수 없습니다.")
         return raw
 
 
@@ -294,23 +305,23 @@ def open_capped_zip(data: bytes) -> CappedZipFile:
     try:
         infos = archive.infolist()
         if len(infos) > _MAX_ENTRIES or sum(info.file_size for info in infos) > _MAX_UNPACKED:
-            raise RuntimeError("압축 문서가 너무 큽니다.")
+            raise RuntimeError("문서의 압축을 풀면 너무 커서 열 수 없습니다.")
         for info in infos:
             if info.file_size > _MAX_MEMBER:
-                raise RuntimeError("압축 문서의 항목이 너무 큽니다.")
+                raise RuntimeError("문서 안에 지나치게 큰 항목이 있어 열 수 없습니다.")
             if info.compress_type not in _SAFE_METHODS:
-                raise RuntimeError("지원하지 않는 압축 방식의 문서입니다.")
+                raise RuntimeError("지원하지 않는 방식으로 압축된 문서입니다.")
             if info.file_size > _RATIO_FLOOR and (
                 info.file_size > _MAX_RATIO * max(info.compress_size, 1)
             ):
-                raise RuntimeError("압축 문서가 비정상적으로 압축되어 있습니다.")
+                raise RuntimeError("문서가 비정상적으로 압축되어 있어 열 수 없습니다.")
     except BaseException:
         archive.close()
         raise
     return archive
 
 
-#: older name, kept for the extractors and editors that import it
+#: short alias used by the extractors and editors
 _open_zip = open_capped_zip
 
 
@@ -319,7 +330,7 @@ def _member(archive: zipfile.ZipFile, name: str) -> str:
     with archive.open(name) as handle:
         raw = handle.read(_MAX_MEMBER + 1)
     if len(raw) > _MAX_MEMBER:
-        raise RuntimeError("압축 문서의 항목이 너무 큽니다.")
+        raise RuntimeError("문서 안에 지나치게 큰 항목이 있어 열 수 없습니다.")
     return raw.decode("utf-8", errors="replace")
 
 
@@ -410,9 +421,11 @@ def _from_docx(data: bytes) -> str:
         try:
             root = _xml_root(archive, "word/document.xml")
         except KeyError:
-            raise RuntimeError("docx 구조를 읽지 못했습니다.") from None
+            raise RuntimeError(
+                "Word 문서(.docx)를 읽지 못했습니다. 파일이 손상되었을 수 있습니다.") from None
     if root is None:
-        raise RuntimeError("docx 구조를 읽지 못했습니다.")
+        raise RuntimeError(
+            "Word 문서(.docx)를 읽지 못했습니다. 파일이 손상되었을 수 있습니다.")
     lines: list[str] = []
 
     def walk(el) -> None:
@@ -639,12 +652,12 @@ def _from_hwp(data: bytes) -> str:
         log.info("hwp open failed: %s", exc)
         raise RuntimeError(
             "한글 문서(.hwp)를 읽지 못했습니다. 손상되었거나 암호가 걸려 있을 수 있습니다. "
-            "PDF로 변환해 올려 주세요."
+            "PDF로 변환해 올리세요."
         ) from exc
 
     try:
         if not ole.exists("FileHeader"):
-            raise RuntimeError("한글 문서(.hwp) 형식이 아닙니다. 5.0 이상인지 확인해 주세요.")
+            raise RuntimeError("한글 문서(.hwp) 형식이 아닙니다. 5.0 이상인지 확인하세요.")
         header = ole.openstream("FileHeader").read()
         # 32-byte signature, 4 version, flags: bit0 compressed, bit1 encrypted
         flags = int.from_bytes(header[36:40], "little") if len(header) >= 40 else 0
@@ -743,11 +756,10 @@ async def text_of(name: str, mime: str, data: bytes) -> str:
         # CPU-bound parse in a worker thread
         return await asyncio.to_thread(extract_text, name, mime, data)
     if not await transcribe.available():
-        # CPU-bound parse in a worker thread
         return await asyncio.to_thread(extract_text, name, mime, data)
     if len(data) > transcribe.MAX_BYTES:
         limit = transcribe.MAX_BYTES // (1024 * 1024)
-        raise RuntimeError(f"녹음이 너무 깁니다. {limit}MB 이하로 나눠 올려 주세요.")
+        raise RuntimeError(f"녹음이 너무 깁니다. {limit}MB 이하로 나눠 올리세요.")
     return storable(await transcribe.transcribe(data, name))
 
 
@@ -765,6 +777,37 @@ def storable(text: str) -> str:
         text = text.encode("utf-16", "surrogatepass").decode("utf-16", "ignore")
         text = "".join(ch for ch in text if not 0xD800 <= ord(ch) <= 0xDFFF)
     return text.replace("\x00", "")
+
+
+#: what XML 1.0 cannot carry
+_UNPRINTABLE = re.compile(r"[\x00-\x08\x0e-\x1f\ufffe\uffff]")
+
+
+def printable(text: str) -> str:
+    """Text every document format can hold: vertical tabs and form feeds are line breaks."""
+    return _UNPRINTABLE.sub("", storable(text).replace("\x0b", "\n").replace("\x0c", "\n"))
+
+
+def printable_tree(value: Any) -> Any:
+    """`printable` over every string of a JSON value."""
+    if isinstance(value, str):
+        return printable(value)
+    if isinstance(value, list):
+        return [printable_tree(v) for v in value]
+    if isinstance(value, dict):
+        return {k: printable_tree(v) for k, v in value.items()}
+    return value
+
+
+def storable_tree(value: Any) -> Any:
+    """`storable` over every string of a JSON value."""
+    if isinstance(value, str):
+        return storable(value)
+    if isinstance(value, list):
+        return [storable_tree(v) for v in value]
+    if isinstance(value, dict):
+        return {k: storable_tree(v) for k, v in value.items()}
+    return value
 
 
 def extract_text(name: str, mime: str, data: bytes) -> str:
@@ -797,24 +840,24 @@ def _extract_text(name: str, mime: str, data: bytes) -> str:
     if suffix == ".hwp":
         return _from_hwp(data)
     if suffix in {".doc", ".ppt", ".xls"}:
-        raise RuntimeError("구형 오피스 형식입니다. docx/pptx/xlsx 또는 PDF로 변환해 주세요.")
+        raise RuntimeError("이전 Office 형식입니다. docx, pptx, xlsx 또는 PDF로 변환해 올리세요.")
     if mime.startswith("image/"):
         # pictures have no text; reads_pictures decides per turn
         if pictures.can_be_seen(mime, len(data)):
             return ""
         raise RuntimeError(
-            "이 그림은 읽을 수 없습니다. PNG·JPEG·GIF·WebP로, 4MB 이하로 올려 주세요."
+            "이 이미지는 읽을 수 없습니다. 4MB 이하의 PNG·JPEG·GIF·WebP 파일로 올리세요."
         )
     if is_speech(mime):
         # only when transcription is unavailable
         raise RuntimeError(
-            "말소리를 글로 옮기는 기능이 꺼져 있어 이 파일을 읽지 못했습니다. "
-            "관리자에게 요청하거나, 회의록 텍스트를 올려 주세요."
+            "음성 전사 기능이 꺼져 있어 이 파일을 읽지 못했습니다. "
+            "관리자에게 문의하거나 텍스트 파일로 올리세요."
         )
 
     # unknown extension: try text, reject if mostly unprintable
     text = _from_text(data)
     printable = sum(1 for ch in text[:2000] if ch.isprintable() or ch.isspace())
     if printable < len(text[:2000]) * 0.8:
-        raise RuntimeError("읽을 수 없는 형식입니다. 텍스트나 PDF로 올려 주세요.")
+        raise RuntimeError("읽을 수 없는 형식입니다. 텍스트나 PDF 파일로 올리세요.")
     return text

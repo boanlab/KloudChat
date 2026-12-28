@@ -102,7 +102,7 @@ def attach(messages: list[dict[str, Any]], outline: str) -> list[dict[str, Any]]
     last = messages[-1]
     if not isinstance(last.get("content"), str):
         return messages
-    # optional notes, not a checklist: "cover every point" grew sections nobody asked for
+    # optional notes, not a checklist (a checklist adds unasked sections)
     note = (
         "\n\n(Writer's own notes, not part of the user's request. Use the points that fit "
         "this request, at a depth a practitioner can act on, and silently drop the rest. "

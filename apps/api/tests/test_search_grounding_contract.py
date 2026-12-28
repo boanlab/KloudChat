@@ -112,7 +112,7 @@ async def test_successful_search_updates_initial_policy_and_sanitizes_reference_
     events = await _turn(
         _search([result]),
         preset_call=("web_search", {"query": "synthetic release"}),
-        sanitize_tool_output=lambda text: (
+        sanitize_tool_output=lambda text, _tool="": (
             text.replace("SYNTHETIC_PRIVATE_VALUE", "[MASKED]"),
             text.count("SYNTHETIC_PRIVATE_VALUE"),
         ),

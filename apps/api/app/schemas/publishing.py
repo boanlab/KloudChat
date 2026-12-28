@@ -54,6 +54,10 @@ class ReviewIn(Wire):
     decision: Literal["approve", "reject"]
     #: required for reject; shown to owner
     reason: str = Field(default="", max_length=300)
+    #: required for approve: the version the administrator read
+    version_id: str | None = Field(default=None, max_length=64)
+    #: `requestToken` of the review read: the audience and channels asked for
+    request_token: str | None = Field(default=None, max_length=64)
 
 
 class WithdrawIn(Wire):

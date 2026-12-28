@@ -39,7 +39,7 @@ test.describe('보고서를 처음부터 끝까지 쓴다', () => {
     await signIn(page)
     await openReport(page)
 
-    await page.getByRole('button', { name: '페이지뷰' }).click()
+    await page.getByRole('button', { name: '페이지 보기' }).click()
 
     await expect(sheet(page)).toBeVisible({ timeout: 30_000 })
     // A bare div has no paper width.
@@ -51,7 +51,7 @@ test.describe('보고서를 처음부터 끝까지 쓴다', () => {
     await signIn(page)
     await openReport(page)
     // 페이지뷰 + 편집 (header) edits in place; 페이지뷰 alone is read-only.
-    await page.getByRole('button', { name: '페이지뷰' }).click()
+    await page.getByRole('button', { name: '페이지 보기' }).click()
     await page.locator('[data-panel="artifact"] header, [role="dialog"] header').first().getByRole('button', { name: '편집', exact: true }).click()
     await expect(sheet(page)).toBeVisible({ timeout: 30_000 })
 
@@ -66,7 +66,7 @@ test.describe('보고서를 처음부터 끝까지 쓴다', () => {
   test('4. 손으로 고친 것이 저장되고 다시 열어도 남는다', async ({ page }) => {
     await signIn(page)
     await openReport(page)
-    await page.getByRole('button', { name: '페이지뷰' }).click()
+    await page.getByRole('button', { name: '페이지 보기' }).click()
     await page.locator('[data-panel="artifact"] header, [role="dialog"] header').first().getByRole('button', { name: '편집', exact: true }).click()
     await expect(sheet(page)).toBeVisible({ timeout: 30_000 })
 
@@ -86,7 +86,7 @@ test.describe('보고서를 처음부터 끝까지 쓴다', () => {
   test('5. 서식을 바꿔 끼울 수 있다', async ({ page }) => {
     await signIn(page)
     await openReport(page)
-    await page.getByRole('button', { name: '페이지뷰' }).click()
+    await page.getByRole('button', { name: '페이지 보기' }).click()
     await expect(sheet(page)).toBeVisible({ timeout: 30_000 })
 
     // The panel's switcher, labelled with the current 서식; the composer's picker matches the name too.

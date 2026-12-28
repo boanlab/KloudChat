@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   type PerfChart,
   type PerfLevel,
@@ -10,7 +9,7 @@ import {
   perfApi,
 } from '@/lib/api'
 import { useT } from '@/lib/useT'
-import { PERF_HOME, SERIES } from './format'
+import { SERIES } from './format'
 
 const REFRESH_MS = 60_000
 
@@ -20,10 +19,6 @@ export interface Line {
   points: PerfPoint[]
 }
 
-export type GpuRow = PerfOverview['gpus'][number]
-export type VllmRow = PerfOverview['vllm'][number]
-export type Thresholds = PerfOverview['thresholds']
-export type Tone = 'neutral' | 'success' | 'warn' | 'danger'
 
 /** One overview per screen: range, 60 s refresh, time span and the hover shared by its charts. */
 export function usePerfOverview() {
@@ -34,11 +29,17 @@ export function usePerfOverview() {
   const [loading, setLoading] = useState(false)
   const [hover, setHover] = useState<number | null>(null)
 
+  const asked = useRef(0)
   const load = useCallback(async () => {
+    // a slower answer for another period never replaces the one asked last
+    const mine = ++asked.current
     try {
-      setData(await perfApi.overview(range))
+      const found = await perfApi.overview(range)
+      if (mine !== asked.current) return
+      setData(found)
       setError(null)
     } catch (err) {
+      if (mine !== asked.current) return
       setError(errorMessage(err, t('성능 지표를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     }
   }, [range, t])
@@ -112,45 +113,4 @@ export function statusLabel(status: PerfOverview['status'], t: (text: string) =>
 
 export function levelLabel(level: PerfLevel, t: (text: string) => string): string {
   return level === 'critical' ? t('과부하') : level === 'warn' ? t('주의') : t('참고')
-}
-
-export function gpuTone(g: GpuRow, th: Thresholds | undefined): Tone {
-  if (!g.up) return 'neutral'
-  const hot = g.temp !== null && g.temp >= (th?.gpuTempMax ?? 85)
-  const full = g.nodeMemPercent !== null && g.nodeMemPercent >= (th?.gpuNodeMemMax ?? 99)
-  return hot || full ? 'warn' : 'success'
-}
-
-export function vllmTone(m: VllmRow, th: Thresholds | undefined): Tone {
-  if (!m.up) return 'neutral'
-  if ((m.waiting ?? 0) > (th?.waitingMax ?? 2)) return 'danger'
-  const kvFull = m.kvCache !== null && m.kvCache >= (th?.kvCacheMax ?? 90)
-  const slow = m.ttftP95 !== null && m.ttftP95 > (th?.ttftP95MaxSec ?? 10)
-  return kvFull || slow ? 'warn' : 'success'
-}
-
-export function gpuLabel(g: GpuRow, th: Thresholds | undefined, t: (text: string) => string): string {
-  const tone = gpuTone(g, th)
-  return tone === 'neutral' ? t('미연결') : tone === 'warn' ? t('주의') : t('응답')
-}
-
-export function vllmLabel(m: VllmRow, th: Thresholds | undefined, t: (text: string) => string): string {
-  const tone = vllmTone(m, th)
-  if (tone === 'neutral') return t('미연결')
-  if (tone === 'danger') return t('대기 중')
-  return tone === 'warn' ? t('주의') : t('응답')
-}
-
-export const gpuHref = (node: string) => `${PERF_HOME}/gpu?node=${encodeURIComponent(node)}`
-// Query string: model names carry '/'.
-export const vllmHref = (model: string) => `${PERF_HOME}/vllm?target=${encodeURIComponent(model)}`
-
-/** A SortableTable column; `sort` gives the value rows are ordered by. */
-export interface Column<R> {
-  key: string
-  label: string
-  sort: (row: R) => number | string | null
-  cell: (row: R) => ReactNode
-  /** Kept at phone width (the first column always is). */
-  primary?: boolean
 }

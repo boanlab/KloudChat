@@ -32,19 +32,19 @@ function StartedWithPanel({ context }: { context: SharedContext }) {
       key: 'agent',
       icon: <Bot size={13} />,
       name: context.agent,
-      label: t('이 에이전트가 답합니다'),
+      label: t('이 에이전트가 답변합니다'),
     },
     context.project && {
       key: 'project',
       icon: <Boxes size={13} />,
       name: context.project,
-      label: t('이 프로젝트의 지침과 자료를 함께 씁니다'),
+      label: t('이 프로젝트의 지침과 자료를 함께 사용합니다'),
     },
     context.format && {
       key: 'format',
       icon: <LayoutGrid size={13} />,
       name: (english && context.format.nameEn) || context.format.name,
-      label: t('아티팩트가 이 형식으로 나옵니다'),
+      label: t('아티팩트가 이 형식으로 작성됩니다'),
     },
   ].filter(Boolean) as { key: string; icon: React.ReactNode; name: string; label: string }[]
 
@@ -53,7 +53,7 @@ function StartedWithPanel({ context }: { context: SharedContext }) {
   return (
     <div className="mt-4 rounded-card border border-line bg-panel">
       <p className="border-b border-line px-3.5 py-2 text-xs font-medium tracking-wide text-faint uppercase">
-        {t('이 대화가 가지고 시작하는 것')}
+        {t('이 대화에 적용된 설정')}
       </p>
       <div className="divide-y divide-line">
         {rows.map((row) => (
@@ -112,16 +112,16 @@ export function SharedPage({ onSignIn }: { onSignIn?: () => void } = {}) {
           {error === 'signin'
             ? t('로그인이 필요한 링크입니다')
             : error === 'failed'
-              ? t('지금은 열지 못했습니다')
+              ? t('지금은 열 수 없습니다')
               : t('열 수 없는 링크입니다')}
         </h1>
         <p className="mt-1.5 text-base text-muted" data-testid="shared-error">
           {error === 'signin'
-            ? t('로그인해야 열 수 있는 자료입니다. 로그인하면 이 화면에서 바로 열립니다.')
+            ? t('로그인해야 볼 수 있는 자료입니다. 로그인하면 이 화면에서 바로 열립니다.')
             : error === 'failed'
-              ? t('서버에 닿지 못했거나 오류가 났습니다. 링크는 그대로일 수 있으니 잠시 뒤 다시 시도해 주세요.')
+              ? t('서버에 연결하지 못했거나 오류가 발생했습니다. 링크 문제가 아닐 수 있으니 잠시 뒤 다시 시도하세요.')
               : /* Expired, revoked and mistyped are not distinguished: that would confirm a link existed. */
-                t('링크가 철회되었거나 주소가 올바르지 않습니다.')}
+                t('공유가 중지되었거나 주소가 올바르지 않습니다.')}
         </p>
         {error === 'failed' && (
           <Button className="mx-auto mt-4" onClick={() => setAttempt((n) => n + 1)}>
@@ -149,7 +149,7 @@ export function SharedPage({ onSignIn }: { onSignIn?: () => void } = {}) {
   const turn = (m: MessageRow) => {
     const from =
       m.role === 'user' && m.startedFrom
-        ? `\n\n_${t('시작점 {name}').replace('{name}', m.startedFrom.title)}_`
+        ? `\n\n_${t('시작 템플릿: {name}').replace('{name}', m.startedFrom.title)}_`
         : ''
     return `**${m.role === 'user' ? t('질문') : t('답변')}**${from}\n\n${m.content}`
   }
@@ -268,7 +268,7 @@ function SharedOffice({
             kind={kind}
             bytes={file.bytes}
             name={name}
-            onFail={() => setFailed(t('모양은 그리지 못해 글자만 보여 줍니다.'))}
+            onFail={() => setFailed(t('레이아웃을 표시할 수 없어 텍스트만 표시합니다.'))}
           />
         </div>
       ) : failed ? (
@@ -424,5 +424,5 @@ export function SharedArtifact({
     )
   }
   if (data.content) return <Markdown>{`\`\`\`\n${data.content}\n\`\`\``}</Markdown>
-  return <p className="text-muted">{translate(currentLang(), '이 종류의 아티팩트는 아직 공유 화면에서 보여 줄 수 없습니다.')}</p>
+  return <p className="text-muted">{translate(currentLang(), '이 종류의 아티팩트는 아직 공유 화면에 표시할 수 없습니다.')}</p>
 }

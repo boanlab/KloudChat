@@ -297,7 +297,7 @@ def test_the_server_check_fixes_only_safe_phrases_outside_the_material():
     fixed = module.fix(text, found)
     assert fixed == "사업을 추진할 때 다양한 의견을 들었다.\n역량 강화 사업은 계속한다."
     assert module.check(fixed, "자료: 역량 강화 사업 공고") == []
-    assert module.summary(found).startswith("상투어 2개 고침")
+    assert module.summary(found).startswith("상투어 2개 수정")
     assert module.summary([]) == ""
 
 

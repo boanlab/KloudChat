@@ -180,7 +180,7 @@ class MediaPart(SQLModel, table=True):
 
 
 class FileUpload(SQLModel, table=True):
-    """A large upload sent in pieces (`routers/uploads.py`); the bytes so far sit in a partial
+    """A large upload sent in pieces (`routers/media.py`); the bytes so far sit in a partial
     file under the storage root until `finish` turns it into a `StoredFile`."""
 
     __tablename__ = "file_uploads"
@@ -297,39 +297,6 @@ def _artifact_text_on_update(_mapper, _connection, target: Artifact) -> None:
         # a snippet stays one when edited in its conversation's panel
         if target.section != "snippet":
             target.section = section_of(target.kind, target.data)
-
-
-class JobStatus(StrEnum):
-    queued = "queued"
-    running = "running"
-    succeeded = "succeeded"
-    failed = "failed"
-    canceled = "canceled"
-
-
-class Job(SQLModel, table=True):
-    """Long-running generation (video); row written before polling to survive restarts."""
-
-    __tablename__ = "jobs"
-
-    id: str = Field(default_factory=_uuid, primary_key=True)
-    user_id: str = Field(foreign_key="users.id", index=True)
-    session_id: str = Field(foreign_key="sessions.id", index=True)
-    kind: str = Field(default="av")
-    status: str = Field(default=JobStatus.queued)
-    prompt: str = Field(default="")
-    model: str = Field(default="")
-    params: dict | None = Field(default=None, sa_column=_json(nullable=True))
-    provider_job_id: str | None = Field(default=None, index=True)
-    artifact_id: str | None = Field(default=None)
-    credits_estimated: int = Field(default=0)
-    #: charged on success only (failed clips unbilled upstream)
-    credits_used: int = Field(default=0)
-    progress: int = Field(default=0)
-    stage: str = Field(default="")
-    error: str | None = Field(default=None)
-    created_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))
-    finished_at: datetime | None = Field(default=None, sa_column=_ts(nullable=True))
 
 
 class ArtifactVersion(SQLModel, table=True):
@@ -667,7 +634,7 @@ class ConnectorCredential(SQLModel, table=True):
 
 
 class Template(SQLModel, table=True):
-    """Retired 시작점 rows, kept but unread."""
+    """시작점 rows; mapped only, never read."""
 
     __tablename__ = "templates"
 
@@ -760,8 +727,6 @@ class UserPipeline(SQLModel, table=True):
 
 __all__ = [
     "BlankDocSeen",
-    "Job",
-    "JobStatus",
     "Agent",
     "AgentVisibility",
     "Visibility",

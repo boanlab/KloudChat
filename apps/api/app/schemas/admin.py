@@ -14,7 +14,10 @@ class SystemSettingsIn(Wire):
     """Omitted: unchanged; empty string: clear to env fallback."""
 
     base_url: str | None = None
-    master_key: str | None = None
+    #: KloudChat's KloudLLM application key (`app create --admin`)
+    app_key: str | None = None
+    #: KloudLLM gateway; LiteLLM (`/litellm`) and GPU metrics (`/metrics`) derived from it
+    kloudllm_base_url: str | None = None
 
     brand_name: str | None = None
     #: CSV of surfaces (report,slides,image,av); chat always on
@@ -23,13 +26,12 @@ class SystemSettingsIn(Wire):
     #: "1" on, "0" off: Super Agent as a model on the API
     api_super_agent_enabled: str | None = None
 
-    #: gateway; blank per-feature addresses derived from it
-    backend_base_url: str | None = None
+    #: tools gateway; blank per-feature addresses derived from it
+    tools_base_url: str | None = None
     tools_search_url: str | None = None
     tools_fetch_url: str | None = None
     tools_exec_url: str | None = None
     tools_research_url: str | None = None
-    tools_stt_url: str | None = None
     tools_index_url: str | None = None
     tools_ocr_url: str | None = None
 
@@ -37,7 +39,7 @@ class SystemSettingsIn(Wire):
     ocr_enabled: str | None = None
     #: "both" | "engine" | "vision"
     ocr_mode: str | None = None
-    #: strict-local vision model; "" = first such
+    #: self-hosted (`local/`) vision model; "" = first such
     ocr_vision_model: str | None = None
     ocr_max_pages: str | None = None
 
@@ -47,10 +49,9 @@ class SystemSettingsIn(Wire):
     model_report: str | None = None
     model_slides: str | None = None
     model_sheet: str | None = None
-    #: required (audio/video: when any is served); no price fallback
+    #: required (audio: when any is served); no price fallback
     model_image: str | None = None
     model_audio: str | None = None
-    model_video: str | None = None
     #: self-hosted chat model, or "" for session's own
     #: `run_code` writer then fallback; self-hosted; "" none
     #: "1" think, "0" don't
@@ -158,6 +159,8 @@ class GovernanceIn(Wire):
     retention_days: int | None = Field(default=None, ge=0, le=3650)
     #: 0 off; capped at a day (refresh cookie shorter beyond)
     idle_timeout_minutes: int | None = Field(default=None, ge=0, le=1440)
+    #: published-bot turns at once across the instance; overflow queues, then 429
+    published_concurrency_max: int | None = Field(default=None, ge=1, le=1000)
 
 
 class UserTabCounts(Wire):

@@ -1,20 +1,15 @@
-"""Asking before a strict-local turn searches the web.
+"""Consent before a strict-local turn searches the web; only search queries leave, never the
+material.
 
-A strict-local turn (internal material present, or a strict-local model chosen) sends nothing
-outside the data boundary, yet some questions need the outside world. The turn shows what would
-leave (short search queries only, never the material) and asks:
+- chat: the local tool `request_web_search(queries)`. In 「매번 묻기」 the turn pauses with a
+  card (`routing.searchConsent`) and the person's answer reruns it (`retry_of`); in 「항상 허용」
+  or once allowed for the conversation the queries run at once.
+- report/slides: the local planner's queries are settled before the pipeline starts
+  (`for_document`).
 
-- chat: the model calls the local tool `request_web_search(queries)`. In 「매번 묻기」 the turn
-  stops there with a pending card (`routing.searchConsent`); the person's answer reruns the
-  question (`retry_of`) with the decision and the approved queries go through the ordinary web
-  search, read by the same local model. In 「항상 허용(검색어만)」, or once allowed for the
-  conversation, the tool runs the queries at once.
-- report/slides: research runs before the outline, so the local planner plans the queries and
-  they are asked about before the pipeline starts (`plan_document_queries`).
-
-Every query is vetted before it is shown or sent (`vet`): personal identifiers are masked, secrets
-and passages copied from the material are withheld with the reason. What was sent, by whose
-decision and when, is kept on the answer's routing and in the audit log.
+Every query is vetted first (`vet`): identifiers masked; secrets, material passages and blocked
+categories withheld. What was sent, by whose decision and when, goes to the answer's routing and
+the audit log.
 """
 
 from __future__ import annotations
@@ -46,19 +41,18 @@ TOOL_NAME = "request_web_search"
 
 #: What the paused answer says; the card under it lists the queries.
 PAUSE_TEXT = (
-    "이 질문에 답하려면 외부 검색이 필요합니다. 아래 검색어만 밖으로 나갑니다. "
-    "프로젝트 자료 내용은 보내지 않습니다."
+    "이 질문에 답하려면 외부 검색이 필요합니다. 아래 검색어만 외부로 전송되며, "
+    "프로젝트 자료의 내용은 전송되지 않습니다."
 )
-#: Said under an answer written without the outside search it would have used (taken back
-#: off before the answer is sent as history, like the server's other notes).
+#: line under an answer written without the outside search it needed (stripped from history)
 NO_SEARCH_NOTE_KO = server_notes.NO_SEARCH_KO
 NO_SEARCH_NOTE_EN = server_notes.NO_SEARCH_EN
 
 #: Withholding reasons, as the card says them.
 REASONS = {
-    "secret": "비밀 값(주민번호·카드번호·API 키 등)이 들어 있어 보내지 않습니다.",
-    "material": "자료의 문장을 그대로 담고 있어 보내지 않습니다.",
-    "category": "관리자가 막은 주제가 들어 있어 보내지 않습니다.",
+    "secret": "민감한 정보(주민번호·카드번호·API 키 등)가 포함되어 보내지 않습니다.",
+    "material": "자료의 문장이 그대로 포함되어 보내지 않습니다.",
+    "category": "관리자가 차단한 주제가 포함되어 보내지 않습니다.",
 }
 
 
@@ -589,9 +583,8 @@ async def for_document(
     paused: Any = None,
     answer: Any = None,
 ) -> tuple[TurnConsent, tuple[str, ...], dict[str, int]]:
-    """A strict-local report's or deck's research, settled before the pipeline starts (it
-    cannot pause mid-way): `(consent, queries research may send, planner spend)`. The local
-    planner proposes the queries; `consent.card` set means ask before anything runs."""
+    """Report/deck research consent, settled before the pipeline starts (it cannot pause):
+    `(consent, queries research may send, planner spend)`; `consent.card` set means ask first."""
     from app.services import research
 
     mode, source = await mode_for(db, policy=policy, session=session, history=history)

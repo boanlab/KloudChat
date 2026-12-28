@@ -95,8 +95,8 @@ def findings(text: str, *, where: str = "") -> list[dict[str, str]]:
                     "rule": "arithmetic",
                     "where": where,
                     "message": (
-                        f"「{whole.strip()}」— 식이 맞지 않습니다. "
-                        f"계산하면 {_pretty(got, answer.group(2))}입니다."
+                        f"「{whole.strip()}」 계산이 맞지 않습니다. "
+                        f"올바른 값은 {_pretty(got, answer.group(2))}입니다."
                     ),
                 }
             )

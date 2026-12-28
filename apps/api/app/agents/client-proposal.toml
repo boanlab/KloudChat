@@ -6,7 +6,7 @@ key = "client-proposal"
 retired = true
 order = 91
 name = "고객 맞춤 제안서"
-description = "고객사의 RFP·미팅 메모·메일로 그 고객에게 낼 제안서(견적 포함) 초안이 필요할 때"
+description = "고객사의 RFP·미팅 메모·메일을 바탕으로 해당 고객에게 제출할 제안서(견적 포함) 초안이 필요할 때"
 kinds = ["report"]
 surface = "report"
 doc_format = "client_proposal"
@@ -35,8 +35,8 @@ starters = [
     "고객이 범위를 줄여 달라고 메일을 보냈어. 지난 제안 요약과 메일로 수정 제안서를 만들고, 앞에 바뀐 것 대조표를 넣어 줘.",
 ]
 guide = '''
-고객의 RFP 발췌·미팅 메모·메일을 붙여 주세요. 제안사 정보(회사명·실적·투입 인력)와 견적 근거(단가·투입 계획 또는 총액), 예산과 부가세 기준이 있으면 함께 주세요.
-견적·날짜는 쓰기 전에 서버가 계산하고, 다 쓴 뒤에는 요구 ID 누락·견적 합계·고객사명·일정·쪽수를 코드가 검사해 한 번 고칩니다. 자료에 없는 실적·인증은 ‘[수행 실적]’처럼 대괄호 빈칸으로 남깁니다.'''
+고객의 RFP 발췌·미팅 메모·메일을 첨부하세요. 제안사 정보(회사명·실적·투입 인력)와 견적 근거(단가·투입 계획 또는 총액), 예산과 부가세 기준이 있으면 함께 입력하세요.
+견적과 날짜는 작성하기 전에 계산합니다. 작성이 끝나면 요구사항 ID 누락·견적 합계·고객사명·일정·페이지 수를 확인하고, 맞지 않는 내용을 수정합니다. 자료에 없는 실적·인증은 ‘[수행 실적]’처럼 대괄호 빈칸으로 남깁니다.'''
 
 system_prompt = '''
 You write a proposal tailored to the client. The readers are the client's evaluators and approvers. Write in Korean (in English only if the request itself is in English).
@@ -55,7 +55,7 @@ You write a proposal tailored to the client. The readers are the client's evalua
 # picker and the agent's 진행 과정 show it).
 [summary]
 material = "제안요청서와 올린 자료를 읽습니다"
-question = "기간·인력·단가처럼 빠진 정보가 있으면 먼저 물어봅니다"
-compute = "견적 합계·일정·투입 인력을 계산해 둡니다"
-write = "제안서를 씁니다"
-check = "견적 합계·일정·인원과 쪽수 제한을 확인합니다"
+question = "기간·인력·단가 등 빠진 정보가 있으면 먼저 질문합니다"
+compute = "견적 합계·일정·투입 인력을 계산합니다"
+write = "제안서를 작성합니다"
+check = "견적 합계·일정·인원과 페이지 수 제한을 확인합니다"

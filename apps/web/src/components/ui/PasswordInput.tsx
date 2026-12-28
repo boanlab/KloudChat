@@ -33,9 +33,9 @@ export function PasswordInput({ className, onKeyDown, onKeyUp, onBlur, ...props 
         <button
           type="button"
           onClick={() => setShown((v) => !v)}
-          aria-label={shown ? t('입력한 글자 숨기기') : t('입력한 글자 보기')}
+          aria-label={shown ? t('비밀번호 숨기기') : t('비밀번호 표시')}
           aria-pressed={shown}
-          title={shown ? t('입력한 글자 숨기기') : t('입력한 글자 보기')}
+          title={shown ? t('비밀번호 숨기기') : t('비밀번호 표시')}
           className="absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-control text-faint hover:bg-elevated hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
         >
           {shown ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}

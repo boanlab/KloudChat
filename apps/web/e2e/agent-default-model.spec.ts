@@ -20,7 +20,6 @@ const catalogue = {
   litellmAvailable: true,
   defaultChatModel: 'local/qwen3.8-flash',
   defaultModelByKind: { report: 'local/qwen3.8-27b', slides: 'local/qwen3.8-27b' },
-  defaultAvModelByMode: {},
   autoRouting: { enabled: false, available: false },
 }
 
@@ -33,7 +32,7 @@ test('a new agent keeps the default model, named after the admin default, and is
   const form = page.getByTestId('agent-form')
   await expect(form).toBeVisible({ timeout: 15_000 })
   await form.getByRole('textbox', { name: '이름' }).fill('기본 모델 도우미')
-  await form.getByRole('textbox', { name: '지시' }).fill('짧게 답한다.')
+  await form.getByRole('textbox', { name: '지침' }).fill('짧게 답한다.')
 
   await page.getByTestId('agent-more-group').locator('summary').click()
   const model = form.getByLabel('모델')

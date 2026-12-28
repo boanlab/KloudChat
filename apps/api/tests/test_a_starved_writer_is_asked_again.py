@@ -105,7 +105,7 @@ async def test_a_section_no_call_could_write_says_so(monkeypatch):
 
 
 async def test_a_calc_timeout_leaves_the_writer_computing(monkeypatch):
-    # 「코드 계산 시간 초과 — 모델이 계산」 and no TAM·SAM·SOM figure at all
+    # 「코드 계산 시간 초과, 모델이 계산」 and no TAM·SAM·SOM figure at all
     from app.pipeline.bundle import Part
     from app.pipeline.stage import Context
 
@@ -116,7 +116,7 @@ async def test_a_calc_timeout_leaves_the_writer_computing(monkeypatch):
     bundle = report_stages.bundle_for(
         request="월 9,900원 구독, 초중고 학생 수로 TAM·SAM·SOM을 계산해 줘", model="m", api_key="k")
     events = [e async for e in report_stages.Calc().run(bundle, Context())]
-    assert events[-1]["label"] == "코드 계산 시간 초과 — 모델이 계산한 값은 추정으로 표시"
+    assert events[-1]["label"] == "코드 계산 시간 초과, 모델이 계산한 값은 추정으로 표시"
     notes = [p for p in bundle.material.trusted if isinstance(p, Part)]
     assert any(p.text == report_stages.CALC_MISSING_NOTE for p in notes)
 
@@ -139,4 +139,4 @@ async def test_a_document_with_no_section_written_is_not_saved(monkeypatch):
                                             web_search=False)]
     assert not any(e["type"] == "report" for e in events)
     error = next(e for e in events if e["type"] == "error")
-    assert "어느 절도 쓰지 못했습니다" in error["message"]
+    assert "보고서를 작성하지 못했습니다" in error["message"]

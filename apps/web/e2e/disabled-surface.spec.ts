@@ -25,7 +25,7 @@ test('꺼져 있는 화면은 로그인 화면에서도 약속되지 않는다',
     const r = await fetch('/api/auth/config')
     return r.ok ? ((await r.json()).enabledKinds ?? []) : []
   })
-  const LABEL: Record<string, string> = { image: '이미지', av: '오디오/동영상' }
+  const LABEL: Record<string, string> = { image: '이미지', av: '오디오' }
   const off = Object.keys(LABEL).filter((k) => !enabled.includes(k))
   test.skip(off.length === 0, '이 인스턴스는 모든 화면이 켜져 있습니다.')
 

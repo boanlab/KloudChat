@@ -203,7 +203,7 @@ export function RequiredNote() {
   const t = useT()
   return (
     <p className="text-sm text-muted">
-      <span aria-hidden className="text-danger">*</span> {t('표시는 꼭 채워야 하는 칸입니다.')}
+      <span aria-hidden className="text-danger">*</span> {t('표시는 필수 입력 항목입니다.')}
     </p>
   )
 }
@@ -537,7 +537,6 @@ export function Dropdown({
       : Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.left))
     setPlacement({
       up,
-      // height cap: 60% of the viewport
       maxHeight: Math.max(160, Math.min(up ? above : below, Math.round(window.innerHeight * 0.6))),
       width: matchTrigger ? rect.width : 0,
       left,
@@ -875,7 +874,7 @@ export function ReloadNotice({ onRetry, empty = false }: { onRetry: () => void; 
           text={
             empty
               ? t('목록을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')
-              : t('목록을 새로 불러오지 못했습니다. 화면에 보이는 것은 마지막으로 받은 내용입니다.')
+              : t('목록을 새로 고치지 못했습니다. 마지막으로 불러온 내용을 표시합니다.')
           }
         />
       </span>
@@ -920,7 +919,7 @@ export function Tabs<T extends string>({
 }) {
   const t = useT()
   const row = useRef<HTMLDivElement>(null)
-  // the labels and counts: a count that arrives later widens its tab
+  // A late count widens its tab.
   const shape = tabs.map((tab) => `${tab.label}:${tab.count ?? ''}`).join('|')
   // A row wider than the screen scrolls sideways; the hidden side is shown by a fade and an arrow.
   const [hidden, setHidden] = useState({ left: false, right: false })
@@ -984,7 +983,7 @@ export function Tabs<T extends string>({
         <button
           type="button"
           tabIndex={-1}
-          aria-label={t('앞 탭 보기')}
+          aria-label={t('이전 탭 보기')}
           data-testid="tabs-more-left"
           onClick={() => nudge(-1)}
           className={cn(edge, 'left-0 justify-start bg-gradient-to-r from-bg via-bg/90 to-transparent')}

@@ -1,9 +1,7 @@
-"""Chunked large audio/video uploads, and media-job state with signed player URLs.
+"""Chunked audio/video uploads and media-job state with signed player URLs.
 
-`/uploads`: pieces of UPLOAD_PIECE_MB are appended to a partial file, so no process holds the
-whole video; a dropped connection resumes from `received`; `finish` queues the media job.
-`/files/{id}/media`: job state and time-coded segments; signed URLs (original with Range,
-thumbnails) let `<video>`/`<img>` load without an Authorization header.
+`/uploads`: pieces appended to a partial file (never whole in memory), resumable from `received`.
+`/files/{id}/media`: signed URLs so `<video>`/`<img>` load without an Authorization header.
 """
 
 from __future__ import annotations
@@ -244,7 +242,7 @@ async def finish_upload(upload_id: str, user: CurrentUser, db: DbSession):
     await asyncio.to_thread(os.replace, partial, file_service.blob_path(stored.storage_key))
     queued = video_jobs.mark(stored)
     if not queued:
-        # no media worker: the old way, whole-file transcription while it fits Whisper
+        # no media worker: whole-file transcription while it fits Whisper
         if stored.size <= transcribe.MAX_BYTES:
             try:
                 data = await asyncio.to_thread(file_service.read_blob, stored.storage_key)
@@ -386,8 +384,7 @@ async def frame_image(file_id: str, frame: str, db: DbSession, e: int = Query(..
 @router.get("/files/{file_id}/poster")
 async def poster(file_id: str, db: DbSession, at: float = Query(0, ge=0, le=86_400),
                  e: int = Query(...), s: str = Query(..., max_length=64)):
-    """The picture at `at` seconds, by the media worker (a seek and one frame, under a
-    second): the player shows the very moment it opens at, not the nearest keyframe."""
+    """Frame at `at` seconds from the media worker (exact moment, not nearest keyframe)."""
     stored = await _signed_file(db, file_id, e, s)
     if not video_jobs.is_media(stored.mime) or not media_client.configured():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")

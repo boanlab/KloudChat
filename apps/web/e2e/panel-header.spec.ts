@@ -63,7 +63,7 @@ test('report: reading shows no ribbon and downloads from the header', { tag: '@p
   const download = header(page).getByRole('button', { name: '내려받기' })
   await expect(download).toBeInViewport()
   await download.click()
-  await expect(menu(page).getByRole('menuitem', { name: /내보내기 전 근거 확인|먼저 근거 확인/ }).first()).toBeVisible()
+  await expect(menu(page).getByRole('menuitem', { name: /내보내기 전 근거 확인|근거 먼저 확인/ }).first()).toBeVisible()
   for (const name of ['PDF', 'Word 문서', '한글 문서', '마크다운 원문', '인쇄']) {
     await expect(menu(page).getByRole('menuitem', { name: new RegExp(name) })).toBeVisible()
   }
@@ -83,7 +83,7 @@ test('report: ⋯ holds the views it folded, the contents, versions and reuse', 
   await resultsFixture(page, testInfo)
   await open(page, reportSession)
   await header(page).getByRole('button', { name: '더보기' }).click()
-  for (const name of ['목차', '원문 편집', '버전 기록', '이걸로 새로 시작', '새 대화에 첨부']) {
+  for (const name of ['목차', '원문 편집', '버전 기록', '이 내용으로 새로 시작', '새 대화에 첨부']) {
     await expect(menu(page).getByRole('menuitem', { name: new RegExp(name) })).toBeVisible()
   }
   await shot(page, 'report-more', viewport(testInfo))
@@ -99,13 +99,13 @@ test('report: 편집 opens the editing tabs; 레이아웃 holds the look, 강조
   await expect(panel(page).getByRole('tab', { name: '홈' })).toHaveAttribute('aria-selected', 'true')
   await shot(page, 'report-editing', viewport(testInfo))
   await panel(page).getByRole('tab', { name: '레이아웃' }).click()
-  await expect(header(page).getByRole('button', { name: '문서 모양 고르기' })).toBeVisible()
-  await expect(header(page).getByRole('button', { name: '강조색 고르기' })).toBeVisible()
+  await expect(header(page).getByRole('button', { name: '문서 모양 선택' })).toBeVisible()
+  await expect(header(page).getByRole('button', { name: '강조색 선택' })).toBeVisible()
   await expect(header(page).getByRole('button', { name: '페이지 설정' })).toBeVisible()
   // no template picker: the structure comes from the request, the look is this document's
-  await expect(header(page).getByRole('button', { name: '문서 템플릿 고르기' })).toHaveCount(0)
-  await header(page).getByRole('button', { name: '문서 모양 고르기' }).click()
-  await expect(menu(page)).toContainText('같은 내용, 다른 인상')
+  await expect(header(page).getByRole('button', { name: '문서 템플릿 선택' })).toHaveCount(0)
+  await header(page).getByRole('button', { name: '문서 모양 선택' }).click()
+  await expect(menu(page)).toContainText('문서 스타일')
   await shot(page, 'report-design-tab', viewport(testInfo))
   await page.keyboard.press('Escape')
   await panel(page).getByRole('tab', { name: '검토' }).click()
@@ -133,7 +133,7 @@ test('slides: the document header, with 발표 and 검토 in 더보기 and the t
   expect(recorded.exports).toEqual(['deck:pdf'])
 
   await header(page).getByRole('button', { name: '더보기' }).click()
-  for (const name of ['버전 기록', '검토', '발표', '이 장 다시 만들기', '이 장 팩트체크', '이걸로 새로 시작', '새 대화에 첨부']) {
+  for (const name of ['버전 기록', '검토', '발표', '이 장 다시 만들기', '이 장 팩트체크', '이 내용으로 새로 시작', '새 대화에 첨부']) {
     await expect(menu(page).getByRole('menuitem', { name: new RegExp(name) })).toBeVisible()
   }
   await menu(page).getByRole('menuitem', { name: /검토/ }).click()

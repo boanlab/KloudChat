@@ -1,8 +1,8 @@
 """Reasoning effort as `/llm` callers see it: per-model levels, and no-reasoning asks made
 answerable.
 
-Levels come from LiteLLM `model_info` (`kchat_reasoning_*`, written from the OpenRouter catalogue
-by kloudchat-llm's config generator).
+Levels come from LiteLLM `model_info` (`kloudllm_reasoning_*`, written from the OpenRouter catalogue
+by KloudLLM's config generator).
 """
 
 from __future__ import annotations
@@ -15,17 +15,17 @@ ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
 def of(info: dict[str, Any]) -> dict[str, Any] | None:
     """`{efforts, default, mandatory}` for a model that takes an effort, else None."""
-    efforts = info.get("kchat_reasoning_efforts")
+    efforts = info.get("kloudllm_reasoning_efforts")
     if not info.get("supports_reasoning") or not isinstance(efforts, list):
         return None
     named = [e for e in efforts if isinstance(e, str) and e in ORDER]
     if not named:
         return None
-    default = info.get("kchat_reasoning_default")
+    default = info.get("kloudllm_reasoning_default")
     return {
         "efforts": sorted(named, key=ORDER.index),
         "default": default if isinstance(default, str) else None,
-        "mandatory": bool(info.get("kchat_reasoning_mandatory")),
+        "mandatory": bool(info.get("kloudllm_reasoning_mandatory")),
     }
 
 
@@ -34,7 +34,7 @@ def controllable(model_id: str, reasoning: dict[str, Any] | None) -> bool:
     an external model with effort levels, or a self-hosted one with a thinking switch."""
     from app.services import thinking
 
-    if model_id.startswith(("local/", "strict-local/")):
+    if model_id.startswith("local/"):
         return "deepseek" in model_id or thinking.thinks_by_default(model_id)
     return bool(reasoning and [e for e in reasoning.get("efforts") or [] if e != "none"])
 

@@ -7,9 +7,8 @@ import { useStore } from '@/store/useStore'
 const OFFICE = new Set(['pptx', 'docx', 'hwp', 'xlsx'])
 const PING_MS = 60_000
 
-/** Leaving the conversation of an untouched 「빈 문서로 시작」 document drops it (`lib/blankDocs.ts`). A query change on the same
- *  conversation (another panel, another tab of the document) is not leaving. While a conversation's office document is open
- *  here, the server is told every minute, so another tab leaving does not drop what this one has open (only a document the server still marks as an untouched blank). */
+/** Drops an untouched 「빈 문서로 시작」 document on leaving its conversation (`lib/blankDocs.ts`);
+ *  query changes are not leaving; a per-minute heartbeat keeps another tab's open copy. */
 export function BlankDocumentGuard() {
   const { pathname } = useLocation()
   const last = useRef(pathname)

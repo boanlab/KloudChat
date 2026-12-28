@@ -8,12 +8,12 @@ from app.services.tools.arithmetic import CALCULATE
 from app.services.tools.base import ToolContext
 
 CALCULATION_HOLD = (
-    "계산기의 검산을 완료하지 못해 수치 답변을 확정할 수 없습니다. "
-    "필요한 값과 계산 조건을 확인해 주세요."
+    "수치 검산을 완료하지 못해 답변을 확정할 수 없습니다. "
+    "필요한 값과 계산 조건을 확인하세요."
 )
 PREFLIGHT_HOLD = (
-    "문항 검산 절차를 완료하지 못해 정답이나 채점을 확정할 수 없습니다. "
-    "다시 시도해 주세요."
+    "문항 검산을 완료하지 못해 정답이나 채점 결과를 확정할 수 없습니다. "
+    "잠시 뒤 다시 시도하세요."
 )
 
 

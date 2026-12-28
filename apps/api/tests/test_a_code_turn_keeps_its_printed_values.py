@@ -172,7 +172,7 @@ async def test_a_hand_correction_at_the_cap_is_sent_back_and_without_a_rerun_the
     assert any("고친 코드를 run_code 로 다시 실행" in a for a in asked)
     assert snapshots[3][1] == ["run_code"]
     # No new run: the hand-worked answer is taken back and the printed values shown, said so.
-    assert text.startswith("_이 답은 코드 실행 출력값을 틀렸다며 손으로 셈한 값으로 바꿨지만")
+    assert text.startswith("_답변의 수치가 코드 실행 결과와 달라, 코드가 출력한 값을")
     assert "Average waiting time: 3.00" in text and "Average waiting time: 5.00" in text
     assert "0.50" not in text and "2.50" not in text and "수동" not in text
 

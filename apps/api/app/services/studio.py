@@ -1,9 +1,7 @@
 """지식 서가 studio: one-click outputs grounded in the sources the person picked.
 
-`start` checks the request, writes a `running` row and returns; `_run` reads the numbered sources
-(within the writer's window), asks the model (`shelf_calls.route`), turns the answer into its kind
-(`studio_kinds`) and saves it: documents as an HWP (default) or Word file in a conversation of
-their own, through the report path; quizzes and flashcards as item sets the player reads.
+`start` writes a `running` row and returns; `_run` writes the output in the background. Documents
+become an HWP (default) or Word file in their own conversation; quizzes and flashcards item sets.
 """
 
 from __future__ import annotations
@@ -19,7 +17,7 @@ from app.core import db as core_db
 from app.core import logs
 from app.models.chat import ChatSession, SessionKind
 from app.models.shelf import StudioItem
-from app.models.user import User, utcnow
+from app.models.user import CreditLedger, User, utcnow
 from app.models.workspace import ArtifactKind, Project, StoredFile
 from app.services import push as push_service
 from app.services import (
@@ -29,12 +27,13 @@ from app.services import (
     shelf_sources,
     studio_kinds,
 )
+from app.services.credits import settle
 from app.services.shelf_names import kind_name
 
 log = logging.getLogger(__name__)
 
 REASON = "knowledge.studio"
-#: the files a document is saved as; anything else (an older `web`) becomes the first
+#: document file formats; anything else becomes the first
 FORMATS = ("hwp", "docx")
 #: the writer's window share the sources may take, in chars (~2.5 a token)
 _WINDOW_SHARE = 0.55
@@ -245,12 +244,19 @@ async def _run(item_id: str) -> None:
         user = await db.get(User, item.user_id)
         if user is None:
             return
+        item_user = user.id
         try:
             await _write(db, user, item)
             item.state = "done"
             item.error = ""
         except Exception as exc:  # noqa: BLE001 — the row says why; the person asks again
+            spent = [(row.model, -row.delta) for row in db.new
+                     if isinstance(row, CreditLedger) and row.delta < 0]
             await db.rollback()
+            if spent and (payer := await db.get(User, item_user)) is not None:
+                # the model's calls were made: billed though nothing came of them
+                for model_id, credits in spent:
+                    settle(db, payer, credits, reason=REASON, model=model_id)
             item = await db.get(StudioItem, item_id)
             if item is None:
                 return

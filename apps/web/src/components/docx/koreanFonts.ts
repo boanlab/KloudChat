@@ -1,19 +1,17 @@
 import { EA_RANGE, eaFamily, setFontProvider } from 'open-docx-editor'
 
 /**
- * Korean font names a Word document asks for, drawn in the installed font (`local()`) or else in the bundled Nanum
- * stand-ins (serif names in Nanum Myeongjo, sans names in Nanum Gothic). CSS cannot alias families, so each name gets
- * its own copy of the stand-in's `@font-face` rules; a name's faces are added when the editor first draws it.
- * East Asian runs use `odx-ea:<name>`, limited to Hangul, kana and Han (`EA_RANGE`) so Latin keeps the run's font;
- * `odx-ea-sans` / `odx-ea-serif` cover unlisted names.
+ * Korean font names drawn in the installed font (`local()`) or the bundled Nanum stand-ins; CSS cannot alias
+ * families, so each name gets its own `@font-face` copies, added when first drawn. `odx-ea:<name>` covers only
+ * Hangul, kana and Han (`EA_RANGE`) so Latin keeps the run's font.
  */
-export const KOREAN_SERIF = [
+const KOREAN_SERIF = [
   '바탕', '바탕체', 'Batang', 'BatangChe', '궁서', '궁서체', 'Gungsuh', 'GungsuhChe',
   '함초롬바탕', 'HCR Batang', '한컴바탕', '신명조', 'HY신명조', '휴먼명조',
   '나눔명조', 'NanumMyeongjo', 'Noto Serif KR', '본명조', 'Source Han Serif K', 'KoPub바탕', 'KoPubBatang',
   'HY견명조', '새바탕',
 ]
-export const KOREAN_SANS = [
+const KOREAN_SANS = [
   '맑은 고딕', 'Malgun Gothic', '굴림', '굴림체', 'Gulim', 'GulimChe', '돋움', '돋움체', 'Dotum', 'DotumChe',
   '새굴림', 'New Gulim', '함초롬돋움', 'HCR Dotum', '한컴 고딕', '나눔고딕', 'NanumGothic', '나눔바른고딕',
   'NanumBarunGothic', 'Noto Sans KR', '본고딕', 'Source Han Sans K', 'KoPub돋움', 'KoPubDotum', 'HY견고딕',
@@ -74,8 +72,7 @@ export function intersectRange(a: string, b: string): string {
 
 type Face = { files: string, weight: string, descriptors: FontFaceDescriptors, eaRange: string }
 
-/** Adds the aliases once per page (later calls do nothing): the generic ones now, each name's as it is drawn. The
- * number of faces added now. */
+/** Adds the aliases once per page: generic ones now, each name's when drawn; returns faces added now. */
 export function aliasKoreanFonts(doc: Document = document): number {
   if (aliased || typeof FontFace === 'undefined') return 0
   aliased = true

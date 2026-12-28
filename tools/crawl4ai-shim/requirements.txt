@@ -1,0 +1,5 @@
+crawl4ai==0.9.7
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+# Same release as the base image, whose Chromium it drives
+playwright==1.65.2

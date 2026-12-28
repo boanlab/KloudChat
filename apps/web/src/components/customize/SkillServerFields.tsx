@@ -110,7 +110,7 @@ export function ScriptRow({ script }: { script: SkillScript }) {
   )
 }
 
-/** 「서버가 돌리는 점검」: shipped scripts and checks only; own scripts only via sandboxed `run_skill_script`. */
+/** 「자동 점검 및 스크립트」: shipped scripts and checks only; own scripts only via sandboxed `run_skill_script`. */
 export function SkillServerFields({
   value,
   onChange,
@@ -131,8 +131,8 @@ export function SkillServerFields({
   return (
     <div className="space-y-4" data-testid="skill-server">
       <Block
-        label={t('답 점검 스크립트')}
-        hint={t('이 스킬로 쓴 챗 답을 서버가 점검하고 고칩니다.')}
+        label={t('답변 점검 스크립트')}
+        hint={t('이 스킬로 작성한 대화 답변을 점검하고 수정합니다.')}
       >
         <RefList refs={catalogue.postChecks} value={value.postCheck} onChange={(postCheck) => set({ postCheck })} testId="skill-post-check" />
       </Block>
@@ -140,28 +140,28 @@ export function SkillServerFields({
         <SwitchRow
           checked={judging}
           onChange={(on) => set({ postJudge: on ? focus || true : false })}
-          label={t('자료에 없는 문장도 모델이 찾기')}
+          label={t('자료에 없는 문장도 모델로 찾기')}
         />
         {judging && (
-          <Field label={t('특히 볼 것')} hint={t('비워 두면 모든 사실 문장을 봅니다.')}>
+          <Field label={t('중점 확인 사항')} hint={t('비워 두면 사실을 서술한 문장을 모두 확인합니다.')}>
             <Input
               value={focus}
               maxLength={400}
               onChange={(e) => set({ postJudge: e.target.value || true })}
-              placeholder={t('예: 가격·일정·담당자처럼 자료에 없는 약속')}
+              placeholder={t('예: 가격·일정·담당자 등 자료에 없는 약속')}
             />
           </Field>
         )}
-        <SwitchRow checked={value.tables} onChange={(tables) => set({ tables })} label={t('비교표 칸마다 출처 확인')} />
+        <SwitchRow checked={value.tables} onChange={(tables) => set({ tables })} label={t('비교표 셀마다 출처 확인')} />
       </div>
       <div className="space-y-2">
         <SwitchRow
           checked={value.copyCheck}
           onChange={(copyCheck) => set({ copyCheck, copyKinds: copyCheck ? value.copyKinds : [] })}
-          label={t('카피로 점검하기')}
+          label={t('홍보 문구 기준으로 점검')}
         />
         {value.copyCheck && (
-          <Block label={t('이것만 점검')} hint={t('하나도 고르지 않으면 모두 점검합니다.')}>
+          <Block label={t('점검 항목 지정')} hint={t('선택하지 않으면 모든 항목을 점검합니다.')}>
             <div className="flex flex-wrap gap-1.5" data-testid="skill-copy-kinds">
               {catalogue.copyKinds.map((k) => (
                 <button
@@ -182,7 +182,7 @@ export function SkillServerFields({
         )}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t('검사 스킬로 쓰기')} hint={t('에이전트의 「내 검사 스킬」에서 켜면 쓰기 전·후에 서버가 돌립니다.')}>
+        <Field label={t('검사 스킬로 사용')} hint={t('에이전트의 「내 검사 스킬」에서 켜면 작성 전이나 후에 자동으로 실행됩니다.')}>
           <Select
             value={value.stage}
             onChange={(e) => {
@@ -190,13 +190,13 @@ export function SkillServerFields({
               set({ stage, entry: stage ? (catalogue.entries[stage][0]?.ref ?? '') : '', ownStage: false })
             }}
           >
-            <option value="">{t('쓰지 않음')}</option>
-            <option value="pre">{t('쓰기 전에 (빠진 정보 묻기)')}</option>
-            <option value="post">{t('다 쓴 뒤에 (고치고 다시 확인)')}</option>
+            <option value="">{t('사용하지 않음')}</option>
+            <option value="pre">{t('작성 전 (빠진 정보 질문)')}</option>
+            <option value="post">{t('작성 후 (수정하고 다시 확인)')}</option>
           </Select>
         </Field>
         {value.stage && (
-          <Field label={t('돌릴 검사')}>
+          <Field label={t('실행할 검사')}>
             <Select value={value.entry} onChange={(e) => set({ entry: e.target.value })} data-testid="skill-entry">
               {catalogue.entries[value.stage].map((r) => (
                 <option key={r.ref} value={r.ref}>
@@ -209,12 +209,12 @@ export function SkillServerFields({
       </div>
       <Block
         label={t('스킬이 실행할 스크립트')}
-        hint={t('지침에서 run_skill_script로 부르는 스크립트입니다.')}
+        hint={t('지침에서 run_skill_script로 호출하는 스크립트입니다.')}
       >
         <RefList refs={[...ownRefs, ...catalogue.scripts]} value={value.uses} onChange={(uses) => set({ uses })} testId="skill-uses" />
       </Block>
       {scripts.length > 0 && (
-        <Block label={t('직접 올린 스크립트')} hint={t('샌드박스(30초·1GB)에서만 실행합니다.')}>
+        <Block label={t('직접 올린 스크립트')} hint={t('샌드박스(30초·1GB) 안에서만 실행됩니다.')}>
           <ul className="space-y-1.5">
             {scripts.map((s) => (
               <ScriptRow key={s.name} script={s} />
@@ -226,7 +226,7 @@ export function SkillServerFields({
       {value.stage === '' && value.postCheck.length === 0 && !value.copyCheck && !judging && value.uses.length === 0 &&
         !value.template && !(value.checks?.length) && !(value.questions?.length) && (
         <p className="text-sm text-faint">
-          <Badge>{t('없음')}</Badge> {t('서버는 이 스킬에 아무것도 돌리지 않습니다.')}
+          <Badge>{t('없음')}</Badge> {t('이 스킬에 설정된 자동 점검이나 스크립트가 없습니다.')}
         </p>
       )}
     </div>
@@ -253,7 +253,7 @@ function DocumentFields({
   return (
     <div className="space-y-4 border-t border-line pt-4" data-testid="skill-document-fields">
       {catalogue.checks && (
-        <Block label={t('켜면 붙는 검사')} hint={t('이 스킬을 켠 대화에서 서버가 쓰기 전·후에 돌립니다.')}>
+        <Block label={t('함께 실행할 검사')} hint={t('이 스킬을 켠 대화에서 작성 전후에 자동으로 실행됩니다.')}>
           <RefList refs={catalogue.checks} value={value.checks ?? []} onChange={(checks) => set({ checks })} testId="skill-checks" />
         </Block>
       )}
@@ -272,24 +272,24 @@ function DocumentFields({
             onChange={(e) => setProcess({ search: e.target.value === '' ? undefined : e.target.value === 'on' })}
             data-testid="skill-search"
           >
-            <option value="">{t('문서 형식 설정을 따름')}</option>
-            <option value="on">{t('쓰기 전에 찾아봄')}</option>
-            <option value="off">{t('찾지 않음(자료만)')}</option>
+            <option value="">{t('문서 형식 설정 사용')}</option>
+            <option value="on">{t('작성 전 검색')}</option>
+            <option value="off">{t('검색 안 함(자료만 사용)')}</option>
           </Select>
         </Field>
-        <Field label={t('그림')}>
+        <Field label={t('이미지')}>
           <Select
             value={process.draws ?? ''}
             onChange={(e) => setProcess({ draws: (e.target.value || undefined) as 'auto' | 'when-asked' | undefined })}
             data-testid="skill-draws"
           >
-            <option value="">{t('문서 형식 설정을 따름')}</option>
-            <option value="auto">{t('알맞으면 넣음')}</option>
+            <option value="">{t('문서 형식 설정 사용')}</option>
+            <option value="auto">{t('적절할 때 추가')}</option>
             <option value="when-asked">{t('요청할 때만')}</option>
           </Select>
         </Field>
       </div>
-      <Block label={t('빠진 정보 질문')} hint={t('자료가 답하지 않으면 쓰기 전에 묻습니다.')}>
+      <Block label={t('빠진 정보 질문')} hint={t('자료에서 답을 찾을 수 없으면 작성하기 전에 질문합니다.')}>
         <GapQuestionsEditor
           value={value.questions ?? []}
           onChange={(questions) => set({ questions })}

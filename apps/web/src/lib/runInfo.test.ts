@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelInfo } from '@/types'
+import { translator } from './i18n'
 import { answerRows, hasRunDetail, modelRows, policyText, runChip } from './runInfo'
 
-const t = (s: string) => s
+const t = translator(() => 'ko')
 const base = { id: 'm', label: 'M', contextWindow: 127_000 } as ModelInfo
 
 describe('runChip', () => {
@@ -29,7 +30,7 @@ describe('modelRows', () => {
       { label: '양자화 (고정 제공자)', value: '미공개' },
       { label: '제공자 고정', value: 'KT' },
       { label: 'ZDR', value: '아니요' },
-      { label: '허용 대상', value: '양자화 공개·ZDR 엔드포인트' },
+      { label: '허용 대상', value: '양자화 정보 공개·ZDR 엔드포인트' },
       { label: '최대 컨텍스트', value: '127.0k' },
     ])
   })
@@ -41,7 +42,7 @@ describe('modelRows', () => {
 
 describe('policyText', () => {
   it('has no 「만」 or 「only」', () => {
-    expect(policyText('open_weight_strict', t)).toBe('양자화 공개·ZDR 엔드포인트')
+    expect(policyText('open_weight_strict', t)).toBe('양자화 정보 공개·ZDR 엔드포인트')
     expect(policyText('zdr_only', t)).toBe('ZDR 엔드포인트')
     expect(policyText('pinned', t)).toBeNull()
   })
@@ -54,13 +55,13 @@ describe('answerRows', () => {
       call: { temperature: 0.4, seed: 0, reasoning: 'high', systemPromptHash: 'abc123' },
     }, (id) => `label ${id}`, t)
     expect(rows).toEqual([
-      { label: '답한 모델', value: 'label x/y' },
-      { label: '답한 제공자', value: 'Wafer' },
+      { label: '답변 모델', value: 'label x/y' },
+      { label: '답변 제공자', value: 'Wafer' },
       { label: '양자화 (가중치)', value: 'fp8' },
-      { label: '대체 모델로 답함', value: '아니요' },
+      { label: '다른 모델로 전환됨', value: '아니요' },
       { label: 'temperature', value: '0.4' },
       { label: 'seed', value: '0' },
-      { label: '추론 노력', value: 'high' },
+      { label: '추론 강도', value: 'high' },
       { label: '시스템 프롬프트 해시', value: 'abc123' },
     ])
   })
@@ -72,7 +73,7 @@ describe('answerRows of a staged document', () => {
       selfHostedShare: 0.834,
       stages: [{ stage: 'hard', model: 'z-ai/glm-5.3', inputTokens: 1000, outputTokens: 500, calls: 2, fallbacks: 0 }],
     }, (id) => `label ${id}`, t)
-    expect(rows).toContainEqual({ label: '자체 서버 비중', value: '83%' })
+    expect(rows).toContainEqual({ label: '내부 모델 사용 비율', value: '83%' })
     expect(rows.find((r) => r.label === '어려운 부분')?.value).toContain('label z-ai/glm-5.3')
   })
 })

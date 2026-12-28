@@ -152,7 +152,7 @@ test('a table offers no merged cells: Markdown has none', async ({ page }, testI
   await page.getByRole('tab', { name: '삽입' }).click()
   await expect(page.getByRole('button', { name: '아래에 행 추가', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '선택한 셀 병합' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '셀 나누기' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '셀 분할' })).toHaveCount(0)
   expect(state.unexpected).toEqual([])
 })
 

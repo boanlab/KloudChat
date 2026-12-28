@@ -14,7 +14,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.config import settings
 from app.models.user import User
 from app.models.workspace import Memory, MemoryType
-from app.services import settings_store, usage_fields
+from app.services import saturation, settings_store, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -114,7 +114,7 @@ async def extract(
         "known": known,
     }
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={
                 "Authorization": f"Bearer {api_key}",

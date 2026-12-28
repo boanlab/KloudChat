@@ -47,7 +47,7 @@ class _Request:
 
 
 class _User:
-    def __init__(self, uid="user-7", name="남재현", email="namjh@dankook.ac.kr"):
+    def __init__(self, uid="user-7", name="홍길동", email="hong@example.com"):
         self.id = uid
         self.name = name
         self.email = email
@@ -65,8 +65,8 @@ async def test_a_signed_in_reader_is_named():
 
     (row,) = db.added
     assert row.viewer_id == "user-7"
-    assert row.viewer_name == "남재현"
-    assert row.viewer_email == "namjh@dankook.ac.kr"
+    assert row.viewer_name == "홍길동"
+    assert row.viewer_email == "hong@example.com"
     assert row.ip == "203.0.113.9"
 
 

@@ -26,7 +26,7 @@ body:
     attributes:
       label: Area
       options:
-        - A new output kind (a sixth surface alongside chat/report/slides/image/av)
+        - A new output kind (alongside chat/report/slides/sheet/image/av)
         - An existing surface
         - Workspace context (projects, skills, memory, agents)
         - Connectors and tools

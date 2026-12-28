@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import signal
 from contextlib import asynccontextmanager
 
@@ -25,7 +26,6 @@ from app.routers import (
     forms,
     hwp,
     issues,
-    jobs,
     keys,
     llm,
     llm_audio,
@@ -56,6 +56,7 @@ from app.services import (
     bootstrap,
     connector_defaults,
     digest_jobs,
+    governance,
     index_cleanup,
     litellm,
     ocr_jobs,
@@ -83,9 +84,16 @@ async def _provide_defaults() -> None:
         log.warning("default connectors not installed at startup: %s", exc)
 
 
+async def _resync_allowlists() -> None:
+    try:
+        if not await litellm.resync_allowlists_once(SessionLocal):
+            log.warning("key allowlists not re-synced (gateway unreachable): retried next start")
+    except Exception as exc:  # noqa: BLE001 — retried at the next start
+        log.warning("key allowlists not re-synced at startup: %s", exc)
+
+
 def _note_stop_signal() -> None:
-    """Chains uvicorn's SIGTERM/SIGINT handler so the turn drain counts from the signal, not
-    from when uvicorn has finished waiting on open connections."""
+    """Chains uvicorn's SIGTERM/SIGINT handler: turn drain counted from the signal itself."""
     for signum in (signal.SIGTERM, signal.SIGINT):
         try:
             previous = signal.getsignal(signum)
@@ -101,21 +109,38 @@ def _note_stop_signal() -> None:
             return
 
 
+def _refuse_placeholder_secrets() -> None:
+    """No start on a secret anyone can read in the docs: `$(…)` pasted into `.env` unexpanded,
+    or the example value outside development."""
+    for name, value in (("KCHAT_JWT_SECRET", settings.jwt_secret),
+                        ("KCHAT_SECRET_KEY", settings.secret_key)):
+        if "$(" in value or (settings.env != "dev" and value.startswith("change-me")):
+            raise RuntimeError(f"{name} is a placeholder, not a secret: set it to the output of "
+                               "`openssl rand -hex 32`")
+        if value and len(value) < 32:
+            log.warning("%s is short (%d characters): use `openssl rand -hex 32`", name, len(value))
+
+
 async def _warn_without_litellm_key() -> None:
     """Boot warning only when neither the environment nor an admin's saved setting has a key."""
-    if settings.litellm_master_key:
+    if os.environ.get("LITELLM_MASTER_KEY"):
+        log.warning("LITELLM_MASTER_KEY is set but not read: give KloudChat its KloudLLM "
+                    "application key (`manage.sh app create --name kloudchat --admin`) as "
+                    "KLOUDLLM_APP_KEY, and keep the master key with the operator")
+    if settings.litellm_app_key:
         return
     _, key = await settings_store.litellm_config()
     if key:
-        log.info("LITELLM_MASTER_KEY is unset; using the LiteLLM key saved in admin settings")
+        log.info("KLOUDLLM_APP_KEY is unset; using the key saved in admin settings")
     else:
-        log.warning("no LiteLLM master key (LITELLM_MASTER_KEY unset, none saved in admin "
+        log.warning("no KloudLLM application key (KLOUDLLM_APP_KEY unset, none saved in admin "
                     "settings) — model routes will report unavailable")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     log.info("KloudChat api starting (env=%s, signup_mode=%s)", settings.env, settings.signup_mode)
+    _refuse_placeholder_secrets()
     try:
         await bootstrap.seed_admin()
     except Exception as exc:  # noqa: BLE001 — a failed seed must not block startup
@@ -145,6 +170,8 @@ async def lifespan(app: FastAPI):
         await starter.sync_catalog_at_startup(SessionLocal)
     except Exception as exc:  # noqa: BLE001 — the owner's next sign-in syncs it
         log.warning("catalogue not synced at startup: %s", exc)
+    # keys minted before the `local/` rename: allowlists pushed again, once
+    resync = asyncio.create_task(_resync_allowlists())
     # 기본 제공 copies anyone lacks; background: servers may be slow to list tools
     defaults = asyncio.create_task(_provide_defaults())
     sweeper = asyncio.create_task(storage.watch())
@@ -160,6 +187,8 @@ async def lifespan(app: FastAPI):
     key_usage = asyncio.create_task(api_key_usage.watch())
     # untouched blank documents the browser never got to drop
     blank_docs_task = asyncio.create_task(blank_docs.watch())
+    # conversation retention, hourly
+    retention = asyncio.create_task(governance.watch_retention())
     # cross-replica stop delivery; no extra connection for a single replica
     stop_listener = (
         asyncio.create_task(stop_signal.listen(sessions.fire_stop_locally))
@@ -180,6 +209,7 @@ async def lifespan(app: FastAPI):
     except TimeoutError:
         pass
     defaults.cancel()
+    resync.cancel()
     sweeper.cancel()
     bots.cancel()
     reader.cancel()
@@ -188,6 +218,7 @@ async def lifespan(app: FastAPI):
     unindexer.cancel()
     key_usage.cancel()
     blank_docs_task.cancel()
+    retention.cancel()
     if stop_listener is not None:
         stop_listener.cancel()
     if perf_task is not None:
@@ -239,7 +270,6 @@ app.include_router(workspace.router, prefix=settings.api_prefix)
 app.include_router(shelf.router, prefix=settings.api_prefix)
 app.include_router(skill_files.router, prefix=settings.api_prefix)
 app.include_router(connectors.router, prefix=settings.api_prefix)
-app.include_router(jobs.router, prefix=settings.api_prefix)
 app.include_router(usage.router, prefix=settings.api_prefix)
 app.include_router(usage.me_router, prefix=settings.api_prefix)
 app.include_router(keys.router, prefix=settings.api_prefix)

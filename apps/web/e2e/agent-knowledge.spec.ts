@@ -10,7 +10,7 @@ test('에이전트에 파일과 URL 을 붙이고, 지우고, 저장 전에는 �
   // An unsaved agent has no id, so the shelf says so.
   await page.getByRole('button', { name: '새 에이전트' }).first().click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('에이전트를 저장하면 자료를 붙일 수 있습니다')).toBeVisible()
+  await expect(dialog.getByText('에이전트를 저장하면 자료를 첨부할 수 있습니다')).toBeVisible()
 
   const name = `자료요원${Date.now()}`
   await dialog.getByLabel('이름').fill(name)
@@ -29,7 +29,7 @@ test('에이전트에 파일과 URL 을 붙이고, 지우고, 저장 전에는 �
     .filter({ has: page.getByRole('button', { name: `${name} 삭제` }) })
     .last()
   await card.getByRole('button', { name: '편집' }).click()
-  await expect(dialog.getByText('아직 붙인 자료가 없습니다.')).toBeVisible({ timeout: 20_000 })
+  await expect(dialog.getByText('아직 첨부한 자료가 없습니다.')).toBeVisible({ timeout: 20_000 })
 
   await dialog.getByLabel('자료 파일').setInputFiles({
     name: 'jichim.txt',
@@ -95,7 +95,7 @@ test('색인되지 않은 자료는 그렇다고 말하고, 다시 색인할 수
   await expect(row).toBeVisible({ timeout: 30_000 })
 
   // With an index configured neither badge nor button appears; without one, both do.
-  const badge = row.getByText('색인 안 됨')
+  const badge = row.getByText('색인되지 않음')
   const button = dialog.getByRole('button', { name: '색인하기' })
   const stale = await badge.isVisible().catch(() => false)
   expect(await button.isVisible().catch(() => false), '배지와 버튼이 어긋난다').toBe(stale)

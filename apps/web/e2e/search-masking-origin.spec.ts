@@ -18,7 +18,7 @@ const scenarios = {
     initial: baseRouting,
     final: { ...baseRouting, initialAction: 'none', action: 'mask_external',
       toolOutputMasked: 1, toolOutputFindings: [finding('tool_output')] },
-    badge: '도구 결과 1건 마스킹', english: '1 masked in tool results',
+    badge: '도구 결과 1건 가림', english: '1 masked in tool results',
   },
   categories: {
     initial: baseRouting,
@@ -28,17 +28,17 @@ const scenarios = {
         { category: '__proto__', source: 'tool_output', count: 1 },
         { category: 'candidate_value_must_not_render', source: 'tool_output', count: 1 },
       ] },
-    badge: '도구 결과 5건 마스킹', english: '5 masked in tool results',
+    badge: '도구 결과 5건 가림', english: '5 masked in tool results',
   },
   input: {
     initial: { ...baseRouting, action: 'mask_external', findingCounts: [finding('current_input')] },
     final: { ...baseRouting, action: 'mask_external', findingCounts: [finding('current_input')] },
-    badge: '사용자 입력을 가려 전송함', english: 'Sent with user input masked',
+    badge: '입력 내용의 개인정보를 가려 전송함', english: 'Sent with personal data in your message masked',
   },
   context: {
     initial: { ...baseRouting, action: 'mask_external', findingCounts: [finding('memory')] },
     final: { ...baseRouting, action: 'mask_external', findingCounts: [finding('memory')] },
-    badge: '참고자료를 가려 전송함', english: 'Sent with reference context masked',
+    badge: '참고자료의 개인정보를 가려 전송함', english: 'Sent with personal data in references masked',
   },
   both: {
     initial: { ...baseRouting, action: 'mask_external',
@@ -46,21 +46,21 @@ const scenarios = {
     final: { ...baseRouting, initialAction: 'mask_external', action: 'mask_external',
       findingCounts: [finding('current_input'), finding('memory')],
       toolOutputMasked: 1, toolOutputFindings: [finding('tool_output')] },
-    badge: '요청·참고자료를 가려 전송함', english: 'Sent with request and reference context masked',
+    badge: '요청·참고자료의 개인정보를 가려 전송함', english: 'Sent with personal data in your message and references masked',
   },
   raw: {
     initial: { ...baseRouting, action: 'send_raw_external', findingCounts: [finding('current_input')] },
     final: { ...baseRouting, initialAction: 'send_raw_external', action: 'mask_external',
       findingCounts: [finding('current_input')], toolOutputMasked: 1,
       toolOutputFindings: [finding('tool_output')] },
-    badge: '확인 후 요청 원문은 외부 전송', english: 'After confirmation, the original request goes outside',
+    badge: '확인 후 요청 원문 외부 전송', english: 'Original request sent externally after confirmation',
   },
   strict: {
     initial: { ...baseRouting, action: 'strict_local', dataBoundary: 'self_hosted' },
     final: { ...baseRouting, initialAction: 'strict_local', action: 'strict_local',
       dataBoundary: 'self_hosted', toolOutputMasked: 0,
       toolOutputFindings: [finding('tool_output')] },
-    badge: 'strict-local로 보호됨', english: 'Kept strict-local',
+    badge: '내부 모델로만 처리됨', english: 'Processed by internal models only',
   },
   legacy: {
     initial: { ...baseRouting, action: 'mask_external' },
@@ -162,25 +162,25 @@ async function assertBadges(page: Page, scenario: Scenario) {
   await expect(page.getByText(scenarios[scenario].badge, { exact: true })).toBeVisible()
   if (scenario === 'tool') {
     await expect(page.getByText('개인정보를 가려 전송함', { exact: true })).toHaveCount(0)
-    await expect(page.getByText(/사용자 입력을 가려|참고자료를 가려/)).toHaveCount(0)
-    await expect(page.getByText('도구 결과 1건 마스킹', { exact: true })).toHaveAttribute(
-      'title', '민감정보 후보로 탐지된 부분을 도구 결과에서 가렸습니다. API 키 1건',
+    await expect(page.getByText(/입력 내용의 개인정보를 가려|참고자료의 개인정보를 가려/)).toHaveCount(0)
+    await expect(page.getByText('도구 결과 1건 가림', { exact: true })).toHaveAttribute(
+      'title', '민감정보로 의심되는 부분을 도구 결과에서 가렸습니다. API 키 1건',
     )
   }
   if (scenario === 'categories') {
     await expect(page.getByText(scenarios.categories.badge, { exact: true })).toHaveAttribute(
-      'title', '민감정보 후보로 탐지된 부분을 도구 결과에서 가렸습니다. API 키 3건 · 기타 민감정보 2건',
+      'title', '민감정보로 의심되는 부분을 도구 결과에서 가렸습니다. API 키 3건 · 기타 민감정보 2건',
     )
     await expect(page.locator('body')).not.toContainText(/__proto__|candidate_value_must_not_render/)
   }
   if (scenario === 'both' || scenario === 'raw' || scenario === 'legacy') {
-    await expect(page.getByText('도구 결과 1건 마스킹', { exact: true })).toBeVisible()
+    await expect(page.getByText('도구 결과 1건 가림', { exact: true })).toBeVisible()
   }
   if (scenario === 'strict') {
-    await expect(page.getByText(/도구 결과 \d+건 마스킹|가려 전송함/)).toHaveCount(0)
+    await expect(page.getByText(/도구 결과 \d+건 가림|가려 전송함/)).toHaveCount(0)
   } else {
     await expect(page.getByText('외부 전환 가능', { exact: true })).toHaveAttribute(
-      'title', '모델 설정상의 데이터 처리 경계입니다. 이번 요청에서 외부 모델이 실행됐다는 뜻은 아닙니다.',
+      'title', '모델에 설정된 데이터 처리 위치입니다. 이번 요청에 외부 모델이 사용되었다는 의미는 아닙니다.',
     )
   }
   await expect(page.getByText('custom_context', { exact: false })).toHaveCount(0)
@@ -230,7 +230,7 @@ for (const scenario of ['input', 'context', 'both', 'raw', 'strict', 'legacy', '
     await expect(page.getByText(scenarios[scenario].english, { exact: true })).toBeVisible()
     if (scenario === 'categories') {
       await expect(page.getByText(scenarios.categories.english, { exact: true })).toHaveAttribute(
-        'title', 'Potentially sensitive parts were masked in tool results. API keys: 3 · Other sensitive data: 2',
+        'title', 'Content that looked sensitive was masked in tool results. API keys: 3 · Other sensitive data: 2',
       )
     }
     expect(state.unexpected).toEqual([])

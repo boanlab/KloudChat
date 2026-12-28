@@ -112,7 +112,7 @@ async function checkAnswer(page: Page, domain: Domain, state: Awaited<ReturnType
     await expect(page.getByText(/부정확할 수|학습 기준|training cutoff|answer may be inaccurate/)).toHaveCount(0)
   }
   await expect(page.getByText(new RegExp(`${state.label} · 12 in · 34 out · 5`))).toBeVisible()
-  await expect(page.getByText(/서비스 정책 안내|Service policy notice|모델 실행 없음|No model execution/)).toHaveCount(0)
+  await expect(page.getByText(/서비스 정책 안내|Service policy notice|모델 사용 안 함|No model used/)).toHaveCount(0)
   await expect(page.getByText(/답변을 보류합니다|freshness_verification_unavailable/)).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 }

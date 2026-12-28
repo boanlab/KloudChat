@@ -18,10 +18,10 @@ export function BeforeAfter({ image }: { image: ImageArtifact }) {
       className="relative w-full max-w-md overflow-hidden rounded-card border border-line bg-elevated select-none"
       style={{ aspectRatio: ratio }}
     >
-      <img src={fileUrl(image.src)} alt={t('고친 뒤')} className="absolute inset-0 size-full object-contain" />
+      <img src={fileUrl(image.src)} alt={t('수정 후')} className="absolute inset-0 size-full object-contain" />
       <img
         src={fileUrl(image.editOf.src)}
-        alt={t('고치기 전')}
+        alt={t('수정 전')}
         className="absolute inset-0 size-full object-contain"
         style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }}
       />
@@ -93,7 +93,7 @@ export function ImageVersions({ image }: { image: ImageArtifact }) {
             key={v.key}
             type="button"
             aria-current={current ? 'true' : undefined}
-            title={current ? t('지금 보는 버전') : t('크게 보기')}
+            title={current ? t('현재 보고 있는 버전') : t('크게 보기')}
             className={cn(shell, !current && 'hover:border-strong hover:text-fg')}
             onClick={() => openArtifact(v.id!)}
           >

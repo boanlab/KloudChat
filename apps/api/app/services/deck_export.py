@@ -3872,8 +3872,7 @@ def _build_pptx(
             pic_room = room - (strip_height + 10 if strip else 0.0)
             region_w = (_W - 260) if alone else picture_span
             region_left = 72.0 if alone else (72.0 if picture_left else 72.0 + text_width + 24)
-            # the caption's lines come out of the picture's room, not the footer's: a caption
-            # under a picture that took the whole height ran over the footer
+            # the caption's lines come out of the picture's room, never the footer's
             caption_size = max(deck_type.FLOOR_PT, _u("caption") * typescale[0])
             fill = str((data.get("image") or {}).get("fit") or "") == "cover"
             caption_room = 0.0

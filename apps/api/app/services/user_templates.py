@@ -50,16 +50,17 @@ def _format(raw: Any) -> dict[str, Any]:
     label = plain(data.get("label"), _LIMITS["label"])
     fields = [plain(f, _LIMITS["field"]) for f in data.get("fields") or [] if plain(f, 1)]
     if len(fields) > MAX_FIELDS:
-        raise TemplateError("template_fields", f"머리 항목은 {MAX_FIELDS}개까지입니다.")
+        raise TemplateError("template_fields",
+                            f"머리 항목은 {MAX_FIELDS}개까지 추가할 수 있습니다.")
     numbering = str(data.get("numbering") or "decimal")
     head = str(data.get("head") or "header")
     lists = str(data.get("lists") or "")
     if numbering not in NUMBERINGS:
-        raise TemplateError("template_numbering", "번호 매기기를 고르세요.")
+        raise TemplateError("template_numbering", "번호 매기기를 선택하세요.")
     if head not in HEADS:
-        raise TemplateError("template_head", "머리 모양을 고르세요.")
+        raise TemplateError("template_head", "머리 모양을 선택하세요.")
     if lists not in LISTS:
-        raise TemplateError("template_lists", "목록 모양을 고르세요.")
+        raise TemplateError("template_lists", "목록 모양을 선택하세요.")
     return {"label": label, "fields": list(dict.fromkeys(fields)), "numbering": numbering,
             "head": head, "lists": lists, "closing": bool(data.get("closing")),
             "subtitle": bool(data.get("subtitle"))}
@@ -76,24 +77,26 @@ def clean(payload: dict[str, Any]) -> dict[str, Any]:
 
     name = plain(payload.get("name"), _LIMITS["name"])
     if not name:
-        raise TemplateError("template_name", "템플릿 이름을 적으세요.")
+        raise TemplateError("template_name", "템플릿 이름을 입력하세요.")
     fills = [plain(f, _LIMITS["fill"]) for f in payload.get("fills") or [] if plain(f, 1)]
     if len(fills) > MAX_FILLS:
-        raise TemplateError("template_fills", f"채울 것은 {MAX_FILLS}개까지입니다.")
+        raise TemplateError("template_fills", f"채울 항목은 {MAX_FILLS}개까지 추가할 수 있습니다.")
     checks = [str(k) for k in payload.get("check_skills") or []]
     for key in checks:
         package = skill_packages.package_for(key)
         if package is None or not package.stage:
-            raise TemplateError("template_check_skill", f"모르는 검사 스킬 「{key[:40]}」")
+            raise TemplateError("template_check_skill",
+                                f"알 수 없는 검사 스킬입니다: 「{key[:40]}」")
     options = [str(k) for k in payload.get("check_options") or []]
     if unknown := [k for k in options if k not in check_skills.CHECK_OPTIONS]:
-        raise TemplateError("template_check_option", f"모르는 근거 확인 설정 「{unknown[0][:40]}」")
+        raise TemplateError("template_check_option",
+                            f"알 수 없는 근거 확인 설정입니다: 「{unknown[0][:40]}」")
     face = str(payload.get("body_face") or "")
     if face not in BODY_FACES:
-        raise TemplateError("template_body_face", "본문 서체 설정을 고르세요.")
+        raise TemplateError("template_body_face", "본문 서체 설정을 선택하세요.")
     visibility = str(payload.get("visibility") or "private")
     if visibility not in VISIBILITIES:
-        raise TemplateError("template_visibility", "공개 범위를 고르세요.")
+        raise TemplateError("template_visibility", "공개 범위를 선택하세요.")
     try:
         questions = gap_questions.clean(payload.get("questions") or [])
     except gap_questions.QuestionError as exc:

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import re
 
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -40,8 +42,21 @@ log = logging.getLogger(__name__)
 _NS = "mcp__"
 
 
+def _wire_part(text: str, most: int) -> str:
+    if re.fullmatch(r"[A-Za-z0-9_-]+", text) and len(text) <= most:
+        return text
+    kept = re.sub(r"[^A-Za-z0-9-]+", "-", text).strip("-")[:most - 9].strip("-")
+    digest = hashlib.sha256(text.encode()).hexdigest()[:8]
+    return f"{kept}-{digest}" if kept else f"c{digest}"
+
+
 def qualified(slug: str, tool_name: str) -> str:
-    return f"{_NS}{slug}__{tool_name}"
+    """`mcp__<slug>__<tool>`; where that is no name every provider takes (ASCII letters,
+    digits, `_`, `-`; 64 characters), each part is shortened to a stable one that is."""
+    name = f"{_NS}{slug}__{tool_name}"
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
+        return name
+    return f"{_NS}{_wire_part(slug, 24)}__{_wire_part(tool_name, 33)}"
 
 
 #: connector modes named for people: 「심층 리서치 · 빠른 조사(1~5분)」, not 「quick research」
@@ -89,7 +104,7 @@ def _make_runner(connector: Connector, tool_name: str, env: dict[str, str], *,
             return ToolResult(content=f"오류: {exc}", failed=True)
         if not text:
             return ToolResult(content="(빈 응답)", detail="결과 없음", empty=True)
-        # Cap on server-pushed context.
+        # cap on server-pushed context
         capped = text[:30_000]
         detail = f"{len(text):,}자" + (" (일부)" if len(text) > 30_000 else "")
         return ToolResult(content=capped, detail=detail)
@@ -135,7 +150,7 @@ async def connector_tools(db: AsyncSession, user: User) -> list[Tool]:
                 user_email=user.email,
             )
         except catalog.NotRunnable:
-            # a server no longer shared: its tools are not offered
+            # unshared server: tools not offered
             continue
         out.append(
             Tool(
@@ -221,15 +236,15 @@ BUILTIN_GROUP = "기본 도구"
 #: Picker blurb; model reads `Tool.description`.
 _BUILTIN_BLURB: dict[str, str] = {
     "calculate": "사칙연산과 거듭제곱을 정확히 계산합니다.",
-    "web_search": "웹에서 최신 자료를 찾아 출처와 함께 답합니다.",
-    "fetch_url": "주소를 주면 그 웹 문서를 읽습니다.",
-    "execute_code": "샌드박스에서 Python 코드로 계산하고 데이터를 다룹니다.",
-    "run_skill_script": "스킬에 딸린 정해진 스크립트를 첨부 파일에 실행합니다.",
-    "run_code": "첨부한 엑셀·CSV·PDF 같은 파일을 읽고 고칩니다.",
-    "create_artifact": "문서·코드·웹 페이지 같은 아티팩트를 따로 만듭니다.",
-    "create_chart": "숫자를 차트로 그립니다.",
-    "share_note": "다음 단계가 이어받을 결론을 공유 메모에 남깁니다.",
-    "search_knowledge": "에이전트에 붙여 둔 자료에서 찾습니다.",
+    "web_search": "웹에서 최신 자료를 찾아 출처와 함께 답변합니다.",
+    "fetch_url": "입력한 주소의 웹 문서를 읽습니다.",
+    "execute_code": "샌드박스에서 Python 코드로 계산하고 데이터를 처리합니다.",
+    "run_skill_script": "스킬에 포함된 스크립트를 첨부 파일에 실행합니다.",
+    "run_code": "첨부한 엑셀·CSV·PDF 등의 파일을 읽고 수정합니다.",
+    "create_artifact": "문서·코드·웹 페이지 등을 별도의 아티팩트로 만듭니다.",
+    "create_chart": "수치를 차트로 그립니다.",
+    "share_note": "다음 단계에서 참고할 결론을 공유 메모에 남깁니다.",
+    "search_knowledge": "에이전트에 추가한 자료에서 검색합니다.",
 }
 
 

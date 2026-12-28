@@ -4,51 +4,51 @@ title: Projects
 
 # Projects
 
-A project is a workspace that binds materials, instructions, and conversations together. Use it to reference the same materials from several conversations, or to avoid entering common rules every time.
+A project is a workspace that brings files, instructions and conversations together. Use one to refer to the same files in several conversations, or to avoid entering the same rules every time.
 
 ![Projects screen](/img/guide/projects.png)
 
-## Creating
+## Creating a project {#creating}
 
-Go to the sidebar → **Projects** → New project, then enter a name, a description, and **project instructions**. After creation, the detail screen lets you set the icon, the **default form files**, and the **design brief**. You do not pick a structure for reports and slides: it is chosen automatically from the request.
+In the sidebar, go to **Projects** → New project, then enter a name, a description and **Project instructions**. After creating it, you can set the icon, **Default form files** and **Design brief** on the project's detail screen. The structure of reports and slides is selected automatically based on your request.
 
 ## Tabs
 
 | Tab | Function |
 |---|---|
-| Conversations | Start a new conversation in this project, and add existing conversations to the project or remove them from it. |
-| Knowledge | Add files and register addresses as **web material**. Web material stores the content as it was at registration time. It shows how many tokens each file uses and how much of the context it takes up. You can check the recognized content, download the original, and delete it. A file that meaning-based search does not cover yet is marked **Not indexed**; **Index now** sends it again. A deleted file can be brought back with **Undo** at the bottom of the screen for a few seconds. |
-| Studio | Makes a study guide, FAQ, briefing, timeline, glossary, mind map, quiz or flashcards from the sources you pick. See [Knowledge shelf](./knowledge-shelf.md). |
-| Notes | Collects answers, selected passages and notes written by hand, and makes a note a source. |
-| Skills | Skills you pick with **Choose skills** appear first in this project's composer. |
-| Memory | Memory shared at the project level. Conclusions that an agent leaves through a shared note also accumulate here. |
+| Work | Start new work in this project, and add existing conversations to the project or remove them. |
+| Knowledge | Add files, and add addresses as **Web sources**. A web source keeps the content as it was when you added it. You can see the number of tokens in each file and how much of the context it uses, view the recognized content, download the original and delete files. Files that aren't included in meaning-based search yet are marked **Not indexed**. Select **Index now** to index them again. For a few seconds after you delete a file, you can restore it with **Undo** at the bottom of the screen. |
+| Studio | Creates a study guide, FAQ, briefing, timeline, glossary, mind map, quiz or flashcards from the sources you select. See [Knowledge shelf](./knowledge-shelf.md). |
+| Notes | Collects answers, selected passages and notes you write yourself. You can also turn notes into sources. |
+| Skills | Skills you select with **Choose skills** appear first in this project's composer. |
+| Memory | Memory shared at the project level. Conclusions an agent saves as a shared note are also kept here. |
 
-## How knowledge is delivered
+## How knowledge is used {#how-knowledge-is-delivered}
 
-Project knowledge is delivered automatically to every conversation in the project. If the volume fits within the processing range, all of it is delivered. If it exceeds the range, only the parts related to the question are selected and delivered. If even the selected volume exceeds the range, only the file list is delivered. The processing steps of the answer show how much of it was used. In reports it is cited with source numbers.
+Project knowledge is used automatically in every conversation in the project. If it fits within what the model can process, all of it is sent. If not, only the parts related to your question are sent. If even those are too long, only the list of files is sent. The processing steps of the answer show how much was used. In reports, it's cited with source numbers.
 
 ## Instructions
 
-Describe rules that apply to every conversation, such as "answer in polite language" or "give English terms alongside". They take precedence over personalization settings.
+Enter rules that apply to every conversation, such as "answer in polite language" or "give English terms alongside". They take priority over personalization.
 
 ## Default form files
 
-Upload a PowerPoint, Word, Hangul (HWPX) or Excel form, or pick one from the file box, under **Default form files** beside the project details, and every PowerPoint file and every report written as a Word or Hangul file in the project follows it, and a new sheet starts from a copy of the Excel form. An Excel form takes `.xlsx` and `.xltx`; a macro-enabled workbook (`.xlsm`) and an old `.xls` cannot be forms, so save them in Excel as **Excel Workbook (*.xlsx)** and upload that. Forms are kept apart from the project's knowledge and are not read as material. An old Hangul file (`.hwp`) cannot be a form: in Hangul, use **Save As › Hangul standard document (*.hwpx)** and upload that.
+Under **Default form files**, next to the project details, upload a PowerPoint, Word, Hangul (HWPX) or Excel form, or choose one from Files. The form applies to PowerPoint files and to Word and HWP reports created in the project, and new sheets start from a copy of the Excel form. Excel forms can be `.xlsx` or `.xltx`. Files with macros (`.xlsm`) and old `.xls` files can't be used as forms, so save them in Excel as **Excel Workbook (*.xlsx)** and upload that. Old Hangul files (`.hwp`) can't be used either, so save them in Hangul with **Save As › Hangul standard document (*.hwpx)** and upload that. Forms are kept separately from project knowledge and aren't used as source material.
 
-A new report, slides or sheet conversation opened in this project shows a **Project form** chip beside the format chip; ✕ removes it for that conversation only. A form attached to the conversation takes precedence.
+When you open a new report, slides or sheet conversation in this project, a **Project form** chip appears next to the format chip. Select ✕ to leave it out of that conversation only. A form attached to the conversation takes priority.
 
 ## Design brief
 
-The **design brief** is a single text field that describes, in words, how the project's reports and slides look: colors, fonts, how tables are drawn, how much goes on a page. For example: "Navy as the only accent color. Serif body, sans-serif headings. Shade only the header row of tables, no vertical lines." The values read from it appear below the field as **Read as** chips. When there is a form file, the brief fills only what the form leaves open.
+In the **Design brief**, describe how the project's reports and slides should look: colors, fonts, table style and how much goes on a page. For example: "Navy as the only accent color. Serif body, sans-serif headings. Shade only the header row of tables, no vertical lines." What's recognized from it appears below the field as **Detected settings** chips. If there's a form file, the brief applies only to what the form doesn't define.
 
 ## Deleting a project
 
-Deleting a project deletes its instructions and knowledge files. Conversations are detached from the project and kept, and artifacts and memory also remain.
+Deleting a project deletes its instructions and knowledge files. Its conversations are removed from the project but kept, and artifacts and memory are kept too.
 
-## Comparison with conversation attachments
+## Project knowledge and conversation attachments {#comparison-with-conversation-attachments}
 
 | Item | Conversation attachment | Project knowledge |
 |---|---|---|
 | Scope | That conversation | Every conversation in the project |
 | Retention | Until the conversation is deleted | Until the file is deleted |
-| Share link | Exposed only to the extent that the answer quotes it | Not exposed |
+| Share link | Visible only where an answer quotes it | Not visible |

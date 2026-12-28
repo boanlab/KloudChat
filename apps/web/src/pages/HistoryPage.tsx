@@ -178,6 +178,7 @@ export function HistoryPage() {
       const count = await deleteSessions({ all: true, files: withFiles })
       setPicked(new Set())
       setConfirmAll(false)
+      setWithFiles(false)
       setDone(count)
       setAllTotal(0)
       goTo({ page: 1 })
@@ -212,7 +213,7 @@ export function HistoryPage() {
             aria-label={t('대화 검색')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('제목과 내용으로 찾기')}
+            placeholder={t('제목과 내용으로 검색')}
             className="pl-9"
           />
         </div>
@@ -233,11 +234,11 @@ export function HistoryPage() {
         <Button
           variant="danger"
           disabled={busy || picked.size === 0}
-          title={picked.size === 0 ? t('먼저 삭제할 대화를 고르세요') : undefined}
+          title={picked.size === 0 ? t('삭제할 대화를 먼저 선택하세요') : undefined}
           onClick={() => setConfirmPicked(true)}
         >
           <Trash2 size={14} />
-          {t('선택 {n}개 삭제').replace('{n}', String(picked.size))}
+          {t('선택한 {n}개 삭제').replace('{n}', String(picked.size))}
         </Button>
         <Button variant="danger" disabled={busy || everyone === 0} onClick={() => setConfirmAll(true)}>
           {t('모든 대화 삭제')}
@@ -247,7 +248,7 @@ export function HistoryPage() {
 
       {done !== null && (
         <p className="mt-3 rounded-control border border-line bg-elevated px-3 py-2 text-base text-muted">
-          {t.n('{n}개의 대화를 삭제했습니다.', done)}
+          {t.n('대화 {n}개를 삭제했습니다.', done)}
         </p>
       )}
 
@@ -335,10 +336,12 @@ export function HistoryPage() {
           onPage={onPage}
           label={t('페이지 이동')}
           rangeTestId="history-range"
-          rangeFormat={urlQuery ? t('「{q}」 검색 결과 {n}개 중 {first}–{last}').replace('{q}', urlQuery).replace('{n}', total.toLocaleString()) : t('{n}개 중 {first}–{last}').replace('{n}', total.toLocaleString())}
+          rangeFormat={urlQuery ? t.n('「{q}」 검색 결과 {n}개 중 {first}–{last}', total).replace('{q}', urlQuery) : t.n('{n}개 중 {first}–{last}', total)}
           className="mt-4"
         />
       )}
+
+      {error && !confirmAll && <p role="alert" className="mt-3 text-base text-danger">{error}</p>}
 
       <ConfirmDialog
         open={confirmPicked}
@@ -347,8 +350,8 @@ export function HistoryPage() {
           setWithFiles(false)
         }}
         onConfirm={() => void removePicked()}
-        title={t('대화 {n}개를 삭제할까요?').replace('{n}', String(picked.size))}
-        description={t('되돌릴 수 없습니다. 이 대화들의 문서·아티팩트와 공유 링크도 삭제됩니다.')}
+        title={t.n('대화 {n}개를 삭제할까요?', picked.size)}
+        description={t('되돌릴 수 없습니다. 대화에 포함된 문서·아티팩트와 공유 링크도 삭제됩니다.')}
       >
         <DeleteFilesChoice checked={withFiles} onChange={setWithFiles} count={null} />
       </ConfirmDialog>
@@ -360,12 +363,12 @@ export function HistoryPage() {
           setWithFiles(false)
         }}
         title={t('모든 대화를 삭제할까요?')}
-        description={t.n('대화 {n}개와 그 안의 모든 메시지가 사라집니다.', everyone ?? total)}
+        description={t.n('대화 {n}개와 모든 메시지가 삭제됩니다.', everyone ?? total)}
       >
         <div className="flex items-start gap-2 rounded-card border border-danger/30 bg-danger/5 px-3 py-2.5 text-base text-danger">
           <TriangleAlert size={14} className="mt-0.5 shrink-0" />
           <span>
-            {t('되돌릴 수 없습니다. 이 대화들의 문서·아티팩트와 공유 링크도 삭제됩니다.')}
+            {t('되돌릴 수 없습니다. 대화에 포함된 문서·아티팩트와 공유 링크도 삭제됩니다.')}
           </span>
         </div>
         <div className="mt-3">
@@ -373,7 +376,7 @@ export function HistoryPage() {
         </div>
         {error && <p className="mt-3 text-base text-danger">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
-          <Button onClick={() => setConfirmAll(false)}>{t('취소')}</Button>
+          <Button onClick={() => { setConfirmAll(false); setWithFiles(false) }}>{t('취소')}</Button>
           <Button variant="danger" disabled={busy} onClick={() => void removeAll()}>
             {busy ? t('삭제 중…') : t('모두 삭제')}
           </Button>

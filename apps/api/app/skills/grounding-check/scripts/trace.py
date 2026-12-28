@@ -823,7 +823,7 @@ class Sources:
         if family == "일" and value == int(value) and any(
                 (None, m, int(value)) in self.days for m in range(1, 13)):
             return value
-        # `near` allows at most one in the last place plus half a unit of the source's
+        # `near` allows at most one in the last place, plus float slack
         v = abs(value)
         tol = 1.0 + 10.0 ** -places + 1e-6 * max(1.0, v)
         lo = bisect.bisect_left(self.values_sorted, (v - tol, -1))
@@ -1893,7 +1893,7 @@ def run(options: dict) -> dict:
         return {"ok": True, "op": op, "findings": found, "summary": summary(found)}
     if op == "repair":
         return {"ok": True, "op": op, "text": fix(text, found), "findings": found, "summary": summary(found)}
-    raise ValueError(f"모르는 op: {op}")
+    raise ValueError(f"지원하지 않는 op: {op}")
 
 
 def main(argv: list[str]) -> int:
@@ -1901,7 +1901,7 @@ def main(argv: list[str]) -> int:
         options = json.loads(argv[1]) if len(argv) > 1 else json.load(sys.stdin)
         result = run(options if isinstance(options, dict) else {})
     except json.JSONDecodeError as exc:
-        print(json.dumps({"ok": False, "error": f"인자 JSON 오류: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     except (KeyError, ValueError, TypeError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))

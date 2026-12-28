@@ -23,7 +23,6 @@ GROUPS = pytest.mark.parametrize("writer", [L27, STRONG_EXT])
 def test_the_groups(monkeypatch):
     monkeypatch.delenv("KCHAT_LIGHT_WRITERS", raising=False)
     assert model_tier.group(L27) == model_tier.group(LFL) == model_tier.SELF_HOSTED
-    assert model_tier.group("strict-local/qwen3.8-27b") == model_tier.SELF_HOSTED
     assert model_tier.group("") == model_tier.SELF_HOSTED
     assert model_tier.group(SMALL_EXT) == model_tier.SMALL_EXTERNAL
     assert model_tier.group("deepseek/deepseek-v4.1-flash") == model_tier.SMALL_EXTERNAL
@@ -96,7 +95,7 @@ def test_a_judged_sentence_on_the_person_s_own_facts_is_never_cut(writer):
                                  "why": "재료는 대학의 주체 포함 여부를 명시하지 않았음"}],
                        writer=writer, request=PRESS_BRIEF_REQUEST)
     assert RISE_SENTENCE in out.text and not out.dropped and not out.sent
-    assert any("근거에 있는 값이라 남김" in f["why"] for f in out.flags)
+    assert any("근거에 있는 값이라 유지" in f["why"] for f in out.flags)
     # nothing went to a rewrite
     assert not any(p.startswith("Below are the material and") for _, p in model.prompts)
 
@@ -271,8 +270,8 @@ def test_a_small_external_writer_s_marks_go_to_one_box_at_the_end(writer):
     if model_tier.group(writer) == model_tier.SMALL_EXTERNAL:
         assert out.startswith("방학 월평균 26,300명, 학기 월평균 99,999명입니다.")
         # the thousands comma is no clause break: the whole value is named
-        assert out.endswith("확인 필요: 「학기 월평균 99,999명」 — 주신 자료나 검색 결과로 "
-                            "확인하지 못한 내용이니 쓰기 전에 확인하세요.")
+        assert out.endswith("확인 필요: 「학기 월평균 99,999명」 — 제공된 자료나 검색 결과로 "
+                            "확인하지 못한 내용입니다. 사용하기 전에 확인하세요.")
     else:
         assert out == answer
 

@@ -3,10 +3,10 @@ import type { ReportSection, ReportTitleBlock } from '@/types'
 import { FORMAT_SPACE, formatScaleCss } from './docType'
 import { PLACEHOLDER_CSS, blankFor, isBlank } from '@/lib/placeholders'
 
-export type DocNumbering = ReportTitleBlock['numbering']
-export type DocHead = ReportTitleBlock['head']
+type DocNumbering = ReportTitleBlock['numbering']
+type DocHead = ReportTitleBlock['head']
 
-export interface DocFormatWire {
+interface DocFormatWire {
   id: string
   label: string
   fields: string[]
@@ -47,7 +47,7 @@ export const DOC_FORMATS: DocFormatWire[] = /* wire:begin */ [
 /** Formats kept only for agents that already use them (`doc_formats.RETIRED`). */
 export const RETIRED_FORMATS: readonly string[] = ['client_proposal', 'career_history']
 
-/** Blank head field: its own name in brackets (「[작성자]」), never an invented value. */
+/** Blank head field placeholder; re-exported as part of the mirror `tests/test_report_formats_export.py` reads. */
 export { blankFor }
 
 const HEADS: DocHead[] = ['cover', 'header', 'memo', 'press', 'paper', 'draft']
@@ -74,7 +74,7 @@ export function cleanTitleBlock(block: unknown): ReportTitleBlock | null {
 }
 
 /** Heading number from running counters ([h2, h3, h4]). */
-export function numberHeading(numbering: DocNumbering, level: number, counters: number[]): string {
+function numberHeading(numbering: DocNumbering, level: number, counters: number[]): string {
   if (numbering === 'none') return ''
   const korean = '가나다라마바사아자차카타파하'
   const [a, b, c] = [...counters, 0, 0, 0].slice(0, 3)
@@ -96,12 +96,12 @@ const CONTENT_HEADING_HTML = /<h([2-6])(\s[^>]*)?>/gi
 const CALLOUT_HTML = /(<section\b[^>]{0,200}\b(?:callout|cards)\b[^>]{0,200}>[\s\S]*?<\/section>)/i
 
 /** Content headings the exporters number at level 2. */
-export function contentHeadingCount(section: Pick<ReportSection, 'content'>): number {
+function contentHeadingCount(section: Pick<ReportSection, 'content'>): number {
   const prose = section.content.replace(/^\s*```[\s\S]*?^\s*```\s*$/gm, '')
   return prose.match(/^#{2,6}\s+\S/gm)?.length ?? 0
 }
 
-export interface SectionNumber {
+interface SectionNumber {
   /** `1.`, `I.`, `1.2`, or empty. */
   label: string
   /** Counters where the section's content headings start. */
@@ -151,7 +151,7 @@ const CONTENT_NUMBER: Record<Exclude<DocNumbering, 'none'>, string> = {
 }
 
 /** `.fmt` numbering: template counter off, `data-num` shown, live bodies (`.tb-counted`, `.ProseMirror`) count from `counter-reset`; in the editor a section heading (`data-section-id`) carries the reset and is not counted. */
-export function numberingCss(numbering: DocNumbering): string {
+function numberingCss(numbering: DocNumbering): string {
   const off = '.fmt h2::before { content: none !important; }'
   if (numbering === 'none') return off
   return `${off}
@@ -245,7 +245,6 @@ export const titleBlockClass = (block: ReportTitleBlock, paged: boolean) =>
 /** The memo head's title label: 「제목」, in an English head 「Title」 (`report_export._title_key`). */
 export const titleKey = (block: ReportTitleBlock) => (block.language === 'en' ? 'Title' : '제목')
 
-/** HTML string for Paged.js. */
 export function titleBlockHtml(block: ReportTitleBlock, title: string): string {
   const fieldsTable = (perRow: number) => block.fields.length
     ? `<table class="tb-fields"><tbody>${fieldRows(block.fields, perRow).map((row) => `<tr>${row.map(([label, value]) => `<th>${escapeHtml(label)}</th><td>${shown(value, label)}</td>`).join('')}${row.length < perRow ? '<th></th><td></td>'.repeat(perRow - row.length) : ''}</tr>`).join('')}</tbody></table>`
@@ -283,10 +282,9 @@ export function titleBlockHtml(block: ReportTitleBlock, title: string): string {
 }
 
 /** 결재란 columns in signing order (`doc_formats.APPROVERS`). */
-export const APPROVERS = ['기안자', '검토자', '결재권자']
+const APPROVERS = ['기안자', '검토자', '결재권자']
 
-/** `field` indexes `block.fields`. */
-export interface DraftCell {
+interface DraftCell {
   kind: 'label' | 'value' | 'approver' | 'sign' | 'signer' | 'empty'
   text: string
   field?: number
@@ -361,10 +359,10 @@ const TYPED_DEPTH: Record<string, number> = {
   '□': 1, '■': 1, '○': 2, '◦': 2, 'ㅇ': 2, '-': 3, '–': 3, '―': 3, 'ㆍ': 4, '·': 4, '∙': 4,
 }
 /** 2타 before 「끝.」 and after 「붙임」; non-breaking for HTML. */
-export const GAP = '\u00a0\u00a0'
+const GAP = '\u00a0\u00a0'
 
 /** `doc_formats.gaejo_markdown`: typed markers to nested items; ※ under an item at its depth, elsewhere a note; 붙임 run one paragraph, a line per item. */
-export function gaejoMarkdown(text: string): string {
+function gaejoMarkdown(text: string): string {
   const lines = (text || '').split('\n')
   const typed = lines.some((line) => {
     const found = TYPED.exec(line)
@@ -469,7 +467,7 @@ export function gaejoMarkdown(text: string): string {
 const TYPED_CLOSING = /(?:^[\s\u00a0]{0,8}|[\s\u00a0]{2,8}|(?<=[.)」”])[\s\u00a0]{1,8})끝\s{0,2}\.\s{0,4}$/
 
 /** Markdown body ending in 「끝.」, incl. under a closing table or figure. */
-export function closeMarkdown(text: string): string {
+function closeMarkdown(text: string): string {
   const lines = (text || '').split('\n').map((line) => line.replace(TYPED_CLOSING, ''))
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
   if (!lines.length) return `${GAP}끝.`
@@ -512,7 +510,7 @@ export const isAttachment = (section: { heading?: string }, lists: ReportTitleBl
   lists === 'gaejo' && ATTACH_HEADING.test(section.heading ?? '')
 
 /** 붙임 body under its label (`doc_formats.attachment_body`): 「붙임」 prepended if missing, a list-item label split out. */
-export function attachmentBody(text: string): string {
+function attachmentBody(text: string): string {
   const lines = (text || '').split('\n')
   const at = lines.findIndex((line) => line.trim())
   if (at < 0) return text

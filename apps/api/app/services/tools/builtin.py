@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import math
 import re
 from datetime import date
 from html import unescape
@@ -1314,7 +1315,7 @@ async def create_artifact(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
                 "있다고 덧붙이세요. 사용자가 그렇게 해 달라고 하면 그때 "
                 "userRequested 를 true 로 두고 다시 부르세요."
             ),
-            detail="답변에 직접 적기",
+            detail="답변에 직접 작성",
         )
 
     content, missing = await _inline_images(content, ctx)
@@ -1332,7 +1333,7 @@ async def create_artifact(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
                 "문서 안에 넣어 드립니다. 그림을 다시 그리거나 이름을 맞춰 다시 부르세요. 그림 "
                 "없이 만든다면 답변에 그림을 넣었다고 쓰지 마세요."
             ),
-            detail="그림 파일을 찾지 못함",
+            detail="이미지 파일을 찾지 못함",
         )
 
     ctx.pending_artifacts.append(
@@ -1426,7 +1427,7 @@ CREATE_ARTIFACT = Tool(
         "required": ["kind", "title", "content"],
     },
     run=create_artifact,
-    label="아티팩트 만드는 중",
+    label="아티팩트 생성 중",
     title="아티팩트 생성",
     read_only=False,
     wants_context=True,
@@ -1530,6 +1531,8 @@ async def create_chart(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
                 continue
             try:
                 value = float(point.get("y"))
+                if not math.isfinite(value):
+                    raise ValueError
             except (TypeError, ValueError):
                 # Dropped, not zero.
                 continue
@@ -1731,7 +1734,7 @@ SHARE_NOTE = Tool(
         "required": ["title", "body"],
     },
     run=share_note,
-    label="공유 메모 남기는 중",
+    label="공유 메모 작성 중",
     title="공유 메모",
     read_only=False,
     wants_context=True,

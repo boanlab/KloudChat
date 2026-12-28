@@ -21,7 +21,6 @@ export function Notices() {
       const url = (event as CustomEvent<string>).detail
       if (typeof url === 'string') navigate(url)
     }
-    // the service worker's notificationclick posts the address to the focused window
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; url?: unknown } | null
       if (data?.type === NAVIGATE_EVENT && typeof data.url === 'string') openNoticeUrl(data.url)
@@ -43,7 +42,7 @@ export function Notices() {
       className="animate-fade-up fixed inset-x-0 top-3 z-50 mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 rounded-card border border-line bg-panel px-4 py-2.5 text-base shadow-float"
     >
       <Bell size={16} className="shrink-0 text-accent" />
-      <span className="min-w-0">{t('작업이 끝나면 알림으로 알려 드릴까요?')}</span>
+      <span className="min-w-0">{t('작업이 끝나면 알림을 받으시겠습니까?')}</span>
       <button onClick={() => void acceptNotices()} className="shrink-0 font-medium text-accent hover:underline">
         {t('알림 켜기')}
       </button>

@@ -1,6 +1,5 @@
-/** An answer cut into the blocks a voice conversation reads: a paragraph, a whole list, a whole table, a code block.
- * Each block carries `source` (the block as written, cleaned of code, link addresses and citation numbers) for the
- * server to put into spoken words, and `text` (rule-cleaned) to read when that fails. */
+/** An answer cut into the blocks a voice conversation reads (paragraph, list, table, code block):
+ *  `source` for the server to put into spoken words, `text` (rule-cleaned) when that fails. */
 import { plainText, speakableText } from './speech'
 
 export type BlockKind = 'para' | 'list' | 'table' | 'code'

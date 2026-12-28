@@ -1,16 +1,8 @@
-"""Figures a data table in the evidence works out: totals and group sums of its columns.
+"""Totals and group sums a data table in the evidence works out, read by the checks as given.
 
-Each requested sum, share or period gap is one aggregation of the attached rows (CSV, TSV, pipe
-table), so the checks read it as given (`value_guard.Evidence`, `percent_basis`): a correct 「대구
-노트북 순매출 24,645,000원」 is not marked, a wrong regional sum still is.
-
-Per table: each numeric column, the product of two or three of them, and that product with a rate
-column (header naming 「%」, 「율」 or 「률」) as 1 − p/100 and p/100; grouped by each label column,
-the month of a date column, a numeric column of a few values (a discount rate), whether a rate is
-above zero, and by two such keys at once; months also in runs of two to six (a quarter,
-「10~11월」).
-Per group: sum, row count and mean; gaps between groups of one key; share of the total and the
-total less the group. No model call; pure arithmetic of the given cells."""
+A correct aggregate of the attached rows (「대구 노트북 순매출 24,645,000원」) is not marked by
+`value_guard`; a wrong one still is. Pure arithmetic of the given cells, no model call.
+"""
 
 from __future__ import annotations
 

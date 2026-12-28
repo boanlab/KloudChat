@@ -1,15 +1,9 @@
 """Where a recording has sound worth hearing, from its loudness alone.
 
-Whisper writes words for silence and steady noise ("감사합니다.", "you", "시청해 주셔서
-감사합니다.") and gives no no-speech probability here, and its own confidence is lower for a
-short real answer ("네.") than for those. So the recording is measured first: 30 ms frames,
-each one's loudness against the recording's own quiet floor. A frame clearly above the floor
-is active; speech rises and falls, while silence, hum and hiss stay level. Only 16-bit PCM WAV
-is read (what the app's recorder sends); anything else is left to Whisper as before.
-
-Loudness tells speech from quiet, not from loud noise: in a noisy room a real word is barely
-above the floor. So it only judges a recording whose floor is quiet; a louder one is left to
-Whisper whole, since dropping someone's words is worse than a stray phrase."""
+Whisper writes words for silence and steady noise ("감사합니다.", "you") and gives no
+no-speech probability, so the recording is measured first: 30 ms frames against the recording's
+own quiet floor. Only 16-bit PCM WAV is read; anything else goes to Whisper whole. A noisy floor
+is not judged either, since dropping someone's words is worse than a stray phrase."""
 
 from __future__ import annotations
 

@@ -8,7 +8,7 @@ describe('a save the server refused', () => {
   it('says why when the reason is one the person can act on', () => {
     expect(saveFailure(new ApiError(422, 'bad_range'), t)).toContain('범위를 벗어난')
     expect(saveFailure(new ApiError(422, 'no_sheet:Sheet9'), t)).toContain('시트 이름')
-    expect(saveFailure(new ApiError(422, 'not_a_xlsx_file'), t)).toContain('엑셀 시트로 읽을 수 없어')
+    expect(saveFailure(new ApiError(422, 'not_a_xlsx_file'), t)).toContain('Excel 시트로 읽을 수 없는 파일')
   })
 
   it('keeps a sentence the server wrote and falls back for anything else', () => {

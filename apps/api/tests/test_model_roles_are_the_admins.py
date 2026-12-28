@@ -20,16 +20,11 @@ from app.services.tools import sandbox_tools
 CATALOGUE = {
     "litellmAvailable": True,
     "models": [
-        # The gateway marks `local/` hybrid (it may fall back outside); its twins are self-hosted.
+        # KloudLLM's chat models have OpenRouter twins: `hybrid` in an ordinary conversation.
         {"id": "local/qwen3.8-27b", "label": "27B", "kinds": ["chat", "report", "slides"],
          "modality": "chat", "dataBoundary": "hybrid", "strictLocal": False},
         {"id": "local/qwen3.8-flash", "label": "Flash", "kinds": ["chat", "report", "slides"],
          "modality": "chat", "dataBoundary": "hybrid", "strictLocal": False},
-        {"id": "strict-local/qwen3.8-flash", "label": "Flash (strict)", "kinds": ["chat"],
-         "modality": "chat", "dataBoundary": "self_hosted", "strictLocal": True},
-        {"id": "strict-local/qwen3.8-27b", "label": "27B (strict)", "kinds": ["chat"],
-         "modality": "chat", "dataBoundary": "self_hosted", "strictLocal": True},
-        # A hybrid model with no strict-local twin is not one this instance runs.
         {"id": "local/borrowed", "label": "Borrowed", "kinds": ["chat"],
          "modality": "chat", "dataBoundary": "hybrid", "strictLocal": False},
         {"id": "openai/gpt-x", "label": "GPT", "kinds": ["chat", "report", "slides"],
@@ -37,8 +32,6 @@ CATALOGUE = {
         {"id": "google/img", "label": "Img", "kinds": ["image"], "modality": "image",
          "dataBoundary": "external", "strictLocal": False},
         {"id": "openai/voice", "label": "Voice", "kinds": ["av"], "modality": "audio",
-         "dataBoundary": "external", "strictLocal": False},
-        {"id": "google/film", "label": "Film", "kinds": ["av"], "modality": "video",
          "dataBoundary": "external", "strictLocal": False},
     ],
 }
@@ -83,8 +76,7 @@ async def test_the_catalogue_defaults_follow_the_stored_roles(monkeypatch):
     from app.services import litellm
 
     values = {"models.chat": "local/qwen3.8-27b", "models.report": "local/qwen3.8-flash",
-              "models.slides": "", "models.image": "google/img", "models.audio": "openai/voice",
-              "models.video": "google/film"}
+              "models.slides": "", "models.image": "google/img", "models.audio": "openai/voice"}
 
     async def all_values(force: bool = False):
         return dict(values)
@@ -93,16 +85,13 @@ async def test_the_catalogue_defaults_follow_the_stored_roles(monkeypatch):
         return [
             {"model_name": m["id"], "litellm_params": {"model": m["id"]},
              "model_info": {"mode": "chat"}}
-            for m in CATALOGUE["models"][:2]
+            for m in CATALOGUE["models"]
         ]
 
     shaped = {m["id"]: m for m in CATALOGUE["models"]}
     monkeypatch.setattr(settings_store, "all_values", all_values)
     monkeypatch.setattr(litellm, "model_info", model_info)
     monkeypatch.setattr(model_service, "_shape", lambda entry: dict(shaped[entry["model_name"]]))
-    monkeypatch.setattr(model_service, "_adapter_entries", lambda: [
-        dict(shaped[i]) for i in ("google/img", "openai/voice", "google/film")
-    ])
     model_service.invalidate_cache()
     try:
         catalogue = await model_service.list_models(force=True)
@@ -113,7 +102,7 @@ async def test_the_catalogue_defaults_follow_the_stored_roles(monkeypatch):
     # "" follows the chat default.
     assert catalogue["defaultModelByKind"]["slides"] == "local/qwen3.8-27b"
     assert catalogue["defaultModelByKind"]["image"] == "google/img"
-    assert catalogue["defaultAvModelByMode"] == {"audio": "openai/voice", "video": "google/film"}
+    assert catalogue["defaultModelByKind"]["av"] == "openai/voice"
 
 
 def test_the_code_models_are_the_super_agent_code_row(monkeypatch):
@@ -122,16 +111,15 @@ def test_the_code_models_are_the_super_agent_code_row(monkeypatch):
     monkeypatch.setitem(governance._cache, "value", None)
     # No admin table: the built-in `code` row, then the other self-hosted fallback.
     assert sandbox_tools.code_models(False) == ["local/qwen3.8-flash", "local/qwen3.8-27b"]
-    assert sandbox_tools.code_models(True) == [
-        "strict-local/qwen3.8-flash", "strict-local/qwen3.8-27b",
-    ]
+    # strict: the same `local/` models (a direct call never leaves)
+    assert sandbox_tools.code_models(True) == ["local/qwen3.8-flash", "local/qwen3.8-27b"]
     # An admin's row names the writer; an outside model is never a helper.
-    rules = {"code": {"model": "openai/gpt-x", "strictModel": "strict-local/qwen3.8-27b"}}
+    rules = {"code": {"model": "openai/gpt-x", "strictModel": "local/qwen3.8-27b"}}
     policy = type("Policy", (), {"super_agent_rules": rules})()
     monkeypatch.setitem(governance._cache, "value", policy)
     assert sandbox_tools.code_models(False) == ["local/qwen3.8-27b", "local/qwen3.8-flash"]
     assert all(
-        m.startswith(("local/", "strict-local/"))
+        m.startswith("local/")
         for m in super_agent.helper_models(super_agent.cached_rules(), "code", strict=False)
     )
 
@@ -144,10 +132,9 @@ def test_the_code_models_are_the_super_agent_code_row(monkeypatch):
         ("model_report", "local/unknown", "model_report_invalid"),
         ("model_image", "", "model_image_required"),
         ("model_image", "local/qwen3.8-27b", "model_image_invalid"),
-        ("model_audio", "google/film", "model_audio_invalid"),
+        ("model_audio", "google/img", "model_audio_invalid"),
         # No cheapest-model fallback: a served mode needs the admin's pick.
         ("model_audio", "", "model_audio_required"),
-        ("model_video", "", "model_video_required"),
         ("thinking_self_hosted", "yes", "thinking_self_hosted_invalid"),
         ("default_monthly_credits", "-5", "default_monthly_credits_invalid"),
         ("default_monthly_credits", "9999999999", "default_monthly_credits_invalid"),
@@ -168,7 +155,7 @@ async def test_fitting_choices_and_the_model_in_force_are_accepted(stored):
 
     await _check_model_roles(SystemSettingsIn(
         model_chat="local/qwen3.8-27b", model_report="", model_slides="openai/gpt-x",
-        model_image="google/img", model_audio="openai/voice", model_video="google/film",
+        model_image="google/img", model_audio="openai/voice",
         thinking_self_hosted="0",
         thinking_external="1", default_monthly_credits="1000000",
     ))
@@ -180,7 +167,6 @@ async def test_fitting_choices_and_the_model_in_force_are_accepted(stored):
     # Helper work has no role of its own.
     assert not {"title", "code", "codeFallback"} & set(shown)
     assert "helper" not in shown["choices"]
-    assert [m["id"] for m in shown["choices"]["video"]] == ["google/film"]
 
 
 # ── migration 0068 ──────────────────────────────────────────────────────

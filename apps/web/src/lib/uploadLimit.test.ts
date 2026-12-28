@@ -19,11 +19,11 @@ afterEach(() => {
 
 describe('the upload limit', () => {
   it('is the server default until the config names another', () => {
-    expect(tooLargeMessage()).toBe('파일이 너무 큽니다. 한 파일에 200MB까지 올릴 수 있습니다.')
+    expect(tooLargeMessage()).toBe('파일이 너무 큽니다. 파일당 200MB까지 올릴 수 있습니다.')
     setMaxUploadMb(1)
     expect(overUploadLimit({ size: MB })).toBe(false)
     expect(overUploadLimit({ size: MB + 1 })).toBe(true)
-    // An older server says nothing: the last known limit stays.
+    // A config without a limit keeps the last known one.
     setMaxUploadMb(undefined)
     expect(tooLargeMessage()).toContain('1MB')
   })
@@ -54,7 +54,7 @@ describe('the upload limit', () => {
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ detail: 'file_too_large_120mb' }, { status: 413 })))
     const refused = await filesApi.upload(file(10)).catch((err) => err)
-    expect(refused.detail).toBe('파일이 너무 큽니다. 한 파일에 120MB까지 올릴 수 있습니다.')
+    expect(refused.detail).toBe('파일이 너무 큽니다. 파일당 120MB까지 올릴 수 있습니다.')
     // No id on the answer: none carried over from the last failure.
     expect(refused.requestId).toBeUndefined()
   })

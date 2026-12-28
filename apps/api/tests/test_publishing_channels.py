@@ -27,8 +27,10 @@ _SITE = "https://www.example.ac.kr"
 
 async def _approve(w, pub_id: str) -> dict:
     w.as_("admin")
+    read = (await w.client.get(f"/admin/publications/{pub_id}/review")).json()
     done = await w.client.post(f"/admin/publications/{pub_id}/review",
-                               json={"decision": "approve", "reason": ""})
+                               json={"decision": "approve", "reason": "",
+                                     "versionId": read["version"]["id"]})
     assert done.status_code == 200, done.text
     return done.json()
 
@@ -261,7 +263,7 @@ async def test_the_api_answers_with_the_approved_version_and_its_sources(world):
     conversation = reply.headers[bot_api.CONVERSATION_HEADER]
     assert body["kloudchat"]["conversation"] == conversation
     call = world.calls[-1]
-    assert call["model"] == "strict-local/m" and call["strict"]
+    assert call["model"] == "local/m"
     assert call["tools"] == ["calculate", "search_knowledge"]
     seen = json.dumps(call["messages"], ensure_ascii=False)
     assert "대표 급여" not in seen and "급여대장" not in seen and "김철수" not in seen

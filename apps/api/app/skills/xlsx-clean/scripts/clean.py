@@ -286,7 +286,7 @@ def convert_columns(names: list[str], body: list[list], log: list, sheet: str) -
                         body[r][col] = parsed
                 info["date"].append(name)
                 if changed:
-                    log.append((sheet, "날짜 변환", "", f"{name}: {changed}칸"))
+                    log.append((sheet, "날짜 변환", "", f"{name}: 셀 {changed}개"))
                 misses = [text(v) for (_, v), d in zip(cells, serial, strict=True) if d is None]
                 if misses:
                     info["left_as_text"][name] = misses[:5]
@@ -326,11 +326,11 @@ def convert_columns(names: list[str], body: list[list], log: list, sheet: str) -
             names[col] = new_name
         info["numeric"].append(new_name)
         if changed:
-            log.append((sheet, "숫자 변환", "", f"{new_name}: {changed}칸"))
+            log.append((sheet, "숫자 변환", "", f"{new_name}: 셀 {changed}개"))
         misses = [text(v) for (_, v), p in zip(cells, parsed, strict=True) if p is None]
         if misses:
             info["left_as_text"][new_name] = misses[:5]
-            log.append((sheet, "숫자로 못 바꾼 칸", "", f"{new_name}: {', '.join(misses[:5])}"))
+            log.append((sheet, "숫자로 변환하지 못한 셀", "", f"{new_name}: {', '.join(misses[:5])}"))
     return info
 
 
@@ -382,7 +382,7 @@ def clean_sheet(sheet: str, rows: list[list], options: dict, log: list) -> dict:
                 log.append((sheet, "삭제: 중복 행", at, ", ".join(key)[:120]))
                 continue
             suspected += 1
-            log.append((sheet, "표시: 중복 의심 행(남김)", at, ", ".join(key)[:120]))
+            log.append((sheet, "표시: 중복 의심 행(유지)", at, ", ".join(key)[:120]))
         seen.add(key)
         kept.append(row)
         kept_origin.append(at)
@@ -464,7 +464,7 @@ def write_book(results: list[dict], log: list, path: Path, add_totals: bool) -> 
     for entry in log[:MAX_LOG_ROWS]:
         changes.append(list(entry))
     if len(log) > MAX_LOG_ROWS:
-        changes.append(["", "생략", "", f"변경 {len(log) - MAX_LOG_ROWS}건 더"])
+        changes.append(["", "생략", "", f"그 외 변경 {len(log) - MAX_LOG_ROWS}건"])
     for letter, width in zip("ABCD", (16, 18, 9, 80), strict=True):
         changes.column_dimensions[letter].width = width
     book.save(path)
@@ -511,7 +511,8 @@ def check_totals(path: Path, totals: dict[str, dict]) -> dict:
             got = sheet[ref].value
             if got is None or (isinstance(got, str) and got.startswith("=")):
                 report["missing"] += 1
-            elif abs(float(got) - float(want)) <= 1e-6 * max(1.0, abs(float(want))):
+            # an error value (#N/A) in the column leaves an error, not a number
+            elif not isinstance(got, str) and abs(float(got) - float(want)) <= 1e-6 * max(1.0, abs(float(want))):
                 report["matched"] += 1
             else:
                 report["mismatched"].append(
@@ -524,7 +525,7 @@ def pick_input(name: str | None) -> Path:
     if name:
         path = Path(name)
         if not path.exists():
-            raise SystemExit(fail(f"입력 파일 {name} 을(를) 찾지 못했습니다."))
+            raise SystemExit(fail(f"입력 파일을 찾지 못했습니다: {name}"))
         return path
     found = [
         p for p in Path(".").iterdir()
@@ -563,7 +564,7 @@ def parse_args(argv: list[str]) -> dict:
 
 def main(argv: list[str]) -> int:
     if openpyxl is None:
-        return fail("openpyxl 이 없어 실행할 수 없습니다.")
+        return fail("openpyxl이 없어 실행할 수 없습니다.")
     options = parse_args(argv)
     source = pick_input(options.get("file"))
     log: list[tuple] = []
@@ -575,9 +576,9 @@ def main(argv: list[str]) -> int:
     elif suffix in (".xlsx", ".xlsm"):
         sheets, missing_formulas = read_xlsx(source, options.get("sheet"))
     else:
-        return fail(f"{source.suffix} 형식은 지원하지 않습니다. xlsx 또는 csv로 저장해 주세요.")
+        return fail(f"{source.suffix} 형식은 지원하지 않습니다. xlsx 또는 csv로 저장해 올리세요.")
     if not sheets:
-        return fail(f"시트 {options.get('sheet')!r} 을(를) 찾지 못했습니다.")
+        return fail(f"시트를 찾지 못했습니다: {options.get('sheet')!r}")
     results = [clean_sheet(name, rows, options, log) for name, rows in sheets.items()]
     target = output_path(source, options.get("output"))
     add_totals = bool(options.get("add_totals"))

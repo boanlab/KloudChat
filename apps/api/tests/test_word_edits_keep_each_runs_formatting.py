@@ -227,9 +227,9 @@ def test_the_header_footer_and_page_fields_survive_an_edit():
 @pytest.mark.parametrize("ops, said", [
     ([{"op": "fill_blank", "blank": "[없는 칸]", "value": "x"}], "[없는 칸]이 없습니다"),
     ([{"op": "replace_text", "id": "p99", "text": "x"}], "'p99'이 없습니다"),
-    ([{"op": "set_cell", "table": "t1", "row": 2, "col": 0, "text": "x"}], "r2c0 칸이 없습니다"),
-    ([{"op": "insert_table_row", "table": "t1", "after": 0}], "세로로 병합된 칸"),
-    ([{"op": "explode"}], "모르는 op"),
+    ([{"op": "set_cell", "table": "t1", "row": 2, "col": 0, "text": "x"}], "r2c0 셀이 없습니다"),
+    ([{"op": "insert_table_row", "table": "t1", "after": 0}], "세로로 병합된 셀"),
+    ([{"op": "explode"}], "지원하지 않는 op"),
 ])
 def test_one_bad_op_changes_nothing(ops, said):
     data = gongmun()

@@ -1,6 +1,6 @@
 """A one-line memo's meeting day is the day in the clause naming the meeting (「10/20 물류운영팀
 주간회의」), not a deadline's (「10/23(금)까지」), and a decision the memo states, told as decided
-(「…축소하기로 정했습니다」), is no task given to no one. Shape from the round 16 audit (H1)."""
+(「…축소하기로 정했습니다」), is no task given to no one."""
 
 from __future__ import annotations
 

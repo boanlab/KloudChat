@@ -460,7 +460,7 @@ async def test_the_old_recommendation_left_in_summary_and_conclusion_is_repaired
     fixed, step, _ = await consistency.align(
         parts, changed={1}, instruction=LMS_FOLLOW_UP, request=LMS_REQUEST, material="",
         pre=pre, model="m", api_key="k")
-    assert step["label"].startswith("앞뒤 맞춤 검사: ") and step["label"].endswith("→ 0건")
+    assert step["label"].startswith("일관성 점검: ") and step["label"].endswith("→ 0건")
     assert "권고가 필수 조건·점수와 어긋남" in step["detail"]
     assert "런큐브를 권고" in fixed[0]["content"] and "런큐브를 권고" in fixed[2]["content"]
 

@@ -162,7 +162,7 @@ async def test_a_turn_that_ends_saying_nothing_tells_the_person(monkeypatch) -> 
 
     errors = [json.loads(c.removeprefix("data: ")) for c in chunks if '"type": "error"' in c]
     assert [e["code"] for e in errors] == ["no_answer"]
-    assert "답을 완성하지 못했습니다" in errors[0]["message"]
+    assert "답변을 완성하지 못했습니다" in errors[0]["message"]
     assert turn.question.failure is TurnFailure.no_answer
 
 
@@ -364,7 +364,7 @@ async def test_the_error_event_says_why(monkeypatch) -> None:
     assert error["code"] == "upstream_502"
     assert "overloaded" in error["reason"]
     assert "sk-abc123XYZ" not in error["reason"]
-    assert error["message"] == "모델 응답을 받지 못했습니다."
+    assert error["message"] == "모델 응답을 받지 못했습니다. 잠시 뒤 다시 시도하세요."
 
 
 @pytest.mark.asyncio

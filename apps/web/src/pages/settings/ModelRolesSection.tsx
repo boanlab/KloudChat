@@ -8,7 +8,7 @@ import { useUnsavedMark } from '@/lib/unsaved'
 
 type Roles = NonNullable<SystemSettings['modelRoles']>
 type Choice = Roles['choices']['chat'][number]
-type ModelKey = 'chat' | 'report' | 'slides' | 'sheet' | 'image' | 'audio' | 'video'
+type ModelKey = 'chat' | 'report' | 'slides' | 'sheet' | 'image' | 'audio'
 
 /** Per surface: label, source list, and what empty means (none: required; `none`: required only while one is served); `superAgent` puts the two Super Agent entries first (chat, report, slides, sheet only). */
 const SURFACES: {
@@ -20,12 +20,11 @@ const SURFACES: {
   superAgent?: boolean
 }[] = [
   { key: 'chat', label: '챗 기본 모델', from: 'chat', superAgent: true },
-  { key: 'report', label: '보고서 기본 모델', from: 'report', empty: '챗 기본 모델을 따름', superAgent: true },
-  { key: 'slides', label: '슬라이드 기본 모델', from: 'slides', empty: '챗 기본 모델을 따름', superAgent: true },
-  { key: 'sheet', label: '시트 기본 모델', from: 'sheet', empty: '챗 기본 모델을 따름', superAgent: true },
+  { key: 'report', label: '보고서 기본 모델', from: 'report', empty: '챗 기본 모델 사용', superAgent: true },
+  { key: 'slides', label: '슬라이드 기본 모델', from: 'slides', empty: '챗 기본 모델 사용', superAgent: true },
+  { key: 'sheet', label: '시트 기본 모델', from: 'sheet', empty: '챗 기본 모델 사용', superAgent: true },
   { key: 'image', label: '이미지 기본 모델', from: 'image' },
-  { key: 'audio', label: '오디오 기본 모델', from: 'audio', none: '제공되는 오디오 모델 없음' },
-  { key: 'video', label: '동영상 기본 모델', from: 'video', none: '제공되는 동영상 모델 없음' },
+  { key: 'audio', label: '오디오 기본 모델', from: 'audio', none: '사용할 수 있는 오디오 모델 없음' },
 ]
 
 const FIELD: Record<ModelKey, string> = {
@@ -35,20 +34,18 @@ const FIELD: Record<ModelKey, string> = {
   sheet: 'modelSheet',
   image: 'modelImage',
   audio: 'modelAudio',
-  video: 'modelVideo',
 }
 
 /** Server refusals (`model_image_required`, …). */
 function refusal(detail: string, t: (s: string) => string): string {
-  if (detail === 'model_chat_required') return t('챗 기본 모델은 비워 둘 수 없습니다.')
-  if (detail === 'model_image_required') return t('이미지 기본 모델은 비워 둘 수 없습니다.')
-  if (detail === 'model_audio_required') return t('오디오 기본 모델은 비워 둘 수 없습니다.')
-  if (detail === 'model_video_required') return t('동영상 기본 모델은 비워 둘 수 없습니다.')
-  if (/^model_\w+_invalid$/.test(detail)) return t('이 작업에 쓸 수 없는 모델입니다. 목록에서 다시 고르세요.')
+  if (detail === 'model_chat_required') return t('챗 기본 모델을 선택하세요.')
+  if (detail === 'model_image_required') return t('이미지 기본 모델을 선택하세요.')
+  if (detail === 'model_audio_required') return t('오디오 기본 모델을 선택하세요.')
+  if (/^model_\w+_invalid$/.test(detail)) return t('이 작업에 사용할 수 없는 모델입니다. 목록에서 다른 모델을 선택하세요.')
   return t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')
 }
 
-/** The Super Agent entries a routed surface's default may be; product names, not translated. */
+/** The Super Agent entries a routed surface's default may be; Korean source text. */
 const SUPER_ENTRIES = [
   { id: 'super', label: superLaneTitle('super') },
   { id: 'super_strict', label: superLaneTitle('super_strict') },
@@ -78,14 +75,14 @@ function ModelSelect({
       <Select value={value} onChange={(e) => onChange(e.target.value)}>
         {entries.map((entry) => (
           <option key={entry.id} value={entry.id}>
-            {entry.label}
+            {t(entry.label)}
           </option>
         ))}
         {empty !== undefined && <option value="">{empty}</option>}
         {/* A required job saved empty before it became required: shown as unchosen, not as the first model. */}
         {empty === undefined && !value && (
           <option value="" disabled>
-            {t('모델을 고르세요')}
+            {t('모델을 선택하세요')}
           </option>
         )}
         {/* Stored model missing from the catalogue stays selectable, so the choice is not misread. */}
@@ -141,7 +138,6 @@ export function ModelRolesSection({
       sheet: roles.sheet,
       image: roles.image,
       audio: roles.audio,
-      video: roles.video,
     })
     setSelfHostedThinking(roles.selfHostedThinking)
     setExternalThinking(roles.externalThinking)
@@ -189,7 +185,7 @@ export function ModelRolesSection({
         <div className="min-w-0 flex-1">
           <p className="text-base font-medium">{t('작업별 모델')}</p>
           <p className="text-sm text-muted">
-            {t('화면별 기본 모델을 정합니다(챗·보고서·슬라이드는 Super Agent가 기본이고, 사용자가 고른 모델이 우선합니다).')}
+            {t('화면별 기본 모델을 설정합니다. 챗·보고서·슬라이드의 기본값은 Super Agent이며, 사용자가 선택한 모델이 우선 적용됩니다.')}
           </p>
         </div>
       </div>
@@ -217,9 +213,9 @@ export function ModelRolesSection({
       <div className="space-y-3 border-t border-line pt-4">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-base font-medium">{t('자체 호스팅 모델이 답하기 전에 생각')}</p>
+            <p className="text-base font-medium">{t('내부 모델 추론 사용')}</p>
             <p className="text-sm text-muted">
-              {t('켜면 생각하는 모델이 답하기 전에 추론합니다. 판정은 정확해지지만 호출마다 수십 초에서 수 분이 더 걸립니다.')}
+              {t('추론을 지원하는 내부 모델이 답변하기 전에 추론합니다. 판단이 더 정확해지지만 호출마다 수십 초에서 수 분이 더 걸립니다.')}
             </p>
           </div>
           <Switch
@@ -228,14 +224,14 @@ export function ModelRolesSection({
               touch()
               setSelfHostedThinking(v)
             }}
-            label={t('자체 호스팅 모델이 답하기 전에 생각')}
+            label={t('내부 모델 추론 사용')}
           />
         </div>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-base font-medium">{t('외부 모델이 답하기 전에 생각')}</p>
+            <p className="text-base font-medium">{t('외부 모델 추론 사용')}</p>
             <p className="text-sm text-muted">
-              {t('끄면 외부 모델에 추론을 끄라고 요청합니다. 요청을 거절하는 모델은 그대로 생각합니다.')}
+              {t('끄면 외부 모델에 추론하지 않도록 요청합니다. 추론을 끌 수 없는 모델은 계속 추론합니다.')}
             </p>
           </div>
           <Switch
@@ -244,14 +240,14 @@ export function ModelRolesSection({
               touch()
               setExternalThinking(v)
             }}
-            label={t('외부 모델이 답하기 전에 생각')}
+            label={t('외부 모델 추론 사용')}
           />
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
         <p className="min-w-0 flex-1 max-sm:basis-32 text-sm text-muted">
-          {t('바로 적용됩니다. 진행 중인 대화는 다음 메시지부터 바뀝니다.')}
+          {t('바로 적용됩니다. 진행 중인 대화에는 다음 메시지부터 적용됩니다.')}
         </p>
         {error && (
           <p className="text-sm text-danger" role="alert">

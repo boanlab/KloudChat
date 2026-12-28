@@ -24,17 +24,13 @@ const storedVoice = () => {
   }
 }
 
-/** The model stays loaded for a while after its last use; a panel rebuilt soon after needs no second warm-up. */
+/** Model kept loaded after last use: no second warm-up within this window. */
 const WARM_MS = 5 * 60_000
 let warmedAt = 0
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/**
- * Talk to the chat: speech is cut into utterances, written out by the deployment's Whisper and sent as an
- * ordinary turn; the answer is read back sentence by sentence by the self-hosted voice. Speaking over it
- * stops it. The conversation keeps the words as text.
- */
+/** Voice conversation: utterances via the deployment's Whisper as ordinary turns, answers read back by the self-hosted voice; speaking over it stops it. */
 export function VoicePanel({
   sessionId,
   voices,
@@ -96,7 +92,11 @@ export function VoicePanel({
   }, [])
 
   /** Opens the microphone and starts listening; called when the panel opens, again after a retry or a hidden tab. */
+  const opening = useRef(false)
   const open = useCallback(() => {
+    // asked for already (the permission prompt is up): a second listener would hear everything twice
+    if (opening.current || listener.current) return
+    opening.current = true
     const sound = getPlayer()
     setPhase('starting')
     void startVoiceListener({
@@ -132,6 +132,7 @@ export function VoicePanel({
       onHoldLimit: () => setHolding(false),
     })
       .then((l) => {
+        opening.current = false
         if (!alive.current || document.hidden) {
           void l.stop()
           if (alive.current) setPhase('hidden')
@@ -142,6 +143,7 @@ export function VoicePanel({
         setPhase(session.turn ? (getPlayer().busy() ? 'speaking' : 'thinking') : 'listening')
       })
       .catch((error: unknown) => {
+        opening.current = false
         if (!alive.current) return
         setMicIssue(micFailure(error))
         setPhase('blocked')
@@ -214,8 +216,7 @@ export function VoicePanel({
     setPhase('transcribing')
     let text = ''
     try {
-      // No `prompt`: Whisper conditions on it, and a long earlier answer used as the hint made it
-      // return nothing for a short question.
+      // No `prompt`: a long hint makes Whisper return nothing for a short question.
       text = (await transcriptionsApi.transcribe(wav, 'speech.wav')).text.trim()
     } catch (err) {
       if (!alive.current) return
@@ -225,9 +226,9 @@ export function VoicePanel({
         setHeard('')
         setEmpties((n) => n + 1)
       } else if (err instanceof ApiError && err.status === 413) {
-        setHeard(t('한 번에 너무 길게 말씀하셨습니다. 나눠서 말씀해 주세요.'))
+        setHeard(t('한 번에 인식할 수 있는 길이를 넘었습니다. 나누어 말씀하세요.'))
       } else {
-        setHeard(errorMessage(err, t('받아쓰지 못했습니다. 다시 말씀해 주세요.')))
+        setHeard(errorMessage(err, t('음성을 텍스트로 변환하지 못했습니다. 다시 말씀하세요.')))
       }
       setPhase('listening')
       return
@@ -310,41 +311,41 @@ export function VoicePanel({
     starting: t('마이크 준비 중…'),
     listening: t('듣고 있습니다'),
     hearing: t('말씀을 듣는 중…'),
-    transcribing: t('받아쓰는 중…'),
-    thinking: t('답을 쓰는 중…'),
+    transcribing: t('음성 인식 중…'),
+    thinking: t('답변 작성 중…'),
     speaking: t('읽어 드리는 중…'),
     blocked:
       micIssue === 'missing'
-        ? t('마이크를 찾지 못했습니다. 마이크 연결을 확인해 주세요.')
+        ? t('마이크를 찾지 못했습니다. 마이크가 연결되어 있는지 확인하세요.')
         : micIssue === 'failed'
-          ? t('마이크를 열지 못했습니다. 다른 앱이 쓰고 있지 않은지 확인해 주세요.')
-          : t('마이크를 쓸 수 없습니다. 브라우저의 마이크 권한을 확인해 주세요.'),
-    hidden: t('화면이 가려져 마이크를 멈췄습니다'),
+          ? t('마이크를 켜지 못했습니다. 다른 앱에서 사용 중인지 확인하세요.')
+          : t('마이크를 사용할 수 없습니다. 브라우저의 마이크 권한을 확인하세요.'),
+    hidden: t('화면이 가려져 마이크를 껐습니다'),
   }
   const voiceProblem = getPlayer().problem()
   const silent = getPlayer().failed() === true
   const problemLines: Record<string, string> = {
-    limit: t('읽기 요청이 많아 글로만 보여 드립니다. 잠시 뒤 다시 말씀해 주세요.'),
-    credits: t('크레딧이 부족해 글로만 보여 드립니다.'),
-    unavailable: t('읽어 줄 음성 모델이 준비되어 있지 않아 글로만 보여 드립니다.'),
-    playback: t('소리를 재생하지 못했습니다. 화면을 한 번 누른 뒤 다시 말씀해 주세요.'),
+    limit: t('읽기 요청이 많아 답변을 글로만 표시합니다. 잠시 뒤 다시 시도하세요.'),
+    credits: t('크레딧이 부족해 답변을 글로만 표시합니다.'),
+    unavailable: t('읽기에 사용할 음성 모델이 없어 답변을 글로만 표시합니다.'),
+    playback: t('소리를 재생하지 못했습니다. 화면을 한 번 누른 뒤 다시 말씀하세요.'),
   }
   const line = silent
-    ? problemLines[voiceProblem] ?? t('음성을 만들지 못해 글로만 보여 드립니다.')
+    ? problemLines[voiceProblem] ?? t('음성을 생성하지 못해 답변을 글로만 표시합니다.')
     : heard ||
       (crowded >= 2
-        ? t('주변이 시끄러워 말의 끝을 잡기 어렵습니다. 「누르고 말하기」를 쓰세요.')
+        ? t('주변이 시끄러워 말이 끝나는 지점을 인식하기 어렵습니다. 「누르고 말하기」를 사용하세요.')
         : empties >= 3
-        ? t('잘 들리지 않습니다. 마이크 가까이에서 말씀하세요.')
+        ? t('소리가 잘 들리지 않습니다. 마이크 가까이에서 말씀하세요.')
         : empties > 0
-          ? t('말씀은 들렸지만 글로 옮기지 못했습니다. 다시 말씀해 주세요.')
+          ? t('음성은 들렸지만 내용을 인식하지 못했습니다. 다시 말씀하세요.')
           : '')
 
   const endButton = (
     <button
       type="button"
       onClick={() => setVoiceMode(false)}
-      aria-label={t('음성 대화 끝내기')}
+      aria-label={t('음성 대화 종료')}
       data-testid="voice-end"
       className="grid size-9 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-elevated hover:text-fg"
     >
@@ -417,8 +418,8 @@ export function VoicePanel({
           type="button"
           disabled={phase === 'blocked' || phase === 'starting' || phase === 'hidden'}
           aria-pressed={holding}
-          aria-label={t('누르고 있는 동안 말하기')}
-          title={t('소리로 알아듣기 어려우면 누른 채로 말하세요')}
+          aria-label={t('버튼을 누르고 있는 동안 말하기')}
+          title={t('음성이 잘 인식되지 않으면 버튼을 누른 채 말씀하세요.')}
           data-testid="voice-hold"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId)

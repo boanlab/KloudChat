@@ -111,14 +111,6 @@ def test_an_image_prompt_without_a_design_system_is_unchanged():
 # ── the deck outline ───────────────────────────────────────────────────
 
 
-class _Response:
-    def __init__(self, text: str):
-        self.status_code = 200
-
-    def raise_for_status(self):
-        return None
-
-
 class _OutlineClient:
     """Enough of `httpx.AsyncClient` for one outline and one slide."""
 

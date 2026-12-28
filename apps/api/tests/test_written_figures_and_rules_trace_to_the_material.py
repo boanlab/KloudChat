@@ -320,7 +320,7 @@ async def test_a_picture_asked_away_goes_and_an_unmet_ask_is_reported(monkeypatc
 
 
 def test_a_chart_turned_into_points_writes_the_bracketed_unit_of_its_measure():
-    # audit-x T8/C: 「Success Rate (%)」 came out as 「82SuccessRate(%)」
+    # 「Success Rate (%)」 came out as 「82SuccessRate(%)」
     from app.pipeline import check_stages
 
     slide = {"layout": "chart", "title": "Capability Gap", "chart": {

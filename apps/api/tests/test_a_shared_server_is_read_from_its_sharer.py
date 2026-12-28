@@ -453,19 +453,15 @@ async def full(monkeypatch):
     metadata = MetaData()
     for table in SQLModel.metadata.sorted_tables:
         copy = table.to_metadata(metadata)
+        # SQLite keeps index names in one namespace
+        copy.indexes.clear()
         for column in copy.columns:
             if isinstance(column.type, JSONB):
                 column.type = JSON()
                 column.server_default = None
     engine = create_async_engine("sqlite+aiosqlite://")
-    names = ["users", "audit_events", "sessions", "messages", "jobs", "connectors",
-             "connector_tools", "connector_credentials", "artifacts", "artifact_versions",
-             "projects", "files", "skills", "memories", "agents", "credit_ledger",
-             "refresh_tokens", "password_resets", "email_verifications", "push_subscriptions",
-             "push_sent"]
     async with engine.begin() as conn:
-        await conn.run_sync(metadata.create_all, tables=[
-            t for n, t in metadata.tables.items() if n in names])
+        await conn.run_sync(metadata.create_all)
     backends = settings_store.ToolBackends(research=f"{GATEWAY}/tools/research")
 
     async def tools_config():

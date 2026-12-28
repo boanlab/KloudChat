@@ -51,11 +51,23 @@ COPY --from=node:22-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:22-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+# The node image's npm carries older dependencies with known flaws.
+ARG NPM_VERSION=12.2.3
+# Newest tar npm runs on: tar 8 drops the stream interface npm extracts with.
+ARG TAR_VERSION=7.5.24
+RUN npm install -g --no-audit --no-fund "npm@${NPM_VERSION}" \
+    && cd /tmp && npm pack --silent "tar@${TAR_VERSION}" \
+    && dir=/usr/local/lib/node_modules/npm/node_modules/tar && rm -rf "$dir" && mkdir "$dir" \
+    && tar -xzf "tar-${TAR_VERSION}.tgz" -C "$dir" --strip-components=1 && rm "tar-${TAR_VERSION}.tgz" \
+    && npm --version && npx --version && npm cache clean --force
 
-# Dependencies read from pyproject so the two lists cannot drift.
+# Dependencies read from pyproject so the two lists cannot drift. pip removed after use:
+# connectors install through uv, and pip vendors an old setuptools.
 COPY pyproject.toml ./
 RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']))" > /tmp/requirements.txt \
-    && pip install --no-cache-dir -r /tmp/requirements.txt
+    && pip install --no-cache-dir -r /tmp/requirements.txt \
+    && rm /tmp/requirements.txt \
+    && pip uninstall -y pip
 
 COPY alembic.ini ./
 COPY alembic ./alembic

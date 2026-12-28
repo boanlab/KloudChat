@@ -80,7 +80,7 @@ function EmojiGrid({ onPick }: { onPick: (emoji: string) => void }) {
 
 /** Mirrors server delete: knowledge files go, sessions detached, artifacts and memories stay. */
 const DELETE_SCOPE =
-  '되돌릴 수 없습니다. 지침과 지식 파일은 삭제되고, 대화는 프로젝트 밖으로 나옵니다.'
+  '되돌릴 수 없습니다. 지침과 지식 파일이 삭제됩니다. 대화는 삭제되지 않고 프로젝트에서만 제거됩니다.'
 
 export function ProjectDetailPage() {
   const t = useT()
@@ -207,14 +207,14 @@ export function ProjectDetailPage() {
     try {
       const { attempted, indexed } = await reindexProject(project.id)
       setReindexNote(
-        t('{indexed}/{attempted}개 문서를 색인했습니다.')
+        t('문서 {attempted}개 중 {indexed}개를 색인했습니다.')
           .replace('{indexed}', String(indexed))
           .replace('{attempted}', String(attempted)),
       )
     } catch (err) {
       setFileError(
         err instanceof ApiError && err.detail === 'index_unavailable'
-          ? t('검색 색인 서비스에 연결할 수 없습니다. 잠시 후 다시 시도하세요.')
+          ? t('검색 색인 서비스에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.')
           : errorMessage(err, t('색인하지 못했습니다. 잠시 뒤 다시 시도하세요.')),
       )
     } finally {
@@ -328,13 +328,13 @@ export function ProjectDetailPage() {
           setUrlError(null)
         }}
         title={t('웹 자료 추가')}
-        description={t('지금 내용을 읽어 보관합니다. 원문이 바뀌어도 따라가지 않습니다.')}
+        description={t('페이지의 현재 내용을 저장합니다. 이후 원문이 변경되어도 반영되지 않습니다.')}
         footer={
           <>
             <Button onClick={() => setUrlOpen(false)} disabled={urlBusy}>{t('취소')}</Button>
             <Button variant="primary" onClick={() => void saveUrl()} aria-busy={urlBusy || undefined}>
               {urlBusy && <Loader2 size={14} className="animate-spin" aria-hidden />}
-              {urlBusy ? t('읽는 중…') : t('읽어서 보관')}
+              {urlBusy ? t('읽는 중…') : t('내용 저장')}
             </Button>
           </>
         }
@@ -369,8 +369,8 @@ export function ProjectDetailPage() {
             <Dropdown
               trigger={() => (
                 <button
-                  aria-label={t('아이콘 바꾸기')}
-                  title={t('아이콘 바꾸기')}
+                  aria-label={t('아이콘 변경')}
+                  title={t('아이콘 변경')}
                   className="grid size-11 shrink-0 place-items-center rounded-card border border-line bg-elevated text-xl transition-colors hover:border-line-strong hover:bg-panel"
                 >
                   {project.emoji}
@@ -490,7 +490,7 @@ export function ProjectDetailPage() {
             <div>
               <p className="text-base font-medium">{t('프로젝트 지침')}</p>
               <p className="text-sm text-muted">
-                {t('이 프로젝트의 모든 대화에 함께 전달됩니다.')}
+                {t('이 프로젝트의 모든 대화에 적용됩니다.')}
               </p>
             </div>
             {dirty && (
@@ -549,7 +549,7 @@ export function ProjectDetailPage() {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-dashed border-line-strong px-4 py-3">
                 <div className="min-w-[min(100%,16rem)] flex-1">
-                  <p className="text-base font-medium">{t('기존 대화 편입')}</p>
+                  <p className="text-base font-medium">{t('기존 대화 가져오기')}</p>
                   <p className="text-sm text-muted">
                     {t('다른 대화를 이 프로젝트로 옮깁니다.')}
                   </p>
@@ -564,7 +564,7 @@ export function ProjectDetailPage() {
                     </Button>
                   )}
                 >
-                  <MenuLabel>{t('어떤 대화를 옮길까요?')}</MenuLabel>
+                  <MenuLabel>{t('옮길 대화 선택')}</MenuLabel>
                   {outsideSessions.map((c) => {
                     const meta = kindMeta[c.kind]
                     const KindIcon = meta.icon
@@ -624,8 +624,8 @@ export function ProjectDetailPage() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label={t('{name} 프로젝트에서 빼기').replace('{name}', c.title)}
-                          title={t('프로젝트에서 빼기')}
+                          aria-label={t('{name}: 프로젝트에서 제거').replace('{name}', c.title)}
+                          title={t('프로젝트에서 제거')}
                           onClick={(e) => {
                             e.stopPropagation()
                             void moveSessionToProject(c.id, null)
@@ -654,7 +654,7 @@ export function ProjectDetailPage() {
                 <div className="min-w-[min(100%,12rem)] flex-1">
                   <p className="text-base font-medium">{t('참고 파일')}</p>
                   <p className="text-sm text-muted">
-                    {t('총 {n} 토큰 · 한 번에 읽는 양의 약 {pct}%')
+                    {t('총 {n} 토큰 · 한 번에 처리할 수 있는 양의 약 {pct}%')
                       .replace('{n}', formatTokens(totalTokens))
                       .replace('{pct}', String(Math.round((totalTokens / 200_000) * 100)))}
                   </p>
@@ -665,7 +665,7 @@ export function ProjectDetailPage() {
                   multiple
                   accept={KNOWLEDGE_ACCEPT}
                   className="hidden"
-                  aria-label={t('지식 파일 선택')}
+                  aria-label={t('참고 파일 선택')}
                   onChange={(e) => {
                     const picked = Array.from(e.target.files ?? [])
                     e.target.value = ''
@@ -713,7 +713,7 @@ export function ProjectDetailPage() {
                     <Sparkles size={15} className="shrink-0 text-accent" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-base font-medium">{withNames(t('프로젝트 전체 {guide}'), t)}</span>
-                      <span className="block text-sm text-muted">{t('자료 요약과 질문 예시입니다. 질문을 누르면 입력창에 들어갑니다.')}</span>
+                      <span className="block text-sm text-muted">{t('자료 요약과 질문 예시입니다. 질문을 선택하면 입력창에 추가됩니다.')}</span>
                     </span>
                   </button>
                   {projectGuide && (
@@ -727,7 +727,7 @@ export function ProjectDetailPage() {
                 <EmptyState
                   icon={<FileText size={18} />}
                   title={t('참고 파일이 없습니다')}
-                  description={t('{kinds} 파일을 올려 두면 이 프로젝트의 모든 대화에서 참조합니다.').replace(
+                  description={t('{kinds} 파일을 올리면 이 프로젝트의 모든 대화에서 참고합니다.').replace(
                     '{kinds}',
                     knowledgeKinds(english ? 'en' : 'ko'),
                   )}
@@ -744,13 +744,13 @@ export function ProjectDetailPage() {
                         onClick={() => f.sourceUrl
                           ? window.open(f.sourceUrl, '_blank', 'noopener,noreferrer')
                           : f.mediaState ? setPlaying(f) : void openFile(f.id, f.name)}
-                        title={f.mediaState ? t('영상을 엽니다') : t('원본 파일을 내려받습니다')}
+                        title={f.mediaState ? t('동영상 열기') : t('원본 파일 내려받기')}
                         className="block max-w-full truncate text-left text-base text-accent hover:underline"
                       >
                         {f.name}
                       </button>
                       <span className="block text-xs text-faint">
-                        {f.sourceUrl ? t('웹페이지 스냅샷') : f.size} · {t('{n} 토큰').replace('{n}', formatTokens(f.tokens))} · <RelTime iso={f.addedAt} />
+                        {f.sourceUrl ? t('웹페이지 저장본') : f.size} · {t('{n} 토큰').replace('{n}', formatTokens(f.tokens))} · <RelTime iso={f.addedAt} />
                       </span>
                       {f.error && (
                         <span className="block text-xs text-warn">
@@ -778,11 +778,11 @@ export function ProjectDetailPage() {
                     {/* Un-indexed rows: word search only. */}
                     {f.indexed === false && !f.error && !isReading(f) && (
                       <span
-                        title={t('낱말 검색으로는 찾지만, 뜻으로 찾는 검색에는 아직 안 들어갔습니다')}
+                        title={t('단어 검색은 가능하지만 의미 기반 검색에는 아직 포함되지 않았습니다')}
                         className="flex shrink-0 items-center gap-1 text-xs text-faint"
                       >
                         <CircleAlert size={11} />
-                        {t('색인 안 됨')}
+                        {t('색인되지 않음')}
                       </span>
                     )}
                     {!f.error && f.tokens > 0 && (
@@ -797,7 +797,7 @@ export function ProjectDetailPage() {
                     )}
                     {f.preview && (
                       <Button variant="ghost" size="sm" onClick={() => setExpandedFile((id) => id === f.id ? null : f.id)}>
-                        {expandedFile === f.id ? t('미리보기 닫기') : t('읽은 내용 확인')}
+                        {expandedFile === f.id ? t('미리보기 닫기') : t('저장된 내용 보기')}
                       </Button>
                     )}
                     {f.sourceUrl && <a href={f.sourceUrl} target="_blank" rel="noreferrer" aria-label={t('{name} 원문 열기').replace('{name}', f.name)} className="text-faint hover:text-accent"><ExternalLink size={14} /></a>}
@@ -866,7 +866,7 @@ export function ProjectDetailPage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={t('{name} 빼기').replace('{name}', s.name)}
+                    aria-label={t('{name} 제거').replace('{name}', s.name)}
                     onClick={() =>
                       void updateProject(project.id, {
                         skillIds: validProjectSkillIds.filter((id) => id !== s.id),
@@ -882,11 +882,11 @@ export function ProjectDetailPage() {
                 trigger={() => (
                   <Button size="sm">
                     <Plus size={14} />
-                    {t('스킬 고르기')}
+                    {t('스킬 선택')}
                   </Button>
                 )}
               >
-                <MenuLabel>{t('입력창에서 먼저 보여 줄 스킬')}</MenuLabel>
+                <MenuLabel>{t('입력창에 먼저 표시할 스킬')}</MenuLabel>
                 {skills
                   .filter((skill) => skill.enabled && (isListed(skill) || validProjectSkillIds.includes(skill.id)))
                   .map((skill) => {
@@ -918,7 +918,7 @@ export function ProjectDetailPage() {
                 <div>
                   <p className="text-base font-medium">{t('공유 메모리')}</p>
                   <p className="text-sm text-muted">
-                    {t('프로젝트의 모든 대화와 에이전트가 함께 받는 내용입니다.')}
+                    {t('프로젝트의 모든 대화와 에이전트가 함께 사용합니다.')}
                   </p>
                 </div>
                 <Button size="sm" onClick={() => setMemoryDraft(emptyMemory(project.id))}>
@@ -930,7 +930,7 @@ export function ProjectDetailPage() {
                 <EmptyState
                   icon={<Brain size={18} />}
                   title={t('이 프로젝트에 저장된 메모리가 없습니다')}
-                  description={t('대화 중 확인된 사실이 여기에 쌓이고, 이후 대화에서 근거로 쓰입니다.')}
+                  description={t('대화에서 확인된 사실이 여기에 저장되고, 이후 대화에서 근거로 사용됩니다.')}
                 />
               ) : (
                 <div className="space-y-2">
@@ -1008,14 +1008,13 @@ export function ProjectDetailPage() {
   )
 }
 
-/** Why a page could not be kept, and what instead; inside the dialog. */
 /** A project conversation's second line: its latest message, else what it made, else its kind. */
 function sessionLine(session: Session, t: Translator): string {
   const said = previewSentence(session.preview)
   if (said) return said
   const made = session.made
   if (made) {
-    const noun = { image: '그림 {n}장', video: '영상 {n}개', narration: '내레이션 {n}개', music: '음악 {n}곡' }[made.kind]
+    const noun = { image: '이미지 {n}장', video: '동영상 {n}개', narration: '내레이션 {n}개', music: '음악 {n}곡' }[made.kind]
     return t(noun).replace('{n}', String(made.count))
   }
   if (session.messageCount > 0) return t.n('메시지 {n}개', session.messageCount)
@@ -1025,16 +1024,16 @@ function sessionLine(session: Session, t: Translator): string {
 function urlFailure(err: unknown, t: Translator): string {
   const detail = err instanceof ApiError ? err.detail : ''
   if (detail === '주소의 호스트를 찾을 수 없습니다.') {
-    return t('이 주소를 열 수 없습니다(호스트 없음). 주소를 확인하거나 PDF로 저장해 올리세요.')
+    return t('이 주소에 연결할 수 없습니다. 주소를 확인하거나 페이지를 PDF로 저장해 올리세요.')
   }
   if (detail === '내부 네트워크 주소는 읽을 수 없습니다.') {
     return t('내부 네트워크 주소는 읽을 수 없습니다. 페이지를 PDF로 저장해 올리세요.')
   }
   if (detail === 'page_unreadable') {
-    return t('이 페이지에서 글을 읽지 못했습니다. 페이지를 PDF로 저장해 올리세요.')
+    return t('이 페이지에서 텍스트를 찾지 못했습니다. 페이지를 PDF로 저장해 올리세요.')
   }
   if (detail === 'fetch_unavailable') {
-    return t('웹페이지 읽기가 꺼져 있습니다. 관리자에게 문의하거나 PDF로 저장해 올리세요.')
+    return t('웹페이지 읽기 기능이 꺼져 있습니다. 관리자에게 문의하거나 페이지를 PDF로 저장해 올리세요.')
   }
-  return errorMessage(err, t('웹페이지를 읽어 오지 못했습니다. 주소를 확인하거나 PDF로 저장해 올리세요.'))
+  return errorMessage(err, t('웹페이지를 불러오지 못했습니다. 주소를 확인하거나 페이지를 PDF로 저장해 올리세요.'))
 }

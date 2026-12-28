@@ -134,7 +134,7 @@ export function AuditLog({ onTotal, account: initialAccount = '' }: {
       const { page: _page, size: _size, ...filters } = request
       await usageApi.auditCsv(filters)
     } catch (err) {
-      setToast({ text: errorMessage(err, t('CSV를 내보내지 못했습니다. 잠시 후 다시 시도하세요.')) })
+      setToast({ text: errorMessage(err, t('CSV로 내보내지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
     } finally {
       setExporting(false)
     }
@@ -307,7 +307,7 @@ export function AuditLog({ onTotal, account: initialAccount = '' }: {
           title={
             !data || total === 0
               ? t('내보낼 기록이 없습니다')
-              : t('지금 조건과 정렬로 모든 쪽을 CSV로 받습니다. 내보낸 일도 감사 로그에 남습니다.')
+              : t('현재 조건에 맞는 모든 기록을 CSV로 내보냅니다. 내보낸 기록은 감사 로그에 남습니다.')
           }
         >
           {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
@@ -325,7 +325,7 @@ export function AuditLog({ onTotal, account: initialAccount = '' }: {
         </Card>
       ) : data.items.length === 0 ? (
         <Card className="p-10 text-center text-base text-muted">
-          {filtered ? t('조건에 맞는 기록이 없습니다') : t('아직 기록된 사건이 없습니다')}
+          {filtered ? t('조건에 맞는 기록이 없습니다') : t('아직 기록이 없습니다')}
         </Card>
       ) : (
         <Card className="overflow-hidden">
@@ -556,21 +556,21 @@ function Details({ row, modelName }: { row: AuditRow; modelName: (id: string) =>
   )
 }
 
-/** 「무엇이 바뀌었나」: item · before → after; older rows name fields only. */
+/** 「변경 내용」: item · before → after; older rows name fields only. */
 function Changes({ row, modelName }: { row: AuditRow; modelName: (id: string) => string }) {
   const t = useT()
   const changes = row.metadata?.changes
   const fields = changedFields(row)
   return (
     <div className="rounded-control border border-line bg-panel px-3 py-2" data-testid="audit-changes">
-      <p className="mb-1.5 text-xs font-medium text-faint">{t('무엇이 바뀌었나')}</p>
+      <p className="mb-1.5 text-xs font-medium text-faint">{t('변경 내용')}</p>
       {changes ? (
         <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[minmax(8rem,max-content)_1fr]">
           {Object.entries(changes).map(([field, [before, after]]) => (
             <Fragment key={field}>
               <dt className="font-medium">{t(FIELD_LABEL[field] ?? field)}</dt>
               {before === SECRET && after === SECRET ? (
-                <dd className="text-muted">{t('새 값으로 바뀜 (값은 기록하지 않음)')}</dd>
+                <dd className="text-muted">{t('새 값으로 변경됨(값은 기록하지 않음)')}</dd>
               ) : (
                 <dd className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 break-words">
                   <span className="sr-only">{t('이전 값')}: </span>
@@ -591,7 +591,7 @@ function Changes({ row, modelName }: { row: AuditRow; modelName: (id: string) =>
         <>
           <p className="text-sm">{fields.map((f) => t(FIELD_LABEL[f] ?? f)).join(', ')}</p>
           <p className="mt-1 text-xs text-faint">
-            {t('이 기록은 값을 남기기 전에 쓰여 바뀐 항목만 있습니다.')}
+            {t('값을 저장하기 이전의 기록이므로 변경된 항목만 표시됩니다.')}
           </p>
         </>
       )}

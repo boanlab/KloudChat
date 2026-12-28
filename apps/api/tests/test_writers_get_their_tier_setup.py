@@ -32,7 +32,7 @@ SMALL = "local/qwen3.8-27b"
     # workhorse / small variants stay on the guarded path
     ("google/gemini-4-hydrogen", False), ("nvidia/nemotron-3.5-lightning", False),
     ("bytedance-seed/seed-2.0-lite", False), ("bytedance-seed/seed-2-1-turbo", False),
-    (SMALL, False), ("strict-local/qwen3.8-27b", False), ("deepseek/deepseek-v4.1-flash", False),
+    (SMALL, False), ("local/qwen3.8-flash", False), ("deepseek/deepseek-v4.1-flash", False),
     (None, False),
 ])
 def test_the_tier_follows_the_writer(model, strong) -> None:

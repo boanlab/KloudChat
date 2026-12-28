@@ -64,7 +64,7 @@ test('ⓘ를 눌러야 상세가 열리고, 호버로는 열리지 않으며 선
   await expect(panel).toContainText('양자화 (고정 제공자)')
   await expect(panel).toContainText('fp8')
   await expect(panel).toContainText('Wafer')
-  await expect(panel).toContainText('양자화 공개·ZDR 엔드포인트')
+  await expect(panel).toContainText('양자화 정보 공개·ZDR 엔드포인트')
   await expect(panel).not.toContainText('엔드포인트만')
   await expect(panel).toContainText('128.0k')
   // pressing ⓘ did not pick the model, and the menu stayed open
@@ -143,7 +143,7 @@ test('답 아래 이번 답 상세에 실제로 답한 제공자·호출 설정�
   await button.click()
   const panel = page.getByTestId('run-details-panel')
   for (const text of ['Wafer', '양자화 (고정 제공자)', 'fp8', 'temperature', '0.4', 'top_p', '0.9', 'seed', 'max_tokens', '4000',
-    '추론 노력', 'high', 'a1b2c3d4e5f6', '대체 모델로 답함', '아니요', '양자화 공개·ZDR 엔드포인트']) {
+    '추론 강도', 'high', 'a1b2c3d4e5f6', '다른 모델로 전환됨', '아니요', '양자화 정보 공개·ZDR 엔드포인트']) {
     await expect(panel).toContainText(text)
   }
   // the prompt itself is never there

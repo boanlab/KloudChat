@@ -188,15 +188,15 @@ test.describe('슬라이드 패널', () => {
     const stage = page.getByRole('dialog', { name: '발표 모드' })
     await expect(stage).toBeVisible()
     await expect(stage.getByText(`1 / ${SLIDES.length}`)).toBeVisible()
-    await expect(stage.getByRole('button', { name: '발표 시간 다시 시작' })).toHaveText(/^00:0\d$/)
+    await expect(stage.getByRole('button', { name: '발표 시간 초기화' })).toHaveText(/^00:0\d$/)
     await expect(stage.getByRole('button', { name: '전체 화면' })).toHaveAttribute('aria-pressed', 'false')
 
     await page.keyboard.press('ArrowRight')
     await expect(stage.getByText(`2 / ${SLIDES.length}`)).toBeVisible()
     await expect(stage.getByText('여기서 사례를 든다')).toBeVisible()
 
-    await stage.getByRole('button', { name: '발표 시간 다시 시작' }).click()
-    await expect(stage.getByRole('button', { name: '발표 시간 다시 시작' })).toHaveText('00:00')
+    await stage.getByRole('button', { name: '발표 시간 초기화' }).click()
+    await expect(stage.getByRole('button', { name: '발표 시간 초기화' })).toHaveText('00:00')
 
     await page.keyboard.press('Escape')
     await expect(stage).toBeHidden()
@@ -207,7 +207,7 @@ test.describe('슬라이드 패널', () => {
     await signIn(page)
     let panel = await openPreview(page, title)
     const review = await deckReview(page)
-    await expect(review.getByText('1번 장에 메모')).toBeVisible()
+    await expect(review.getByText('1번 장에 메모 추가')).toBeVisible()
 
     // Review notes are notes on the deck, not edits of it: saved at once.
     await review.getByLabel('메모 내용').fill('표지의 대상 독자를 더 크게 보여 주세요.')
@@ -230,7 +230,7 @@ test.describe('슬라이드 패널', () => {
     await expect(restored.getByText('표지의 대상 독자를 더 크게 보여 주세요.')).toBeVisible()
 
     const resolved = patched(page)
-    await restored.getByRole('button', { name: '해결로 표시' }).click()
+    await restored.getByRole('button', { name: '해결됨으로 표시' }).click()
     await resolved
     await expect(restored.getByRole('button', { name: '다시 열기' })).toBeVisible()
 
@@ -239,7 +239,7 @@ test.describe('슬라이드 패널', () => {
     await deckThumbs(page).first().click()
     await deckType(deckTitle(page), '가상환경 관리 (검토 뒤)')
     await saveDeck(page)
-    await expect(panel.getByText('그사이 다른 판이 저장되어 저장하지 않았습니다.')).toHaveCount(0)
+    await expect(panel.getByText('그사이 다른 버전이 저장되어 편집 내용을 저장하지 않았습니다.')).toHaveCount(0)
 
     await page.reload()
     panel = await openPreview(page, title)
@@ -334,7 +334,7 @@ test.describe('슬라이드 패널', () => {
 
     // 저장 is conditional on the version the edits started from: it does not overwrite.
     await deckHeader(page).getByRole('button', { name: '저장', exact: true }).click()
-    const notice = panel.getByRole('status').filter({ hasText: '그사이 다른 판이 저장되어 저장하지 않았습니다.' })
+    const notice = panel.getByRole('status').filter({ hasText: '그사이 다른 버전이 저장되어 편집 내용을 저장하지 않았습니다.' })
     await expect(notice).toBeVisible()
     await expect(deckTitle(page)).toHaveText('로컬 제목')
     await expect(deckHeader(page).getByText('저장 안 됨')).toBeVisible()
@@ -343,7 +343,7 @@ test.describe('슬라이드 패널', () => {
     const stored = await page.evaluate(async ([fn, id]) => await eval(fn as string)(`/api/artifacts/${id}`), [AS_USER, deckId] as const)
     expect((stored as { data: { slides: Array<{ body?: string }> } }).data.slides[0].body).toBe('외부 편집 보존')
 
-    await notice.getByRole('button', { name: '최신 판 불러오기' }).click()
+    await notice.getByRole('button', { name: '최신 버전 불러오기' }).click()
     await expect(notice).toHaveCount(0)
     await expect(deckStage(page).getByText('외부 편집 보존').first()).toBeVisible()
     await expect(deckTitle(page)).not.toHaveText('로컬 제목')
@@ -385,12 +385,12 @@ test.describe('슬라이드 패널', () => {
     const history = page.getByRole('dialog', { name: '버전 기록' })
     await history.getByRole('button', { name: `v${before.version} 내용 보기` }).click()
     await expect(history.getByLabel(`v${before.version} 내용 미리보기`)).toContainText(before.data.slides[0].body ?? before.data.slides[0].title)
-    await expect(history.getByLabel('현재 판과 변경 비교')).toContainText('수정 1장')
-    await expect(history.getByLabel('현재 판과 변경 비교')).toContainText('이동 2장')
-    await history.getByRole('button', { name: `v${before.version} 로 되돌리기` }).click()
-    const confirm = page.getByRole('dialog', { name: `v${before.version}으로 되돌릴까요?` })
-    await expect(confirm).toContainText('저장하지 않은 변경은 사라지고')
-    await confirm.getByRole('button', { name: '이 버전으로 복원' }).click()
+    await expect(history.getByLabel('현재 버전과 변경 내용 비교')).toContainText('수정 1장')
+    await expect(history.getByLabel('현재 버전과 변경 내용 비교')).toContainText('이동 2장')
+    await history.getByRole('button', { name: `v${before.version} 복원` }).click()
+    const confirm = page.getByRole('dialog', { name: `v${before.version} 버전을 복원할까요?` })
+    await expect(confirm).toContainText('저장하지 않은 변경 내용은 사라집니다')
+    await confirm.getByRole('button', { name: '이 버전 복원' }).click()
     await expect(deckHeader(page).getByText('저장 안 됨')).toHaveCount(0)
     await expect(panel.getByText('저장하지 않은 슬라이드 편집')).toHaveCount(0)
     await expect(panel.getByText('복원하면 사라질 슬라이드 문장')).toHaveCount(0)
@@ -399,7 +399,7 @@ test.describe('슬라이드 패널', () => {
     await deckThumbs(page).first().click()
     await deckType(deckTitle(page), '복원 뒤 재저장')
     await saveDeck(page)
-    await expect(panel.getByText('그사이 다른 판이 저장되어 저장하지 않았습니다.')).toHaveCount(0)
+    await expect(panel.getByText('그사이 다른 버전이 저장되어 편집 내용을 저장하지 않았습니다.')).toHaveCount(0)
   })
 
   test('같은 덱을 세 가지 디자인 계열로 바꾸고 저장한다', async ({ page }) => {
@@ -433,7 +433,7 @@ test.describe('슬라이드 패널', () => {
 
     // 테마 › 강조색
     const menu = await deckToolbarMenu(page, '테마')
-    await menu.getByRole('group', { name: '강조색 고르기' }).getByRole('button', { name: '청록', exact: true }).click()
+    await menu.getByRole('group', { name: '강조색 선택' }).getByRole('button', { name: '청록', exact: true }).click()
     const recoloured = patched(page)
     await saveDeck(page)
     await recoloured
@@ -587,7 +587,7 @@ test('작업 단계 카드는 남은 개수를 세다 접힌다', async ({ page 
   const closePanel = page.locator('[data-panel="artifact"]').getByRole('button', { name: '닫기' })
   if (await closePanel.first().isVisible().catch(() => false)) await closePanel.first().click()
 
-  const done = page.getByRole('button', { name: /만들었습니다|마치지 못했습니다/ }).first()
+  const done = page.getByRole('button', { name: /만들었습니다|작성했습니다|완성하지 못했습니다/ }).first()
   await expect(done).toBeVisible()
   await expect(done).toHaveAttribute('aria-expanded', 'false')
   await done.click()
@@ -756,7 +756,7 @@ test.describe('보고서 패널', () => {
     const panel = await openPreview(page, title)
     await ribbonTab(page, '검토')
     await expect(panel.getByRole('button', { name: '버전 기록' })).toBeVisible()
-    await expect(panel.getByText('저장 시점 v1')).toBeVisible()
+    await expect(panel.getByText('저장 버전 v1')).toBeVisible()
     await panel.getByLabel('빠른 도구').getByRole('button', { name: '더보기' }).click()
     await expect(page.getByRole('menuitem', { name: /목차\s*\d+\/2/ })).toBeVisible()
   })
@@ -764,9 +764,9 @@ test.describe('보고서 패널', () => {
   test('리본 탭은 좌우·Home·End 키로 한 자리에서 이동한다', async ({ page }) => {
     await signIn(page)
     const panel = await openPreview(page, title)
-    await ribbonTab(page, '글자')
+    await ribbonTab(page, '텍스트')
     const menu = panel.getByRole('tablist', { name: '보고서 메뉴' })
-    const home = menu.getByRole('tab', { name: '글자' })
+    const home = menu.getByRole('tab', { name: '텍스트' })
     await home.focus()
     await expect(home).toHaveAttribute('tabindex', '0')
     await page.keyboard.press('ArrowRight')
@@ -781,7 +781,7 @@ test.describe('보고서 패널', () => {
   test('리본 드롭다운은 버튼 상태를 알리고 메뉴 안에서 초점을 돌려준다', async ({ page }) => {
     await signIn(page)
     const panel = await openPreview(page, title)
-    const trigger = panel.getByRole('button', { name: '보고서 색 고르기' })
+    const trigger = panel.getByRole('button', { name: '보고서 색 선택' })
     await trigger.focus()
     await trigger.press('Enter')
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
@@ -825,8 +825,8 @@ test.describe('보고서 패널', () => {
     await expect(webMenu).toHaveCSS('display', 'flex')
     await expect(webMenu).toHaveCSS('overflow-x', 'auto')
     expect((await webMenu.boundingBox())?.height).toBeLessThanOrEqual(40)
-    for (const tab of ['글자', '삽입', '테마', '검토']) await expect(webMenu.getByRole('tab', { name: tab })).toBeVisible()
-    await panel.getByRole('button', { name: '강조색 고르기' }).click()
+    for (const tab of ['텍스트', '삽입', '테마', '검토']) await expect(webMenu.getByRole('tab', { name: tab })).toBeVisible()
+    await panel.getByRole('button', { name: '강조색 선택' }).click()
     const designMenu = page.getByRole('menu')
     await expect(designMenu).toBeVisible()
     const designMenuBox = await designMenu.boundingBox()
@@ -837,7 +837,7 @@ test.describe('보고서 패널', () => {
     // At this width the view switch and 목차 fold into ⋯.
     await head.getByRole('button', { name: '더보기' }).click()
     await expect(page.getByRole('menuitem', { name: /목차\s*\d+\/2/ })).toBeVisible()
-    await page.getByRole('menuitemcheckbox', { name: '페이지뷰' }).click()
+    await page.getByRole('menuitemcheckbox', { name: '페이지 보기' }).click()
     const preview = panel.getByLabel('실제 페이지 미리보기')
     await expect(preview).toHaveAttribute('data-page-count', /\d+/, { timeout: 30_000 })
     const previewBox = await preview.boundingBox()
@@ -868,7 +868,7 @@ test.describe('보고서 패널', () => {
       await panel.getByRole('button', { name: buttonName, exact: true }).click()
       await saved
       await expect(panel.getByRole('button', { name: buttonName, exact: true })).toHaveAttribute('aria-pressed', 'true')
-      await expect(panel.getByRole('button', { name: '웹뷰' })).toBeVisible()
+      await expect(panel.getByRole('button', { name: '웹 보기' })).toBeVisible()
       const artifact = await page.evaluate(async ([fn, id]) => await eval(fn as string)(`/api/artifacts/${id}`), [AS_USER, reportId] as const)
       expect((artifact as { data: { design: { visualStyle: string } } }).data.design.visualStyle).toBe(storedStyle)
       captures.push(await panel.screenshot())
@@ -876,7 +876,7 @@ test.describe('보고서 패널', () => {
     expect(captures[0].equals(captures[1])).toBe(false)
     expect(captures[1].equals(captures[2])).toBe(false)
 
-    await panel.getByRole('button', { name: '보고서 색 고르기' }).click()
+    await panel.getByRole('button', { name: '보고서 색 선택' }).click()
     const recoloured = page.waitForResponse((response) => response.url().includes(`/api/artifacts/${reportId}`) && response.request().method() === 'PATCH')
     await page.getByRole('menuitemcheckbox', { name: '청록', exact: true }).click()
     await recoloured
@@ -887,7 +887,7 @@ test.describe('보고서 패널', () => {
   test('페이지뷰에서 편집을 켜면 내용 편집기가 바로 열린다', async ({ page }) => {
     await signIn(page)
     const panel = await openPreview(page, title)
-    await panel.getByLabel('보기 방식').getByRole('button', { name: '페이지뷰' }).click()
+    await panel.getByLabel('보기 방식').getByRole('button', { name: '페이지 보기' }).click()
     await panel.getByLabel('빠른 도구').getByRole('button', { name: '편집', exact: true }).click()
     await expect(panel.getByLabel('보고서 편집 페이지')).toBeVisible()
     await expect(panel.getByRole('button', { name: '페이지 설정' })).toHaveCount(0)
@@ -916,13 +916,13 @@ test.describe('보고서 패널', () => {
     await page.mouse.move(at.x + at.width - 4, at.y + at.height / 2, { steps: 12 })
     await page.mouse.up()
 
-    const handle = panel.getByRole('button', { name: '이 부분 고치기' })
+    const handle = panel.getByRole('button', { name: '이 부분 수정' })
     await expect(handle).toBeVisible({ timeout: 10_000 })
     await handle.click()
 
-    const note = panel.getByLabel('다시 쓰기 지시')
+    const note = panel.getByLabel('다시 작성 지침')
     await expect(note).toBeVisible()
-    await expect(panel.getByLabel('고칠 대목')).toContainText('도메인이')
+    await expect(panel.getByLabel('수정할 부분')).toContainText('도메인이')
     await expect(panel.getByRole('button', { name: '선택 해제' })).toBeVisible()
 
     await panel.getByRole('button', { name: '선택 해제' }).click()
@@ -943,8 +943,8 @@ test.describe('보고서 패널', () => {
     await signIn(page)
     const panel = await openPreview(page, title)
     await expect(panel.getByLabel('즐겨찾기')).toHaveCount(0)
-    await expect(panel.getByRole('button', { name: '웹뷰' })).toHaveCount(1)
-    await expect(panel.getByRole('button', { name: '페이지뷰' })).toHaveCount(1)
+    await expect(panel.getByRole('button', { name: '웹 보기' })).toHaveCount(1)
+    await expect(panel.getByRole('button', { name: '페이지 보기' })).toHaveCount(1)
     await ribbonTab(page, '검토')
     await expect(panel.getByRole('button', { name: /출처 2/ })).toHaveCount(1)
     await ribbonTab(page, '테마')
@@ -957,7 +957,7 @@ test.describe('보고서 패널', () => {
   test('보고서 변경도 닫기 전에 버릴지 확인한다', async ({ page }) => {
     await signIn(page)
     const panel = await openPreview(page, title)
-    await panel.getByLabel('보기 방식').getByRole('button', { name: '페이지뷰' }).click()
+    await panel.getByLabel('보기 방식').getByRole('button', { name: '페이지 보기' }).click()
     await panel.getByLabel('빠른 도구').getByRole('button', { name: '편집', exact: true }).click()
     const editor = panel.locator('.ProseMirror').first()
     await editor.click()
@@ -980,7 +980,7 @@ test.describe('보고서 패널', () => {
   test('페이지 편집 중 다른 저장이 들어오면 덮어쓰지 않고 로컬 편집을 남긴다', async ({ page }) => {
     await signIn(page)
     const panel = await openPreview(page, title)
-    await panel.getByLabel('보기 방식').getByRole('button', { name: '페이지뷰' }).click()
+    await panel.getByLabel('보기 방식').getByRole('button', { name: '페이지 보기' }).click()
     await panel.getByLabel('빠른 도구').getByRole('button', { name: '편집', exact: true }).click()
     const editor = panel.locator('.ProseMirror').first()
     await editor.click()
@@ -1005,7 +1005,7 @@ test.describe('보고서 패널', () => {
     expect((stored as { data: { sections: Array<{ content: string }> } }).data.sections[0].content).not.toContain('로컬 편집')
 
     await expect(panel.getByRole('button', { name: '내 편집 내용 복사' })).toBeVisible()
-    await panel.getByRole('button', { name: '최신본 불러오기' }).click()
+    await panel.getByRole('button', { name: '최신 버전 불러오기' }).click()
     await expect(panel.getByText(/다른 곳에서 이미 수정/)).toHaveCount(0)
     await expect(panel.locator('.ProseMirror').filter({ hasText: '외부 편집 보존' })).toHaveCount(1)
     await expect(editor).not.toContainText('로컬 편집')
@@ -1015,8 +1015,8 @@ test.describe('보고서 패널', () => {
     await signIn(page)
     const panel = await openPreview(page, title)
     // 원문 편집 is a 웹뷰 button; a styled report may open in 페이지뷰.
-    if (await panel.getByLabel('보기 방식').getByRole('button', { name: '웹뷰' }).isVisible().catch(() => false)) {
-      await panel.getByLabel('보기 방식').getByRole('button', { name: '웹뷰' }).click()
+    if (await panel.getByLabel('보기 방식').getByRole('button', { name: '웹 보기' }).isVisible().catch(() => false)) {
+      await panel.getByLabel('보기 방식').getByRole('button', { name: '웹 보기' }).click()
     }
     await panel.getByLabel('빠른 도구').getByRole('button', { name: '더보기' }).click()
     await page.getByRole('menuitem', { name: /원문 편집/ }).click()
@@ -1039,7 +1039,7 @@ test.describe('보고서 패널', () => {
     await expect(source).toHaveValue(/로컬 원문 편집/)
     await expect(panel.getByRole('button', { name: '내 편집 내용 복사' })).toBeVisible()
 
-    await panel.getByRole('button', { name: '최신본 불러오기' }).click()
+    await panel.getByRole('button', { name: '최신 버전 불러오기' }).click()
     await expect(panel.getByText(/다른 곳에서 이미 수정/)).toHaveCount(0)
     await expect(source).toHaveValue(/원문 외부 편집 보존/)
     await expect(source).not.toHaveValue(/로컬 원문 편집/)
@@ -1049,8 +1049,8 @@ test.describe('보고서 패널', () => {
     await signIn(page)
     const panel = await openPreview(page, title)
     // 원문 편집 is a 웹뷰 button; a styled report may open in 페이지뷰.
-    if (await panel.getByLabel('보기 방식').getByRole('button', { name: '웹뷰' }).isVisible().catch(() => false)) {
-      await panel.getByLabel('보기 방식').getByRole('button', { name: '웹뷰' }).click()
+    if (await panel.getByLabel('보기 방식').getByRole('button', { name: '웹 보기' }).isVisible().catch(() => false)) {
+      await panel.getByLabel('보기 방식').getByRole('button', { name: '웹 보기' }).click()
     }
     await panel.getByLabel('빠른 도구').getByRole('button', { name: '더보기' }).click()
     await page.getByRole('menuitem', { name: /원문 편집/ }).click()
@@ -1066,7 +1066,7 @@ test.describe('보고서 패널', () => {
   test('Ctrl+S로 보고서 페이지 편집을 저장한다', async ({ page }) => {
     await signIn(page)
     const panel = await openPreview(page, title)
-    await panel.getByLabel('보기 방식').getByRole('button', { name: '페이지뷰' }).click()
+    await panel.getByLabel('보기 방식').getByRole('button', { name: '페이지 보기' }).click()
     await panel.getByLabel('빠른 도구').getByRole('button', { name: '편집', exact: true }).click()
     const editor = panel.locator('.ProseMirror').first()
     await editor.click()
@@ -1075,7 +1075,7 @@ test.describe('보고서 패널', () => {
     const saveButton = panel.getByLabel('빠른 도구').getByRole('button', { name: '저장' })
     await expect(saveButton).toBeVisible()
     // Unsaved edits do not disable the view and design buttons; beforeunload is the guard.
-    const webViewButton = panel.getByRole('button').filter({ hasText: /^웹뷰$/ })
+    const webViewButton = panel.getByRole('button').filter({ hasText: /^웹 보기$/ })
     await expect(webViewButton).toBeEnabled()
     await expect(panel.getByRole('button', { name: '편집형', exact: true })).toBeEnabled()
     expect(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(false)
@@ -1091,14 +1091,14 @@ test.describe('보고서 패널', () => {
   test('웹뷰로 넘어가면 쓰던 것이 먼저 저장된다', async ({ page }) => {
     await signIn(page)
     const panel = await openPreview(page, title)
-    await panel.getByLabel('보기 방식').getByRole('button', { name: '페이지뷰' }).click()
+    await panel.getByLabel('보기 방식').getByRole('button', { name: '페이지 보기' }).click()
     await panel.getByLabel('빠른 도구').getByRole('button', { name: '편집', exact: true }).click()
     const editor = panel.locator('.ProseMirror').first()
     await editor.click()
     await page.keyboard.press('End')
     await page.keyboard.type(' 넘어가며 저장')
     const saved = page.waitForResponse((response) => response.url().includes(`/api/artifacts/${reportId}`) && response.request().method() === 'PATCH')
-    await panel.getByRole('button').filter({ hasText: /^웹뷰$/ }).click()
+    await panel.getByRole('button').filter({ hasText: /^웹 보기$/ }).click()
     await saved
     const stored = await page.evaluate(async ([fn, id]) => await eval(fn as string)(`/api/artifacts/${id}`), [AS_USER, reportId] as const)
     expect((stored as { data: { sections: Array<{ content: string }> } }).data.sections[0].content).toContain('넘어가며 저장')
@@ -1116,8 +1116,8 @@ test.describe('보고서 패널', () => {
 
     const panel = await openPreview(page, title)
     // 원문 편집 is a 웹뷰 button; a styled report may open in 페이지뷰.
-    if (await panel.getByLabel('보기 방식').getByRole('button', { name: '웹뷰' }).isVisible().catch(() => false)) {
-      await panel.getByLabel('보기 방식').getByRole('button', { name: '웹뷰' }).click()
+    if (await panel.getByLabel('보기 방식').getByRole('button', { name: '웹 보기' }).isVisible().catch(() => false)) {
+      await panel.getByLabel('보기 방식').getByRole('button', { name: '웹 보기' }).click()
     }
     await panel.getByLabel('빠른 도구').getByRole('button', { name: '더보기' }).click()
     await page.getByRole('menuitem', { name: /원문 편집/ }).click()
@@ -1128,18 +1128,18 @@ test.describe('보고서 패널', () => {
     const history = page.getByRole('dialog', { name: '버전 기록' })
     await history.getByRole('button', { name: `v${before.version} 내용 보기` }).click()
     await expect(history.getByLabel(`v${before.version} 내용 미리보기`)).toContainText(before.data.sections[0].content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim())
-    await expect(history.getByLabel('현재 판과 변경 비교')).toContainText('수정 1절')
-    await expect(history.getByLabel('현재 판과 변경 비교')).toContainText('이동 2절')
-    await history.getByRole('button', { name: `v${before.version} 로 되돌리기` }).click()
-    const confirm = page.getByRole('dialog', { name: `v${before.version}으로 되돌릴까요?` })
-    await expect(confirm).toContainText('저장하지 않은 변경은 사라지고')
-    await confirm.getByRole('button', { name: '이 버전으로 복원' }).click()
+    await expect(history.getByLabel('현재 버전과 변경 내용 비교')).toContainText('수정 1절')
+    await expect(history.getByLabel('현재 버전과 변경 내용 비교')).toContainText('이동 2절')
+    await history.getByRole('button', { name: `v${before.version} 복원` }).click()
+    const confirm = page.getByRole('dialog', { name: `v${before.version} 버전을 복원할까요?` })
+    await expect(confirm).toContainText('저장하지 않은 변경 내용은 사라집니다')
+    await confirm.getByRole('button', { name: '이 버전 복원' }).click()
     await expect(panel.getByLabel('문서 원본')).toHaveCount(0)
     await expect(panel.getByText('복원하면 사라질 보고서 문장')).toHaveCount(0)
 
     // 원문 편집 is a 웹뷰 button; a styled report may open in 페이지뷰.
-    if (await panel.getByLabel('보기 방식').getByRole('button', { name: '웹뷰' }).isVisible().catch(() => false)) {
-      await panel.getByLabel('보기 방식').getByRole('button', { name: '웹뷰' }).click()
+    if (await panel.getByLabel('보기 방식').getByRole('button', { name: '웹 보기' }).isVisible().catch(() => false)) {
+      await panel.getByLabel('보기 방식').getByRole('button', { name: '웹 보기' }).click()
     }
     await panel.getByLabel('빠른 도구').getByRole('button', { name: '더보기' }).click()
     await page.getByRole('menuitem', { name: /원문 편집/ }).click()
@@ -1156,12 +1156,12 @@ test.describe('보고서 패널', () => {
     await expect(panel.getByRole('button', { name: /출처 2 · 확인 2/ })).toBeVisible()
     await panel.getByRole('button', { name: '내려받기' }).click()
     await expect(page.getByText('내보내기 전 근거 확인 2건')).toBeVisible()
-    await page.getByRole('menuitem', { name: '먼저 근거 확인' }).click()
+    await page.getByRole('menuitem', { name: '근거 먼저 확인' }).click()
 
     await expect(panel.getByText('본문에서 사용')).toHaveCount(2)
     await expect(panel.getByText('인용되지 않음')).toBeVisible()
     await expect(panel.getByText('자료 1/2개 사용')).toBeVisible()
-    await expect(panel.getByText('목록에 없는 인용 [9]')).toBeVisible()
+    await expect(panel.getByText('목록에 없는 인용: [9]')).toBeVisible()
     await expect(panel.getByText('근거 표시가 필요한 수치 문장 1개')).toBeVisible()
     await expect(panel.getByRole('button', { name: '한계', exact: true })).toBeVisible()
     await panel.getByRole('button', { name: '배경', exact: true }).click()
@@ -1177,9 +1177,9 @@ test.describe('보고서 패널', () => {
     await expect(panel.getByTestId('research-log')).toContainText('검색어 2개 · 채택 2건 · 제외 3건')
     await expect(panel.getByTestId('research-log')).toContainText('전이학습 표본 효율 연구')
     await expect(panel.getByTestId('research-log')).toContainText('프로젝트 자료 1건 사용')
-    await expect(panel.getByTestId('research-log')).toContainText('분량 때문에 제외 2건')
+    await expect(panel.getByTestId('research-log')).toContainText('분량 초과로 2건 제외')
     await expect(panel.getByText('프로젝트 파일')).toBeVisible()
-    await expect(panel.getByText('7쪽')).toBeVisible()
+    await expect(panel.getByText('7페이지')).toBeVisible()
     await panel.getByRole('button', { name: '자료 추가' }).click()
 
     const modal = page.getByRole('dialog', { name: '참고 자료 추가' })

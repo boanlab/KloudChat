@@ -16,10 +16,10 @@ import { detachTables } from '@/lib/markdownTables'
 import type { ReportSection } from '@/types'
 
 /** Fences the app draws (diagrams, charts, KPI strips…); atoms in the editor, edited as Markdown. */
-export const DRAWN_FENCES = new Set(['mermaid', 'kpi', 'steps', 'cards', 'callout', 'chart'])
+const DRAWN_FENCES = new Set(['mermaid', 'kpi', 'steps', 'cards', 'callout', 'chart'])
 
 /** Pandoc's page-break comment, which the exporters read. */
-export const PAGE_BREAK = '<!-- pagebreak -->'
+const PAGE_BREAK = '<!-- pagebreak -->'
 const PAGE_BREAK_RE = /^<!--\s*pagebreak\s*-->$/i
 
 type Mark = { type: string; attrs?: Record<string, unknown> }
@@ -408,7 +408,7 @@ export const newSectionId = () => `s_${Math.random().toString(36).slice(2, 10)}`
 const levelOf = (section: Pick<ReportSection, 'level'>) => (section.level === 2 ? 2 : 1)
 
 /** Plain text of a heading node: section headings are stored as text. */
-export function headingText(node: JSONContent): string {
+function headingText(node: JSONContent): string {
   const walk = (nodes: JSONContent[] | undefined): string =>
     (nodes ?? []).map((child) =>
       child.type === 'text' ? child.text ?? '' : child.type === 'hardBreak' ? ' ' : walk(child.content)).join('')
@@ -437,14 +437,14 @@ export function sectionsToDoc(sections: ReportSection[]): JSONContent {
 }
 
 /** Whether a top-level node starts a section: any `##`, or a `###` that still carries a section id. */
-export function isSectionHeading(node: JSONContent): boolean {
+function isSectionHeading(node: JSONContent): boolean {
   if (node.type !== 'heading') return false
   const level = Number(node.attrs?.level)
   return level === 2 || (level === 3 && Boolean(node.attrs?.sectionId))
 }
 
 /** Markdown a section's stored text becomes once read into the editor and written back. */
-export function canonicalBody(section: ReportSection): string {
+function canonicalBody(section: ReportSection): string {
   const cached = canonical.get(section)
   if (cached !== undefined && cached.content === section.content) return cached.markdown
   const level = levelOf(section)

@@ -98,9 +98,9 @@ const AUDIT_ROUTES: [string, string][] = [
   ['/', '홈'],
   ['/new/chat', '새 챗'],
   ['/new/report', '새 보고서'],
-  ['/new/slides', '새 슬라이드'],
+  ['/new/slides', '새 슬라이드 문서'],
   ['/new/image', '새 이미지'],
-  ['/new/av', '새 오디오·동영상'],
+  ['/new/av', '새 오디오'],
   ['/projects', '프로젝트'],
   ['/artifacts', '아티팩트'],
   ['/customize', '사용자 지정'],
@@ -128,7 +128,7 @@ const HEADINGS: Record<string, string> = {
   '/admin/users': '사용자 관리', '/admin/usage': '사용량 조회', '/admin/governance': '감사 로그',
 }
 const KINDS: Record<string, string> = {
-  chat: '챗', report: '보고서', slides: '슬라이드', image: '이미지', av: '오디오/동영상',
+  chat: '챗', report: '보고서', slides: '슬라이드', image: '이미지', av: '오디오',
 }
 
 async function activeAdmin(response: Response, stage: string, expectedId?: string): Promise<string> {
@@ -154,7 +154,7 @@ async function activeAdmin(response: Response, stage: string, expectedId?: strin
 }
 
 async function shellReady(page: Page) {
-  await expect(page.getByRole('button', { name: t('사이드바 토글'), exact: true }),
+  await expect(page.getByRole('button', { name: t('사이드바 열기·닫기'), exact: true }),
     'Audit authentication: authenticated workspace shell is missing').toBeVisible()
   await expect(page.getByRole('heading', { name: t('로그인'), exact: true }),
     'Audit authentication: sign-in screen is not an audited workspace').toHaveCount(0)

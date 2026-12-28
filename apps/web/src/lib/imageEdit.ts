@@ -1,7 +1,8 @@
 import { BASE_URL } from '@/lib/api'
 import type { ModelInfo, RoutingMode, SessionKind } from '@/types'
+import { sessionView } from '@/lib/localOnly'
 
-/** The picture 「이미지 고치기」 starts from; the composer of `sessionId` carries it. */
+/** The picture 「이미지 수정」 starts from; the composer of `sessionId` carries it. */
 export interface ImageEditSource {
   sessionId: string
   /** The image artifact, when the picture is one made here; the server finds it from a file too. */
@@ -25,7 +26,7 @@ type T = (text: string) => string
 
 const PICTURE = /\.(png|jpe?g|webp|gif|bmp)$/i
 
-/** Whether a file is a picture 「이미지 고치기」 can start from. */
+/** Whether a file is a picture 「이미지 수정」 can start from. */
 export function isPicture(name: string, mime?: string | null): boolean {
   // a drawing (SVG) is no raster picture a model takes
   if (mime?.includes('svg') || /\.svg$/i.test(name)) return false
@@ -38,7 +39,7 @@ export function fileSrc(fileId: string): string {
 
 /** Picture models this account may use that change a given picture, edit-only ones (on no
  *  surface: they draw nothing new) included. */
-export function editingModels(models: ModelInfo[]): ModelInfo[] {
+function editingModels(models: ModelInfo[]): ModelInfo[] {
   return models.filter((m) => m.modality === 'image' && m.editsImages === true)
 }
 
@@ -67,6 +68,8 @@ export function editBlock({
         kind: SessionKind
         model?: string | null
         routingMode?: RoutingMode
+        /** A local-only conversation is kept inside like a strict-local one. */
+        localOnly?: boolean
         projectId?: string | null
         messages?: { attachments?: unknown[] }[]
       }
@@ -86,29 +89,30 @@ export function editBlock({
   const inside = (m: ModelInfo) => m.strictLocal
   // kept inside, the server picks the strict-local editor itself, whatever picture model is picked
   const insideEditor = editors.some(inside)
-  const strictSession = !!current?.strictLocal || session?.routingMode === 'super_strict'
+  const strictSession = !!sessionView(current, session)?.strictLocal || !!session?.localOnly ||
+    session?.routingMode === 'super_strict'
   const strictTurn = strictSession && session?.kind !== 'image'
   if (madeBy && models.find((m) => m.id === madeBy)?.strictLocal) {
-    return insideEditor ? null : { reason: t('strict-local 모델이 그린 그림이라 외부 모델로 고칠 수 없습니다.'), switchTo: null }
+    return insideEditor ? null : { reason: t('내부 모델로 만든 이미지는 외부 모델로 수정할 수 없습니다.'), switchTo: null }
   }
   if (strictSession && insideEditor) return null
-  if (strictTurn) return { reason: t('strict-local 대화라 외부 모델로 고칠 수 없습니다.'), switchTo: null }
+  if (strictTurn) return { reason: t('내부 전용 대화에서는 외부 모델로 이미지를 수정할 수 없습니다.'), switchTo: null }
   const internalTurn =
     internalRule &&
     (internal || !!session?.projectId || (session?.messages ?? []).some((m) => (m.attachments?.length ?? 0) > 0))
   if (internalTurn) {
-    return insideEditor ? null : { reason: t('내부 자료라 외부 모델로 고칠 수 없습니다.'), switchTo: null }
+    return insideEditor ? null : { reason: t('내부 자료가 포함된 이미지는 외부 모델로 수정할 수 없습니다.'), switchTo: null }
   }
   const model = models.find((m) => m.id === modelId)
   if (model?.editsImages) return null
   // a model to switch the picture pick to draws too: an edit-only one would leave nothing to draw with
   const drawing = editors.filter((m) => m.kinds.includes('image'))
   const usable = drawing.filter((m) => !m.strictLocal).concat(drawing.filter(inside))
-  if (!usable.length) return { reason: t('고칠 수 있는 이미지 모델이 없습니다.'), switchTo: null }
+  if (!usable.length) return { reason: t('이미지를 수정할 수 있는 모델이 없습니다.'), switchTo: null }
   return {
     reason: model
-      ? t('이 모델({model})은 그리기만 합니다.').replace('{model}', shortName(model))
-      : t('이미지 모델을 고르세요.'),
+      ? t('이 모델({model})은 이미지 생성만 지원합니다.').replace('{model}', shortName(model))
+      : t('이미지 모델을 선택하세요.'),
     switchTo: usable[0],
   }
 }

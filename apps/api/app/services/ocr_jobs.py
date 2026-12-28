@@ -32,8 +32,8 @@ OPEN_STATES = ("queued", "running")
 
 _WAKE = asyncio.Event()
 
-GAVE_UP = "글자를 읽지 못했습니다. 잠시 뒤 다시 올려 주세요."
-TURNED_OFF = "글자 읽기가 꺼져 있어 스캔한 쪽을 읽지 못했습니다."
+GAVE_UP = "텍스트를 인식하지 못했습니다. 잠시 뒤 다시 올리세요."
+TURNED_OFF = "텍스트 인식(OCR)이 꺼져 있어 스캔한 페이지를 읽지 못했습니다."
 
 
 def wake() -> None:

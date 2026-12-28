@@ -3,27 +3,11 @@ import { Badge, Card } from '@/components/ui'
 import { currentLocale } from '@/lib/i18n'
 import { useT } from '@/lib/useT'
 import { cn, serviceTimeZone } from '@/lib/utils'
-import {
-  type Column,
-  type GpuRow,
-  type VllmRow,
-  LEVEL_TONE,
-  gpuHref,
-  gpuLabel,
-  gpuTone,
-  levelLabel,
-  statusLabel,
-  usePerfOverview,
-  vllmHref,
-  vllmLabel,
-  vllmTone,
-} from './perf/data'
+import { LEVEL_TONE, levelLabel, statusLabel, usePerfOverview } from './perf/data'
 import { PERF_HOME, fmt, num } from './perf/format'
-import { CollectorNote, LevelIcon, Meter, PerfScreen, Section, SortableTable, Tile } from './perf/shared'
+import { CollectorNote, LevelIcon, Meter, ModelLatencyTable, PerfScreen, Section, Tile } from './perf/shared'
 
-const TONE_RANK = { danger: 3, warn: 2, success: 1, neutral: 0 }
-
-/** Whole infrastructure on one screen; trends and details on the screens it links to. */
+/** Host, API and models on one screen; trends and details on the screens it links to. */
 export function AdminPerformancePage() {
   const t = useT()
   const perf = usePerfOverview()
@@ -33,90 +17,6 @@ export function AdminPerformancePage() {
   const host = `${PERF_HOME}/host`
   const models = `${PERF_HOME}/models`
 
-  const gpuColumns: Column<GpuRow>[] = [
-    { key: 'node', label: t('노드'), sort: (g) => g.node, cell: (g) => g.node },
-    {
-      key: 'state',
-      label: t('상태'),
-      primary: true,
-      sort: (g) => TONE_RANK[gpuTone(g, th)],
-      cell: (g) => <Badge tone={gpuTone(g, th)}>{gpuLabel(g, th, t)}</Badge>,
-    },
-    { key: 'util', label: t('GPU 사용률'), primary: true, sort: (g) => g.util, cell: (g) => fmt(g.util, '%') },
-    { key: 'peak', label: t('최고'), sort: (g) => g.utilPeak, cell: (g) => fmt(g.utilPeak, '%') },
-    {
-      key: 'mem',
-      label: t('메모리'),
-      sort: (g) => g.memPercent ?? g.nodeMemPercent,
-      cell: (g) => fmt(g.memPercent ?? g.nodeMemPercent, '%'),
-    },
-    {
-      key: 'temp',
-      label: t('온도'),
-      sort: (g) => g.temp,
-      cell: (g) =>
-        g.temp === null ? (
-          '–'
-        ) : (
-          <span className={cn(g.temp >= (th?.gpuTempMax ?? 85) && 'text-warn')}>{num(g.temp, 0)}°C</span>
-        ),
-    },
-    { key: 'power', label: t('전력'), sort: (g) => g.power, cell: (g) => (g.power === null ? '–' : `${num(g.power, 0)} W`) },
-    { key: 'cpu', label: t('노드 CPU'), sort: (g) => g.nodeCpuPercent, cell: (g) => fmt(g.nodeCpuPercent, '%') },
-  ]
-
-  const waitingMax = th?.waitingMax ?? 2
-  const vllmColumns: Column<VllmRow>[] = [
-    { key: 'model', label: t('모델 서버'), sort: (m) => m.model, cell: (m) => m.model },
-    {
-      key: 'state',
-      label: t('상태'),
-      primary: true,
-      sort: (m) => TONE_RANK[vllmTone(m, th)],
-      cell: (m) => <Badge tone={vllmTone(m, th)}>{vllmLabel(m, th, t)}</Badge>,
-    },
-    {
-      key: 'queue',
-      label: t('처리 중 / 대기'),
-      primary: true,
-      sort: (m) => (m.up ? (m.waiting ?? 0) * 1e6 + (m.running ?? 0) : null),
-      cell: (m) => (
-        <>
-          {fmt(m.running, '')} /{' '}
-          <span className={cn((m.waiting ?? 0) > waitingMax && 'font-medium text-danger')}>{fmt(m.waiting, '')}</span>
-        </>
-      ),
-    },
-    {
-      key: 'kv',
-      label: t('KV 캐시'),
-      sort: (m) => m.kvCache,
-      cell: (m) => (
-        <span className={cn(m.kvCache !== null && m.kvCache >= (th?.kvCacheMax ?? 90) && 'text-warn')}>
-          {fmt(m.kvCache, '%')}
-        </span>
-      ),
-    },
-    {
-      key: 'ttft',
-      label: t('첫 토큰 p95'),
-      sort: (m) => m.ttftP95,
-      cell: (m) => (
-        <span className={cn(m.ttftP95 !== null && m.ttftP95 > (th?.ttftP95MaxSec ?? 10) && 'text-warn')}>
-          {fmt(m.ttftP95, 's')}
-        </span>
-      ),
-    },
-    { key: 'e2e', label: t('전체 응답 p95'), sort: (m) => m.e2eP95, cell: (m) => fmt(m.e2eP95, 's') },
-    {
-      key: 'tps',
-      label: t('생성 속도'),
-      sort: (m) => m.genTps,
-      cell: (m) => (m.genTps === null ? '–' : `${num(m.genTps, 0)} tok/s`),
-    },
-    { key: 'req', label: t('요청'), sort: (m) => m.requests, cell: (m) => num(m.requests, 0) },
-  ]
-
   const disk = data?.host.disks[0]
   const streams = data?.replicas.reduce((s, r) => s + r.streams, 0) ?? 0
   const p95s = (data?.models ?? []).map((m) => m.latencyP95).filter((v): v is number => v !== null)
@@ -125,16 +25,13 @@ export function AdminPerformancePage() {
   const errors = data?.models.reduce((s, m) => s + m.errors, 0) ?? 0
   const enoughCalls = calls >= (th?.errorMinCalls ?? 20)
   const errorRate = calls ? (100 * errors) / calls : null
-  const servers = data?.vllm ?? []
-  const down = servers.filter((m) => !m.up).length
-  const waiting = servers.reduce((s, m) => s + (m.up ? (m.waiting ?? 0) : 0), 0)
   const load = data?.host.load1 ?? null
   const cpus = data?.host.cpus ?? null
 
   return (
     <PerfScreen
       perf={perf}
-      description={t('호스트·GPU 노드·모델 서버의 지금 상태입니다.')}
+      description={t('호스트와 API의 현재 상태, 모델별 호출량과 지연입니다.')}
     >
       {/* Verdict first: one line each, details on the host screen. */}
       <Card
@@ -146,12 +43,12 @@ export function AdminPerformancePage() {
           <span className="text-lg font-semibold">{statusLabel(status, t)}</span>
           <span className="text-sm text-muted">
             {data?.verdicts.length
-              ? t.n('판단 {n}건', data.verdicts.length)
-              : t('기준을 넘은 항목이 없습니다')}
+              ? t.n('진단 {n}건', data.verdicts.length)
+              : t('기준을 초과한 항목이 없습니다')}
           </span>
           {data?.collector.lastSampleAt && (
             <span className="ml-auto text-xs text-faint">
-              {t('마지막 표본')} {new Date(data.collector.lastSampleAt).toLocaleTimeString(currentLocale(), {
+              {t('마지막 수집')} {new Date(data.collector.lastSampleAt).toLocaleTimeString(currentLocale(), {
                 timeZone: serviceTimeZone(),
               })}
             </span>
@@ -178,7 +75,7 @@ export function AdminPerformancePage() {
       </Card>
 
       {data && (
-        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
           <Tile
             to={host}
             label={t('CPU')}
@@ -204,7 +101,7 @@ export function AdminPerformancePage() {
             to={host}
             label={t('부하(1분)')}
             value={fmt(load, '')}
-            sub={t('코어 수보다 크면 대기 발생')}
+            sub={t('코어 수보다 크면 작업 대기 발생')}
             tone={load !== null && cpus !== null && load > cpus ? 'warn' : undefined}
           />
           <Tile
@@ -218,7 +115,6 @@ export function AdminPerformancePage() {
             label={t('모델 p95')}
             value={fmt(slowest, 's')}
             sub={t('가장 느린 모델 기준')}
-            tone={slowest !== null && slowest > (th?.ttftP95MaxSec ?? 10) ? 'warn' : undefined}
           />
           <Tile
             to={models}
@@ -226,61 +122,31 @@ export function AdminPerformancePage() {
             value={fmt(errorRate, '%')}
             sub={
               errorRate !== null && !enoughCalls
-                ? t('호출 {n}건으로 표본이 적습니다').replace('{n}', num(calls, 0))
-                : t('호출 {n}건').replace('{n}', num(calls, 0))
+                ? t.n('호출 {n}건 · 표본 부족', Math.round(calls))
+                : t.n('호출 {n}건', Math.round(calls))
             }
             tone={errorRate !== null && enoughCalls && errorRate >= (th?.errorRateMax ?? 5) ? 'danger' : undefined}
-          />
-          <Tile
-            to={models}
-            label={t('모델 서버 대기')}
-            value={servers.length ? num(waiting, 0) : '–'}
-            sub={
-              down
-                ? t('미연결 {n}개').replace('{n}', String(down))
-                : t('노드 {g} · 서버 {s}')
-                    .replace('{g}', String(data.gpus.length))
-                    .replace('{s}', String(servers.length))
-            }
-            tone={servers.some((m) => m.up && (m.waiting ?? 0) > waitingMax) ? 'danger' : undefined}
           />
         </div>
       )}
 
       {data && (
         <Section
-          title={t('GPU 노드')}
-          hint={t('게이트웨이의 /metrics에서 읽습니다.')}
-        >
-          <SortableTable
-            label={t('GPU 노드')}
-            rows={data.gpus}
-            columns={gpuColumns}
-            rowKey={(g) => g.node}
-            href={(g) => gpuHref(g.node)}
-            defaultSort={{ key: 'util', dir: 'desc' }}
-            empty={t('게이트웨이에서 읽은 GPU 노드가 없습니다.')}
-          />
-        </Section>
-      )}
-
-      {data && (
-        <Section
-          title={t('모델 서버')}
+          title={t('모델별 호출과 지연')}
+          hint={t('모든 모델 호출의 LiteLLM 요청 기록을 집계합니다.')}
           action={
             <Link to={models} className="text-accent hover:underline">
-              {t('모델별 지연 · 추이')}
+              {t('추이 보기')}
             </Link>
           }
         >
-          <SortableTable
-            label={t('모델 서버')}
-            rows={servers}
-            columns={vllmColumns}
-            rowKey={(m) => m.model}
-            href={(m) => vllmHref(m.model)}
-            defaultSort={{ key: 'queue', dir: 'desc' }}
-            empty={t('게이트웨이에서 읽은 모델 서버가 없습니다.')}
+          <ModelLatencyTable
+            rows={data.models}
+            errorRateMax={th?.errorRateMax ?? 5}
+            errorMinCalls={th?.errorMinCalls ?? 20}
+            empty={
+              data.collector.modelLogAt ? t('이 기간의 모델 호출 기록이 없습니다.') : t('LiteLLM 요청 기록을 아직 불러오지 못했습니다.')
+            }
           />
         </Section>
       )}

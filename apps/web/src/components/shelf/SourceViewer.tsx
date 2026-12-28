@@ -77,10 +77,10 @@ export function SourceViewer({ target, onClose }: { target: SourceTarget | null;
           <Icon size={14} className="shrink-0 text-accent" />
           {found && <Badge>{t(SOURCE_KIND_LABELS[found.kind])}</Badge>}
           {target.n !== undefined && <Badge tone="accent">{t('출처 {n}').replace('{n}', String(target.n))}</Badge>}
-          {pdfPage !== null && <span>{t('{n}쪽').replace('{n}', String(pdfPage))}</span>}
+          {pdfPage !== null && <span>{t('{n}페이지').replace('{n}', String(pdfPage))}</span>}
           {found?.seconds !== null && found?.seconds !== undefined && <span>{clock(found.seconds)}</span>}
           {found && !found.matched && target.quote && (
-            <span className="text-warn">{t('인용한 문장과 꼭 맞는 대목을 찾지 못해 가까운 곳을 보여 줍니다.')}</span>
+            <span className="text-warn">{t('인용문과 정확히 일치하는 부분이 없어 가장 비슷한 부분을 표시합니다.')}</span>
           )}
           <span className="ml-auto flex gap-1.5">
             {found?.kind === 'video' || found?.kind === 'audio' ? (
@@ -107,7 +107,7 @@ export function SourceViewer({ target, onClose }: { target: SourceTarget | null;
             )}
             {pdf && phone && (
               <Button size="sm" onClick={() => setShowPdf((v) => !v)}>
-                {showPdf ? t('대목 보기') : t('PDF 쪽 보기')}
+                {showPdf ? t('인용한 부분 보기') : t('PDF 페이지 보기')}
               </Button>
             )}
           </span>
@@ -116,14 +116,14 @@ export function SourceViewer({ target, onClose }: { target: SourceTarget | null;
         {!found && !error && (
           <p className="flex items-center gap-2 text-base text-muted">
             <Loader2 size={14} className="animate-spin" />
-            {t('원문에서 인용한 대목을 찾는 중…')}
+            {t('원문에서 인용한 부분을 찾는 중…')}
           </p>
         )}
         {found && passage && (
           <div className={cn('grid gap-3', pdfShown && !phone && 'grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]')}>
             {pdfShown && (
               <iframe
-                title={t('{name} {n}쪽').replace('{name}', found.name).replace('{n}', String(pdfPage ?? 1))}
+                title={t('{name} {n}페이지').replace('{name}', found.name).replace('{n}', String(pdfPage ?? 1))}
                 src={`${pdf}#page=${pdfPage ?? 1}`}
                 className="h-[70vh] w-full rounded-control border border-line bg-white"
               />

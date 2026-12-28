@@ -9,7 +9,7 @@ skills = []
 # Run by the server before and after writing (app/skills/README.md).
 check_skills = ["gap-check", "grounding-check"]
 name = "비교·분석 보고서"
-description = "대안을 같은 기준으로 견주고 조건과 함께 권고 · 첫해·이듬해 비용과 기준별 비교표"
+description = "대안을 같은 기준으로 비교하고 조건과 함께 권고 · 첫해·이듬해 비용과 기준별 비교표"
 category = "업무"
 fills = ["비교할 대안", "판단 기준(가중치가 있으면 함께)", "대안별 자료"]
 example_prompt = "아래 대안들을 비교·분석 보고서로 정리해 줘. 판단 기준은 아래 순서대로 보고, 필수 조건이 있으면 먼저 적용해 줘. 비용은 첫해와 이듬해로 나눠 주고, 자료끼리 값이 다르면 출처와 날짜를 나란히 적어 줘. 권고는 조건과 함께.\n\n대안: \n판단 기준(가중치가 있으면 함께): \n필수 조건: \n자료: "
@@ -20,7 +20,7 @@ layouts = ["cover", "section"]
 # the instructions the model follows stay Korean, because the surfaces
 # they belong to answer in Korean by default.
 name_en = "Comparison report"
-description_en = "Weigh options on the same criteria and recommend with conditions · first-year and later-year cost, criterion by criterion"
+description_en = "Compares options on the same criteria and recommends one with conditions · first- and later-year costs and a table by criterion"
 category_en = "Work"
 fills_en = ["Options", "Criteria (with weights, if any)", "Material per option"]
 example_prompt_en = "Turn the options below into a comparison report. Judge on the criteria below in this order, and apply the must-haves first if there are any. Split cost into the first year and later years, and where sources disagree show both values with their dates. Recommend with conditions.\n\nOptions: \nCriteria (with weights, if any): \nMust-haves: \nMaterial: "
@@ -36,15 +36,15 @@ block = '<section><h2>{title}</h2>{body}</section>'
 id = "prices"
 label = "대안별 가격"
 question = "대안별 가격(요금·견적)을 알려 주세요."
-why = "비용으로 고르라고 하셨는데 자료에 금액이 없습니다. 가격을 지어 넣지 않습니다."
+why = "비용을 기준으로 선택해야 하지만 자료에 금액이 없습니다. 가격은 지어내지 않습니다."
 placeholder = "[가격]"
 detector = { type = "builtin", name = "prices" }
 
 [[questions]]
 id = "musts"
 label = "필수 조건"
-question = "꼭 맞아야 하는 조건은 무엇인가요?"
-why = "필수 조건으로 거르라고 하셨는데 어떤 조건인지 자료에 없습니다."
+question = "반드시 충족해야 하는 조건은 무엇인가요?"
+why = "필수 조건을 적용해야 하지만 어떤 조건인지 자료에 없습니다."
 placeholder = "[필수 조건]"
 detector = { type = "builtin", name = "musts" }
 

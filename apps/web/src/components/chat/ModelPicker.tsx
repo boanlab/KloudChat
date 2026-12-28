@@ -7,12 +7,16 @@ import {
   Eye,
   Gauge,
   Save,
+  Shield,
   ShieldCheck,
   TriangleAlert,
   WandSparkles,
   Wrench,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { sessionView, selfHosted } from '@/lib/localOnly'
+import { errorCode, errorMessage } from '@/lib/api'
+import { refusalSentence } from '@/lib/failures'
 import { Badge, Dropdown, useMenuClose } from '@/components/ui'
 import { InfoButton, InfoPanel, useInfoPanel } from '@/components/ui/InfoPanel'
 import { hasRunDetail, modelRows, runChip } from '@/lib/runInfo'
@@ -24,25 +28,13 @@ import { isSuperEntry, isSuperMode, superLaneTitle } from '@/lib/superAgent'
 
 /** Price label in the modality's own unit; text models quote both directions. */
 function rateLabel(m: ModelInfo, t: Translator): string {
-  if (m.modality === 'image') return t('{n} 크레딧 / 장').replace('{n}', (m.creditPerImage ?? m.creditCost).toLocaleString())
-  if (m.modality === 'video') {
-    // Rate varies by resolution and sound, so the range is shown.
-    const rates = Object.values(m.creditPerSecond ?? {})
-    if (!rates.length) return t('가격 미상')
-    const low = Math.min(...rates)
-    const high = Math.max(...rates)
-    return low === high
-      ? t.n('{n} 크레딧 / 초', low)
-      : t('{low}~{high} 크레딧 / 초')
-          .replace('{low}', low.toLocaleString())
-          .replace('{high}', high.toLocaleString())
-  }
+  if (m.modality === 'image') return t.n('{n} 크레딧 / 장', m.creditPerImage ?? m.creditCost)
   // Priced by tokens (not per call): quoted like a text model.
   if (m.modality === 'audio' && m.creditPerCall) return t.n('{n} 크레딧 / 회', m.creditPerCall)
   if (m.creditCost === 0 && m.inputCreditCost === 0) {
     return t('무료')
   }
-  return t('1k 토큰당 입력 {in} · 출력 {out} 크레딧')
+  return t('1,000토큰당 입력 {in} · 출력 {out} 크레딧')
     .replace('{in}', m.inputCreditCost.toLocaleString())
     .replace('{out}', m.creditCost.toLocaleString())
 }
@@ -55,17 +47,17 @@ function boundary(
   m: ModelInfo, t: (s: string) => string,
 ): { text: string; tone: string; hint: string } | null {
   if (m.strictLocal) {
-    return { text: 'strict-local', tone: 'text-success', hint: t('질문과 자료가 이 기관 밖으로 나가지 않는 모델입니다') }
+    return { text: t('내부 전용'), tone: 'text-success', hint: t('질문과 자료가 조직 외부로 전송되지 않습니다.') }
   }
   if (m.dataBoundary === 'self_hosted') {
-    return { text: t('self-hosted · strict 미확인'), tone: 'text-warn', hint: t('기관이 운영하지만 외부로 넘기지 않는다는 확인은 없는 모델입니다') }
+    return { text: t('내부 · 외부 전송 미확인'), tone: 'text-warn', hint: t('우리 조직에서 운영하지만 외부 전송 여부가 확인되지 않은 모델입니다.') }
   }
   // hybrid, external and unknown share a tone: the server ranks them together.
   if (m.dataBoundary === 'hybrid') {
-    return { text: t('외부 전환 가능'), tone: 'text-warn', hint: t('개인정보가 없으면 외부 모델로 바꿔 답할 수 있는 모델입니다') }
+    return { text: t('외부 전환 가능'), tone: 'text-warn', hint: t('이용량이 많을 때는 외부 서비스(OpenRouter)의 같은 모델로 전환될 수 있습니다. 내부 전용 대화에서는 전환되지 않습니다.') }
   }
-  if (m.dataBoundary === 'external') return { text: t('외부 제공'), tone: 'text-warn', hint: t('외부 업체가 운영하는 모델입니다') }
-  if (m.dataBoundary === 'unknown') return { text: t('경계 미확인'), tone: 'text-warn', hint: t('자료가 어디서 처리되는지 확인되지 않은 모델입니다') }
+  if (m.dataBoundary === 'external') return { text: t('외부 제공'), tone: 'text-warn', hint: t('외부 업체가 운영하는 모델입니다.') }
+  if (m.dataBoundary === 'unknown') return { text: t('처리 위치 미확인'), tone: 'text-warn', hint: t('데이터 처리 위치가 확인되지 않은 모델입니다.') }
   return null
 }
 
@@ -108,18 +100,18 @@ type Lane = {
 
 function superReason(reason: string | null, t: (s: string) => string): string {
   return reason === 'no_models'
-    ? t('이 계정에서 쓸 수 있는 모델이 표에 없습니다.')
+    ? t('이 계정에서 사용할 수 있는 모델이 없습니다.')
     : t('모델 목록을 불러오는 중입니다.')
 }
 
-/** 「답 하나에 보통 0~120 크레딧」; free when every class runs on a self-hosted model. */
+/** 「답변당 보통 0~120 크레딧」; free when every class runs on a self-hosted model. */
 function superEstimate(
   estimate: { min: number; max: number } | null,
   t: (s: string) => string,
 ): string {
   if (!estimate) return ''
-  if (estimate.max === 0) return t('답 하나에 보통 무료(내부 모델)')
-  return t('답 하나에 보통 {min}~{max} 크레딧')
+  if (estimate.max === 0) return t('답변당 보통 무료')
+  return t('답변당 보통 {min}~{max} 크레딧')
     .replace('{min}', estimate.min.toLocaleString())
     .replace('{max}', estimate.max.toLocaleString())
 }
@@ -129,7 +121,6 @@ export function ModelPicker({
   sessionId,
   variant = 'toolbar',
   label,
-  modality,
   projectId,
   onEnableAuto,
   onBusyChange,
@@ -144,8 +135,6 @@ export function ModelPicker({
   variant?: 'toolbar' | 'field'
   /** Accessible name prefix for the field variant. */
   label?: string
-  /** Narrows `av` models to audio or video. */
-  modality?: ModelInfo['modality']
   /** The project a new conversation would start in (its strict-local rule shows before sending). */
   projectId?: string | null
   /** Enables Auto routing; on `/new/chat` the composer creates the session first. */
@@ -165,11 +154,11 @@ export function ModelPicker({
   const {
     models,
     modelByKind,
-    avModelByMode,
     agents,
     setModel,
     setSessionModel,
     setSessionRoutingMode,
+    setSessionLocalOnly,
     pickSuperEntry,
     sessions,
     modelsLoading,
@@ -178,22 +167,28 @@ export function ModelPicker({
     superAgent,
     defaultRouting,
     user,
+    setNotice,
   } = useStore()
   const session = sessionId ? sessions.find((s) => s.id === sessionId) : undefined
+  // a local-only conversation's `local/` models are strict-local (`lib/localOnly`)
+  // (an outside model is not offered there: the server would keep the turn inside anyway)
   const usable = models.filter(
-    (m) => m.kinds.includes(kind) && (!modality || m.modality === modality),
-  )
+    (m) => m.kinds.includes(kind) &&       (!session?.localOnly || selfHosted(m)),
+  ).map((m) => sessionView(m, session))
+  // what `usable[0]` becomes once the conversation is local-only
+  const localDefault = models.find(
+    (m) => m.kinds.includes(kind) && selfHosted(m),
+  )?.id
 
-  // In a session, what it runs on; outside, an av picker shows the model remembered for that mode.
-  const currentId =
-    !session && kind === 'av' && (modality === 'audio' || modality === 'video')
-      ? avModelByMode[modality] || effectiveModelId(session, kind, agents, modelByKind)
-      : effectiveModelId(session, kind, agents, modelByKind)
+  const currentId = effectiveModelId(session, kind, agents, modelByKind)
   const current = usable.find((m) => m.id === currentId)
   const active = current ?? usable[0]
   // A picture or av surface without the admin's default: none chosen, said so (never the first or cheapest).
   const noDefault = !current && (kind === 'image' || kind === 'av')
   const routedSurface = kind === 'chat' || kind === 'report' || kind === 'slides' || kind === 'sheet'
+  // the switch shows where a conversation can keep to self-hosted models
+  const localOnlyOffer = Boolean(sessionId) && !field && routedSurface &&
+    usable.some((m) => selfHosted(m))
   // Outside a conversation (the home screen, the personal default), the mode a new one would start in.
   const startingMode = !session && !sessionId && routedSurface
     ? startingRoutingMode({ superAgent, user, defaultRouting, agents }, kind, null, projectId)
@@ -227,6 +222,9 @@ export function ModelPicker({
     onBusyChange?.(true)
     try {
       await action()
+    } catch (err) {
+      // a refused change (e.g. `local_only_locked`) is said, not left as an unhandled rejection
+      setNotice(refusalSentence(errorCode(err), t) ?? errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setSelectionPending(false)
       onBusyChange?.(false)
@@ -249,10 +247,10 @@ export function ModelPicker({
   const modelLabel = unresolvedAgentModel
     ? t('에이전트 기본 모델')
     : noDefault
-      ? t('기본 모델 없음 · 모델 고르기')
+      ? t('기본 모델 없음 · 모델 선택')
       : active.label
   const triggerText = superLane
-    ? superLaneTitle(superLane)
+    ? t(superLaneTitle(superLane))
     : legacyAutoActive
       ? `${autoLane === 'auto_quality' ? t('Auto · 품질 우선') : t('Auto · 비용 절약')} · ${modelLabel}`
       : modelLabel
@@ -272,7 +270,7 @@ export function ModelPicker({
           disabled={selectionPending}
           aria-busy={selectionPending}
           // The full name, also where a phone shows the short one.
-          aria-label={label ? `${label}: ${superLane ? superLaneTitle(superLane) : modelLabel}` : triggerText}
+          aria-label={label ? `${label}: ${superLane ? t(superLaneTitle(superLane)) : modelLabel}` : triggerText}
           aria-describedby={describedBy}
           title={!field ? triggerText : undefined}
           className={cn(
@@ -295,7 +293,7 @@ export function ModelPicker({
               // A phone keeps what tells models apart; the menu has the full name.
               <span className="hidden min-w-[120px] items-baseline gap-1 phone:flex" data-testid="model-phone-label">
                 {superLane || unresolvedAgentModel || noDefault ? (
-                  <span className="truncate">{superLane ? superLaneTitle(superLane) : modelLabel}</span>
+                  <span className="truncate">{superLane ? t(superLaneTitle(superLane)) : modelLabel}</span>
                 ) : (
                   (() => {
                     const { core, place } = phoneModelParts(active, t)
@@ -327,6 +325,19 @@ export function ModelPicker({
         onlyLanes={fieldLanes}
         litellmAvailable={litellmAvailable}
         selectionPending={selectionPending}
+        localOnly={localOnlyOffer ? {
+          on: Boolean(session?.localOnly),
+          // off only before the first turn: earlier turns were never masked
+          locked: Boolean(session?.localOnly) && (session?.messageCount ?? 0) > 0,
+          toggle: (on: boolean) => persistSelection(async () => {
+            await setSessionLocalOnly(sessionId!, on)
+            // an outside model would be refused inside: move to the local default the picker shows
+            if (on && localDefault && !autoActive && currentId && currentId !== localDefault &&
+              !selfHosted(models.find((m) => m.id === currentId))) {
+              await setSessionModel(sessionId!, localDefault)
+            }
+          }),
+        } : undefined}
         onSaveDefault={offerSaveDefault && choice ? () => {
           if (isSuperEntry(choice)) pickSuperEntry(kind, choice)
           else setModel(kind, choice)
@@ -374,6 +385,7 @@ function ModelMenu({
   onAuto,
   onPick,
   onSaveDefault,
+  localOnly,
 }: {
   usable: ModelInfo[]
   active: ModelInfo
@@ -390,6 +402,8 @@ function ModelMenu({
   onPick: (id: string) => void | Promise<void>
   /** Saves the current choice as the surface's personal default; absent when it already is. */
   onSaveDefault?: () => void
+  /** The conversation's 「내부 전용」 switch; absent where it does not apply. */
+  localOnly?: { on: boolean; locked: boolean; toggle: (on: boolean) => void | Promise<void> }
 }) {
   const t = useT()
   const closeMenu = useMenuClose()
@@ -406,15 +420,15 @@ function ModelMenu({
   }, new Map<string, ModelInfo[]>())]
   const autoReason =
     autoRouting.reason === 'classifier_unavailable'
-      ? t('strict-local 분류 모델을 사용할 수 없습니다.')
+      ? t('내부 분류 모델을 사용할 수 없습니다.')
       : autoRouting.reason === 'no_economy_models'
-        ? t('사용 가능한 절약 모델이 없습니다.')
+        ? t('사용할 수 있는 절약 모델이 없습니다.')
         : t('관리자가 Auto 비용 절약을 켜지 않았습니다.')
   const qualityReason =
     autoRouting.qualityReason === 'classifier_unavailable'
-      ? t('strict-local 분류 모델을 사용할 수 없습니다.')
+      ? t('내부 분류 모델을 사용할 수 없습니다.')
       : autoRouting.qualityReason === 'no_quality_models'
-        ? t('관리자가 상향할 모델을 지정하지 않았습니다.')
+        ? t('관리자가 사용할 상위 모델을 지정하지 않았습니다.')
         : t('관리자가 Auto 품질 우선을 켜지 않았습니다.')
   const superLanes: Lane[] = [
     {
@@ -422,16 +436,16 @@ function ModelMenu({
       title: superLaneTitle('super'),
       available: superAgent.default.available,
       blurb: superAgent.default.available
-        ? t('질문마다 알맞은 모델과 추론 강도를 골라 비용과 품질을 함께 맞춥니다.')
+        ? t('질문에 맞는 모델과 추론 강도를 자동으로 선택합니다.')
         : superReason(superAgent.default.reason, t),
       cost: superEstimate(superAgent.default.estimate, t),
     },
     {
       mode: 'super_strict',
-      title: superLaneTitle('super_strict'),
+      title: t(superLaneTitle('super_strict')),
       available: superAgent.strict.available,
       blurb: superAgent.strict.available
-        ? t('기관 안의 모델만 골라 씁니다. 질문과 자료가 밖으로 나가지 않습니다.')
+        ? t('내부 모델 중에서만 선택합니다. 질문과 자료가 외부로 전송되지 않습니다.')
         : superReason(superAgent.strict.reason, t),
       cost: superEstimate(superAgent.strict.estimate, t),
     },
@@ -442,7 +456,7 @@ function ModelMenu({
       title: t('Auto · 비용 절약'),
       available: autoRouting.available,
       blurb: autoRouting.available
-        ? t('간단한 질문은 절약 모델로 보냅니다.')
+        ? t('간단한 질문에는 절약 모델을 사용합니다.')
         : autoReason,
     },
     {
@@ -450,7 +464,7 @@ function ModelMenu({
       title: t('Auto · 품질 우선'),
       available: autoRouting.qualityAvailable,
       blurb: autoRouting.qualityAvailable
-        ? t('복잡한 요청만 상위 모델로 보냅니다. 데이터는 지금보다 멀리 나가지 않습니다.')
+        ? t('복잡한 요청에만 상위 모델을 사용합니다. 데이터 전송 범위는 현재 모델보다 넓어지지 않습니다.')
         : qualityReason,
     },
   ]
@@ -513,8 +527,8 @@ function ModelMenu({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('모델 찾기')}
-            aria-label={t('모델 찾기')}
+            placeholder={t('모델 검색')}
+            aria-label={t('모델 검색')}
             autoComplete="off"
             className="h-8 w-full rounded-control border border-line bg-panel px-2.5 text-sm text-fg outline-none placeholder:text-faint focus:border-accent"
             // Typing must not walk the menu's focus; Escape still closes it.
@@ -523,7 +537,7 @@ function ModelMenu({
             }}
           />
           {needle && shown.length === 0 && (
-            <p className="px-1 pt-1.5 text-sm text-faint">{t('맞는 모델이 없습니다.')}</p>
+            <p className="px-1 pt-1.5 text-sm text-faint">{t('일치하는 모델이 없습니다.')}</p>
           )}
         </div>
       )}
@@ -531,7 +545,7 @@ function ModelMenu({
         <div className="mx-1.5 mb-1 flex items-start gap-2 rounded-control border border-warn/30 bg-warn/5 px-2.5 py-2 text-sm text-warn">
           <TriangleAlert size={13} className="mt-0.5 shrink-0" />
           <span>
-            {t('모델 목록을 모두 불러오지 못했습니다. 지금은 일부 모델만 고를 수 있습니다.')}
+            {t('모델 목록을 모두 불러오지 못했습니다. 지금은 일부 모델만 선택할 수 있습니다.')}
           </span>
         </div>
       )}
@@ -592,9 +606,9 @@ function ModelMenu({
               {m.supportsVision && <Eye size={11} />}
               {m.supportsTools && <Wrench size={11} />}
               {m.modality === 'image' && m.editsImages && (
-                <span className="flex items-center gap-0.5 whitespace-nowrap" data-testid="model-edits-images" title={t('이미지를 고칠 수 있는 모델입니다')}>
+                <span className="flex items-center gap-0.5 whitespace-nowrap" data-testid="model-edits-images" title={t('이미지를 수정할 수 있는 모델입니다.')}>
                   <WandSparkles size={11} />
-                  {t('고치기 가능')}
+                  {t('이미지 수정 가능')}
                 </span>
               )}
             </span>
@@ -605,6 +619,31 @@ function ModelMenu({
           })}
         </div>
       ))}
+      {localOnly && (
+        <div className="mt-1 border-t border-line p-1.5">
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={localOnly.on}
+            disabled={selectionPending || localOnly.locked}
+            title={localOnly.locked ? t('대화를 시작한 뒤에는 내부 전용을 끌 수 없습니다. 외부 모델을 사용하려면 새 대화를 시작하세요.') : undefined}
+            onClick={() => void localOnly.toggle(!localOnly.on)}
+            className="flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            <span className="mt-0.5 w-4 shrink-0 text-success">
+              {localOnly.on ? <ShieldCheck size={14} /> : <Shield size={14} />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-medium">
+                {localOnly.on ? t('내부 전용 켜짐') : t('내부 전용 대화')}
+              </span>
+              <span className="mt-0.5 block text-sm text-muted">
+                {t('내부 모델만 사용하며, 외부 모델로 전환되지 않습니다.')}
+              </span>
+            </span>
+          </button>
+        </div>
+      )}
       {onSaveDefault && (
         <div className="mt-1 border-t border-line p-1.5">
           <button
@@ -623,7 +662,7 @@ function ModelMenu({
             <span className="min-w-0 flex-1">
               <span className="block text-base font-medium">{t('기본값으로 저장')}</span>
               <span className="mt-0.5 block text-sm text-muted">
-                {t('새 대화가 지금 고른 항목으로 시작합니다.')}
+                {t('새 대화를 현재 선택한 모델로 시작합니다.')}
               </span>
             </span>
           </button>

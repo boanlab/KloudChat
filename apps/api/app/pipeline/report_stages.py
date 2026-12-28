@@ -1,4 +1,4 @@
-"""Report writer stages cut from `report.write`; helpers looked up in `app.services.report` at call time (test patches)."""
+"""Report writer stages; `app.services.report` helpers resolved at call time (test patches)."""
 
 from __future__ import annotations
 
@@ -179,8 +179,8 @@ def _usage(bundle: Bundle) -> dict[str, Any]:
     return {"type": "usage", **bundle.usage}
 
 
-#: one-pass report from the person's own material: whole document in one call, no hard sections,
-#: no unasked assumption section, no lengthening pass. Default for self-hosted writers; `REPORT_ONE_PASS=1` forces it for all, `0` disables.
+#: one-pass report from the person's own material: one call, no hard sections, no unasked
+#: assumption section, no lengthening. Self-hosted default; `1` forces it for all, `0` disables.
 ONE_PASS_ENV = "REPORT_ONE_PASS"
 _UNASKED_FRAME = (
     "\n- Use only the sections the request names or the document type needs. Do not add a "
@@ -224,7 +224,7 @@ class Research(Base):
         findings = research.Findings()
         web_search = req.web_search
         # no search: own-material docs, 경력기술서, work docs with material, unless the ask
-        # names outside facts (「시장 규모(공개 자료 기준)」 in an 안건 자료 left 「[시장 규모]」)
+        # names outside facts (「시장 규모(공개 자료 기준)」)
         if web_search and not report.asks_public_sources(req.text) and (
                 report._own_material(req.text) or not bundle.spec.settings.search
                 or report.material_complete(req.text, bundle.spec.format_id,
@@ -244,7 +244,7 @@ class Research(Base):
                                        req.approved_plan.get("sections") or []) if h]
             gaps = research.uncovered(headings, kept.context)
             if gaps and await research.available():
-                yield {"type": "step", "id": "sources", "label": "자료 더 찾는 중",
+                yield {"type": "step", "id": "sources", "label": "자료를 더 찾는 중",
                        "status": "running"}
                 more = await research.run(
                     "자료를 더 찾을 부분: " + ", ".join(gaps) + "\n\n원래 요청:\n" + req.text,
@@ -308,10 +308,10 @@ class Research(Base):
                     grounding.Question(
                         id="sources",
                         question=(
-                            "웹 검색이 쓸 만한 자료를 찾지 못했습니다(검색 엔진이 응답하지 "
-                            "않거나 무관한 결과뿐). 참고할 자료를 붙이거나 잠시 뒤 다시 시도해 "
-                            "주세요. 「있는 자료로 진행」이면 기억으로 쓰되 확인이 필요한 "
-                            "항목을 그렇게 표시합니다."
+                            "웹 검색에서 참고할 만한 자료를 찾지 못했습니다. 참고할 자료를 "
+                            "첨부하거나 잠시 뒤 다시 시도하세요. 「있는 자료로 진행」을 "
+                            "선택하면 모델이 아는 내용으로 작성하고, 확인이 필요한 항목을 "
+                            "표시합니다."
                         ),
                         options=[],
                     ).wire()
@@ -458,7 +458,7 @@ class Outline(Base):
         report, req, mat = _report(), bundle.request, bundle.material
         request, usage = req.text, bundle.usage
         untrusted = list(req.untrusted)
-        yield {"type": "step", "id": "outline", "label": "개요 잡는 중", "status": "running"}
+        yield {"type": "step", "id": "outline", "label": "개요 작성 중", "status": "running"}
         wanted = report.requested_sections(request)
         # an each-item request (「20개 전체를 주차별로」) plans for every project file: room for
         # one section each past the usual ceiling, and a 목차 that reaches them all
@@ -489,8 +489,9 @@ class Outline(Base):
             text, spent = await ask()
         except _CAUGHT as exc:
             log.warning("report outline failed: %s", exc)
-            yield {"type": "step", "id": "outline", "label": "개요 잡는 중", "status": "error"}
-            yield {"type": "error", "message": "보고서 개요를 만들지 못했습니다."}
+            yield {"type": "step", "id": "outline", "label": "개요 작성 중", "status": "error"}
+            yield {"type": "error", "message": "보고서 개요를 만들지 못했습니다. "
+                                              "잠시 뒤 다시 시도하세요."}
             yield _usage(bundle)
             raise Stop("outline failed") from None
 
@@ -509,13 +510,14 @@ class Outline(Base):
                     grounding.Question(
                         id="data",
                         question=(
-                            "어떤 연구입니까? 제안 방법의 이름과 핵심 아이디어, 있으면 "
-                            "수식과 결과를 적어 주세요. 없으면 「있는 자료로 진행」— 내용 "
-                            "자리는 [제안 방법]처럼 비워 둔 틀을 씁니다."
+                            "어떤 연구입니까? 제안 방법의 이름과 핵심 아이디어를 입력하고, "
+                            "수식과 결과가 있으면 함께 입력하세요. 없으면 「있는 자료로 "
+                            "진행」을 선택하세요. 채울 내용은 [제안 방법]처럼 빈칸으로 "
+                            "남깁니다."
                             if re.search(r"논문", request)
-                            else "바탕이 될 자료(녹취, 표, 측정값, 파일)를 붙이거나 적어 "
-                            "주세요. 없으면 「있는 자료로 진행」— 내용 자리는 [측정값]처럼 "
-                            "비워 둔 틀을 씁니다."
+                            else "참고할 자료(녹취, 표, 측정값, 파일)를 첨부하거나 입력하세요. "
+                            "없으면 「있는 자료로 진행」을 선택하세요. 채울 내용은 "
+                            "[측정값]처럼 빈칸으로 남깁니다."
                         ),
                         options=[],
                     ).wire()
@@ -530,7 +532,7 @@ class Outline(Base):
                 "questions": [
                     grounding.Question(
                         id="subject",
-                        question="무엇에 대한 문서입니까? 결정할 사안이나 주제를 적어 주세요.",
+                        question="무엇에 대한 문서입니까? 결정할 사안이나 주제를 입력하세요.",
                         options=[],
                     ).wire()
                 ],
@@ -586,10 +588,11 @@ class Outline(Base):
                 if len(retry_headings) == wanted:
                     title, headings = retry_title or title, retry_headings
             if len(headings) != wanted:
-                yield {"type": "step", "id": "outline", "label": "개요 잡는 중", "status": "error"}
+                yield {"type": "step", "id": "outline", "label": "개요 작성 중", "status": "error"}
                 yield {
                     "type": "error",
-                    "message": f"요청한 {wanted}절에 맞는 목차를 만들지 못했습니다. 다시 시도해 주세요.",
+                    "message": f"절 {wanted}개로 구성된 목차를 만들지 못했습니다. "
+                               "잠시 뒤 다시 시도하세요.",
                 }
                 yield _usage(bundle)
                 raise Stop("outline: wrong size")
@@ -661,10 +664,10 @@ class Outline(Base):
                         title, headings, text = more_title or title, more_headings, more_text
         if len(headings) < least:
             log.warning("report outline too short (%d): %r", len(headings), text[:1500])
-            yield {"type": "step", "id": "outline", "label": "개요 잡는 중", "status": "error"}
+            yield {"type": "step", "id": "outline", "label": "개요 작성 중", "status": "error"}
             yield {
                 "type": "error",
-                "message": "보고서 개요를 만들지 못했습니다. 요청을 조금 더 구체적으로 적어 주세요.",
+                "message": "보고서 개요를 만들지 못했습니다. 요청을 더 구체적으로 입력하세요.",
             }
             yield _usage(bundle)
             raise Stop("outline too short")
@@ -675,7 +678,7 @@ class Outline(Base):
         yield {
             "type": "step",
             "id": "outline",
-            "label": f"개요 {len(headings)}개 섹션",
+            "label": f"개요 {len(headings)}개 절",
             "status": "done",
             "detail": " · ".join(headings),
         }
@@ -897,7 +900,7 @@ class Calc(Base):
     async def run(self, bundle: Bundle, ctx: Context) -> AsyncIterator[dict]:
         report, req = _report(), bundle.request
         yield {"type": "step", "id": "calc", "label": "코드로 수치 계산 중", "status": "running"}
-        # planner model: more accurate values (93% vs 84%), always closes code block
+        # planner model: more accurate values, always closes the code block
         computed, spent, status = await calc.computed_values(
             req.text, bundle.material.grounds, complete=report._complete, model=req.judge,
             api_key=req.api_key, always=bundle.spec.settings.code_calc)
@@ -917,12 +920,12 @@ class Calc(Base):
             "type": "step", "id": "calc",
             "label": {
                 "done": "코드로 수치 계산·검산",
-                "partial": "코드로 수치 계산(검산 시간 초과 — 한 번 실행한 값)",
-                "unavailable": "코드 실행 없음 — 모델이 계산",
-                "disputed": "코드 계산이 서로 달라 쓰지 않음",
-                "timeout": "코드 계산 시간 초과 — 모델이 계산한 값은 추정으로 표시",
+                "partial": "코드로 수치 계산(검산 시간 초과, 1회 실행한 값)",
+                "unavailable": "코드를 실행할 수 없어 모델이 계산",
+                "disputed": "코드 계산 결과가 서로 달라 사용하지 않음",
+                "timeout": "코드 계산 시간 초과, 모델이 계산한 값은 추정으로 표시",
             }
-            .get(status, "코드 계산 실패 — 모델이 계산"),
+            .get(status, "코드 계산에 실패해 모델이 계산"),
             "status": "done" if status in ("done", "partial") else "error",
         }
 
@@ -1012,7 +1015,7 @@ class Prepass(Base):
             except Exception as exc:  # noqa: BLE001 — written without it; the step says so
                 log.exception("report pre-pass failed")
                 yield {"type": "step", "id": "prepass", "label": "사전 계산 실패",
-                       "status": "error", "detail": f"코드 계산 없이 씀 ({type(exc).__name__})"}
+                       "status": "error", "detail": f"코드 계산 없이 작성 ({type(exc).__name__})"}
             _count(bundle, prepass_usage, planner=True)
         elif not quiet:
             # pre-pass that doesn't run says why
@@ -1043,7 +1046,7 @@ class Prepass(Base):
             }
         elif prepass is not None and given and not quiet:
             yield {"type": "step", "id": "prepass", "label": "사전 계산 해당 없음", "status": "done",
-                   "detail": "자료에서 이 템플릿이 계산할 값을 찾지 못함"}
+                   "detail": "자료에 이 템플릿에서 계산할 값이 없음"}
 
 
 class WriterNotes(Base):
@@ -1104,9 +1107,9 @@ class Draft(Base):
                 log.info("report sections for the upper model: %s",
                          {plan.headings[i]: why for i, why in hard.items()})
         if long_form:
-            yield {"type": "step", "id": "draft", "label": "절마다 길게 쓰는 중", "status": "done"}
+            yield {"type": "step", "id": "draft", "label": "절별로 자세히 작성 중", "status": "done"}
             return
-        yield {"type": "step", "id": "draft", "label": "초안 쓰는 중", "status": "running"}
+        yield {"type": "step", "id": "draft", "label": "초안 작성 중", "status": "running"}
         genre, sources = bundle.spec.genre, bundle.material.sources
         ordinary = [h for i, h in enumerate(plan.headings) if i not in bundle.document.hard]
         separate = [h for i, h in enumerate(plan.headings) if i in bundle.document.hard]
@@ -1144,10 +1147,10 @@ class Draft(Base):
             _count(bundle, spent)
             bundle.document.drafted = report._carry_table(
                 req.text, ordinary, report._split_draft(draft_text, ordinary))
-            yield {"type": "step", "id": "draft", "label": "초안 쓰는 중", "status": "done"}
+            yield {"type": "step", "id": "draft", "label": "초안 작성 중", "status": "done"}
         except _CAUGHT as exc:
             log.warning("report draft failed, writing section by section: %s", exc)
-            yield {"type": "step", "id": "draft", "label": "초안 쓰는 중", "status": "error"}
+            yield {"type": "step", "id": "draft", "label": "초안 작성 중", "status": "error"}
 
 
 class Sections(Base):
@@ -1236,7 +1239,8 @@ class Sections(Base):
         #: sections no call wrote, shown as such (never a blank heading)
         failed: set[int] = set()
 
-        # assumptions section (「핵심 가정」, 「전제」) first: parallel sections would settle conflicting inputs
+        # assumptions section (「핵심 가정」, 「전제」) first: parallel sections would settle
+        # conflicting inputs
         assumption_at = next(
             (
                 i for i, sec in enumerate(sections)
@@ -1461,7 +1465,7 @@ class Sections(Base):
                 yield {
                     "type": "step",
                     "id": f"fig{index}",
-                    "label": drawing.get("caption") or "그림 그리는 중",
+                    "label": drawing.get("caption") or "이미지 생성 중",
                     "status": "running",
                     "progress": progress,
                 }
@@ -1470,7 +1474,7 @@ class Sections(Base):
                     yield {
                         "type": "step",
                         "id": f"fig{index}",
-                        "label": drawing.get("caption") or "그림",
+                        "label": drawing.get("caption") or "이미지",
                         "status": "error",
                         "progress": progress,
                     }
@@ -1485,7 +1489,7 @@ class Sections(Base):
                     yield {
                         "type": "step",
                         "id": f"fig{index}",
-                        "label": drawing.get("caption") or "그림",
+                        "label": drawing.get("caption") or "이미지",
                         "status": "done",
                         "progress": progress,
                     }
@@ -1507,7 +1511,7 @@ class Sections(Base):
         if sections and len(failed) == len(sections):
             # nothing written: no document to check or save
             yield {"type": "error",
-                   "message": "보고서의 어느 절도 쓰지 못했습니다. 잠시 뒤 다시 시도해 주세요."}
+                   "message": "보고서를 작성하지 못했습니다. 잠시 뒤 다시 시도하세요."}
             yield _usage(bundle)
             raise Stop("every section failed")
         if (hard or long_form) and sections and _SUMMARY_HEADING.search(
@@ -1825,7 +1829,8 @@ class Figures(Base):
         for section in sections:
             if isinstance(section.get("content"), str):
                 section["content"] = report.figure_marks_out_of_tables(section["content"])
-        # planned on written sections; skipped for peer review, one-page 개조식, 회의록; approved pictures kept
+        # planned on written sections; skipped for peer review, one-page 개조식, 회의록;
+        # approved pictures kept
         draws_nothing = report._genre_rule(request).startswith("Genre: 학회 피어리뷰") or (
             (bundle.spec.settings.draws == "when-asked" or report.form_document(request))
             and not diagrams.asks_for_diagrams(instruction_part(request))
@@ -2045,7 +2050,7 @@ async def _illustrate(bundle: Bundle, sections: list[dict]) -> AsyncIterator[dic
     _count(bundle, spent)
     for row in planned:
         section = sections[row.index]
-        name = row.caption or "그림"
+        name = row.caption or "이미지"
         progress = {"current": row.index + 1, "total": len(sections)}
         yield {"type": "step", "id": f"fig{row.index}", "label": f"{name} 그리는 중",
                "status": "running", "progress": progress}
@@ -2604,7 +2609,8 @@ class Verify(Base):
         bundle.document.sections = mark_policy(bundle.document.sections, still, _doc(bundle))
         pre = bundle.computed.prepass
         if pre is not None and "minutes-rows" in pre.settings.code_checks:
-            # unsourced meeting length, month part, open question or ownerless row after repair: marked for a strong writer, else removed
+            # unsourced meeting length, month part, open question or ownerless row after repair:
+            # marked for a strong writer, else removed
             doc = _doc(bundle)
             bundle.document.sections = report_checks.settle_unsourced(
                 bundle.document.sections, doc.memo or doc.given or doc.material,
@@ -2644,7 +2650,8 @@ class MinutesReground(Base):
             # what the memo never says, written again by a repair after the verify settle
             sections = report_checks.settle_unsourced(sections, _meeting_given(bundle),
                                                       strong=bundle.request.strong)
-        # false absences (day, clock, place, 「다음 회의」 deadline), changed decision values, duplicate rows, stale counts
+        # false absences (day, clock, place, 「다음 회의」 deadline), changed decision values,
+        # duplicate rows, stale counts
         memo = _meeting_given(bundle)
         sections, _ = meeting_memo.false_absences(sections, memo)
         sections, _ = meeting_memo.false_dues(sections, memo)
@@ -2760,7 +2767,7 @@ class PageLimit(Base):
             else:
                 hwpx, pdf = None, await report_checks.page_count(
                     title, body, shown_block, design_tokens)
-            note = " · ".join(f"{name} {n}쪽" for name, n in (("HWPX", hwpx), ("PDF", pdf))
+            note = " · ".join(f"{name} {n}페이지" for name, n in (("HWPX", hwpx), ("PDF", pdf))
                               if n)
             return max(hwpx or 0, pdf or 0) or None, note
 
@@ -2769,7 +2776,7 @@ class PageLimit(Base):
             # over RFP limit: reported, not cut — proposer's call
             found.added_before.append("page_over")
             found.added_after.append("page_over")
-            found.pages_note = f"본문 쪽수({counts}) / 제한 {limit}쪽"
+            found.pages_note = f"본문 분량({counts}) / 제한 {limit}페이지"
         elif pages and pages > limit:
             found.added_before.append("page_over")
             # ≤2 rounds; round not shortening (or losing a number) dropped
@@ -2786,9 +2793,9 @@ class PageLimit(Base):
                     break
             if pages > limit:
                 found.added_after.append("page_over")
-            found.pages_note = f"본문 쪽수({counts}) / 요청 {limit}쪽"
+            found.pages_note = f"본문 분량({counts}) / 요청 {limit}페이지"
         elif pages:
-            found.pages_note = f"본문 쪽수({counts}) / 요청 {limit}쪽"
+            found.pages_note = f"본문 분량({counts}) / 요청 {limit}페이지"
         bundle.document.sections = sections
 
 
@@ -2811,7 +2818,7 @@ class FormatStep(Base):
         yield {
             "type": "step", "id": "format_checks",
             "label": "템플릿 검사: 문제 없음" if not before and not f.added_before
-            else f"템플릿 검사 {len(before) + len(f.added_before)}건 → 수리 후 "
+            else f"템플릿 검사 {len(before) + len(f.added_before)}건 → 수정 후 "
                  f"{len(after) + len(f.added_after)}건",
             "status": "error" if after or f.added_after else "done",
             "detail": " · ".join(x for x in (record, f.pages_note) if x)[:1500],
@@ -2990,7 +2997,7 @@ class Quality(Base):
             "label": ("품질 점검: 문제 없음" if not findings else f"품질 점검 {len(findings)}건: "
                       + ", ".join(dict.fromkeys(report._QUALITY_LABELS.get(x["code"], x["code"])
                                                 for x in findings)))
-            + (f" · 고침 {mended_count}곳" if mended_count else "")
+            + (f" · {mended_count}곳 수정" if mended_count else "")
             + (f" · 빈칸 {blanks}개" if blanks else ""),
             "status": "done" if not findings else "error",
             **({"detail": detail} if detail else {}),
@@ -3037,7 +3044,7 @@ class Coverage(Base):
                           if not report._REFERENCE_HEADING.search(str(s.get("heading") or "")))
         left = coverage.missing(items, whole)
         if not left:
-            yield {"type": "step", "id": "coverage", "label": f"자료 {len(items)}건 모두 다룸",
+            yield {"type": "step", "id": "coverage", "label": f"자료 {len(items)}건 모두 반영",
                    "status": "done"}
             return
         # the note closes the body, before the references
@@ -3052,7 +3059,7 @@ class Coverage(Base):
         sections[at] = section
         bundle.document.sections = sections
         yield {"type": "step", "id": "coverage",
-               "label": f"자료 {len(items)}건 중 {len(left)}건 빠짐",
+               "label": f"자료 {len(items)}건 중 {len(left)}건 누락",
                "status": "done", "detail": ", ".join(item.shown for item in left)}
         yield {"type": "section", "sectionId": section.get("id"),
                "heading": section.get("heading"), "content": section["content"], "done": True}
@@ -3224,7 +3231,7 @@ class PaperCites(Base):
         got = len(added)
         yield {"type": "step", "id": "paper-cites",
                "label": (f"논문 {got}편 인용 보충" if got else "논문 인용 점검")
-               + (f" · {len(left)}편 빠짐" if left else ""),
+               + (f" · {len(left)}편 누락" if left else ""),
                "status": "done", **({"detail": ", ".join(p.shown for p in left)} if left else {})}
         for i in dict.fromkeys(changed):
             yield {"type": "section", "sectionId": sections[i].get("id"),
@@ -3312,7 +3319,8 @@ def bundle_for(*, request: str, model: str, api_key: str, **kwargs: Any) -> Bund
         # own 서식 governs its settings, questions and head
         own_template = design_templates.for_format(format_id)
         req.template_id = own_template.id if own_template is not None else None
-        # the agent skill's rules for the bound format's parts (회의록 「미정」 owners, 확인 필요 line) would empty the asked document's cells
+        # the agent skill's rules for the bound format's parts (회의록 「미정」 owners, 확인 필요
+        # line) would empty the asked document's cells
         req.trusted = [*req.trusted, sibling_note(doc_formats.BY_ID[bound], doc_format)]
     # 서식 settings, then the agent's own; repair stages of one format stay on it
     governing = process_settings.governing_template(req.template_id, format_id)

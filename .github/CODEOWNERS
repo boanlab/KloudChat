@@ -1,7 +1,7 @@
 # Last matching pattern wins; the broad rule stays first.
 *                       @boanlab/maintainers
 
-# Auth, credentials, and the master-key client.
+# Auth, credentials, and the KloudLLM client.
 /apps/api/app/core/     @boanlab/maintainers
 /apps/api/app/routers/auth.py    @boanlab/maintainers
 /apps/api/app/routers/llm.py     @boanlab/maintainers

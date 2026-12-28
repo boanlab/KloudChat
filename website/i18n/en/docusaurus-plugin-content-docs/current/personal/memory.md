@@ -4,29 +4,29 @@ title: Memory
 
 # Memory
 
-Memory holds information to be used across conversations, not just one. It stores your affiliation, tasks in progress, notation rules, and similar details.
+Memory stores information to use across conversations, such as your affiliation, ongoing work and notation rules.
 
 ![Memory screen](/img/guide/memory.png)
 
-## How to save
+## Saving memories {#how-to-save}
 
-- **Automatic saving**: Turn on **Save memory automatically** under Settings → Preferences. Each time an answer ends, the system selects and saves content that stays valid. The default is off, and content already saved is not saved twice. When something is saved, "n memories saved" appears at the bottom of the answer.
-- **Adding directly**: Enter it in **Settings** → **Memory** → New memory.
-- **Project memory**: Manage it in the Memory tab of the project detail screen. Conclusions that an agent leaves through shared notes are also saved there.
+- **Save automatically**: Turn on **Save memories automatically** under Settings → Preferences. After each answer, information that will stay useful is saved. This is off by default, and information that's already saved isn't saved again. When something is saved, "Saved n memories" appears below the answer.
+- **Add manually**: Go to **Settings** → **Memory** → New memory.
+- **Project memory**: Manage it on the Memory tab of the project. Conclusions an agent saves as shared notes are also kept there.
 
 ## Fields
 
 | Field | Description |
 |---|---|
-| Name | A short name that is easy to find later. |
+| Name | A short name that's easy to find later. |
 | Type | Choose from user, feedback, project, and reference. |
-| Description | Describe in one line when it should be referenced. |
+| Description | One line about when to use it. |
 | Scope | Set it to global (all conversations) or to a single project. |
 | Body | What to remember: one thing at a time, short and clear. |
-| Pinned | A pinned memory is delivered first to every conversation. |
+| Pin | Pinned memories are used first in every conversation. |
 
-## How memory is delivered
+## How memory is used {#how-memory-is-delivered}
 
-Each request delivers up to 40 items, based on pinned items and recent items. The processing steps of the answer show "n memories referenced". Beyond 40 items the oldest ones are excluded, so delete memories you do not use.
+Each request includes up to 40 memories, starting with pinned and recent ones. The processing steps of the answer show "Used n memories". Beyond 40, the oldest ones are left out, so delete memories you don't use.
 
-Information saved incorrectly can be edited on the Memory screen. If **About me** in Settings and the content of memory differ, answers can become inconsistent, so keep them aligned. Memory is not included in share links.
+You can correct information on the Memory screen. If **About me** in Settings and your memories say different things, answers can be inconsistent, so keep them aligned. Memory isn't included in share links.

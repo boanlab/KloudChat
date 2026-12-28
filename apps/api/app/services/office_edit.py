@@ -78,7 +78,7 @@ def short(text: str, limit: int = 40) -> str:
 def text_arg(op: dict, name: str, error: type[ValueError]) -> str:
     value = op.get(name)
     if not isinstance(value, str):
-        raise error(f"{op.get('op')}: {name}은 글자여야 합니다.")
+        raise error(f"{op.get('op')}: {name}은 텍스트여야 합니다.")
     if len(value) > MAX_TEXT:
         raise error(f"{op.get('op')}: {name}이 {MAX_TEXT}자를 넘습니다.")
     return value.replace("\r\n", "\n").replace("\r", "\n")
@@ -90,19 +90,20 @@ def table_arg(op: dict, error: type[ValueError]) -> list[list[str]]:
     rows = op.get("rows")
     if (not isinstance(rows, list) or not rows
             or not all(isinstance(row, list) and row for row in rows)):
-        raise error("insert_table: rows는 [[머리 칸, …], [칸, …], …] 꼴이어야 합니다.")
+        raise error("insert_table: rows는 [[머리글 셀, …], [셀, …], …] 형식이어야 합니다.")
     width = max(len(row) for row in rows)
     if len(rows) > MAX_TABLE_ROWS or width > MAX_TABLE_COLS:
-        raise error(f"insert_table: 표는 {MAX_TABLE_ROWS}줄 × {MAX_TABLE_COLS}칸까지입니다.")
+        raise error(f"insert_table: 표는 {MAX_TABLE_ROWS}행 × {MAX_TABLE_COLS}열까지 만들 수 "
+                    "있습니다.")
     out: list[list[str]] = []
     for row in rows:
         cells = []
         for cell in row:
             if not isinstance(cell, (str, int, float)):
-                raise error("insert_table: 칸은 글자여야 합니다.")
+                raise error("insert_table: 셀은 텍스트여야 합니다.")
             text = " ".join(str(cell).split())
             if len(text) > MAX_TEXT:
-                raise error(f"insert_table: 한 칸이 {MAX_TEXT}자를 넘습니다.")
+                raise error(f"insert_table: 셀 하나가 {MAX_TEXT}자를 넘습니다.")
             # a 「|」 would split the cell when the exporters read the row
             cells.append(text.replace("|", "/"))
         out.append(cells + [""] * (width - len(cells)))
@@ -113,12 +114,12 @@ def check_ops(ops: object, error: type[ValueError]) -> list:
     if not isinstance(ops, list) or not ops:
         raise error("ops가 비었습니다.")
     if len(ops) > MAX_OPS:
-        raise error(f"한 번에 {MAX_OPS}개까지 고칠 수 있습니다.")
+        raise error(f"한 번에 {MAX_OPS}개까지 적용할 수 있습니다.")
     return ops
 
 
 def unknown_op(kind: object, error: type[ValueError]) -> ValueError:
-    return error(f"모르는 op {kind!r}: {', '.join(OPS)} 중 하나.")
+    return error(f"지원하지 않는 op {kind!r}: {', '.join(OPS)} 중 하나.")
 
 
 class Outline:

@@ -225,14 +225,14 @@ def measure(item: dict) -> dict:
         channel = channel_key(channel)
         spec = SPECS.get(channel)
         if spec is None:
-            raise ValueError(f"모르는 채널 {channel}. 있는 것: {', '.join(SPECS)}")
+            raise ValueError(f"지원하지 않는 채널: {channel}. 사용 가능: {', '.join(SPECS)}")
         fields = spec["fields"]
         if field not in fields:
-            raise ValueError(f"{channel} 에 {field} 필드가 없습니다. 있는 것: {', '.join(fields)}")
+            raise ValueError(f"{channel} 채널에 {field} 필드가 없습니다. 사용 가능: {', '.join(fields)}")
         rule = dict(fields[field])
     else:
         if item.get("limit") in (None, ""):
-            raise ValueError(f"「{label}」: channel/field 또는 limit 이 필요합니다")
+            raise ValueError(f"「{label}」: channel/field 또는 limit이 필요합니다")
         rule = {"limit": int(item["limit"]), "unit": item.get("unit") or "chars", "hard": bool(item.get("hard", True))}
     unit = rule.get("unit", "chars")
     n = count(text, unit)
@@ -446,7 +446,7 @@ def main(argv: list[str]) -> int:
     try:
         options = json.loads(argv[1]) if len(argv) > 1 else {}
     except json.JSONDecodeError as exc:
-        print(json.dumps({"ok": False, "error": f"인자 JSON 오류: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     if not isinstance(options, dict):
         options = {}

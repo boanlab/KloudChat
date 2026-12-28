@@ -26,7 +26,7 @@ function trail(): Row[] {
       detail: 'adaptive_classifier_model_id, adaptive_economy_model_ids, adaptive_quality_enabled, allow_user_raw_external',
       metadata: {
         changes: {
-          adaptive_classifier_model_id: [null, 'strict-local/classifier'],
+          adaptive_classifier_model_id: [null, 'local/classifier'],
           adaptive_economy_model_ids: [['external/economy-a'], ['external/economy-b', 'external/economy-a']],
           adaptive_quality_enabled: [false, true],
           allow_user_raw_external: [true, false],
@@ -123,7 +123,7 @@ async function mockApp(page: Page) {
   await page.route(/\/api\/admin\/models$/, (route) =>
     route.fulfill({
       json: [
-        { id: 'strict-local/classifier', label: 'Mock · 분류기', kinds: ['chat'] },
+        { id: 'local/classifier', label: 'Mock · 분류기', kinds: ['chat'] },
         { id: 'external/economy-a', label: 'Mock · Economy A', kinds: ['chat'] },
         { id: 'external/economy-b', label: 'Mock · Economy B', kinds: ['chat'] },
       ],
@@ -177,7 +177,7 @@ test('감사 로그는 무엇이 바뀌었는지 한국어로 보여 주고 쪽�
   const tallest = await visibleRows.evaluateAll((rows) => Math.max(...rows.slice(0, 10).map((r) => r.getBoundingClientRect().height)))
   expect(tallest).toBeLessThanOrEqual(viewport(test.info()) === 'phone' ? 152 : 56)
 
-  // A row opens its details: who, from where, with which browser, and 「무엇이 바뀌었나」.
+  // A row opens its details: who, from where, with which browser, and 「변경 내용」.
   const first = visibleRows.first()
   await expect(first).toHaveAttribute('aria-label', /^자세히 보기: 정책 변경 · admin@example\.com · /)
   await first.click()
@@ -187,11 +187,11 @@ test('감사 로그는 무엇이 바뀌었는지 한국어로 보여 주고 쪽�
   await expect(dialog).toContainText('10.0.0.7')
   await expect(dialog).toContainText('Mozilla/5.0 Chrome/129.0 Safari/537.36')
   const changes = dialog.getByTestId('audit-changes')
-  await expect(changes).toContainText('무엇이 바뀌었나')
+  await expect(changes).toContainText('변경 내용')
   await expect(changes).toContainText('Mock · 분류기')
   await expect(changes).toContainText('Mock · Economy B, Mock · Economy A')
   await expect(changes).toContainText('사용자 원문 외부 전송 허용')
-  await expect(dialog).not.toContainText('strict-local/classifier')
+  await expect(dialog).not.toContainText('local/classifier')
   await expect(dialog).not.toContainText('governance.update')
   await shot(page, 'detail')
   await page.keyboard.press('Escape')
@@ -202,7 +202,7 @@ test('감사 로그는 무엇이 바뀌었는지 한국어로 보여 주고 쪽�
   await visibleRows.nth(1).focus()
   await page.keyboard.press('Enter')
   await expect(dialog.getByTestId('audit-changes')).toContainText('바로 사용')
-  await expect(dialog.getByTestId('audit-changes')).toContainText('새 값으로 바뀜 (값은 기록하지 않음)')
+  await expect(dialog.getByTestId('audit-changes')).toContainText('새 값으로 변경됨(값은 기록하지 않음)')
   // The backdrop closes it.
   await page.mouse.click(5, 5)
   await expect(dialog).toHaveCount(0)
@@ -217,7 +217,7 @@ test('감사 로그는 무엇이 바뀌었는지 한국어로 보여 주고 쪽�
   // Paging.
   await page.getByRole('button', { name: '다음 페이지' }).click()
   await expect(page.getByTestId('audit-range')).toHaveText('51–100 / 전체 137건')
-  await page.getByRole('button', { name: '3쪽' }).click()
+  await page.getByRole('button', { name: '3페이지' }).click()
   await expect(page.getByTestId('audit-range')).toHaveText('101–137 / 전체 137건')
   await page.getByTestId('audit-range').scrollIntoViewIfNeeded()
   await shot(page, 'pages')

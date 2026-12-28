@@ -1,4 +1,4 @@
-"""A report edit whose rewrite is the writer's plan, not the text (round 11, DOCS-01): the plan
+"""A report edit whose rewrite is the writer's plan, not the text: the plan
 taken off by code, a P0 it brought in sent back once, then the part kept and the edit said to
 have failed."""
 
@@ -121,7 +121,7 @@ def test_a_rewrite_with_a_new_p0_is_sent_back_once_with_the_reason(monkeypatch, 
     bundle = _bundle(_sections())
     asyncio.run(_run(bundle))
     assert len(asked) == 2
-    assert "rejected" in asked[1] and "채우지 않은 자리" in asked[1]
+    assert "rejected" in asked[1] and "채우지 않은 빈칸" in asked[1]
     assert bundle.document.sections[0]["content"].startswith("10월 3주차에는")
     assert bundle.document.changed == 1 and bundle.document.failed == []
     # both attempts are billed
@@ -146,4 +146,4 @@ def test_a_rewrite_that_fails_twice_keeps_the_part_and_says_so(monkeypatch, one_
     assert bundle.document.sections[0]["content"] == BEFORE
     assert bundle.document.failed == ["이번 주 핵심 성과 및 현황"]
     errors = [e["message"] for e in events if e["type"] == "error"]
-    assert errors and "이전 버전을 그대로" in errors[0]
+    assert errors and "이전 버전을 유지" in errors[0]

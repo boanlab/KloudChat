@@ -45,51 +45,6 @@ test('에이전트는 카드에서 지우되, 지우기 전에 물어본다', as
   await expect(page.getByText(`요원${tag}`)).toHaveCount(0, { timeout: 15_000 })
 })
 
-test('디자인을 지우기 전에, 기본 모양으로 돌아갈 프로젝트 수를 말한다', async ({ page }) => {
-  const tag = stamp()
-
-  await page.goto('/designs')
-  const designs = page.getByRole('region', { name: '내 디자인' })
-  await designs.getByRole('button', { name: '디자인 추가' }).click()
-  await designs.getByLabel('이름', { exact: true }).fill(`디자인${tag}`)
-  await designs.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(designs.locator('li', { hasText: `디자인${tag}` })).toBeVisible({ timeout: 15_000 })
-
-  await page.goto('/projects')
-  await page.getByRole('button', { name: '새 프로젝트' }).first().click()
-  await dialog(page).getByLabel('이름').fill(`옷입은${tag}`)
-  await dialog(page).getByRole('button', { name: '만들기' }).click()
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f]{32}/, { timeout: 15_000 })
-  const projectUrl = page.url()
-
-  // The picker writes optimistically; wait for the PATCH.
-  const picker = page.getByLabel('디자인', { exact: true })
-  await expect(picker).toBeVisible({ timeout: 15_000 })
-  await Promise.all([
-    page.waitForResponse(
-      (r) => /\/api\/projects\/[0-9a-f]{32}$/.test(r.url()) && r.request().method() === 'PATCH',
-    ),
-    picker.selectOption({ label: `디자인${tag}` }),
-  ])
-
-  await page.goto('/designs')
-  await page.getByRole('button', { name: `디자인${tag} 삭제` }).click()
-  await expect(dialog(page).getByRole('heading', { name: `디자인${tag} 삭제` })).toBeVisible()
-  await expect(dialog(page).getByText('프로젝트 1개가 기본 모양으로 돌아갑니다')).toBeVisible()
-
-  await dialog(page).getByRole('button', { name: '취소' }).click()
-  await expect(page.getByRole('button', { name: `디자인${tag} 삭제` })).toBeVisible()
-
-  await page.getByRole('button', { name: `디자인${tag} 삭제` }).click()
-  await dialog(page).getByRole('button', { name: '삭제' }).click()
-  await page.goto('/designs')
-  await expect(page.getByText(`디자인${tag}`)).toHaveCount(0, { timeout: 15_000 })
-
-  // The project falls back to the default look.
-  await page.goto(projectUrl)
-  await expect(page.getByLabel('디자인', { exact: true })).toHaveValue('', { timeout: 15_000 })
-})
-
 test('대화 이름을 사이드바에서 바꾼다', async ({ page }) => {
   const tag = stamp()
   await page.goto('/new/chat')
@@ -140,7 +95,7 @@ test('프로젝트의 이름과 아이콘을 바꾼다', async ({ page }) => {
   await dialog(page).last().getByRole('button', { name: '저장' }).click()
 
   // The icon is picked on the icon itself.
-  await page.getByRole('button', { name: '아이콘 바꾸기' }).click()
+  await page.getByRole('button', { name: '아이콘 변경' }).click()
   await page.getByRole('menu').getByRole('button', { name: '📚', exact: true }).click()
 
   await page.goto(url)
@@ -148,7 +103,7 @@ test('프로젝트의 이름과 아이콘을 바꾼다', async ({ page }) => {
   await expect(page.getByRole('heading', { name: `검수${tag}v2` })).toBeVisible({
     timeout: 15_000,
   })
-  await expect(page.getByRole('button', { name: '아이콘 바꾸기' })).toHaveText('📚')
+  await expect(page.getByRole('button', { name: '아이콘 변경' })).toHaveText('📚')
 
   // Deletion asks first: instructions and knowledge files do not come back.
   await page.getByRole('button', { name: '더 보기', exact: true }).click()
@@ -210,7 +165,7 @@ test('직접 등록한 MCP 서버의 자격증명을 다시 넣는다', async ({
   const card = page.locator('[data-connector]').filter({ hasText: name })
   await expect(card).toBeVisible({ timeout: 20_000 })
   // The button reads the connector's own credential names.
-  await card.getByRole('button', { name: '자격증명' }).click()
+  await card.getByRole('button', { name: '인증 정보' }).click()
 
   // The stored value is never read back.
   await expect(dialog(page).getByText('저장한 값은 보안을 위해 표시하지 않습니다')).toBeVisible()

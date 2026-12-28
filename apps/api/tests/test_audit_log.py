@@ -93,7 +93,7 @@ async def test_a_settings_save_records_its_section_and_masked_values(monkeypatch
     monkeypatch.setattr(admin, "client_ip", lambda request: "127.0.0.1")
     stored = {
         settings_store.SIGNUP_MODE: "approval",
-        settings_store.SIGNUP_DOMAINS: "dankook.ac.kr",
+        settings_store.SIGNUP_DOMAINS: "example.ac.kr",
         settings_store.SMTP_PASSWORD: "old-secret",
     }
 
@@ -112,7 +112,7 @@ async def test_a_settings_save_records_its_section_and_masked_values(monkeypatch
     db = _Db()
     payload = SystemSettingsIn(
         signup_mode="open",
-        signup_domains="dankook.ac.kr",  # unchanged: not recorded
+        signup_domains="example.ac.kr",  # unchanged: not recorded
         signup_verify_email="true",
         smtp_password="new-secret",
     )

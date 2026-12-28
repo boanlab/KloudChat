@@ -1,10 +1,6 @@
-"""What each 지식 서가 studio output asks the model for, and how its answer becomes the document,
-quiz or card set it is. Pure functions: the calls are in `studio`.
+"""지식 서가 studio prompts and answer parsing per output kind; pure functions (calls: `studio`).
 
-Every output is written from numbered sources (「[n] name」) and cites them as 「[n]」; a citation
-of
-a number not in the list is removed. Documents become report sections, a mind map a mermaid
-`mindmap` block, quizzes and flashcards item lists.
+Outputs cite numbered sources as 「[n]」; a citation outside the list is removed.
 """
 
 from __future__ import annotations

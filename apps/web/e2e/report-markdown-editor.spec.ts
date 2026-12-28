@@ -232,19 +232,19 @@ test('the ribbon reads like a word processor\'s and offers only Markdown', async
   const ribbon = page.getByRole('tablist', { name: '보고서 메뉴' })
   await expect(ribbon.getByRole('tab')).toHaveText(['홈', '삽입', '레이아웃', '검토', '보기'])
   const groups = page.locator('[data-ribbon-look="word"] [data-ribbon-group]')
-  for (const caption of ['실행 취소', '글자', '단락', '스타일', '편집']) {
+  for (const caption of ['실행 취소', '텍스트', '단락', '스타일', '편집']) {
     await expect(groups.locator('[data-ribbon-caption]', { hasText: caption }).first()).toBeVisible()
   }
   await expect(page.getByRole('radio', { name: /절 제목/ })).toBeVisible()
   // No formatting Markdown cannot hold.
-  for (const gone of ['서체', '글자 크기', '글자색', '형광펜', '줄간격', '밑줄', '가운데 맞춤', '양쪽 맞춤', '선택한 셀 병합']) {
+  for (const gone of ['서체', '글자 크기', '글자색', '형광펜', '줄 간격', '밑줄', '가운데 맞춤', '양쪽 맞춤', '선택한 셀 병합']) {
     await expect(page.getByLabel(gone, { exact: true })).toHaveCount(0)
   }
   await editor(page).getByText('첫 절 본문').click()
   await page.getByRole('button', { name: '굵게' }).click()
   await shot(page, 'editor-ribbon-1440')
   await page.getByRole('tab', { name: '삽입' }).click()
-  for (const caption of ['표', '그림', '도식', '각주·출처', '구분']) {
+  for (const caption of ['표', '이미지', '도식', '각주·출처', '구분']) {
     await expect(groups.locator('[data-ribbon-caption]', { hasText: caption }).first()).toBeVisible()
   }
   await shot(page, 'editor-insert-1440')
@@ -271,9 +271,9 @@ test('the header follows the document panels: one order, explicit save, the conf
   // Someone else saved meanwhile: the save is refused, the notice offers both ways out.
   state.bump()
   await page.keyboard.press('Control+s')
-  await expect(page.getByText('그사이 다른 판이 저장되어 저장하지 않았습니다.')).toBeVisible()
+  await expect(page.getByText('그사이 다른 버전이 저장되어 편집 내용을 저장하지 않았습니다.')).toBeVisible()
   await expect(page.getByRole('button', { name: '내 편집 내려받기' })).toBeVisible()
-  await page.getByRole('button', { name: '최신 판 불러오기' }).click()
+  await page.getByRole('button', { name: '최신 버전 불러오기' }).click()
   await expect(editor(page).getByText('다른 사람이 고친 본문')).toBeVisible()
   await expect(header.getByText('저장 안 됨')).toHaveCount(0)
   expect(state.unexpected).toEqual([])
@@ -301,7 +301,7 @@ test('a chat turn over unsaved edits asks first, then saves and sends', async ({
   await page.keyboard.type(' 확인')
   await page.getByLabel('프롬프트 입력').fill('분석 절 비용을 2억으로 고쳐 줘')
   await page.getByLabel('프롬프트 입력').press('Enter')
-  const ask = page.getByRole('dialog', { name: '저장하지 않은 편집이 있습니다' })
+  const ask = page.getByRole('dialog', { name: '저장하지 않은 편집 내용이 있습니다' })
   await expect(ask).toBeVisible()
   await ask.getByRole('button', { name: '저장하고 보내기' }).click()
   // saved first (v2), then the agent's version (v3) reloads the editor
@@ -338,7 +338,7 @@ test('leaving for a new conversation over unsaved edits asks first', async ({ pa
   await page.keyboard.press('End')
   await page.keyboard.type(' 확인')
   await page.getByRole('link', { name: '새 대화' }).click()
-  const ask = page.getByRole('dialog', { name: '저장하지 않은 편집이 있습니다' })
+  const ask = page.getByRole('dialog', { name: '저장하지 않은 편집 내용이 있습니다' })
   await expect(ask).toBeVisible()
   await ask.getByRole('button', { name: '취소' }).click()
   // stayed, edits kept
@@ -358,10 +358,10 @@ test('the edit view guesses no page boundaries; only a page break the person put
   await expect(editor(page).locator('.page-break')).toHaveCount(0)
   await editor(page).getByText('첫 절 본문').click()
   await page.getByRole('tab', { name: '삽입' }).click()
-  await page.getByRole('button', { name: '쪽 나누기' }).click()
+  await page.getByRole('button', { name: '페이지 나누기' }).click()
   const marker = editor(page).locator('.page-break')
   await expect(marker).toHaveCount(1)
-  expect(await marker.evaluate((node) => getComputedStyle(node, '::after').content)).toContain('쪽 나누기')
+  expect(await marker.evaluate((node) => getComputedStyle(node, '::after').content)).toContain('페이지 나누기')
   await save(page)
   expect(state.writes[0].data.sections[0].content).toContain('<!-- pagebreak -->')
   await expect(panel(page).getByText(/쪽 즈음/)).toHaveCount(0)
@@ -393,7 +393,7 @@ test('drawn blocks, a hand save and agent versions leave nothing unsaved: no que
     await page.getByLabel('프롬프트 입력').fill(ask)
     await page.getByLabel('프롬프트 입력').press('Enter')
     await expect(editor(page).getByText('2억')).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByRole('dialog', { name: '저장하지 않은 편집이 있습니다' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: '저장하지 않은 편집 내용이 있습니다' })).toHaveCount(0)
     await expect(page.getByText('저장 안 됨')).toHaveCount(0)
   }
   expect(state.writes).toHaveLength(1)

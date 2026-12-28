@@ -11,6 +11,7 @@ obvious from the code.
 - [Working on the API](#working-on-the-api)
 - [Tests](#tests)
 - [Conventions](#conventions)
+- [Screen copy](#screen-copy)
 - [Commits and pull requests](#commits-and-pull-requests)
 - [Where things live](#where-things-live)
 
@@ -18,9 +19,11 @@ obvious from the code.
 
 KloudChat runs web, API, print-renderer, media (ffmpeg) and database services, plus two
 one-shot containers: `init` (data directory ownership) and `migrate` (Alembic).
-Models and tools are **not** part of this repository — they live in
-[`KloudChat-LLM`][backend], and KloudChat reaches them through a single gateway
-URL configured at runtime.
+Models are **not** part of this repository — they live in
+[`KloudLLM`][backend], and KloudChat reaches them through a single gateway URL
+configured at runtime. The tools (search, fetch, code execution, research,
+retrieval, OCR) are the optional `tools` profile in `docker-compose.tools.yml`;
+see [docs/tools.md](docs/tools.md).
 
 ```bash
 git clone https://github.com/boanlab/KloudChat.git
@@ -107,11 +110,12 @@ reflect.
 
 ## Tests
 
-Four layers, in increasing cost:
+Layers, in increasing cost:
 
 | Layer | Command | Needs |
 | --- | --- | --- |
-| Unit | `pytest -q` in `apps/api` | nothing |
+| API unit | `pytest -q` in `apps/api` | nothing |
+| Web unit | `npm run test:unit` in `apps/web` | nothing |
 | Web fixture suite | `npm run test:e2e:ci` in `apps/web` (one file: `npx playwright test -c playwright.ci.config.ts e2e/<name>.spec.ts`) | nothing — it serves a build and stubs the API, as in CI |
 | API integration | `bash scripts/smoke-test.sh` | a running stack + an admin account |
 | Browser | `npx playwright test` in `apps/web` | a running stack + a seeded account |
@@ -153,10 +157,9 @@ Two things about Playwright here:
 in as the same seeded account and several of them pick "the most recent X";
 running in parallel produces failures that have nothing to do with the app.
 
-**Some specs spend real credits** — roughly 4,400 for an image and 1,000 for
-audio; the video spec only checks its quote (12,000). Each creates at most one
-artifact, to check that the quote and the charge agree. Exclude them with
-`--grep-invert` if you are iterating.
+**The image and audio specs spend real credits.** Each creates at most
+one artifact, to check that the quote and the charge agree. Exclude them with
+`--grep-invert` while iterating.
 
 One rule that matters more than the layer: **watch the test fail before you fix
 the code.** A spec that passes identically before and after your change is
@@ -189,23 +192,92 @@ English translation, run `python apps/api/scripts/build_help.py`;
 reason surfaced in the admin screen, rather than shown as a 0-credit model.
 
 **Modality units are not interchangeable.** Chat is priced per 1k tokens,
-images per image, audio per call, video per second × (resolution, audio). Any
+images per image, audio per call. Any
 UI that renders a price renders its unit with it.
 
 **User-facing strings go through `useT()`.** The i18n dictionary uses the
 Korean source string as the key (`lib/i18n.ts`); a new string needs an English
 entry, and untranslated strings fall back to the Korean original.
 
-**Screen copy follows one style.** Korean strings use the polite register
-(합니다 / 하세요), never 해요체. Labels, headings, empty-state titles and badges
-are noun phrases with no final period; toasts, notices and hints that are full
-sentences end with a period. A message about a failure that can be retried ends
-with the next step (`… 못했습니다. 잠시 뒤 다시 시도하세요.`); a refusal that
-retrying cannot fix (limits, permissions, validation) names the reason instead.
-Do not put a space between Latin text and a following particle (`Dock에`, not
-`Dock 에`), and do not put a particle after a placeholder: end the sentence on
-it (`삭제하지 못했습니다: {name}`) or wrap it in parentheses. Use one Korean
-term per English term; the product's own vocabulary is fixed here:
+**Screen copy follows one style**, in Korean and in English: see
+[Screen copy](#screen-copy).
+
+**The KloudLLM app key never leaves the API process.** No route returns it, no log
+line prints it, and the browser has no path to LiteLLM. Per-user virtual keys
+are what upstream calls are made with.
+
+**A new output kind** starts at `SessionKind` in
+`apps/web/src/types.ts` and the metadata table in `apps/web/src/lib/kinds.ts`.
+
+## Screen copy
+
+Readers are office workers and students; IT staff read the admin screens. Both
+languages are written as product copy in their own right: the English states the
+same facts as the Korean, but is not a translation of it. These rules cover the
+web app, messages the API returns and the user guide. They do not cover model
+prompts, data values, stored names or matchers, where a reworded string changes
+behaviour.
+
+**Both languages**
+
+- Say what the person can do or what happens, not how the system does it. One
+  idea per sentence.
+- Labels, buttons, tabs, headings, badges and empty-state titles are short, with
+  no final period. Toasts, notices and hints that are full sentences end with one.
+- A failure that can be retried ends with the next step. A refusal that retrying
+  cannot fix (limits, permissions, validation) names the reason instead, then
+  what to do.
+- No em dashes joining clauses, and no main point inside parentheses.
+- Placeholders (`{name}`, `{n}`) are identical in both languages.
+- Strings shown side by side (tabs, options, table heads) stay parallel.
+
+**Korean**
+
+- Polite register (합니다 / 하세요), never 해요체. Instructions end in 하세요, not
+  해 주세요; example prompts, which are the user's own words to the AI, keep
+  "…해 주세요".
+- Labels are noun phrases: `저장`, `이미지 수정`, `다시 시도`.
+- Retryable failure: `… 못했습니다. 잠시 뒤 다시 시도하세요.` (잠시 뒤, not 잠시 후).
+- No particle after a placeholder: end the sentence on it
+  (`삭제하지 못했습니다: {name}`) or put a noun after it (`'{name}' 항목을 …`).
+- No space between Latin text and its particle (`Dock에`, not `Dock 에`).
+- Standard product verbs and nouns instead of colloquial ones:
+
+| Avoid | Use |
+| --- | --- |
+| 고르다 | 선택하다 |
+| 고치다 | 수정하다 (a problem: 해결하다) |
+| 쓰다 | 사용하다 (text: 작성하다) |
+| 적다 | 입력하다 (long text: 작성하다) |
+| 넣다 | 추가하다, 입력하다 (into a document: 삽입하다) |
+| 빼다 | 제외하다, 제거하다 |
+| 돌리다 | 실행하다 |
+| 답 | 답변 |
+| 턴 | 메시지, 요청, 답변 (by context) |
+| 판 | 버전 |
+| 쪽 | 페이지 |
+| 그림 | 이미지 (도식 and 차트 stay) |
+| 칸 | 입력란, 항목 (in a table: 셀) |
+| 줄 (table row, list item) | 행, 항목 |
+| 갈래 | 조건 분기 |
+| 낱말 | 단어 |
+| 글자 읽기 | 텍스트 인식(OCR) |
+| 받아쓰기 | 음성 입력 (a recording: 전사) |
+| 인스턴스 | 이 서비스, 우리 조직 |
+
+**English**
+
+- Sentence case, American spelling; contractions are fine.
+- Buttons and menu items start with a verb (`Edit image`); labels and badges are
+  short nouns.
+- Retryable failure: `Couldn't save. Try again in a moment.`
+- "Example: …" rather than "e.g." in running text.
+- Counts are `{n}` directly followed by the plural noun (`{n} files`), which the
+  code makes singular at 1. Never "(s)".
+- Words: select or choose (not pick), image (not picture), answer or response,
+  owner (not maker), your organization (not house, institution or instance).
+
+**Fixed terms.** One Korean term per English term:
 
 | English | Korean | Meaning |
 | --- | --- | --- |
@@ -219,19 +291,15 @@ term per English term; the product's own vocabulary is fixed here:
 | Reset password | 비밀번호 재설정 | Not 초기화 |
 | Move up / Move down | 위로 옮기기 / 아래로 옮기기 | Not 이동 |
 | Undo | 실행 취소 | Not 편집 취소 |
+| Internal model / External model | 내부 모델 / 외부 모델 | Runs on the organisation's own servers, or at an outside provider (not 자체 서버, 자체 호스팅, 외부 판) |
+| Internal only | 내부 전용 | A conversation, column or mode that uses internal models only; `strict-local` stays in code and API ids, never on a screen |
+| Switch (to an external model) | 외부 모델로 전환 | What happens when an internal model is at capacity: 이용량이 많을 때 (not 붐비면, 넘기다, 대체) |
 | Explore | 탐색 | Sub-tab for browsing what can be added (agents, skills, MCP servers); not 카탈로그 |
-| Share (an agent as a chatbot) | 공유하기 | The maker's word; the page visitors use is a 챗봇. Not 공개 |
+| Share (an agent as a chatbot) | 공유하기 | The owner's word; the page visitors use is a 챗봇. Not 공개 |
 | Share scopes | 우리 조직 / 링크를 아는 사람 / 누구나 | Who can open a shared chatbot; the last two need administrator approval (승인 요청하기). Not 구성원 공개 / 링크 공개 / 외부 공개 |
 
 Every change to a Korean string changes its key in `lib/i18n.ts` and every use
 of the literal (web, e2e, API messages, tests) in the same commit.
-
-**The master key never leaves the API process.** No route returns it, no log
-line prints it, and the browser has no path to LiteLLM. Per-user virtual keys
-are what upstream calls are made with.
-
-**A new output kind** starts at `SessionKind` in
-`apps/web/src/types.ts` and the metadata table in `apps/web/src/lib/kinds.ts`.
 
 ## Commits and pull requests
 
@@ -256,11 +324,13 @@ are what upstream calls are made with.
 KloudChat/
 ├── apps/
 │   ├── web/          React 19 + Vite + Tailwind v4 single-page app
-│   ├── api/          FastAPI — auth, sessions, jobs, artifacts, the master key
-│   └── print/        Headless Chromium — HTML in, PDF out
+│   ├── api/          FastAPI — auth, sessions, jobs, artifacts, the app key
+│   ├── print/        Headless Chromium + LibreOffice — HTML to PDF, slide pictures
+│   └── media/        ffmpeg worker for uploaded audio and video
 ├── docs/             Architecture and operator guides
 ├── website/          User guide (Docusaurus, Korean and English)
 ├── scripts/          Integration checks against a running stack
+├── tools/            Tools profile — search, fetch, exec, research, index, OCR
 ├── mcp/              MCP stdio server scripts mounted into the API container
 └── docker-compose*.yml
 ```
@@ -268,4 +338,4 @@ KloudChat/
 Start with [`docs/architecture.md`](docs/architecture.md). It documents what the
 code currently does and why the load-bearing decisions are the way they are.
 
-[backend]: https://github.com/boanlab/KloudChat-LLM
+[backend]: https://github.com/boanlab/KloudLLM

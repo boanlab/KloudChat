@@ -122,7 +122,7 @@ async def _proposal(monkeypatch, request: str) -> tuple[dict, _Planner]:
                 "state": "included", "listed": n > 6}
                for n, i in enumerate(_items(), start=1)]
     events = [e async for e in report.write(
-        request=request, model="strict-local/qwen3.8-27b", api_key="k", web_search=False,
+        request=request, model="local/qwen3.8-27b", api_key="k", web_search=False,
         trusted_context=[], untrusted_context=["# 프로젝트 지식\n" + MATERIAL],
         project_sources=sources,
     )]

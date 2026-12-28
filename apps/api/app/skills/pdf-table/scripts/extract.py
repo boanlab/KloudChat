@@ -239,7 +239,7 @@ def pick_input(name: str | None) -> Path:
     if name:
         path = Path(name)
         if not path.exists():
-            raise SystemExit(fail(f"입력 파일 {name} 을(를) 찾지 못했습니다."))
+            raise SystemExit(fail(f"입력 파일을 찾지 못했습니다: {name}"))
         return path
     found = [p for p in Path(".").iterdir() if p.is_file() and p.suffix.lower() == ".pdf"]
     if len(found) != 1:
@@ -268,7 +268,7 @@ def parse_args(argv: list[str]) -> dict:
 
 def main(argv: list[str]) -> int:
     if openpyxl is None:
-        return fail("openpyxl 이 없어 실행할 수 없습니다.")
+        return fail("openpyxl이 없어 실행할 수 없습니다.")
     options = parse_args(argv)
     source = pick_input(options.get("file"))
     spec = options.get("pages")
@@ -286,10 +286,10 @@ def main(argv: list[str]) -> int:
         texts = [(n, body) for n, body in texts if n in wanted]
         tables = from_layout(texts)
         if not any(body.strip() for _, body in texts):
-            return fail("PDF에서 글자를 읽지 못했습니다. 스캔본이면 글자 인식(OCR)이 먼저 필요합니다.")
+            return fail("PDF에서 텍스트를 찾지 못했습니다. 스캔한 문서라면 텍스트 인식(OCR)이 먼저 필요합니다.")
     merged, repeated = tidy(tables, options.get("merge", True))
     if not merged:
-        return fail("표를 찾지 못했습니다. 표가 그림이거나 열 구분이 없는 PDF일 수 있습니다.")
+        return fail("표를 찾지 못했습니다. 표가 이미지이거나 열 구분이 없는 PDF일 수 있습니다.")
     target = output_path(source, options.get("output"))
     write_book(merged, target, method)
     summary = {
@@ -311,7 +311,7 @@ def main(argv: list[str]) -> int:
         ],
     }
     for item in summary["tables"]:
-        print(f"[{item['sheet']}] 쪽 {item['pages']}, {item['rows']}행, 열: {', '.join(item['columns'])}")
+        print(f"[{item['sheet']}] 페이지 {item['pages']}, {item['rows']}행, 열: {', '.join(item['columns'])}")
     print(f"저장: {target} ({method})")
     print(json.dumps(summary, ensure_ascii=False))
     return 0

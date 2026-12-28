@@ -208,7 +208,6 @@ DETECTORS: dict[str, Callable[[str, str, dict], tuple[bool, str]]] = {
     "denominator": _denominator,
     "letter_company": _letter_company,
 }
-DETECTOR_TYPES = ("builtin", "keyword", "regex", "judge")
 
 
 def _words(raw) -> list[str]:
@@ -301,7 +300,7 @@ def run(options: dict) -> dict:
                       dict(options.get("computed") or {}),
                       {"questions": list(options.get("questions") or [])})
         return {"ok": True, "op": op, "findings": found, "rule": rule(found)}
-    raise ValueError(f"모르는 op: {op}")
+    raise ValueError(f"지원하지 않는 op: {op}")
 
 
 def main(argv: list[str]) -> int:
@@ -309,7 +308,7 @@ def main(argv: list[str]) -> int:
         options = json.loads(argv[1]) if len(argv) > 1 else json.load(sys.stdin)
         result = run(options if isinstance(options, dict) else {})
     except json.JSONDecodeError as exc:
-        print(json.dumps({"ok": False, "error": f"인자 JSON 오류: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     except (KeyError, ValueError, TypeError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))

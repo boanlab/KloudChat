@@ -59,7 +59,7 @@ const models = [
   model('external/economy-a', 'Mock · Economy A', { input: 1, output: 2 }),
   model('external/economy-b', 'Mock · Economy B', { input: 2, output: 3 }),
   model('external/quality', 'Mock · Quality', { input: 5, output: 10 }),
-  model('strict-local/classifier', 'Mock · Strict Classifier', {
+  model('local/classifier', 'Mock · Strict Classifier', {
     boundary: 'self_hosted',
     strictLocal: true,
     privacyOnly: true,
@@ -157,7 +157,7 @@ async function mockApp(
           enabled: true,
           available: true,
           reason: null,
-          classifierModelId: 'strict-local/classifier',
+          classifierModelId: 'local/classifier',
           economyModelIds: ['external/economy-a', 'external/economy-b'],
           qualityEnabled: true,
           qualityAvailable: true,
@@ -222,9 +222,10 @@ async function mockApp(
         litellm: {
           baseUrl: 'http://litellm:4000',
           baseUrlSource: 'database',
-          masterKeySet: true,
-          masterKeyPreview: '1234',
-          masterKeySource: 'database',
+          kloudllmBaseUrl: '', kloudllmBaseUrlEffective: 'http://kloudllm:8080',
+          appKeySet: true,
+          appKeyPreview: '1234',
+          appKeySource: 'database',
         },
         smtp: {
           host: '',
@@ -241,7 +242,7 @@ async function mockApp(
         status: 'ok',
         brand: { name: 'KloudChat', logo: '' },
         enabledKinds: ['chat'],
-        tools: { backendBaseUrl: '', features: [] },
+        tools: { toolsBaseUrl: '', features: [] },
         credits: { perUsd: 1_000, budgetHeadroom: 1.1 },
         unpricedModels: [],
       },
@@ -321,7 +322,7 @@ async function mockApp(
       classifierVersion: 'adaptive-router-v1',
       complexity: (routeDecision === 'routed') !== quality ? 'low' : 'high',
       confidence: 0.98,
-      classifierModel: 'strict-local/classifier',
+      classifierModel: 'local/classifier',
       classifierInputTokens: 12,
       classifierOutputTokens: 4,
       ...(routeDecision === 'routed' ? { estimatedCreditsSaved: 39 } : {}),
@@ -418,8 +419,8 @@ for (const mode of ['auto', 'auto_quality'] as const) {
     const quality = mode === 'auto_quality'
     const laneName = quality ? /Auto · 품질 우선/ : /Auto · 비용 절약/
     const bypassHint = quality
-      ? 'Auto · 품질 우선 · 이번 요청은 기능 사용으로 현재 모델 유지'
-      : 'Auto · 이번 요청은 기능 사용으로 품질 모델 유지'
+      ? 'Auto · 품질 우선 · 추가 기능을 사용하는 요청이므로 현재 모델 유지'
+      : 'Auto · 추가 기능을 사용하는 요청이므로 품질 모델 유지'
 
     test('자동 검색은 모델 유지를 예고하지 않고 명시 검색만 기능 우회를 안내한다', async ({
       page,
@@ -459,8 +460,8 @@ for (const mode of ['auto', 'auto_quality'] as const) {
       await expect(
         page.getByText(
           quality
-            ? 'Auto · 품질 우선 · 간단한 요청으로 현재 모델 유지'
-            : 'Auto · 복잡한 요청으로 품질 모델 유지',
+            ? 'Auto · 품질 우선 · 간단한 요청이므로 현재 모델 유지'
+            : 'Auto · 복잡한 요청이므로 품질 모델 유지',
         ),
       ).toBeVisible()
       await captureAutoRouting(page, `${mode}-request-kept-model.png`)
@@ -488,7 +489,7 @@ for (const mode of ['auto', 'auto_quality'] as const) {
 
       await expect(
         page.getByText(
-          'Auto에 사용할 품질 모델을 다시 선택하세요. 초안과 첨부 파일은 그대로 보관했습니다.',
+          'Auto에 사용할 품질 모델을 다시 선택하세요. 초안과 첨부 파일은 그대로 남아 있습니다.',
         ),
       ).toBeVisible()
       await expect(page.getByLabel('프롬프트 입력')).toHaveValue('보존해야 하는 초안')
@@ -522,7 +523,7 @@ test('품질 상향 응답은 절약 모드로 오표시하지 않고 모드를 
   await expect(routeBadge).toBeVisible()
   await captureAutoRouting(page, 'quality-route-label.png')
   await expect(routeBadge).toContainText('Auto · 품질 우선 · 상위 모델 선택')
-  await expect(routeBadge).not.toContainText('Auto 절약')
+  await expect(routeBadge).not.toContainText('Auto · 비용 절약 적용')
   await expect(routeBadge).toContainText('예상 39 크레딧 절약')
 
   await page.getByRole('button', { name: /Auto · 품질 우선/ }).click()
@@ -534,13 +535,13 @@ test('품질 상향 응답은 절약 모드로 오표시하지 않고 모드를 
 })
 
 for (const [decision, reasonCode, expected] of [
-  ['kept_quality', 'no_quality_model', '사용할 상위 모델이 없어 현재 모델 유지'],
+  ['kept_quality', 'no_quality_model', '사용할 수 있는 상위 모델이 없어 현재 모델 유지'],
   ['kept_quality', 'input_too_long', '긴 대화이므로 현재 모델 유지'],
-  ['kept_quality', 'uncertain', '확실하지 않아 현재 모델 유지'],
-  ['classifier_unavailable', 'classifier_failed', '분류기를 사용할 수 없어 현재 모델 유지'],
-  ['bypassed', 'unsupported_turn', '기능 사용으로 현재 모델 유지'],
-  ['bypassed', 'disabled', '관리 정책이 꺼져 현재 모델 유지'],
-  ['bypassed', 'privacy_detected', '개인정보 감지로 난이도 판정 생략'],
+  ['kept_quality', 'uncertain', '난이도가 명확하지 않아 현재 모델 유지'],
+  ['classifier_unavailable', 'classifier_failed', '난이도를 분류할 수 없어 현재 모델 유지'],
+  ['bypassed', 'unsupported_turn', '추가 기능을 사용해 현재 모델 유지'],
+  ['bypassed', 'disabled', '관리자 설정이 꺼져 있어 현재 모델 유지'],
+  ['bypassed', 'privacy_detected', '개인정보가 감지되어 난이도 분류 생략'],
 ] as const) {
   test(`품질 모드의 ${reasonCode} 결과는 유지 이유와 모드를 표시한다`, async ({ page }) => {
     await mockApp(page, 'auto_quality', decision, reasonCode)
@@ -608,10 +609,10 @@ test('품질 라우팅 결과는 영어 화면에서도 모드와 모델 정보�
   await page.getByLabel('프롬프트 입력').press('Enter')
   await openRoutingDetails(page)
   await page.getByRole('button', { name: '언어 전환 · EN' }).click()
-  const routeBadge = page.getByText(/Requested model:.*Selected model:.*Executed model:/)
-  await expect(routeBadge).toContainText('Auto quality · Selected a higher-tier model')
+  const routeBadge = page.getByText(/Requested model:.*Selected model:.*Model used:/)
+  await expect(routeBadge).toContainText('Auto quality · Higher-tier model selected')
   await expect(routeBadge).toContainText('Requested model: Mock · Premium')
   await expect(routeBadge).toContainText('Selected model: Mock · Quality')
-  await expect(routeBadge).toContainText('Executed model: openrouter/quality')
+  await expect(routeBadge).toContainText('Model used: openrouter/quality')
 })
 

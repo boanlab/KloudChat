@@ -10,7 +10,6 @@ import pytest
 from app.models.chat import ChatSession, Message, Role, SessionKind
 from app.models.user import User
 from app.routers import sessions
-from app.services import design_templates
 
 MODEL = {
     "id": "synthetic/document-model",
@@ -21,14 +20,12 @@ MODEL = {
 SOURCES = [{"title": "Synthetic reference", "url": "https://example.test/source"}]
 SECTIONS = [{"id": "s1", "heading": "Synthetic section", "content": "Source-based body [1]."}]
 SLIDES = [{"id": "p1", "layout": "bullets", "title": "Synthetic slide", "bullets": ["Fact [1]"]}]
-BLOCKS = [{"layout": "text", "title": "Synthetic block", "html": "<p>Source-based body [1].</p>"}]
-HTML = "<html><body><p>Source-based body [1].</p></body></html>"
-SURFACES = ["report", "slides", "page_report", "page_html"]
+SURFACES = ["report", "slides"]
 
 
 class _Store:
     def __init__(self, surface, *, session_exists=True):
-        kind = SessionKind.report if surface in ("report", "page_report") else SessionKind.slides
+        kind = SessionKind.report if surface == "report" else SessionKind.slides
         self.session = ChatSession(id="synthetic-session", user_id="synthetic-user", kind=kind)
         self.user = User(id="synthetic-user", email="synthetic@example.test", password_hash="hash")
         self.session_exists = session_exists
@@ -61,14 +58,10 @@ async def _run(monkeypatch, surface, *, outcome="complete", question="근거에 
     service, driver = {
         "report": (sessions.report_service, sessions._run_report),
         "slides": (sessions.deck_service, sessions._run_deck),
-        "page_report": (sessions.page_service, sessions._run_page),
-        "page_html": (sessions.page_service, sessions._run_page),
     }[surface]
     payload = {
         "report": {"type": "report", "sections": copy.deepcopy(SECTIONS)},
         "slides": {"type": "deck", "slides": copy.deepcopy(SLIDES)},
-        "page_report": {"type": "page", "html": HTML, "blocks": copy.deepcopy(BLOCKS)},
-        "page_html": {"type": "page", "html": HTML, "blocks": copy.deepcopy(BLOCKS)},
     }[surface]
     original_payload = copy.deepcopy(payload)
 
@@ -97,6 +90,13 @@ async def _run(monkeypatch, surface, *, outcome="complete", question="근거에 
     monkeypatch.setattr(service, "write", writer)
     monkeypatch.setattr(sessions, "SessionLocal", lambda: store)
     monkeypatch.setattr(sessions, "_store_document", artifact)
+
+    async def kept_web(*_args):
+        # the conversation's existing web document: edited as one, not made a file
+        return None
+
+    monkeypatch.setattr(sessions, "_office_target", kept_web)
+    monkeypatch.setattr(sessions, "_deck_office_target", kept_web)
     monkeypatch.setattr(sessions, "_settle_plan_turn", plan)
     monkeypatch.setattr(
         sessions, "settle", lambda *_args, **kwargs: store.settlements.append(kwargs)
@@ -111,8 +111,6 @@ async def _run(monkeypatch, surface, *, outcome="complete", question="근거에 
         "project_id": None,
         "web_search": False,
     }
-    if surface.startswith("page_"):
-        kwargs["template"] = design_templates.get("doc-internal-draft")
     events = [
         json.loads(chunk.removeprefix("data: ").strip())
         async for chunk in driver(**kwargs)
@@ -154,18 +152,9 @@ async def test_completed_document_action_acknowledgement_has_no_accuracy_notice(
     if surface == "report":
         assert artifact["sources"] == SOURCES
         assert artifact["sections"] == [{**SECTIONS[0], "level": 1, "status": "done"}]
-    elif surface == "slides":
-        assert artifact["slides"] == SLIDES
-    elif surface == "page_report":
-        assert artifact["sources"] == SOURCES
-        # a template block is stored as Markdown, like every report section
-        assert artifact["sections"][0]["content"] == "Source-based body [1]."
-        assert artifact["sections"][0]["format"] == "markdown"
     else:
-        assert artifact["content"] == HTML
-        assert artifact["blocks"] == BLOCKS
-    # The report-template branch's pre-existing accounting behavior is out of scope.
-    assert len(store.settlements) == (0 if surface == "page_report" else 1)
+        assert artifact["slides"] == SLIDES
+    assert len(store.settlements) == 1
 
 
 @pytest.mark.asyncio

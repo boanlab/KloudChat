@@ -107,7 +107,7 @@ def get(key: str | None, *, drafts: bool = True) -> Base | None:
                 None) if key else None
 
 
-#: 문서 형식 → base (also backfilled into `agents.base_key` by a migration)
+#: 문서 형식 → base
 BY_FORMAT = {"gaejo": "gaejo-report", "minutes": "minutes", "comparison": "comparison-report"}
 
 
@@ -123,7 +123,7 @@ def chain(base: Base | None, surface: str, selections: list[dict], known: dict,
     """Agent's step lines: base steps plus 묶음 steps."""
     asking = "gap-check" in (check_skills or [])
     if base is None:
-        return ["바로 답합니다", *bundle_service.lines(surface, selections, known,
+        return ["바로 답변합니다", *bundle_service.lines(surface, selections, known,
                                                          doc_format=doc_format)]
     lines = [line for key, line in base.steps if key != "question" or asking]
     extra = []

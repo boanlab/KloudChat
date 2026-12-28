@@ -15,12 +15,13 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 import jwt
+from sqlalchemy import String, and_, cast, null, or_, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
 from app.core.db import SessionLocal
-from app.models.chat import Message
+from app.models.chat import ChatSession, Message, PipelineRun
 from app.models.governance import Governance
 from app.models.user import utcnow
 
@@ -596,6 +597,21 @@ def mask(text: str, *, scope: str = "egress", protected: set[str] | None = None)
     return _render_masked(text, hits), len(hits)
 
 
+#: tools that read public web pages: a page's switchboard or press contact is no leak
+_PUBLIC_TOOLS = frozenset({"web_search", "fetch_url"})
+
+
+def tool_scope(tool: str) -> str:
+    """Scope a tool's result is masked under before an outside model reads it; no name: text
+    only the person sees."""
+    return "tool" if not tool or tool in _PUBLIC_TOOLS else "egress"
+
+
+def mask_tool_output(value: str, tool: str, *, legacy: bool = False) -> tuple[str, int]:
+    masker = mask_legacy if legacy else mask
+    return masker(value, scope=tool_scope(tool))
+
+
 def protected_values(text: str, *, legacy: bool = False) -> set[str]:
     """Raw spans egress masking removes, carried to at-rest answer masking."""
     detector = _legacy_detections if legacy else _detections
@@ -739,6 +755,11 @@ def blocked_by(text: str, categories: list[str]) -> str | None:
     return None
 
 
+def _kept(column: Any) -> Any:
+    """A JSON column that still holds something (SQL and JSON null both read as empty)."""
+    return and_(col(column).is_not(None), cast(col(column), String) != "null")
+
+
 async def sweep_expired(db: AsyncSession) -> int:
     """Blank message bodies past retention (metadata kept); returns count."""
     policy = await current(force=True)
@@ -750,17 +771,61 @@ async def sweep_expired(db: AsyncSession) -> int:
         await db.exec(
             select(Message).where(
                 col(Message.created_at) < cutoff,
-                col(Message.content) != "",
+                or_(col(Message.content) != "", _kept(Message.variants),
+                    _kept(Message.superseded), _kept(Message.steps)),
             )
         )
     ).all()
     for message in rows:
+        # every copy of the words: earlier answers, printed output, what was sent outside
         message.content = ""
-        message.variants = None
+        message.variants = message.superseded = message.steps = None
+        if isinstance(message.routing, dict) and "egress" in message.routing:
+            message.routing = {k: v for k, v in message.routing.items() if k != "egress"}
         db.add(message)
+    # the running summary and the pipelines' stored request and material repeat them
+    if touched := {message.session_id for message in rows}:
+        await db.exec(update(ChatSession).where(
+            col(ChatSession.id).in_(touched)).values(summary=null()))
+    await db.exec(update(ChatSession).where(
+        col(ChatSession.updated_at) < cutoff, _kept(ChatSession.pending)).values(pending=null()))
+    for run in (await db.exec(select(PipelineRun).where(
+            col(PipelineRun.updated_at) < cutoff,
+            or_(_kept(PipelineRun.params), _kept(PipelineRun.snapshots))))).all():
+        run.params = run.snapshots = None
+        # a stage's evidence quotes the text it changed
+        run.stages = [{k: v for k, v in stage.items() if k not in ("evidence", "summary")}
+                      if isinstance(stage, dict) else stage for stage in run.stages or []]
+        db.add(run)
     if rows:
         log.info("retention: cleared %d message bodies older than %s", len(rows), cutoff.date())
     return len(rows)
+
+
+#: seconds between retention passes
+RETENTION_INTERVAL = 3600.0
+
+
+async def sweep_once() -> int:
+    """One retention pass in its own session; returns the bodies cleared."""
+    async with SessionLocal() as db:
+        cleared = await sweep_expired(db)
+        await db.commit()
+    return cleared
+
+
+async def watch_retention(interval: float = RETENTION_INTERVAL) -> None:
+    """Boot-time loop: retention applies hourly, not only when an admin saves the policy."""
+    import asyncio
+
+    while True:
+        try:
+            await sweep_once()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 — a failed pass is logged, the next one retries
+            log.warning("retention sweep failed: %s", exc)
+        await asyncio.sleep(interval)
 
 
 __all__ = [
@@ -779,5 +844,7 @@ __all__ = [
     "mask",
     "mask_legacy",
     "sweep_expired",
+    "sweep_once",
     "verify_decision_token",
+    "watch_retention",
 ]

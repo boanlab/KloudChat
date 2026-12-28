@@ -26,7 +26,7 @@ docker compose logs -f media
 
 | Endpoint | Body | Answer |
 | --- | --- | --- |
-| `GET /health` | | 200 |
+| `GET /health` | | `{ok, jobs}`; 503 when ffmpeg does not run |
 | `POST /probe` | `{key}` | duration, start, `hasVideo`, `hasAudio`, size, codecs, format, `maxSeconds` |
 | `POST /audio` | `{key, start, duration}` | `audio/flac`, 16 kHz mono, at most 30 minutes |
 | `POST /scenes` | `{key, threshold, min_gap, max_gap, max_frames, fps}` | `{frames: [{t, score}], seconds, mode}`; 413 past `MEDIA_MAX_SECONDS` |

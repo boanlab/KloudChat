@@ -260,7 +260,7 @@ async function openSidebarControl(page: Page, name: string | RegExp) {
   }
   const bounds = await settled()
   if (!bounds || bounds.x < 0 || bounds.x + bounds.width > (page.viewportSize()?.width ?? 0)) {
-    await page.getByRole('button', { name: '사이드바 토글', exact: true }).click()
+    await page.getByRole('button', { name: '사이드바 열기·닫기', exact: true }).click()
     await settled()
   }
   await button.click()
@@ -476,7 +476,7 @@ test('privacy 409 retries the same fork and cloned attachments with its decision
   await expect(dialog).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/s/${sourceId}$`))
   expect(state.rows.get(forkId)!.messages).toHaveLength(2)
-  await dialog.getByRole('button', { name: '가린 뒤 기존 모델 사용' }).click()
+  await dialog.getByRole('button', { name: '개인정보를 가리고 기존 모델 사용' }).click()
   await expect(page.getByText(freshAnswer, { exact: true })).toBeVisible()
   expect(state.forkCalls()).toHaveLength(1)
   expect(state.sendCalls()).toHaveLength(2)
@@ -495,13 +495,13 @@ test('privacy edit return removes a cloned attachment and requests fresh consent
   await submit.click()
   const dialog = page.getByRole('dialog', { name: '개인정보가 포함된 요청입니다' })
   await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: '편집으로 돌아가기', exact: true }).click()
+  await dialog.getByRole('button', { name: '메시지 수정으로 돌아가기', exact: true }).click()
   await page.getByRole('button', { name: 'notes.txt 제거', exact: true }).click()
   await submit.click()
   await expect(dialog).toBeVisible()
   expect(state.sendCalls()[1].data.attachments ?? []).toEqual([])
   expect(state.sendCalls()[1].data.privacyDecisionToken).toBeUndefined()
-  await dialog.getByRole('button', { name: '가린 뒤 기존 모델 사용', exact: true }).click()
+  await dialog.getByRole('button', { name: '개인정보를 가리고 기존 모델 사용', exact: true }).click()
   await expect(page.getByText(freshAnswer, { exact: true })).toBeVisible()
   expect(state.forkCalls()).toHaveLength(1)
   expect(state.sendCalls()).toHaveLength(3)
@@ -519,7 +519,7 @@ for (const failure of ['fork', 'send'] as const) {
     await beginEdit(page)
     await page.getByLabel('프롬프트 입력').fill(edited)
     await page.getByRole('button', { name: '수정 후 다시 보내기', exact: true }).click()
-    await expect(page.getByRole('alert')).toContainText('전송하지 못했습니다')
+    await expect(page.getByRole('alert')).toContainText('메시지를 보내지 못했습니다')
     await expect(page.getByLabel('프롬프트 입력')).toHaveValue(edited)
     await expect(page).toHaveURL(new RegExp(`/s/${sourceId}$`))
     await page.getByRole('button', { name: '수정 후 다시 보내기', exact: true }).click()
@@ -540,8 +540,8 @@ for (const recovery of ['stored', 'unknown'] as const) {
     await page.getByRole('button', { name: '수정 후 다시 보내기', exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/s/${forkId}$`))
     await expect(page.getByText(recovery === 'stored'
-      ? '새 대화에 전송 기록이 있습니다. 저장된 답변을 확인한 뒤 다시 시도하세요.'
-      : '전송 상태를 확인하지 못했습니다. 새 대화를 새로고침해 확인한 뒤 다시 시도하세요.', { exact: true })).toBeVisible()
+      ? '새 대화에서 이미 전송된 메시지입니다. 저장된 답변을 확인한 뒤 다시 시도하세요.'
+      : '전송 여부를 확인하지 못했습니다. 새 대화를 새로고침해 확인한 뒤 다시 시도하세요.', { exact: true })).toBeVisible()
     const input = page.getByLabel('프롬프트 입력')
     await expect(input).toHaveValue('')
     await expect(page.getByRole('button', { name: '수정 후 다시 보내기', exact: true })).toHaveCount(0)

@@ -24,12 +24,12 @@ function Hero() {
       <div className={`container ${styles.heroInner}`}>
         <div className={styles.heroCopy}>
           <Heading as="h1" className={styles.heroTitle}>
-            <Translate id="home.hero.title">업무에 쓰는 AI를 조직이 직접 운영합니다</Translate>
+            <Translate id="home.hero.title">업무에 사용하는 AI를 조직이 직접 운영합니다</Translate>
           </Heading>
           <p className={styles.heroSub}>
             <Translate id="home.hero.sub">
-              가지고 있는 문서를 첨부하면 그 내용을 근거로 답합니다. 같은 대화에서 보고서와
-              발표자료를 만들고, 무엇을 참고했는지와 데이터가 어디까지 나갔는지를 함께 보여 줍니다.
+              가지고 있는 문서를 첨부하면 그 내용을 근거로 답변합니다. 같은 대화에서 보고서와
+              발표자료를 만들고, 참고한 자료와 데이터가 어디까지 전송되었는지도 확인할 수 있습니다.
             </Translate>
           </p>
           <div className={styles.heroActions}>
@@ -56,11 +56,11 @@ function Formats() {
       <div className={`container ${styles.quickstartInner}`}>
         <Reveal className={styles.revealItem}>
           <Heading as="h2" className={styles.sectionTitle}>
-            <Translate id="home.formats.title">다루는 파일과 내보내는 형식</Translate>
+            <Translate id="home.formats.title">지원하는 파일과 내보내기 형식</Translate>
           </Heading>
           <p className={styles.sectionLede}>
             <Translate id="home.formats.lede">
-              가지고 있는 자료를 변환 없이 그대로 올리고, 필요한 형식으로 받아 갑니다. 파일 하나는
+              자료를 변환하지 않고 그대로 올리고, 필요한 형식으로 내려받으세요. 파일 하나는
               200MB까지입니다.
             </Translate>
           </p>
@@ -91,7 +91,7 @@ function Formats() {
                 </dt>
                 <dd>
                   <Translate id="home.formats.in3.v">
-                    PNG, JPG, GIF, WebP. 이미지를 읽는 strict-local 모델에서만
+                    PNG, JPG, GIF, WebP. 이미지를 인식하는 내부 모델에서 사용 가능
                   </Translate>
                 </dd>
                 <dt>
@@ -133,7 +133,7 @@ function Formats() {
                     ),
                   }}
                 >
-                  {'구형 오피스 형식(.doc, .ppt, .xls)은 읽지 못하고, 스캔본은 관리자가 글자 읽기(OCR)를 연결한 경우에만 읽습니다. 자세한 조건은 {link}에 있습니다.'}
+                  {'구형 오피스 형식(.doc, .ppt, .xls)은 지원하지 않으며, 스캔한 문서는 관리자가 텍스트 인식(OCR)을 연결한 경우에만 읽을 수 있습니다. 자세한 조건은 {link}를 참고하세요.'}
                 </Translate>
               </p>
             </div>
@@ -208,7 +208,7 @@ export default function Home(): ReactNode {
   // Description meta tag, translated here: Docusaurus does not extract siteConfig.tagline.
   const description = translate({
     id: 'home.tagline',
-    message: '업무에 쓰는 AI를 조직이 직접 운영합니다',
+    message: '업무에 사용하는 AI를 조직이 직접 운영합니다',
   });
   return (
     <Layout title={siteConfig.title} description={description}>

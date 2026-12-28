@@ -41,7 +41,7 @@ export function linearEdges(steps: GraphStep[]): PipelineEdge[] {
 }
 
 /** The stored lines, or the linear ones when there are none. */
-export function edgesOf(graph: PipelineGraph): PipelineEdge[] {
+function edgesOf(graph: PipelineGraph): PipelineEdge[] {
   return graph.edges ?? linearEdges(graph.steps)
 }
 
@@ -54,7 +54,7 @@ export function newStepId(steps: { id: string }[]): string {
 
 /** Step ids in reading order: the entry first, each chain followed depth-first, branches in their order;
  *  steps on a cycle or unconnected keep their place at the end. */
-export function readingOrder(steps: GraphStep[], edges: PipelineEdge[], entry?: string | null): string[] {
+function readingOrder(steps: GraphStep[], edges: PipelineEdge[], entry?: string | null): string[] {
   const ids = new Set(steps.map((s) => s.id))
   const index = new Map(steps.map((s, i) => [s.id, i]))
   const live = edges.filter((e) => ids.has(e.from) && ids.has(e.to))

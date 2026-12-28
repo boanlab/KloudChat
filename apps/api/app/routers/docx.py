@@ -1,5 +1,4 @@
-"""Word document artifacts: create one (blank, or from an uploaded `.docx`), fetch a
-version's file for the editor, and save the editor's file as a new version."""
+"""Word document routes (blank or from an uploaded `.docx`), mounted by `office_docs`."""
 
 from __future__ import annotations
 

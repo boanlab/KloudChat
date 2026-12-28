@@ -62,9 +62,9 @@ def _apply(cell: Any, style: dict[str, Any], border: dict[str, Any]) -> None:
 def _name(raw: Any, taken: list[str], number: int) -> str:
     name = " ".join(str(raw or "").split()) or f"시트{number}"
     if len(name) > 31 or _BAD_NAME.search(name) or name[0] == "'" or name[-1] == "'":
-        raise SheetError(f"시트 이름으로 쓸 수 없습니다(31자까지, [ ] : * ? / \\ 불가): {name}")
+        raise SheetError(f"시트 이름으로 사용할 수 없습니다(31자까지, [ ] : * ? / \\ 불가): {name}")
     if name.casefold() in (t.casefold() for t in taken):
-        raise SheetError(f"시트 이름이 겹칩니다: {name}")
+        raise SheetError(f"시트 이름이 중복됩니다: {name}")
     return name
 
 
@@ -75,10 +75,10 @@ def _chart(sheet: Any, spec: dict[str, Any], rows: list[list[Any]], cols: int) -
     """A native Excel chart over the table: `x` the category column and `y` the value columns,
     each a header text or a column letter; the header row and a closing 합계 row are not data."""
     if not isinstance(spec, dict):
-        raise SheetError("chart는 {type, x, y, title} 객체입니다.")
+        raise SheetError("chart는 {type, x, y, title} 객체여야 합니다.")
     kind = str(spec.get("type") or "bar")
     if kind not in ("bar", "line", "stacked"):
-        raise SheetError("chart.type은 bar, line, stacked 중 하나입니다.")
+        raise SheetError("chart.type은 bar, line, stacked 중 하나여야 합니다.")
     heads = [str(v) for v in (rows[0] if rows else [])]
 
     def column(ref: Any) -> int:
@@ -89,7 +89,7 @@ def _chart(sheet: Any, spec: dict[str, Any], rows: list[list[Any]], cols: int) -
             return sheet_edit.col_of(text) + 1
         except SheetError:
             raise SheetError(f"chart의 열 「{text}」을 첫 행의 머리글이나 열 문자(A, B)로 "
-                             "적으세요.") from None
+                             "지정하세요.") from None
 
     x = column(spec.get("x"))
     ys = [column(y) for y in (spec.get("y") or [])]
@@ -123,9 +123,9 @@ def _widths(spec: Any, count: int) -> dict[int, int]:
         try:
             width = int(px)
         except (TypeError, ValueError):
-            raise SheetError(f"widths의 값은 픽셀 수입니다: {px!r}") from None
+            raise SheetError(f"widths의 값은 픽셀 수여야 합니다: {px!r}") from None
         if not 20 <= width <= 800:
-            raise SheetError("열 너비는 20~800px 사이입니다.")
+            raise SheetError("열 너비는 20~800px 사이여야 합니다.")
         a, b = sheet_edit.col_of(first), sheet_edit.col_of(last or first)
         for c in range(min(a, b), max(a, b) + 1):
             out[c] = width
@@ -140,24 +140,24 @@ def build(args: dict[str, Any]) -> tuple[str, bytes]:
     if not isinstance(sheets, list) or not sheets:
         raise SheetError("sheets에 시트가 하나 이상 있어야 합니다.")
     if len(sheets) > MAX_SHEETS:
-        raise SheetError(f"시트는 {MAX_SHEETS}개까지입니다.")
+        raise SheetError(f"시트는 {MAX_SHEETS}개까지 만들 수 있습니다.")
     book = openpyxl.Workbook()
     book.remove(book.active)
     taken: list[str] = []
     total = 0
     for number, spec in enumerate(sheets, 1):
         if not isinstance(spec, dict):
-            raise SheetError("sheets의 각 항목은 {name, rows, …} 객체입니다.")
+            raise SheetError("sheets의 각 항목은 {name, rows, …} 객체여야 합니다.")
         name = _name(spec.get("name"), taken, number)
         taken.append(name)
         sheet = book.create_sheet(name)
         rows = spec.get("rows")
         if not isinstance(rows, list) or not all(isinstance(r, list) for r in rows):
-            raise SheetError(f"「{name}」의 rows는 행의 목록입니다: [[칸, 칸], [칸, 칸]]")
+            raise SheetError(f"「{name}」의 rows는 행의 목록이어야 합니다: [[셀, 셀], [셀, 셀]]")
         total += sum(len(r) for r in rows)
         if total > MAX_CELLS:
-            raise SheetError(f"한 통합 문서에 {MAX_CELLS}칸까지 쓸 수 있습니다. 나눠서 "
-                             "xlsx_edit set_cells로 더하세요.")
+            raise SheetError(f"한 통합 문서에 {MAX_CELLS}셀까지 입력할 수 있습니다. 나눠서 "
+                             "xlsx_edit set_cells로 추가하세요.")
         width_of: dict[int, int] = {}
         for r, row in enumerate(rows):
             for c, value in enumerate(row):
@@ -182,7 +182,8 @@ def build(args: dict[str, Any]) -> tuple[str, bytes]:
             sheet.freeze_panes = "A2"
         for entry in spec.get("styles") or []:
             if not isinstance(entry, dict):
-                raise SheetError("styles의 각 항목은 {range, numFmt, bold, fill, …} 객체입니다.")
+                raise SheetError("styles의 각 항목은 {range, numFmt, bold, fill, …} 객체여야 "
+                                 "합니다.")
             style = sheet_edit._style_of(entry)  # noqa: SLF001
             box = sheet_edit.range_of(entry.get("range"), len(rows), cols)
             if sheet_edit._count(box) > sheet_edit.MAX_CELLS:  # noqa: SLF001
@@ -249,7 +250,7 @@ def rows_from_file(name: str, data: bytes, sheet: str = "") -> list[list[Any]]:
             except UnicodeDecodeError:
                 continue
         else:
-            raise SheetError(f"「{name}」의 글자 코드를 읽지 못했습니다(UTF-8 또는 CP949).")
+            raise SheetError(f"「{name}」 파일의 문자 인코딩을 읽지 못했습니다(UTF-8 또는 CP949).")
         first = text.split("\n", 1)[0]
         delimiter = "\t" if first.count("\t") > first.count(",") else ","
         rows = [[(cell if cell != "" else None) for cell in row]

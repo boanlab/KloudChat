@@ -375,7 +375,7 @@ def summary(findings: list[dict]) -> str:
         counts[word] = counts.get(word, 0) + 1
     kinds = " · ".join(f"{word} {n}" for word, n in counts.items())
     shown = ", ".join(dict.fromkeys(f"「{f['text'].strip()[:30]}」" for f in findings))
-    return f"상투어 {len(findings)}개 고침 ({kinds}): {shown[:400]}"
+    return f"상투어 {len(findings)}개 수정 ({kinds}): {shown[:400]}"
 
 
 EDITED_HEADINGS = ("고친 글", "다듬은 글", "수정본", "바꾼 글", "수정안", "개선안", "최종본", "고쳐 쓴 글",
@@ -492,7 +492,7 @@ def main(argv: list[str]) -> int:
     try:
         options = json.loads(argv[1]) if len(argv) > 1 else {}
     except json.JSONDecodeError as exc:
-        print(json.dumps({"ok": False, "error": f"인자 JSON 오류: {exc}"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": f"인자의 JSON 형식이 올바르지 않습니다: {exc}"}, ensure_ascii=False))
         return 1
     if not isinstance(options, dict):
         options = {}
@@ -500,13 +500,13 @@ def main(argv: list[str]) -> int:
     if not items and options.get("text"):
         items = [{"label": "글", "text": options["text"]}]
     if not isinstance(items, list) or not items:
-        print(json.dumps({"ok": False, "error": "text 또는 items 가 필요합니다"}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": "text 또는 items가 필요합니다"}, ensure_ascii=False))
         return 1
     categories = options.get("categories")
     if categories is not None:
         unknown = [c for c in categories if c not in CATEGORIES]
         if unknown:
-            print(json.dumps({"ok": False, "error": f"모르는 분류: {', '.join(map(str, unknown))}",
+            print(json.dumps({"ok": False, "error": f"지원하지 않는 분류: {', '.join(map(str, unknown))}",
                               "categories": list(CATEGORIES)}, ensure_ascii=False))
             return 1
     material = str(options.get("material") or "")

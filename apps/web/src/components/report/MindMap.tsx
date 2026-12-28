@@ -107,8 +107,7 @@ function Branch({
         <span className="shrink-0">{label}</span>
       )}
       {expanded && (
-        // Lines from the label's middle: a stub out of this label, a bar down the children's
-        // left edge from the first one's middle to the last one's, a stub into each.
+        // Lines from the label's middle: a stub out, a bar down the children's left edge, a stub into each.
         <div
           role="group"
           className={cn(

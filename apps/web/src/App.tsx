@@ -28,8 +28,6 @@ const AdminPerformancePage = lazy(() =>
 )
 const PerfHostPage = lazy(() => import('@/pages/perf/PerfHostPage').then((m) => ({ default: m.PerfHostPage })))
 const PerfModelsPage = lazy(() => import('@/pages/perf/PerfModelsPage').then((m) => ({ default: m.PerfModelsPage })))
-const PerfGpuPage = lazy(() => import('@/pages/perf/PerfGpuPage').then((m) => ({ default: m.PerfGpuPage })))
-const PerfServerPage = lazy(() => import('@/pages/perf/PerfServerPage').then((m) => ({ default: m.PerfServerPage })))
 const AdminUsagePage = lazy(() => import('@/pages/AdminUsagePage').then((m) => ({ default: m.AdminUsagePage })))
 const AdminUsersPage = lazy(() => import('@/pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })))
 const AgentSetupPage = lazy(() => import('@/pages/AgentSetupPage').then((m) => ({ default: m.AgentSetupPage })))
@@ -62,7 +60,7 @@ const PublicationPage = lazy(() =>
   import('@/pages/customize/PublicationPage').then((m) => ({ default: m.PublicationPage })),
 )
 
-/** Old hub addresses → their tab, keeping the query. */
+/** Hub addresses outside /customize → their tab, keeping the query. */
 function ToHub({ tab }: { tab: string }) {
   const { search } = useLocation()
   const from = new URLSearchParams(search)
@@ -232,7 +230,7 @@ function Authenticated() {
           <Route path="customize/skills/:skillId" element={<SkillDetailPage />} />
           <Route path="customize/bundles" element={<BundlesPage />} />
           <Route path="customize/publications/:publicationId" element={<PublicationPage />} />
-          {/* Members' bots are agents in 사용자 지정; old links land on the shared group. */}
+          {/* Members' bots are agents in 사용자 지정, under the shared group. */}
           <Route path="bots" element={<Navigate to={SHARED_AGENTS_PATH} replace />} />
           <Route path="customize/workflows/:pipelineId" element={<ToHub tab="agents" />} />
           <Route path="designs" element={<Navigate to="/settings" replace />} />
@@ -257,8 +255,6 @@ function Authenticated() {
             <Route path="performance" element={<AdminPerformancePage />} />
             <Route path="performance/host" element={<PerfHostPage />} />
             <Route path="performance/models" element={<PerfModelsPage />} />
-            <Route path="performance/gpu" element={<PerfGpuPage />} />
-            <Route path="performance/vllm" element={<PerfServerPage />} />
             <Route path="system/*" element={<AdminSystemPage />} />
             <Route path="governance" element={<AdminGovernancePage />} />
             <Route path="issues" element={<AdminIssuesPage />} />

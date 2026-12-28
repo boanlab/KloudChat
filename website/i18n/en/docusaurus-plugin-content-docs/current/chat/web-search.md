@@ -4,38 +4,38 @@ title: Web search and tools
 
 # Web search and tools
 
-Choose **Web search** from the **+** button in the composer and set it to **Auto**, **Always** or **Off**. Auto is the default; Always or Off shows as a chip in the composer. The setting applies to that request only, and it resets to **Auto** in a new conversation.
+Select **+** in the composer and set **Web search** to **Auto**, **Always** or **Off**. The default is **Auto**. If you select **Always** or **Off**, a chip appears in the composer. The setting applies to that request only and resets to **Auto** in a new conversation.
 
 ![The web search setting in the composer](/img/guide/composer.png)
 
 | Mode | What it does |
 |---|---|
-| Auto | Searches first when you ask about information that changes over time, such as news, prices, schedules, latest versions, and weather, or that must be exact: phone numbers and hotlines, laws, tax rates, thresholds and benefits, fees, rates and limits, event dates, whether a product or service is available, organizations, and statistics. Legal, tax, financial and health advice is searched first too. Otherwise it searches only when the model judges it necessary. |
-| Always | Always performs a search for that request. |
-| Off | Does not search unless you ask explicitly, with wording such as "search for" or "look it up". |
+| Auto | Searches first if you ask about information that changes over time, such as news, prices, schedules, latest versions, and weather, or that must be exact: phone numbers and hotlines, laws, tax rates, thresholds and benefits, fees, rates and limits, event dates, whether a product or service is available, organizations, and statistics. Legal, tax, financial and health advice is searched first too. Otherwise, it searches only when the model decides it's needed. |
+| Always | Always searches for that request. |
+| Off | Doesn't search unless you ask for it explicitly, with wording such as "search for" or "look it up". |
 
-When a search runs, the answer shows numbers in the form `[n]` and a source list. One request performs at most three searches and reads at most six pages. Weather uses a dedicated tool instead of search. If you select a strict-local model, web search cannot be chosen.
+When a search runs, the answer shows numbers such as `[n]` and a list of sources. Each request runs up to three searches and reads up to six pages. Weather uses a dedicated tool instead of search. With an internal-only model, the administrator's policy decides whether you're shown the search terms and asked to confirm before they're sent (the default), whether they're sent without asking, or whether web search is turned off. The content of your files is never sent.
 
-Writing, translation and proofreading, code and spreadsheet formulas, role-play, concept explanations, and questions about attached or pasted material are not searched first in Auto. A draft, edit, translation or code fix made from what you give (a meeting agenda, an email draft, a bug in pasted code) is not searched at all in Auto unless it names something to look up, such as "latest", an exchange rate or the weather (choose **Always** to search anyway). A follow-up (for example "it's 30 million won I need within a year" after an investment question) is judged with the conversation before it. Writing "don't search" or choosing **Off** keeps the turn offline.
+In Auto mode, the model doesn't search first for writing, translation and proofreading, code and spreadsheet formulas, role-play, explanations of concepts, or questions about attached or pasted material. Work based on what you provide, such as a meeting agenda, an email draft, an edit, a translation or a fix to pasted code, isn't searched either, unless you mention something to look up, such as "latest", an exchange rate or the weather. To search every time, select **Always**. Follow-up questions (such as "it's 30 million won I need within a year" after an investment question) are judged in the context of the whole conversation. If you write "don't search" or select **Off**, no search runs.
 
-Requests about current information need a search. "Exchange rate trends this quarter" and "Changes in Python 3.14" are examples. Calculation, translation, summarizing an attached text, and fixing code do not need a search. Setting the mode to **Off** for those makes the answer faster and avoids unnecessary sources.
+Requests about current information need a search, such as "Exchange rate trends this quarter" or "Changes in Python 3.14". Calculations, translations, summaries of attached text and code fixes don't. Set the mode to **Off** for these to get faster answers without unnecessary sources.
 
 ## Grounding check for legal, tax, financial and health questions
 
-Legal, tax, financial and health advice gets the **grounding check** by default. An amount, rate or threshold, a phone number or hotline, a dose, or a legal consequence such as a criminal penalty or a fine that is not in this turn's search results or in what you gave is marked **(확인 필요)** ("needs checking") where it stands. When there are many marks, they come out of the text and are listed once at the end of the answer. Practical guidance (what to do, which documents to prepare, when to see a professional) stays as written. The result appears in the processing steps as an item such as **근거 확인(법률)** ("grounding check (legal)").
+The **Grounding check** applies by default to legal, tax, financial and health questions. If an amount, rate or threshold, a phone number or hotline, a dosage, or a legal consequence such as a penalty or fine isn't in the search results or in what you provided, it's marked **(확인 필요)** ("needs checking") in the text. If there are many marks, they're listed together at the end of the answer instead. Guidance such as what to do, which documents to prepare and when to see a professional is kept as written. The result of the check appears in the processing steps, for example as **근거 확인(법률)** ("evidence check (legal)").
 
 ## Tools the model uses
 
-Models that support tool calling, marked 🔧 in the list, use the following tools as the request requires. Their use appears in the processing steps.
+Models that support tool calling (marked 🔧 in the list) use the following tools as needed. You can see which tools were used in the processing steps.
 
 | Tool | What it does |
 |---|---|
-| Web search · Page reading · Weather | Runs searches and reads the body text of the pages it needs. |
-| Code execution | Performs calculations, table processing, and chart generation with real code. This path is accurate for arithmetic on large numbers. |
-| Arithmetic check | Calculates arithmetic and powers exactly on the server, and compares the result with answer choices or a submitted answer. It needs no extra server, and requests that call for a calculation use it first. |
-| Find in files | Searches inside attached files and agent material. |
-| Artifacts · Chart creation | Produces an artifact: a document or a chart in the right panel. |
-| Shared notes | Leaves a note for other conversations in the same project to reference. |
-| MCP servers | External tools that you installed. [MCP](connectors) |
+| Web search · Page reading · Weather | Searches the web and reads the text of the pages it needs. |
+| Code execution | Runs calculations, table processing and chart generation with real code. This is accurate for arithmetic on large numbers. |
+| Arithmetic check | Calculates arithmetic and powers exactly, and compares the result with answer choices or a submitted answer. It works without connecting a separate server, and is used first for requests that need a calculation. |
+| Search knowledge | Searches inside attached files and agent sources. |
+| Artifacts · Chart creation | Creates the result as a document or chart in the right panel. |
+| Shared notes | Saves a note that other conversations in the same project can refer to. |
+| MCP servers | External tools that you installed. [MCP servers](connectors) |
 
-Where the administrator has not connected a search server or a code execution server, those tools are not available.
+If the administrator hasn't connected a search server or a code execution server, those tools aren't available.

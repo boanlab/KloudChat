@@ -4,58 +4,71 @@ title: Privacy
 
 # Privacy
 
-This page explains where your input and attachments are stored, how far they are sent, and how detected personal data is handled.
+This page explains where your input and attachments are stored, where they're sent, and what happens when personal data is detected.
 
 ## Where data is stored and sent
 
-| Data | Storage location | Sent outside | Deletion point | Administrator access |
+| Data | Storage location | Sent outside | When it's deleted | Administrator access |
 |---|---|---|---|---|
-| Conversations and answers | Organization server | Follows the data boundary of the model. Requests to models marked **external provider** and **may switch to an external provider** are sent to that service; requests to **strict-local** models are not. | When the user deletes it, or when the retention period set by the administrator has passed | No viewing screen. Exceptions: a session copy the user attached to [Feedback and issues](personal/issues), and an abuse check of a published chatbot's conversations (recorded with its reason in the audit log). |
-| Attachments and project knowledge | Organization server | Same as conversations. | When the file, the conversation, or the project is deleted | Only the storage volume can be checked. |
-| Memory | Organization server | Sent to the model together with the request. | When the user deletes it | Cannot be viewed. |
-| Web search terms | Not stored. | Sent to the search engine when search mode is Always or Auto. | Not applicable | Cannot be viewed. |
-| Image and video prompts | Organization server | Follows the data boundary of the selected model, and in most cases is sent to an external service. | When the artifact is deleted | Cannot be viewed. |
-| Usage and sign-in history | Organization server | Not sent. | Follows the policy set by the administrator. | Can be viewed. It includes tokens, credits, sign-ins, and policy application records. The values of detected personal data are not recorded; only the type and the count are kept. |
+| Conversations and answers | Your organization's server | Depends on the model. Requests to **External provider** models are sent to the external service. **May switch to external** models send data only when they switch to an external model. **Internal only** models never do. | When you delete them, or when the retention period set by the administrator has passed | There's no screen for viewing them. Exceptions: a copy of a conversation you attach to [Feedback and issues](personal/issues), and conversations with a shared chatbot opened to look into abuse (recorded with the reason in the audit log). |
+| Attachments and project knowledge | Your organization's server | Same as conversations. | When the file, the conversation, or the project is deleted | Can see only how much storage they use. |
+| Memory | Your organization's server | Sent to the model together with the request. | When you delete it | Can't view. |
+| Web search terms | Your organization's server (saved with the conversation's processing steps) | Sent to the search engine when search mode is Always or Auto. | When the conversation is deleted | Same as conversations. |
+| Image and audio prompts | Your organization's server | Depends on the selected model. In most cases, they're sent to an external service. | When the artifact is deleted | Can't view. |
+| Usage and sign-in history | Your organization's server | Not sent. | Follows the policy set by the administrator. | Can view. This includes tokens, credits, sign-ins, and records of policies applied. For detected personal data, only the type and count are recorded, not the values. |
 
-The **data boundary**, which differs by model, is shown in the model list. [Choosing a model](chat/models)
+To see where a model processes data, check its **Internal only**, **May switch to external** or **External provider** label in the model list. [Choosing a model](chat/models)
 
 ## Personal data detection
 
-KloudChat detects phone numbers, national ID numbers, payment card numbers, IP addresses, private keys, API keys and JWT tokens, and email addresses. Names and addresses are excluded from detection.
+KloudChat detects phone numbers, national ID numbers, payment card numbers, IP addresses, private keys, API keys and JWT tokens, and email addresses. Names and addresses aren't detected.
 
 ### Chat
 
-If the administrator has enabled **Personal data protection for external models** and the selected model may send data outside, the **"This request contains personal data"** dialog appears before the request is sent. It states the detected types and counts, and does not show the values themselves.
+If the administrator has turned on **Personal data protection for external models** and the selected model may send data outside, the **"This request contains personal data"** dialog appears before the request is sent. It shows the types and number of items detected, but not the values themselves.
 
-| Option | Meaning |
+| Option | Description |
 |---|---|
-| Switch to a safe local model | Sends this request to the strict-local model designated by the administrator. |
-| Mask and keep the current model | Replaces the personal data with placeholders before sending. |
-| Send the original text to the external model | Sends the original text as it is. Shown only when the administrator allows it. |
-| Return to editing | Returns to the input box without sending. |
+| Switch to an internal model | Processes this request with an internal model set by the administrator. |
+| Mask personal data and use the selected model | Replaces the personal data with placeholders before sending. |
+| Send as is to the external model | Sends the original text without masking. Shown only if the administrator allows it. |
+| Back to editing | Returns to the composer without sending. |
 
-To avoid choosing every time, set the default action in **A request with personal data in it** → **What to do by default** under Settings → Preferences.
+If you don't want to choose every time, set the default under Settings → Preferences → **Requests with personal data** → **Default action**.
 
-### Reports, slide decks, images, and the API
+### Reports, slides, images and the API {#reports-slide-decks-images-and-the-api}
 
-When you write a report or a slide deck, generate an image, or call the API, detected personal data is masked and sent without a confirmation step.
+If the administrator has turned on **Personal data protection for external models**, reports and slides are processed without a dialog. If an internal model is writing the document, it continues without switching to an external one. If it's an external model, detected personal data is masked before sending. For image generation and API calls, detected personal data is masked and sent without asking.
 
-### When always-on masking is set
+### Shared chatbots
 
-Personal data is masked in every request, and **the conversation history is also stored in masked form**. When you open it again later, only the placeholders are shown, and sending the original text is not allowed. "Stored masked in the history" appears at the bottom of the answer.
+When **Personal data protection for external models** is on, the chatbot's internal model answers questions that contain personal data, without a dialog, and never switches to an external model, even during busy times. If personal data masking is on and the chatbot's model may switch to an external one, the personal data is masked first.
 
-## Internal material stays strict-local
+### When personal data masking is on {#when-always-on-masking-is-set}
 
-When the administrator turns on this policy, a request that carries attachments, project files or memory is answered by the strict-local twin of the chosen model instead, and that conversation never moves to an external model afterwards. Without a twin, the strict-local safe model set by the administrator answers. Without that either, the request is refused.
+Personal data is masked in requests to a model that may send data outside, and **the conversation history is also stored in masked form**. Requests processed only by internal models aren't masked and are stored as written. When you open it again later, you see only placeholders, and you can't send the original text. "The conversation is saved with this content masked." appears below the answer.
 
-Pictures, charts, figures and videos follow the same rule. In a project conversation, a conversation that had attachments, or a strict-local conversation, they are made only on a strict-local model whatever model was picked, and are not made when no strict-local model is available. When the picked image model is external, the **strict-local image model** in Settings → Preferences draws it.
+## Process internal material with internal models only
 
-Document edits (rewriting a section, slide or block, a review) follow the same rule. A document made in such a conversation is edited only on a strict-local model, and so is a document holding personal data: it is not masked, because masking would leave placeholders in the document. When no strict-local model is available, the edit is not made. A web fact-check sends the claims to outside search engines, so it is not run on such a document.
+When the administrator turns on this policy (on by default), requests with attachments, project files or memory are processed only by internal models. From then on, that conversation doesn't use external models.
 
-## strict-local models
+- If you selected an internal model, it answers and never switches to an external one, even during busy times.
+- If you selected an external model, one of the administrator's **Internal models for personal data** answers instead.
+- If no internal model is available, the request isn't sent.
 
-These are models confirmed not to send anything outside. Selecting one disables web search, page reading, and MCP servers. A model whose name starts with `local/` runs on the organization's servers first but may fall back to an external model, so it is not strict-local. Check the label in the list.
+The same applies when you create images, charts, diagrams and audio. In project conversations, conversations with attachments and internal-only conversations, they're made only by internal models, whichever model you selected. If you selected an external image model, the **Internal image model** in Settings → Preferences is used instead. If no internal model is available, they can't be made.
+
+The same applies to document edits (rewriting a section, slide or block, and reviews). Documents made in these conversations, and documents containing personal data, are edited only by internal models. The personal data isn't masked in this case, because masking would leave placeholders in the document. If no internal model is available, the edit can't be made. Web fact-checking isn't available for these documents, because the text would be sent to external search engines.
+
+## Internal models and internal-only conversations
+
+Internal models run on your organization's own servers. Those labeled **May switch to external** may switch to an external model during busy times; those labeled **Internal only** never do.
+
+Turn on **Internal-only conversation** in the model picker, and no model in that conversation switches to an external one. In an internal-only conversation:
+
+- Page reading and MCP servers aren't available.
+- Web search asks you each time, sends only the search terms, or is turned off, depending on the administrator's policy (**Web search in internal-only conversations**). The content of your files is never sent.
 
 ## Share links
 
-A shared conversation can be viewed by all signed-in users or by anyone who knows the link, depending on the scope you set. [Sharing](write/share)
+Depending on the scope you set, a shared conversation can be viewed by all signed-in users or by anyone with the link. [Sharing](write/share)

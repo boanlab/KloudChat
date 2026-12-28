@@ -35,7 +35,7 @@ export function Palette({
       {shown.map((g) => (
         <section key={g.label} aria-label={t(g.label)} className="flex flex-col gap-1.5">
           <h3 className="text-sm font-semibold text-muted">{t(g.label)}</h3>
-          {g.items.length === 0 && !g.store && <p className="text-sm text-faint">{t('넣을 수 있는 것이 없습니다.')}</p>}
+          {g.items.length === 0 && !g.store && <p className="text-sm text-faint">{t('추가할 수 있는 항목이 없습니다.')}</p>}
           {g.items.map((item) => {
             const disabled = full && 'step' in item.make
             const note = notes[item.key]
@@ -66,7 +66,7 @@ export function Palette({
                 </button>
                 {note && (
                   <p id={noteId} className="text-xs leading-snug text-warn" data-testid="palette-note">
-                    {t('여기에 넣으면')}: {t(note)}
+                    {t('여기에 추가하면')}: {t(note)}
                   </p>
                 )}
               </div>
@@ -81,7 +81,7 @@ export function Palette({
                 <Plus size={15} aria-hidden />
                 {t('스토어에서 찾기')}
               </Link>
-              <p className="text-xs leading-relaxed text-muted">{t('스킬을 캔버스에 끌어 놓으면 그 스킬로 에이전트 초안이 열립니다.')}</p>
+              <p className="text-xs leading-relaxed text-muted">{t('스킬을 캔버스로 끌어 놓으면 해당 스킬을 사용하는 에이전트 초안이 열립니다.')}</p>
             </>
           )}
         </section>

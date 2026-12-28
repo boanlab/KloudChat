@@ -266,13 +266,8 @@ def _anchor(lines: list[str], name: str) -> tuple[int, str] | None:
 
 
 def cite(body: str, name: str, heading: str = "", *, gaejo: bool = False) -> str:
-    """`body` naming `name` (「표 2」, 「Table 2」): 「(표 2)」 at the end of the line above the
-    block when
-    that is a sentence or list item, else a short lead line before it (「할 일 목록은 표 2와
-    같습니다.」;
-    「…같음」 in a 개조식 document; 「See Table 2 for Action Items.」 in English). Unchanged when
-    the
-    block is not in `body`."""
+    """`body` naming `name` (「표 2」): 「(표 2)」 after the sentence above the block, else a
+    short lead line before it (「…같음」 in 개조식); unchanged when the block is absent."""
     lines = (body or "").split("\n")
     found = _anchor(lines, name)
     if found is None:

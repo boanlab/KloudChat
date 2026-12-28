@@ -31,7 +31,6 @@ def test_an_image_only_model_is_asked_for_the_image_alone() -> None:
         "google/gemini-nano-banana-2.1",
         "openai/gpt-5-image",
         "openai/gpt-5.4-image-2",
-        "strict-local/z-image-turbo",
     ):
         assert imagegen.modalities_for(model_id) == ["image", "text"]
     # GPT-5.4 Image 2 keeps the asked ratio (1280x720 for 16:9 in a test draw)
@@ -82,7 +81,7 @@ def test_a_strict_local_document_draws_only_on_a_strict_local_model() -> None:
     }
     other = {"id": "x-ai/grok-imagine-image-2.0", "kinds": ["image"], "dataBoundary": "external"}
     strict = {
-        "id": "strict-local/z-image-turbo",
+        "id": "local/z-image-turbo",
         "kinds": ["image"],
         "dataBoundary": "self_hosted",
         "strictLocal": True,
@@ -150,4 +149,3 @@ def test_models_never_share_a_shown_name_and_the_gateway_name_wins() -> None:
     by_id = {r["id"]: r["name"] for r in rows}
     assert by_id["deepseek/deepseek-v4-pro-0813"] == "DeepSeek V4 Pro"
     assert by_id["google/gemma-4-31b"] != by_id["google/gemma-4-31b-it"]
-    assert _row("qwen/qwen3.8-max-0902", kchat_label="Qwen Max")["name"] == "Qwen Max"

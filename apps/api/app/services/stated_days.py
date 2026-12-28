@@ -1,12 +1,8 @@
 """Days a document puts an item on that the material never puts it on.
 
-An item may stand on a weekday only when a stretch of the material on that weekday (a 「- 금:」
-line, the clause around 「금요일」 or 「(금)」) shares one of its words, and a this-week stretch
-holds no next-week plan the material lists on no day and words more closely or in full.
-An item the document places in one week (「이번 주 목요일」, a 「다음 주 업무 계획」 section, 「10월
-3주차」) stands only on a stretch of that week, and, when its own words name the week, not where
-the other week's stretch on that day says it more closely. The item a clause dates may be named in
-the sentence's other clauses.
+An item stands on a weekday only when the material's stretch for that weekday (a 「- 금:」 line,
+the clause around 「금요일」) shares one of its words; an item placed in one week (「이번 주
+목요일」, a 「다음 주 업무 계획」 section) only on a stretch of that week.
 """
 
 from __future__ import annotations

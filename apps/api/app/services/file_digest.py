@@ -260,9 +260,8 @@ async def model_for() -> dict[str, Any] | None:
     except Exception as exc:  # noqa: BLE001 — no catalogue: code digests
         log.info("digest model lookup failed: %s", exc)
         return None
-    strict = [m for m in catalogue
-              if m.get("strictLocal") and "chat" in (m.get("kinds") or [])
-              and str(m.get("id") or "").startswith("strict-local/")]
+    strict = [m for m in model_service.strict_choices(catalogue)
+              if "chat" in (m.get("kinds") or [])]
     wanted = (settings.knowledge_digest_model or "").strip()
     if not wanted:
         return None

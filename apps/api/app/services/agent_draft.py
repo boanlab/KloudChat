@@ -9,7 +9,7 @@ from collections.abc import Callable
 import httpx
 
 from app.core.config import settings
-from app.services import settings_store, usage_fields
+from app.services import saturation, settings_store, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +95,7 @@ async def distill(model: str, messages: list[str], api_key: str, *, strict_local
     for attempt in range(_TRIES):
         try:
             base, _ = await settings_store.litellm_config()
-            async with httpx.AsyncClient(
+            async with saturation.client(
                 base_url=base.rstrip("/"),
                 headers={"Authorization": f"Bearer {api_key}",
                          **({"x-litellm-enable-message-redaction": "true"} if redact else {})},

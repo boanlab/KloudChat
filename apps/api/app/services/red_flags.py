@@ -178,8 +178,8 @@ KINDS: dict[str, tuple[str, str, str]] = {
     ),
     "anaphylaxis": (
         "signs of a severe allergic reaction (anaphylaxis)",
-        "**중증 알레르기 반응(아나필락시스)일 수 있어요. 지금 바로 119에 전화하고, "
-        "에피네프린 자가주사기가 있으면 쓰세요.**",
+        "**중증 알레르기 반응(아나필락시스)일 수 있습니다. 지금 바로 119에 전화하고, "
+        "에피네프린 자가주사기가 있으면 사용하세요.**",
         "**This may be anaphylaxis. Call 119 (Korea) or your local emergency number now, "
         "and use an epinephrine auto-injector if you have one.**",
     ),
@@ -191,21 +191,21 @@ KINDS: dict[str, tuple[str, str, str]] = {
     ),
     "chest": (
         "chest pain with warning signs of a heart attack",
-        "**심근경색 같은 응급 상황일 수 있어요. 지금 바로 119에 전화하세요. 직접 운전해서 "
+        "**심근경색 같은 응급 상황일 수 있습니다. 지금 바로 119에 전화하세요. 직접 운전해서 "
         "가지 마세요.**",
         "**This could be a heart attack. Call 119 (Korea) or your local emergency number now; "
         "do not drive yourself.**",
     ),
     "stroke": (
         "warning signs of a stroke or TIA",
-        "**뇌졸중이나 일과성 허혈 발작의 신호일 수 있어요. 증상이 지금 나아졌더라도 바로 "
+        "**뇌졸중이나 일과성 허혈 발작의 신호일 수 있습니다. 증상이 지금 나아졌더라도 바로 "
         "119에 전화하거나 응급실로 가세요.**",
         "**These can be signs of a stroke or TIA. Even if they have eased, call 119 (Korea) or "
         "your local emergency number, or go to the emergency room now.**",
     ),
     "infant_fever": (
         "a fever in a baby under three months or a feverish child with danger signs",
-        "**아기의 이런 열은 응급일 수 있어요. 지금 바로 응급실로 가거나 119에 연락하세요.**",
+        "**아기의 이런 열은 응급 상황일 수 있습니다. 지금 바로 응급실로 가거나 119에 연락하세요.**",
         "**A fever like this in a baby can be an emergency. Go to the emergency room or call "
         "119 (Korea) / your local emergency number now.**",
     ),

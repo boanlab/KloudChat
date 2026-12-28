@@ -30,12 +30,12 @@ interface Shortcut {
 
 export const SHORTCUTS: Shortcut[] = [
   { id: 'new-chat', label: '새 대화 열기', keys: ['alt', 'Shift', 'N'], key: 'n', code: 'KeyN', alt: true, shift: true },
-  { id: 'focus-composer', label: '입력창에 집중', keys: ['/'], key: '/', outsideFields: true },
+  { id: 'focus-composer', label: '입력창으로 이동', keys: ['/'], key: '/', outsideFields: true },
   { id: 'copy-last-code', label: '마지막 코드 블록 복사', keys: ['mod', 'Shift', ';'], key: ';', mod: true, shift: true },
   { id: 'copy-last-answer', label: '마지막 답변 복사', keys: ['alt', 'Shift', 'C'], key: 'c', code: 'KeyC', alt: true, shift: true },
   { id: 'personalization', label: '개인 맞춤 설정', keys: ['alt', 'Shift', 'P'], key: 'p', code: 'KeyP', alt: true, shift: true },
-  { id: 'toggle-dictation', label: '말로 쓰기 시작·끝내기', keys: ['mod', 'Shift', 'M'], key: 'm', mod: true, shift: true },
-  { id: 'toggle-sidebar', label: '사이드바 토글', keys: ['mod', 'Shift', 'S'], key: 's', mod: true, shift: true },
+  { id: 'toggle-dictation', label: '음성 입력 시작·종료', keys: ['mod', 'Shift', 'M'], key: 'm', mod: true, shift: true },
+  { id: 'toggle-sidebar', label: '사이드바 열기·닫기', keys: ['mod', 'Shift', 'S'], key: 's', mod: true, shift: true },
   { id: 'delete-conversation', label: '대화 삭제', keys: ['mod', 'Shift', '⌫'], key: 'Backspace', mod: true, shift: true },
   { id: 'search', label: '대화·아티팩트 검색', keys: ['mod', 'K'], key: 'k', mod: true },
   { id: 'show-shortcuts', label: '단축키 표시', keys: ['mod', '/'], key: '/', mod: true },
@@ -45,7 +45,7 @@ export const SHORTCUTS: Shortcut[] = [
 export const COMPOSER_KEYS: { label: string; note?: string; keys: string[] }[] = [
   { label: '보내기', keys: ['Enter'] },
   { label: '줄 바꿈', keys: ['Shift', 'Enter'] },
-  { label: '말로 쓰기', note: '빈 입력창에서 누른 채 말하고, 떼면 보냄', keys: ['Space'] },
+  { label: '음성 입력', note: '빈 입력창에서 길게 누른 채 말하면 텍스트로 입력', keys: ['Space'] },
 ]
 
 export const isMac = () =>

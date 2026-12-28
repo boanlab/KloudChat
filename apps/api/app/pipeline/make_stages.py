@@ -45,9 +45,5 @@ for _stage in (
            writes=("document.sections",), needs="carry_from"),
     Hosted("deck-save", "io", "_deck_save", reads=("request", "document", "usage", "wire"),
            writes=("document.saved",), needs="user_id"),
-    Hosted("page-write", "model", "_page_write", reads=("request",), writes=_WRITE,
-           needs="writer"),
-    Hosted("page-save", "io", "_page_save", reads=("request", "document", "usage", "wire"),
-           writes=("document.saved",), needs="user_id"),
 ):
     registry.register(_stage)

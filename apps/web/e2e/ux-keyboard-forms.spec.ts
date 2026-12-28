@@ -99,7 +99,8 @@ async function app(page: Page, testInfo: TestInfo, { signedIn = true, signupMode
       defaults: { chat: 'local/qwen3.8-27b', report: 'local/qwen3.8-27b', slides: 'local/qwen3.8-27b' },
       models: [
         model('local/qwen3.8-27b', 'Qwen3.8 27b (local)'),
-        model('strict-local/qwen3.8-27b', 'Qwen3.8 27b (strict-local)', { strictLocal: true, dataBoundary: 'self_hosted' }),
+        // a local model with no OpenRouter twin: strict-local everywhere
+        model('local/qwen3.8-27b-inside', 'Qwen3.8 27b (strict-local)', { strictLocal: true, dataBoundary: 'self_hosted' }),
         ...Array.from({ length: 16 }, (_, i) => model(`vendor/model-${i}`, `Vendor Model ${i}`)),
       ],
       autoRouting: { enabled: false, available: false, qualityAvailable: false, reason: null, qualityReason: null, economyModelIds: [] },
@@ -165,17 +166,17 @@ test.describe('signed out', () => {
 
     await form.getByLabel('이메일').fill('kim@example.test')
     await expect(form.getByRole('alert')).toHaveCount(0)
-    await form.getByLabel('비밀번호').fill('wrong-password-1')
-    await form.getByLabel('비밀번호').press('Enter')
+    await form.getByRole('textbox', { name: /^비밀번호/ }).fill('wrong-password-1')
+    await form.getByRole('textbox', { name: /^비밀번호/ }).press('Enter')
     const alert = form.getByRole('alert')
     await expect(alert).toHaveText('이메일 또는 비밀번호가 올바르지 않습니다.')
     // Cleared and focused for the next try.
-    await expect(form.getByLabel('비밀번호')).toHaveValue('')
-    await expect(form.getByLabel('비밀번호')).toBeFocused()
+    await expect(form.getByRole('textbox', { name: /^비밀번호/ })).toHaveValue('')
+    await expect(form.getByRole('textbox', { name: /^비밀번호/ })).toBeFocused()
 
-    await form.getByLabel('비밀번호').fill('wrong-password-2')
-    await form.getByLabel('비밀번호').press('Enter')
-    await expect(alert).toContainText('3번 더 틀리면 15분 동안 잠깁니다.')
+    await form.getByRole('textbox', { name: /^비밀번호/ }).fill('wrong-password-2')
+    await form.getByRole('textbox', { name: /^비밀번호/ }).press('Enter')
+    await expect(alert).toContainText('3번 더 잘못 입력하면 15분 동안 로그인이 잠깁니다.')
     expect(state.logins).toBe(2)
 
     // The sign-in error stays with sign-in: 회원가입 opens without it.
@@ -202,7 +203,7 @@ test.describe('signed out', () => {
     await tab.click()
     await expect(page.getByText('가입하면 바로 시작할 수 있습니다.')).toBeVisible()
     const form = page.locator('form')
-    await expect(form.getByText('* 표시는 꼭 채워야 하는 칸입니다.')).toBeVisible()
+    await expect(form.getByText('* 표시는 필수 입력 항목입니다.')).toBeVisible()
     await expect(form.getByText('숫자와 기호')).toHaveCount(0)
     const submit = form.getByRole('button', { name: '가입하기' })
 
@@ -212,11 +213,11 @@ test.describe('signed out', () => {
 
     await form.getByLabel('이름').fill('김민지')
     await form.getByLabel('이메일').fill('kim@example.test')
-    const password = form.getByLabel('비밀번호')
+    const password = form.getByRole('textbox', { name: /^비밀번호/ })
     await password.fill('short')
     // The hint describes the field, it is not part of its name.
     const hintId = (await password.getAttribute('aria-describedby')) ?? ''
-    await expect(page.locator(`[id="${hintId}"]`)).toContainText('10자 이상 · 지금 5자')
+    await expect(page.locator(`[id="${hintId}"]`)).toContainText('10자 이상 · 현재 5자')
     await submit.click()
     await expect(form.getByRole('alert')).toHaveText('비밀번호는 10자 이상이어야 합니다.')
     await expect(password).toBeFocused()
@@ -243,7 +244,7 @@ test('admin credits: a bad value keeps the dialog open with the reason; 0 asks a
   // No proxy limit for a value that is not a number (no 「$0.00」).
   await expect(dialog.getByTestId('credit-proxy-budget')).toHaveCount(0)
   await dialog.getByRole('button', { name: '저장' }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('0부터 100,000,000 사이의 정수로 입력하세요.')
+  await expect(dialog.getByRole('alert')).toHaveText('0~100,000,000 사이의 정수를 입력하세요.')
   await expect(field).toHaveAttribute('aria-invalid', 'true')
   await expect(field).toBeFocused()
   await field.fill('')
@@ -253,14 +254,14 @@ test('admin credits: a bad value keeps the dialog open with the reason; 0 asks a
 
   await field.fill('0')
   await dialog.getByRole('button', { name: '저장' }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('이 사용자는 다음 리필까지 모델을 쓸 수 없습니다.')
+  await expect(dialog.getByRole('alert')).toHaveText('이 사용자는 다음 리필까지 모델을 사용할 수 없습니다.')
   expect(state.credits).toEqual([])
 
   // Written as the list shows it, with separators.
   await field.fill('2,000,000')
   await dialog.getByRole('button', { name: '저장' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(page.getByTestId('toast')).toContainText('김민지의 월 크레딧을 2,000,000으로 바꿨습니다.')
+  await expect(page.getByTestId('toast')).toContainText('김민지님의 월 크레딧을 2,000,000으로 변경했습니다.')
   expect(state.credits).toEqual([2_000_000])
   expect(state.problems).toEqual([])
 })
@@ -271,13 +272,13 @@ test('정지 asks first and says the person\'s bots stop too', async ({ page }, 
   const row = page.getByRole('row').filter({ hasText: 'kim@example.test' })
   await row.getByRole('button', { name: '김민지 관리 메뉴' }).click()
   await page.getByRole('menuitem', { name: '김민지 정지', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '김민지님의 접속을 막을까요?' })
-  await expect(dialog).toContainText('공유한 챗봇도 함께 멈춥니다')
+  const dialog = page.getByRole('dialog', { name: '김민지님의 계정을 정지할까요?' })
+  await expect(dialog).toContainText('공유한 챗봇도 중지됩니다')
   await dialog.getByRole('button', { name: '취소' }).click()
   expect(state.suspended).toEqual([])
   await row.getByRole('button', { name: '김민지 관리 메뉴' }).click()
   await page.getByRole('menuitem', { name: '김민지 정지', exact: true }).click()
-  await page.getByRole('dialog', { name: '김민지님의 접속을 막을까요?' }).getByRole('button', { name: '정지', exact: true }).click()
+  await page.getByRole('dialog', { name: '김민지님의 계정을 정지할까요?' }).getByRole('button', { name: '정지', exact: true }).click()
   await expect.poll(() => state.suspended).toEqual(['u-kim'])
   expect(state.problems).toEqual([])
 })
@@ -306,7 +307,7 @@ test('the model menu marks the pick as a radio and offers no Auto the administra
   const menu = page.getByRole('menu')
   await expect(menu.getByText(/Auto · /)).toHaveCount(0)
   await expect(menu.getByRole('menuitemradio', { name: /27b \(local\)/ })).toHaveAttribute('aria-checked', 'true')
-  await expect(menu.getByRole('menuitemradio', { name: /strict-local/ }).first()).toHaveAttribute('aria-checked', 'false')
+  await expect(menu.getByRole('menuitemradio', { name: /strict-local|내부 전용/ }).first()).toHaveAttribute('aria-checked', 'false')
   await page.keyboard.press('Escape')
   expect(state.problems).toEqual([])
 })
@@ -320,11 +321,11 @@ test('a web page that cannot be read says why inside the dialog, under the addre
   const field = dialog.getByRole('textbox', { name: '웹페이지 주소' })
   // The address, not the title bar's 닫기, takes focus first.
   await expect(field).toBeFocused()
-  await dialog.getByRole('button', { name: '읽어서 보관' }).click()
+  await dialog.getByRole('button', { name: '내용 저장' }).click()
   await expect(dialog.getByRole('alert')).toHaveText('웹페이지 주소를 입력하세요.')
   await field.fill('https://nonexistent.example.invalid/page')
   await field.press('Enter')
-  await expect(dialog.getByRole('alert')).toHaveText('이 주소를 열 수 없습니다(호스트 없음). 주소를 확인하거나 PDF로 저장해 올리세요.')
+  await expect(dialog.getByRole('alert')).toHaveText('이 주소에 연결할 수 없습니다. 주소를 확인하거나 페이지를 PDF로 저장해 올리세요.')
   await expect(field).toBeFocused()
   await expect(field).toHaveAttribute('aria-invalid', 'true')
   expect(state.problems).toEqual([])
@@ -419,7 +420,7 @@ test.describe('phone drawer', { tag: '@phone' }, () => {
   test('opens as a modal: focus moves in, the page behind is inert, Escape closes and returns focus', async ({ page }, testInfo) => {
     const state = await app(page, testInfo)
     await page.goto(`/s/${chatId}`)
-    const toggle = page.getByRole('button', { name: '사이드바 토글' })
+    const toggle = page.getByRole('button', { name: '사이드바 열기·닫기' })
     await expect(toggle).toBeVisible({ timeout: 15_000 })
     await toggle.focus()
     await page.keyboard.press('Enter')

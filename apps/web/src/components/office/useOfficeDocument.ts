@@ -83,11 +83,10 @@ export function useOfficeDocument(
     return own ? `${await own()}` : `${edits.current}`
   }, [editor])
 
-  // A tab close or reload asks while edits are unsaved (read as the page goes: an answer to the
-  // panel's question may have just dropped them).
+  // Unload prompt while edits are unsaved; read at unload, since the panel's question may have dropped them.
   useMarkUnsaved(`office:${doc.id}`, dirty, () => dirtyRef.current)
 
-  /** The saved version into the editor; another format is saved back once as the editable one. */
+  /** Loads the saved version; another format is saved back once as the editable one. */
   const load = useCallback(async (): Promise<boolean> => {
     const instance = editor.current
     if (!instance || busy.current) return false
@@ -109,7 +108,6 @@ export function useOfficeDocument(
         version = file.version
       }
       if (convert && kind !== 'xlsx') {
-        // what the tools and the next save work on
         const converted = await instance.export()
         const row = await artifactsApi.saveDocument(
           kind, doc.id, converted, version, convertedSummary,
@@ -200,8 +198,7 @@ export function useOfficeDocument(
     if (found !== dirtyRef.current && !busy.current) markDirty(found)
   }, [editor, loaded, markDirty])
 
-  // Before an agent turn (`Composer`) or leaving the document (`leaveOffice`): unsaved hand
-  // edits are saved or dropped.
+  // Before an agent turn (`Composer`) or leaving the document (`leaveOffice`): unsaved edits saved or dropped.
   const latest = useRef({ save, refresh })
   useEffect(() => {
     latest.current = { save, refresh }
@@ -244,7 +241,6 @@ export function readOnlyAt(phone: boolean, dirty: boolean) {
   return phone && !dirty
 }
 
-/** A file name from a document title. */
 export function fileStem(title: string): string {
   return title.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60) || 'document'
 }

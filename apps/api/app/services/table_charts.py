@@ -1,7 +1,7 @@
-"""Charts drawn from a report's own tables: the code parses the table and draws its values, so no
-number is retyped by a model. A table whose first column is a time (years, months, quarters) is a
-trend (lines); one whose first column names categories is a comparison (bars). Columns of other
-units or other magnitudes get a panel of their own, side by side."""
+"""Charts drawn by code from a report's own tables, so no number is retyped by a model.
+
+A time first column → lines; a category first column → bars. Other units or magnitudes get their
+own panel."""
 
 from __future__ import annotations
 

@@ -31,7 +31,7 @@ for (const c of cases) {
     })
     await send(page, c.kind, `오류 표시 점검 ${c.name}`)
     // The failure is said in words somewhere on the screen.
-    await expect(page.getByText(/못했습니다|응답하지 않습니다|거부되었습니다|연결|시간이 초과|다시 시도/).first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(/못했습니다|응답하지 않습니다|거부되었습니다|연결|시간 초과|응답이 지연|다시 시도/).first()).toBeVisible({ timeout: 30_000 })
     await page.waitForTimeout(1500)
     await page.screenshot({ path: testInfo.outputPath(`${c.name}.png`) })
     // Nothing keeps spinning once the turn has failed, and the composer takes the next one.

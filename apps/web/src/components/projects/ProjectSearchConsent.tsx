@@ -9,7 +9,7 @@ import type { Project, SearchConsentMode } from '@/types'
 const MODES: SearchConsentMode[] = ['allow', 'ask', 'off']
 
 const LABEL: Record<SearchConsentMode, string> = {
-  ask: '매번 묻기',
+  ask: '매번 확인',
   allow: '항상 허용(검색어만)',
   off: '사용 안 함',
 }
@@ -37,19 +37,19 @@ export function ProjectSearchConsent({ project }: { project: Project }) {
   return (
     <Card className="space-y-3 p-4" data-testid="project-search-consent">
       <div>
-        <p className="text-base font-medium">{t('strict-local 대화의 외부 검색')}</p>
+        <p className="text-base font-medium">{t('내부 전용 대화의 웹 검색')}</p>
         <p className="text-sm text-muted">
-          {t('외부 정보가 필요할 때 검색어만 밖으로 보낼지 정합니다. 관리자 설정보다 엄격하게만 바꿀 수 있습니다.')}
+          {t('외부 정보가 필요할 때 검색어를 외부로 보낼지 선택합니다. 관리자 설정보다 엄격하게만 변경할 수 있습니다.')}
         </p>
       </div>
       <Select
-        aria-label={t('strict-local 대화의 외부 검색')}
+        aria-label={t('내부 전용 대화의 웹 검색')}
         value={value}
         onChange={(e) => void updateProject(project.id, {
           strictLocalWebSearch: (e.target.value || null) as SearchConsentMode | null,
         })}
       >
-        <option value="">{t('관리자 설정 따름 ({mode})').replace('{mode}', t(LABEL[admin]))}</option>
+        <option value="">{t('관리자 설정 사용 ({mode})').replace('{mode}', t(LABEL[admin]))}</option>
         {choices.filter((mode) => mode !== admin).map((mode) => (
           <option key={mode} value={mode}>{t(LABEL[mode])}</option>
         ))}

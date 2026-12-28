@@ -83,31 +83,31 @@ async def test_writer_skips_the_calculator_and_flash_computes_for_a_verified_ans
 
 
 async def test_the_strict_local_route_hands_off_only_inside_the_boundary(monkeypatch):
-    twin = "strict-local/qwen3.8-flash"
+    twin = "local/qwen3.8-flash"
     _, seen, text, _ = await _turn(monkeypatch, {
-        "strict-local/qwen3.8-27b": ["429,600원", "429,600원", "429,600원입니다."],
+        "local/qwen3.8-27b": ["429,600원", "429,600원", "429,600원입니다."],
         twin: [CALL],
-    }, writer="strict-local/qwen3.8-27b", handoff=twin, strict_local=True)
+    }, writer="local/qwen3.8-27b", handoff=twin, strict_local=True)
     assert [hop["model"] for hop in seen][2] == twin
     assert all(hop["options"]["strict_local"] is True for hop in seen)
     assert text == "429,600원입니다."
 
 
-def test_the_strict_route_hands_the_calculation_to_the_outline_model_s_twin():
-    """The hand-off model is the turn's outline model, chosen under its boundary rules."""
+def test_the_strict_route_hands_the_calculation_to_the_outline_model_as_strict():
+    """The hand-off model is the turn's outline model, chosen under its boundary rules: on a
+    strict route the same `local/` model, seen strict-local (never through its twin)."""
 
     class _User:
         allowed_models = None
 
     catalogue = [
-        {"id": FLASH, "dataBoundary": "self_hosted", "kinds": ["chat"]},
-        {"id": "strict-local/qwen3.8-flash", "dataBoundary": "self_hosted", "kinds": ["chat"]},
+        {"id": FLASH, "dataBoundary": "hybrid", "kinds": ["chat"]},
         {"id": "vendor/x", "dataBoundary": "external", "kinds": ["chat"]},
     ]
-    writer = {"id": "strict-local/qwen3.8-27b", "dataBoundary": "self_hosted"}
+    writer = {"id": "local/qwen3.8-27b", "dataBoundary": "self_hosted", "strictLocal": True}
     chosen = sessions._planner_model(FLASH, user=_User(), catalogue=catalogue, kind="chat",
                                      writer=writer, strict_local=True)
-    assert chosen["id"] == "strict-local/qwen3.8-flash"
+    assert chosen["id"] == FLASH and chosen["strictLocal"] is True
     assert sessions._planner_model("vendor/x", user=_User(), catalogue=catalogue, kind="chat",
                                    writer=writer, strict_local=True) is None
 
@@ -143,7 +143,7 @@ async def test_a_writer_that_calls_the_calculator_never_hands_off(monkeypatch):
 @pytest.mark.parametrize("strict", [False, True])
 async def test_the_turn_bills_both_models_and_names_both_on_its_line(monkeypatch, strict):
     user, session, _, _, added = _database(monkeypatch)
-    prefix = "strict-local/" if strict else "local/"
+    prefix = "local/"
     writer = {"id": prefix + "qwen3.8-27b", "label": "27B", "dataBoundary": "self_hosted",
               "kinds": ["chat"], "inputCreditCost": 10, "creditCost": 20,
               "strictLocal": strict}
@@ -185,3 +185,49 @@ async def test_the_turn_bills_both_models_and_names_both_on_its_line(monkeypatch
     usage_event = next(json.loads(c.removeprefix("data: ")) for c in chunks
                        if '"type": "usage"' in c)
     assert usage_event["credits"] == writer_credits + flash_credits
+
+
+async def test_a_helper_call_a_twin_answered_is_billed_at_the_twins_price(monkeypatch):
+    from app.services import saturation
+
+    user, session, _, _, added = _database(monkeypatch)
+    writer = {"id": "local/qwen3.8-27b", "label": "27B", "dataBoundary": "hybrid",
+              "kinds": ["chat"], "inputCreditCost": 10, "creditCost": 20, "strictLocal": False}
+    twin = {"id": "qwen/qwen3.8-27b", "label": "Twin", "dataBoundary": "external",
+            "kinds": ["chat"], "inputCreditCost": 300, "creditCost": 900}
+    plain = _models({writer["id"]: ["답입니다."]}, [])
+
+    async def stream(model, messages, offered, *args, **options):
+        # a helper call during the turn went to the twin (`saturation.TwinTransport`)
+        saturation._record(twin["id"], {"inputTokens": 1000, "outputTokens": 100})
+        async for event in plain(model, messages, offered, *args, **options):
+            yield event
+
+    async def catalogue(*_args, **_kwargs):
+        return {"models": [writer, twin]}
+
+    async def nothing(**_kwargs):
+        return None
+
+    settlements: list[tuple] = []
+    monkeypatch.setattr(agent, "_stream_once", stream)
+    monkeypatch.setattr(saturation.model_service, "list_models", catalogue)
+    monkeypatch.setattr(sessions, "_store_artifacts", nothing)
+    monkeypatch.setattr(sessions, "_enrich_memory", nothing)
+    monkeypatch.setattr(sessions, "record_searches", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(sessions, "settle", lambda _db, _user, credits, **kwargs:
+                        settlements.append((kwargs["reason"], credits, kwargs.get("model"))))
+    saturation.open_ledger()
+    [chunk async for chunk in sessions._run_turn(
+        user_id=user.id, api_key="synthetic-noncredential", auto_memory=False,
+        session_id=session.id, model=writer, messages=[{"role": "user", "content": "안녕"}],
+        tools=[], first_user_message="안녕", is_first_turn=False,
+    )]
+    twin_credits = sessions.charge_for_tokens(twin, 1000, 100)
+    assert twin_credits > 0
+    assert ("chat.completion", twin_credits, twin["id"]) in settlements
+    answer = next(row for row in added if getattr(row, "role", None) is not None
+                  and getattr(row, "usage", None))
+    assert answer.usage[f"model:{twin['id']}:inputTokens"] == 1000
+    assert answer.usage["credits"] == sessions.charge_for_tokens(writer, 100, 10) + twin_credits
+    assert saturation.ledger() == {}

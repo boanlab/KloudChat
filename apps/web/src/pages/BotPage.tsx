@@ -22,6 +22,7 @@ import { Markdown } from '@/components/chat/Markdown'
 import { Button, ConfirmDialog, Sentences, Textarea } from '@/components/ui'
 import {
   ApiError,
+  StreamStalledError,
   botsApi,
   streamBot,
   type BotConversationRow,
@@ -213,7 +214,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
   const ask = async (question: string) => {
     if (!bot || busy || !question.trim()) return
     if (question.length > bot.maxInputChars) {
-      setError(t.n('질문이 너무 깁니다. {n}자 안으로 줄여 주세요.', bot.maxInputChars))
+      setError(t.n('질문이 너무 깁니다. {n}자 이내로 줄이세요.', bot.maxInputChars))
       return
     }
     setError(null)
@@ -285,7 +286,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
           const title = event.title
           if (mine()) setCurrent((c) => (c ? { ...c, title } : c))
         } else if (event.type === 'error') {
-          update((turn) => ({ ...turn, error: event.message || t('답을 받지 못했습니다. 다시 시도해 주세요.') }))
+          update((turn) => ({ ...turn, error: event.message || t('답변을 받지 못했습니다. 다시 시도하세요.') }))
         } else if (event.type === 'done') {
           const id = event.messageId
           update((turn) => ({ ...turn, live: false, ...(id ? { id } : {}) }))
@@ -293,10 +294,10 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
       }
     } catch (err) {
       const aborted = err instanceof DOMException && err.name === 'AbortError'
-      if (!aborted && conversation && !(err instanceof ApiError)) {
+      if (!aborted && conversation && (!(err instanceof ApiError) || err instanceof StreamStalledError)) {
         // The connection dropped, not a refusal: the server may still be answering.
         dropped = true
-        if (mine()) setError(t('연결이 끊겼습니다. 서버에서 답을 이어 받는 중입니다…'))
+        if (mine()) setError(t('연결이 끊겼습니다. 답변을 다시 불러오는 중입니다…'))
       } else if (!aborted) {
         if (err instanceof ApiError && err.detail === 'consent_required') setBot({ ...bot, consented: false })
         if (err instanceof ApiError && err.detail === 'bot_paused') setBot({ ...bot, status: 'paused' })
@@ -331,10 +332,10 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
           if (err instanceof ApiError && err.status === 404) break
         }
       }
-      if (!stored) giveBack(t('연결이 끊겨 질문을 보내지 못했습니다. 다시 보내 주세요.'))
+      if (!stored) giveBack(t('연결이 끊겨 질문을 보내지 못했습니다. 다시 보내세요.'))
       else if (mine()) {
         const answered = stored.messages.at(-1)?.role === 'assistant'
-        setError(answered ? null : t('답이 아직 오지 않았습니다. 잠시 뒤 이 대화를 다시 열어 주세요.'))
+        setError(answered ? null : t('아직 답변이 도착하지 않았습니다. 잠시 뒤 이 대화를 다시 여세요.'))
       }
     } else if (conversation) {
       // Stored turn: id for 👍👎, words as kept.
@@ -365,7 +366,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
     try {
       await botsApi.stop(slug, current.id)
     } catch {
-      setError(t('멈추지 못했습니다. 답이 끝까지 쓰일 수 있습니다.'))
+      setError(t('중지하지 못했습니다. 답변이 끝까지 작성될 수 있습니다.'))
     }
   }
 
@@ -388,7 +389,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
       setOfferShare(false)
       void loadList()
     } catch {
-      setError(t('보내지 못했습니다. 다시 시도해 주세요.'))
+      setError(t('보내지 못했습니다. 잠시 뒤 다시 시도하세요.'))
     }
   }
 
@@ -399,7 +400,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
     } catch {
       // The conversation stays on screen and in the list.
       setDeleting(false)
-      setError(t('대화를 삭제하지 못했습니다. 다시 시도해 주세요.'))
+      setError(t('대화를 삭제하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
       return
     }
     setDeleting(false)
@@ -418,10 +419,10 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
     return (
       <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 text-center">
         <Bot size={22} className="mx-auto mb-3 text-faint" aria-hidden />
-        <h1 className="text-lg font-semibold">{t('지금은 열려 있지 않습니다')}</h1>
+        <h1 className="text-lg font-semibold">{t('지금은 사용할 수 없습니다')}</h1>
         {/* The same words for an address not yet open and one that does not exist: nothing says an approval is waiting. */}
         <p className="mt-1.5 text-balance text-base text-muted">
-          <Sentences text={t('이 챗봇은 아직 공개되지 않았습니다. 링크를 보낸 사람에게 문의하세요.')} />
+          <Sentences text={t('아직 공유되지 않은 챗봇입니다. 링크를 보낸 사람에게 문의하세요.')} />
         </p>
         {embedded ? null : authenticated ? (
           <Link to={SHARED_AGENTS_PATH} className="mt-4 text-base text-accent hover:underline">
@@ -436,7 +437,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
               </Button>
             )}
             <Link to="/b" className="inline-flex h-9 items-center text-base text-accent hover:underline">
-              {t('공개 챗봇 목록')}
+              {t('챗봇 목록')}
             </Link>
           </div>
         )}
@@ -509,7 +510,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
         )}
       </ul>
       <p className="px-1 text-xs text-faint">
-        {t.n('대화는 마지막 질문 뒤 {n}일이 지나면 삭제됩니다.', bot.retentionDays)}
+        {t.n('마지막 질문 후 {n}일이 지나면 대화가 삭제됩니다.', bot.retentionDays)}
       </p>
     </nav>
   )
@@ -526,7 +527,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
             <span className="min-w-0 flex-1 max-sm:basis-48">{t('방문자에게 보이는 화면입니다.')}</span>
             {bot.publicationId && (
               <Link to={`/customize/publications/${bot.publicationId}`} className="text-accent hover:underline">
-                {t('관리 화면으로')}
+                {t('관리 화면으로 이동')}
               </Link>
             )}
           </div>
@@ -595,14 +596,14 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
               {bot.blocked && (
                 <p role="status" className="flex items-start gap-2 rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-base text-danger" data-testid="bot-blocked">
                   <Ban size={16} className="mt-0.5 shrink-0" aria-hidden />
-                  {t('이 챗봇을 쓸 수 없습니다.')}
+                  {t('이 챗봇을 사용할 수 없습니다.')}
                 </p>
               )}
               {paused && !bot.blocked && (
                 <p role="status" className="flex items-start gap-2 rounded-card border border-warn/30 bg-warn/5 px-4 py-3 text-base text-warn" data-testid="bot-paused">
                   <PauseCircle size={16} className="mt-0.5 shrink-0" aria-hidden />
                   <span>
-                    {t('지금은 이 챗봇을 쓸 수 없습니다.')}
+                    {t('지금은 이 챗봇을 사용할 수 없습니다.')}
                     {bot.mine && bot.pauseReason && ` ${t(PAUSE_LABEL[bot.pauseReason] ?? '')}`}
                   </span>
                 </p>
@@ -652,7 +653,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
                       ) : turn.live ? (
                         <p className="flex items-center gap-2 text-base text-faint">
                           <Loader2 size={14} className="animate-spin" />
-                          {t('답을 쓰는 중…')}
+                          {t('답변 작성 중…')}
                         </p>
                       ) : null}
                       {turn.error && <p className="text-base text-danger">{turn.error}</p>}
@@ -661,7 +662,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
                           <Button
                             size="icon"
                             variant="ghost"
-                            aria-label={t('도움이 됐어요')}
+                            aria-label={t('도움이 됨')}
                             aria-pressed={turn.rating === 'up'}
                             onClick={() => void rate(turn, 'up')}
                             className={cn(turn.rating === 'up' && 'text-accent')}
@@ -671,7 +672,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
                           <Button
                             size="icon"
                             variant="ghost"
-                            aria-label={t('아쉬워요')}
+                            aria-label={t('도움이 안 됨')}
                             aria-pressed={turn.rating === 'down'}
                             onClick={() => void rate(turn, 'down')}
                             className={cn(turn.rating === 'down' && 'text-danger')}
@@ -686,12 +687,12 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
               )}
               {offerShare && current && !current.sharedAt && (
                 <div className="flex flex-wrap items-center gap-2 rounded-card border border-line bg-elevated px-4 py-3 text-base" data-testid="bot-offer-share">
-                  <span className="min-w-0 flex-1 max-sm:basis-32">{t('이 대화를 만든 사람에게 보낼까요? 개인정보는 가려서 보입니다.')}</span>
+                  <span className="min-w-0 flex-1 max-sm:basis-32">{t('챗봇을 만든 사람에게 이 대화를 보낼까요? 개인정보는 가려집니다.')}</span>
                   <Button size="sm" variant="primary" onClick={() => void share(true)}>
                     {t('보내기')}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => setOfferShare(false)}>
-                    {t('괜찮아요')}
+                    {t('보내지 않기')}
                   </Button>
                 </div>
               )}
@@ -747,13 +748,13 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
                   aria-label={t('질문 입력')}
                   placeholder={
                     !bot.consented
-                      ? t('위 안내에 체크하면 질문할 수 있습니다')
+                      ? t('위 안내의 확인란을 선택하면 질문할 수 있습니다')
                       : bot.branding.placeholder || t('질문을 입력하세요')
                   }
                   className="max-h-48 min-h-11"
                 />
                 {busy ? (
-                  <Button variant="secondary" size="icon" className="size-11" onClick={() => void stop()} aria-label={t('중단')}>
+                  <Button variant="secondary" size="icon" className="size-11" onClick={() => void stop()} aria-label={t('중지')}>
                     <Square size={15} />
                   </Button>
                 ) : (

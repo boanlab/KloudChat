@@ -13,7 +13,7 @@ from app.pipeline import report_stages
 from app.routers import sessions as sessions_router
 from app.services import deck, illustrations, imagegen
 
-_LOCAL = {"id": "strict-local/z-image-turbo", "dataBoundary": "self_hosted", "kinds": ["image"],
+_LOCAL = {"id": "local/z-image-turbo", "dataBoundary": "self_hosted", "kinds": ["image"],
           "creditCost": 0}
 _OUTSIDE = {"id": "bytedance-seed/seedream-5-0-flash", "dataBoundary": "external", "creditCost": 4,
             "kinds": ["image"]}

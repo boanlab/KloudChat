@@ -36,7 +36,7 @@ import type { Source } from '@/types'
 export type EditorRibbonTab = 'home' | 'insert' | 'review' | 'view'
 
 /** Tiptap 3 does not re-render React itself: re-render per selection change and transaction. */
-export function useEditorTick(editor: Editor | null) {
+function useEditorTick(editor: Editor | null) {
   const [, tick] = useState(0)
   useEffect(() => {
     if (!editor) return
@@ -126,7 +126,7 @@ export function ReportEditorRibbon({
       big
       icon={<FileCode2 size={16} />}
       label={t('Markdown 원문')}
-      title={t('같은 문서를 Markdown 원문으로 보고 고칩니다')}
+      title={t('같은 문서를 Markdown 원문으로 보고 수정합니다.')}
       pressed={sourceMode}
       disabled={!editor}
       onClick={() => onSourceMode(!sourceMode)}
@@ -143,7 +143,7 @@ export function ReportEditorRibbon({
             <RibbonButton icon={<Redo2 size={15} />} label={t('다시 실행')} disabled={off || !editor?.can().redo()} onClick={() => chain().redo().run()} />
           </div>
         </RibbonGroup>
-        <RibbonGroup label={t('글자')}>
+        <RibbonGroup label={t('텍스트')}>
           <RibbonButton icon={<Bold size={15} />} label={t('굵게')} pressed={active('bold')} disabled={off} onClick={() => chain().toggleBold().run()} />
           <RibbonButton icon={<Italic size={15} />} label={t('기울임')} pressed={active('italic')} disabled={off} onClick={() => chain().toggleItalic().run()} />
           <RibbonButton icon={<Strikethrough size={15} />} label={t('취소선')} pressed={active('strike')} disabled={off} onClick={() => chain().toggleStrike().run()} />
@@ -213,7 +213,7 @@ export function ReportEditorRibbon({
     return (
       <>
         <RibbonGroup label={t('표')}>
-          <RibbonButton big icon={<TableIcon size={16} />} label={t('표 넣기')} disabled={off} onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
+          <RibbonButton big icon={<TableIcon size={16} />} label={t('표 삽입')} disabled={off} onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
           {inTable && (
             <div data-ribbon-stack="">
               <div>
@@ -228,15 +228,15 @@ export function ReportEditorRibbon({
             </div>
           )}
         </RibbonGroup>
-        <RibbonGroup label={t('그림')}>
-          <RibbonButton big icon={<ImagePlus size={16} />} label={t('그림 파일')} title={t('이 기기의 그림을 넣습니다')} disabled={off} onClick={insertPicture} />
+        <RibbonGroup label={t('이미지')}>
+          <RibbonButton big icon={<ImagePlus size={16} />} label={t('이미지 파일')} title={t('이 기기의 이미지를 삽입합니다.')} disabled={off} onClick={insertPicture} />
         </RibbonGroup>
         <RibbonGroup label={t('도식')}>
           <RibbonButton
             big
             icon={<Workflow size={16} />}
-            label={t('도식 넣기')}
-            title={t('mermaid 도식을 넣습니다. 두 번 누르면 Markdown 원문에서 고칩니다')}
+            label={t('도식 삽입')}
+            title={t('mermaid 도식을 삽입합니다. 두 번 누르면 Markdown 원문에서 수정할 수 있습니다.')}
             disabled={off}
             onClick={() => chain().insertContent({ type: 'fenceBlock', attrs: { lang: 'mermaid', source: STARTER_DIAGRAM } }).run()}
           />
@@ -244,8 +244,8 @@ export function ReportEditorRibbon({
         </RibbonGroup>
         <RibbonGroup label={t('각주·출처')}>
           <select
-            aria-label={t('출처 인용 넣기')}
-            title={t('현재 커서에 출처 번호 넣기')}
+            aria-label={t('출처 인용 삽입')}
+            title={t('커서 위치에 출처 번호를 삽입합니다.')}
             disabled={off || !sources.length}
             defaultValue=""
             className="h-8 max-w-40 rounded-control border border-line bg-panel px-2 text-xs text-fg disabled:opacity-40"
@@ -263,11 +263,11 @@ export function ReportEditorRibbon({
               </option>
             ))}
           </select>
-          <RibbonButton icon={<Brackets size={15} />} label={t('빈칸 넣기')} title={t('채울 자리를 [내용]으로 남깁니다')} disabled={off} onClick={() => chain().insertContent('[내용]').run()} />
+          <RibbonButton icon={<Brackets size={15} />} label={t('빈칸 삽입')} title={t('나중에 채울 자리를 [내용]으로 표시합니다.')} disabled={off} onClick={() => chain().insertContent('[내용]').run()} />
         </RibbonGroup>
         <RibbonGroup label={t('구분')}>
           <RibbonButton big icon={<Minus size={16} />} label={t('구분선')} disabled={off} onClick={() => chain().setHorizontalRule().run()} />
-          <RibbonButton big icon={<SeparatorHorizontal size={16} />} label={t('쪽 나누기')} disabled={off} onClick={() => chain().insertContent({ type: 'pageBreak' }).run()} />
+          <RibbonButton big icon={<SeparatorHorizontal size={16} />} label={t('페이지 나누기')} disabled={off} onClick={() => chain().insertContent({ type: 'pageBreak' }).run()} />
         </RibbonGroup>
       </>
     )
@@ -276,7 +276,7 @@ export function ReportEditorRibbon({
   if (tab === 'review') {
     return (
       <RibbonGroup label={t('메모')}>
-        <RibbonButton big icon={<MessageSquarePlus size={16} />} label={tComment('새 메모')} title={t('선택한 문장에 메모')} disabled={off || Boolean(editor?.state.selection.empty)} onClick={onComment} />
+        <RibbonButton big icon={<MessageSquarePlus size={16} />} label={tComment('새 메모')} title={t('선택한 문장에 메모 추가')} disabled={off || Boolean(editor?.state.selection.empty)} onClick={onComment} />
         <RibbonButton big icon={<MessagesSquare size={16} />} label={`${t('검토 메모')} ${openComments}`} pressed={commentsOpen} onClick={onComments} />
       </RibbonGroup>
     )

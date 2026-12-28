@@ -27,13 +27,13 @@ test('잘린 슬라이드를 감지하고 가독성 한계까지 자동 맞춘 �
   await deckThumbs(page).first().click()
   // 검토 names the slides at risk of being cut
   const review = await deckReview(page)
-  await expect(review.getByRole('button', { name: '잘림 위험 장으로 이동' })).toBeVisible()
+  await expect(review.getByRole('button', { name: '잘릴 수 있는 장으로 이동' })).toBeVisible()
   await review.getByRole('button', { name: '검토 메모 닫기' }).click()
   // the strip over the slide fits it down to the readable floor
   const strip = deckEditor(page).getByTestId('deck-overflow')
   await expect(strip.getByRole('button', { name: '잘린 내용 자동 맞춤' })).toBeVisible()
   await strip.getByRole('button', { name: '잘린 내용 자동 맞춤' }).click()
-  await expect(strip.getByText('한 장에 넣기 어렵습니다.')).toBeVisible({ timeout: 15_000 })
+  await expect(strip.getByText('한 장에 모두 담기 어렵습니다.')).toBeVisible({ timeout: 15_000 })
   await saveDeck(page)
 
   const result = await page.evaluate(async ([admin, artifactId]) => {

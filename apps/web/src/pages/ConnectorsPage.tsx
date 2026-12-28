@@ -50,10 +50,10 @@ const statusMeta: Record<ConnectorStatus, { label: string; tone: 'success' | 'wa
 /** Why an install was refused, in words (the server sends codes such as `missing_env:KEY`). */
 function installRefusal(err: unknown, t: (s: string) => string): string {
   const detail = err instanceof ApiError ? err.detail : ''
-  if (detail.startsWith('missing_env:')) return t('빠진 자격이 있습니다. 모두 입력해 주세요.')
-  if (detail.startsWith('env_not_allowed:')) return t('이 서버가 요구하지 않는 환경 변수는 넣을 수 없습니다.')
-  if (detail === 'unknown_connector') return t('이 서버는 더 이상 공유되지 않습니다. 목록을 새로 불러와 주세요.')
-  return errorMessage(err, t('설치에 실패했습니다. 잠시 뒤 다시 시도하세요.'))
+  if (detail.startsWith('missing_env:')) return t('일부 인증 정보가 입력되지 않았습니다. 모두 입력하세요.')
+  if (detail.startsWith('env_not_allowed:')) return t('이 서버에서 요구하지 않는 환경 변수는 추가할 수 없습니다.')
+  if (detail === 'unknown_connector') return t('더 이상 공유되지 않는 서버입니다. 목록을 새로 고침하세요.')
+  return errorMessage(err, t('설치하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
 }
 
 /** Surfaces narrow the offer: all of chat/report/slides (or none) deserve no chip. */
@@ -122,7 +122,7 @@ function ConnectorCard({
             )}
             {/* Connected is the normal state: a dot, not a badge; the others stay badges. */}
             {gone ? (
-              <Badge tone="danger">{t('공유가 끝나 쓸 수 없습니다')}</Badge>
+              <Badge tone="danger">{t('공유가 종료되어 사용할 수 없습니다')}</Badge>
             ) : connector.status === 'connected' ? (
               <span className="inline-flex items-center" title={t(status.label)}>
                 <span aria-hidden className="size-2 rounded-full bg-success" />
@@ -152,11 +152,11 @@ function ConnectorCard({
 
       {!gone && (
       <div className="mb-3 mt-3 flex flex-wrap gap-1.5">
-        <Badge>{t.n('도구 {n}', connector.tools.length)}</Badge>
+        <Badge>{t.n('도구 {n}개', connector.tools.length)}</Badge>
         {writeTools > 0 && (
           <Badge tone="warn">
             <Lock size={10} />
-            {t('쓰기 {n}').replace('{n}', String(writeTools))}
+            {t('쓰기 도구 {n}개').replace('{n}', String(writeTools))}
           </Badge>
         )}
         {narrowed(connector.kinds) &&
@@ -181,7 +181,7 @@ function ConnectorCard({
           {!gone && needsCredentials && (
             <Button size="sm" onClick={onEditCredentials}>
               <KeyRound size={13} />
-              {t('자격증명')}
+              {t('인증 정보')}
             </Button>
           )}
           {gone ? null : connector.status === 'connected' ? (
@@ -324,29 +324,30 @@ function ReCredentialModal({
     entry?.requiredEnv?.length
       ? entry.requiredEnv
       : (connector?.envKeys ?? []).map((key) => ({ key, label: key, hint: '' }))
-  const complete = fields.every((f) => (values[f.key] ?? '').trim())
+  // A stored value stays unless a new one is typed.
+  const typed = Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim()))
 
   return (
     <Modal
       open={!!connector && fields.length > 0}
       onClose={onClose}
-      title={t('{name} 자격증명').replace('{name}', t(connector?.name ?? ''))}
-      description={t('바꿀 값만 입력하세요. 저장한 값은 보안을 위해 표시하지 않습니다.')}
+      title={t('{name} 인증 정보').replace('{name}', t(connector?.name ?? ''))}
+      description={t('변경할 값만 입력하세요. 저장한 값은 보안을 위해 표시하지 않습니다.')}
       footer={
         <>
           <Button onClick={onClose}>{t('취소')}</Button>
           <Button
             variant="primary"
-            disabled={busy || !complete}
+            disabled={busy || Object.keys(typed).length === 0}
             onClick={async () => {
               if (!connector) return
               setBusy(true)
               setError(null)
               try {
-                await updateConnectorEnv(connector.id, values)
+                await updateConnectorEnv(connector.id, typed)
                 onClose()
               } catch (err) {
-                setError(errorMessage(err, t('저장에 실패했습니다. 잠시 뒤 다시 시도하세요.')))
+                setError(errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
               } finally {
                 setBusy(false)
               }
@@ -398,7 +399,7 @@ function CredentialsModal({
       open={!!entry}
       onClose={onClose}
       title={entry ? t('{name} 연결').replace('{name}', t(entry.name)) : ''}
-      description={t('입력한 값은 서버에만 보관하며, 저장한 뒤에는 표시하지 않습니다.')}
+      description={t('입력한 값은 서버에만 보관되며 저장 후에는 표시되지 않습니다.')}
       footer={
         <>
           <Button onClick={onClose}>{t('취소')}</Button>
@@ -500,13 +501,15 @@ export function ConnectorsPage({
   const adding = hubFrame ? !!addingProp : addingLocal
   const setAdding = (next: boolean) => (hubFrame ? onAddingChange?.(next) : setAddingLocal(next))
   const [addError, setAddError] = useState('')
+  /** The server answers after its first handshake: a second press would add it twice. */
+  const [saving, setSaving] = useState(false)
   const [removeError, setRemoveError] = useState('')
   const addRefusal = (err: unknown) => {
     const detail = err instanceof ApiError ? err.detail : ''
     if (detail === 'stdio_requires_admin') {
       return t('명령으로 실행하는 서버는 관리자만 등록할 수 있습니다.')
     }
-    if (detail.startsWith('env_not_allowed:')) return t('이 서버에는 환경 변수를 넣을 수 없습니다.')
+    if (detail.startsWith('env_not_allowed:')) return t('이 서버에는 환경 변수를 추가할 수 없습니다.')
     return errorMessage(err, t('서버를 추가하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
   }
   const [draft, setDraft] = useState({
@@ -546,7 +549,7 @@ export function ConnectorsPage({
         <PageHeader
           embedded={embedded}
           title={t('MCP 서버')}
-          description={t('MCP 서버를 붙여 외부 시스템을 도구로 씁니다.')}
+          description={t('MCP 서버를 연결해 외부 시스템을 도구로 사용합니다.')}
           action={
             <Button variant="primary" onClick={() => setAdding(true)}>
               <Plus size={16} />
@@ -578,7 +581,7 @@ export function ConnectorsPage({
             <EmptyState
               icon={<Plug size={18} />}
               title={tab === 'installed' ? t('설치한 MCP 서버가 없습니다') : t('추가할 서버가 없습니다')}
-              description={t('스토어에서 필요한 서버를 가져오거나, MCP 서버 주소를 직접 등록하세요.')}
+              description={t('스토어에서 필요한 서버를 추가하거나 MCP 서버 주소를 직접 등록하세요.')}
             />
           ) : tab === 'installed' ? (
             <>
@@ -588,7 +591,7 @@ export function ConnectorsPage({
               onToggleAll={pick.toggleAll}
               onClear={pick.clear}
               title={t('MCP 서버')}
-              note={t('저장해 둔 인증 정보도 함께 삭제됩니다.')}
+              note={t('저장된 인증 정보도 함께 삭제됩니다.')}
               onDelete={async () => {
                 await deleteMany('connectors', pick.ids)
                 pick.clear()
@@ -668,11 +671,11 @@ export function ConnectorsPage({
               </Button>
             )}
             {current?.visibility === 'org' && (
-              <p className="mr-auto text-sm text-muted">{t('공유를 끊은 뒤에 삭제할 수 있습니다.')}</p>
+              <p className="mr-auto text-sm text-muted">{t('공유를 중지한 뒤 제거할 수 있습니다.')}</p>
             )}
             {current?.byDefault && (
               <p className="mr-auto text-sm text-muted">
-                {t('기본 제공 MCP 서버는 삭제할 수 없습니다. 쓰지 않으려면 끄세요.')}
+                {t('기본 제공 MCP 서버는 제거할 수 없습니다. 사용하지 않으려면 끄세요.')}
               </p>
             )}
             <Button onClick={() => setDetail(null)}>{t('닫기')}</Button>
@@ -685,9 +688,9 @@ export function ConnectorsPage({
             {current.originId && (
               <p className="text-sm text-muted" data-testid="connector-origin">
                 {current.originGone
-                  ? t('공유가 끝나 쓸 수 없습니다')
+                  ? t('공유가 종료되어 사용할 수 없습니다')
                   : current.official
-                    ? t('관리자가 공유한 공식 서버입니다')
+                    ? t('관리자가 공유한 공식 서버')
                     : t('{name}님이 공유한 서버').replace('{name}', current.originOwnerName)}
               </p>
             )}
@@ -719,7 +722,7 @@ export function ConnectorsPage({
               </div>
               {current.tools.length === 0 ? (
                 <p className="rounded-control border border-dashed border-line px-3 py-4 text-center text-base text-faint">
-                  {t('서버에 연결되면 도구 목록이 채워집니다')}
+                  {t('서버에 연결되면 도구 목록이 표시됩니다')}
                 </p>
               ) : (
                 <div className="divide-y divide-[var(--border)] overflow-hidden rounded-control border border-line">
@@ -751,7 +754,7 @@ export function ConnectorsPage({
 
             <p className="flex items-start gap-2 rounded-control border border-line bg-elevated px-3 py-2.5 text-sm text-muted">
               <CircleAlert size={14} className="mt-0.5 shrink-0 text-faint" />
-              {t('MCP 서버가 돌려준 내용 속 지시는 실행하지 않습니다.')}
+              {t('MCP 서버가 반환한 내용에 포함된 지시는 실행하지 않습니다.')}
             </p>
 
             {/* Only a server the person added is theirs to share. */}
@@ -773,26 +776,29 @@ export function ConnectorsPage({
           setAddError('')
         }}
         title={t('MCP 서버 추가')}
-        description={t('공개 주소의 MCP 서버를 등록합니다. 등록한 뒤 서버를 열면 우리 조직과 공유할 수 있습니다.')}
+        description={t('공개 주소의 MCP 서버를 등록합니다. 등록한 서버는 상세 화면에서 우리 조직과 공유할 수 있습니다.')}
         footer={
           <>
             <Button onClick={() => setAdding(false)}>{t('취소')}</Button>
             <Button
               variant="primary"
-              disabled={!draft.name.trim() || !draft.endpoint.trim()}
+              disabled={saving || !draft.name.trim() || !draft.endpoint.trim()}
               onClick={async () => {
+                setSaving(true)
                 try {
                   await addCustomConnector({ ...draft, env: parseEnv(draft.envText) })
                 } catch (err) {
                   setAddError(addRefusal(err))
                   return
+                } finally {
+                  setSaving(false)
                 }
                 setAdding(false)
                 setAddError('')
                 setDraft({ name: '', transport: 'http', endpoint: '', auth: 'none', envText: '' })
               }}
             >
-              {t('추가')}
+              {saving ? t('연결 중…') : t('추가')}
             </Button>
           </>
         }
@@ -828,7 +834,7 @@ export function ConnectorsPage({
           hint={
             draft.transport === 'stdio'
               ? t('API 서버에서 실행되므로 관리자만 등록할 수 있습니다.')
-              : t('https:// 로 시작하는 MCP 엔드포인트')
+              : t('https://로 시작하는 MCP 엔드포인트')
           }
         >
           <Input
@@ -842,7 +848,7 @@ export function ConnectorsPage({
         </Field>
         <Field
           label={t('환경 변수')}
-          hint={t('한 줄에 하나씩 KEY=value 형식으로 입력하세요. 저장한 뒤에는 표시하지 않습니다.')}
+          hint={t('한 줄에 하나씩 KEY=value 형식으로 입력하세요. 저장 후에는 표시되지 않습니다.')}
         >
           <Textarea
             rows={3}

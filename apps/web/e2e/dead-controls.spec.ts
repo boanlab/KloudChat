@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { composerFixture } from './composer-fixture'
 
-/** Rating and 원래 대화로 do what they look like they do, asserted by whether a request was made. */
+/** Rating and 원래 대화 열기 do what they look like they do, asserted by whether a request was made. */
 
 const NOW = '2026-08-20T00:00:00Z'
 
@@ -131,7 +131,7 @@ test('싫어요는 서버에 남고, 다시 열었을 때 눌린 채로 보인�
   await expect(reloaded).toHaveAttribute('aria-pressed', 'false')
 })
 
-// ── 2. 원래 대화로 ───────────────────────────────────────────────────
+// ── 2. 원래 대화 열기 ───────────────────────────────────────────────────
 
 test('원래 대화로는 눌린 아티팩트를 연다, 그 대화의 최신 아티팩트가 아니라', async ({ page }, testInfo) => {
   await composerFixture(page, testInfo)
@@ -158,7 +158,7 @@ test('원래 대화로는 눌린 아티팩트를 연다, 그 대화의 최신 �
   })
 
   await page.goto('/artifacts')
-  const links = page.getByRole('button', { name: /원래 대화로$/ })
+  const links = page.getByRole('button', { name: /원래 대화 열기$/ })
   await expect(links).toHaveCount(2)
   // The older document's row, whose session has moved on.
   await links.first().click()

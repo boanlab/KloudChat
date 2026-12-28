@@ -25,16 +25,11 @@ _PROM_NAME = re.compile(r"[^a-zA-Z0-9_]")
 
 def thresholds() -> rules.Thresholds:
     return rules.Thresholds(
-        waiting_max=settings.perf_vllm_waiting_max,
-        kv_cache_max=settings.perf_kv_cache_max,
-        ttft_p95_max_sec=settings.perf_ttft_p95_max_sec,
         api_cpu_max=settings.perf_api_cpu_max,
         mem_max=settings.perf_mem_max,
         disk_warn=settings.perf_disk_warn,
         disk_critical=settings.perf_disk_critical,
         error_rate_max=settings.perf_error_rate_max,
-        gpu_temp_max=settings.perf_gpu_temp_max,
-        gpu_node_mem_max=settings.perf_gpu_node_mem_max,
         sustain_min=settings.perf_sustain_min,
         api_cpu_sustain_min=settings.perf_api_cpu_sustain_min,
     )
@@ -161,16 +156,8 @@ async def overview(admin: AdminUser, db: DbSession, range: str = RangeName):  # 
             "streams",
             "turns",
             "requests",
-            "ttft_p95",
-            "e2e_p95",
             "latency_p95",
             "calls",
-            "waiting",
-            "running",
-            "kv_cache_percent",
-            "gpu_util",
-            "node_mem_percent",
-            "gpu_temp",
         ],
     )
     # single bucket → range peak
@@ -185,12 +172,6 @@ async def overview(admin: AdminUser, db: DbSession, range: str = RangeName):  # 
             "mem_bytes",
             "mem_limit_percent",
             "cpu_limit_percent",
-            "waiting",
-            "running",
-            "kv_cache_percent",
-            "ttft_p95",
-            "e2e_p95",
-            "preemptions",
             "requests",
             "calls",
             "errors",
@@ -198,10 +179,6 @@ async def overview(admin: AdminUser, db: DbSession, range: str = RangeName):  # 
             "latency_p50",
             "latency_p95",
             "ttft_p50",
-            "gpu_util",
-            "gpu_temp",
-            "gpu_power",
-            "node_mem_percent",
             "streams",
             "turns",
             "errors_5xx",
@@ -284,45 +261,6 @@ async def overview(admin: AdminUser, db: DbSession, range: str = RangeName):  # 
         )
     models.sort(key=lambda r: -r["calls"])
 
-    vllm = []
-    for key in sorted(k for k in cur if k[:2] == ("vllm", "up")):
-        m = key[2]
-        vllm.append(
-            {
-                "model": m,
-                "up": bool(cur[key][1]),
-                "running": now_of("vllm", "running", m),
-                "waiting": now_of("vllm", "waiting", m),
-                "kvCache": now_of("vllm", "kv_cache_percent", m),
-                "ttftP95": now_of("vllm", "ttft_p95", m),
-                "e2eP95": now_of("vllm", "e2e_p95", m),
-                "genTps": now_of("vllm", "gen_tokens_per_s", m),
-                "waitingPeak": _peak(whole, ("vllm", "waiting", m)),
-                "runningPeak": _peak(whole, ("vllm", "running", m)),
-                "kvPeak": _peak(whole, ("vllm", "kv_cache_percent", m)),
-                "ttftP95Peak": _peak(whole, ("vllm", "ttft_p95", m)),
-                "preemptions": _total(whole, ("vllm", "preemptions", m)),
-                "requests": _total(whole, ("vllm", "requests", m)),
-            }
-        )
-
-    gpus = []
-    for key in sorted(k for k in cur if k[:2] == ("gpu", "up")):
-        g = key[2]
-        gpus.append(
-            {
-                "node": g,
-                "up": bool(cur[key][1]),
-                "util": now_of("gpu", "gpu_util", g),
-                "memPercent": now_of("gpu", "gpu_mem_percent", g),
-                "temp": now_of("gpu", "gpu_temp", g),
-                "power": now_of("gpu", "gpu_power", g),
-                "nodeMemPercent": now_of("gpu", "node_mem_percent", g),
-                "nodeCpuPercent": now_of("gpu", "node_cpu_percent", g),
-                "utilPeak": _peak(whole, ("gpu", "gpu_util", g)),
-            }
-        )
-
     replicas = []
     for key in sorted(k for k in cur if k[:2] == ("app", "streams")):
         r = key[2]
@@ -340,14 +278,13 @@ async def overview(admin: AdminUser, db: DbSession, range: str = RangeName):  # 
 
     sessions = _sum_series([pts for k, pts in charted.items() if k[:2] == ("app", "streams")])
     turns = _sum_series([pts for k, pts in charted.items() if k[:2] == ("app", "turns")])
-    latency_lines = [(f"TTFT p95 · {m}", pts) for m, pts in _top(charted, "ttft_p95", 2, "vllm")]
-    latency_lines += [
-        (f"응답 p95 · {m}", pts) for m, pts in _top(charted, "latency_p95", 2, "model")
+    latency_lines = [
+        (f"응답 p95 · {m}", pts) for m, pts in _top(charted, "latency_p95", 3, "model")
     ]
     charts = [
         {
             "key": "sessions_latency",
-            "title": "세션 수 vs 모델 지연",
+            "title": "세션 수와 모델 지연",
             "unit": "",
             "series": [
                 {
@@ -356,7 +293,7 @@ async def overview(admin: AdminUser, db: DbSession, range: str = RangeName):  # 
                     "unit": "count",
                     "points": _points(sessions),
                 },
-                {"name": "진행 중 턴", "axis": "left", "unit": "count", "points": _points(turns)},
+                {"name": "진행 중 답변", "axis": "left", "unit": "count", "points": _points(turns)},
             ]
             + [
                 {"name": n, "axis": "right", "unit": "s", "points": _points(p)}
@@ -374,16 +311,16 @@ async def overview(admin: AdminUser, db: DbSession, range: str = RangeName):  # 
         ),
         _chart(
             "components_cpu",
-            "컴포넌트 CPU (호스트 대비)",
+            "구성 요소 CPU(호스트 대비)",
             "%",
             _top(charted, "cpu_percent", 6, "container"),
         ),
         _chart(
-            "components_mem", "컴포넌트 메모리", "bytes", _top(charted, "mem_bytes", 6, "container")
+            "components_mem",
+            "구성 요소 메모리",
+            "bytes",
+            _top(charted, "mem_bytes", 6, "container"),
         ),
-        _chart("vllm_queue", "모델 서버 대기 요청", "count", _top(charted, "waiting", 6, "vllm")),
-        _chart("vllm_kv", "KV 캐시 사용률", "%", _top(charted, "kv_cache_percent", 6, "vllm")),
-        _chart("gpu_util", "GPU 사용률", "%", _top(charted, "gpu_util", 4, "gpu")),
         _chart(
             "net",
             "호스트 네트워크",
@@ -410,28 +347,20 @@ async def overview(admin: AdminUser, db: DbSession, range: str = RangeName):  # 
             "modelLogAt": (
                 m.isoformat() if (m := await store.last_sample_at(db, "model")) else None
             ),
-            "targets": [t.strip() for t in settings.perf_targets.split(",") if t.strip()],
         },
         "host": host,
         "components": components,
         "models": models,
-        "vllm": vllm,
-        "gpus": gpus,
         "replicas": replicas,
         "pipeline": await _pipeline_stages(db, start),
         "charts": charts,
         "thresholds": {
-            "waitingMax": th.waiting_max,
-            "kvCacheMax": th.kv_cache_max,
-            "ttftP95MaxSec": th.ttft_p95_max_sec,
             "apiCpuMax": th.api_cpu_max,
             "memMax": th.mem_max,
             "diskWarn": th.disk_warn,
             "diskCritical": th.disk_critical,
             "errorRateMax": th.error_rate_max,
             "errorMinCalls": th.error_min_calls,
-            "gpuTempMax": th.gpu_temp_max,
-            "gpuNodeMemMax": th.gpu_node_mem_max,
             "sustainMin": th.sustain_min,
             "apiCpuSustainMin": th.api_cpu_sustain_min,
         },

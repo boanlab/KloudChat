@@ -25,7 +25,7 @@ export function pairFields(layout: Paired | null, pairs?: [string, string][]): P
 }
 
 /** The slide's `[left, right]` pairs, from a paired layout or a pairs pattern; `null` if it has none. */
-export function pairsOf(slide: Slide): [string, string][] | null {
+function pairsOf(slide: Slide): [string, string][] | null {
   const paired = pairedLayout(slide)
   if (paired) return slide[paired] ?? []
   if (patternOf(slide.layout)?.shape === 'pairs') return slide.items ?? []
@@ -33,7 +33,7 @@ export function pairsOf(slide: Slide): [string, string][] | null {
 }
 
 /** `"이름: 설명"` (or `이름 — 설명`) → `['이름', '설명']`; a line with neither keeps it whole on the left. */
-export function splitPair(line: string): [string, string] | null {
+function splitPair(line: string): [string, string] | null {
   const match = /^(.{1,40}?)\s*(?::\s|：|\s[—–-]\s)\s*(.+)$/.exec(line.trim())
   return match ? [match[1].trim(), match[2].trim()] : null
 }

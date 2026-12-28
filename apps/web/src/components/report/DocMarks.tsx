@@ -35,7 +35,7 @@ function spanTip(span: DocMarkSpan, t: (s: string) => string) {
   const stage = span.stage ? t(STAGE_LABEL[span.stage] ?? span.stage) : ''
   if (span.kind === 'ungrounded-replaced') {
     return [
-      t('자료에 없음: 원래 값 {original} → {text}')
+      t('자료에 없는 값을 변경함: {original} → {text}')
         .replace('{original}', span.original || '?')
         .replace('{text}', span.text),
       stage,
@@ -62,7 +62,7 @@ function locate(scope: HTMLElement, needle: string): HTMLElement | null {
   return hit?.node.parentElement ?? null
 }
 
-/** 「빈칸 n개 · 확인할 곳 m개」 with prev/next: blanks highlighted, grounding blanks dotted, flagged sentences margin-marked; web-view blanks filled in place. */
+/** 「빈칸 n개 · 확인할 곳 m개」 navigator: blanks highlighted, flagged sentences margin-marked; web-view blanks filled in place. */
 export function DocMarksLayer({
   root,
   marks,
@@ -129,7 +129,7 @@ export function DocMarksLayer({
         el.setAttribute('role', 'button')
         el.setAttribute(
           'aria-label',
-          [t('빈칸 {text}, 눌러서 채우기').replace('{text}', text), tipText].filter(Boolean).join('. '),
+          [t('빈칸 {text}, 눌러서 입력').replace('{text}', text), tipText].filter(Boolean).join('. '),
         )
       } else {
         delete el.dataset.markFill
@@ -277,7 +277,7 @@ export function DocMarksLayer({
     <>
       <nav
         data-doc-marks=""
-        aria-label={t('문서 표시 이동')}
+        aria-label={t('확인 표시 이동')}
         className="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel/95 px-4 py-1.5 text-sm backdrop-blur max-sm:px-2"
       >
         <span className="flex min-w-0 items-center gap-1.5" aria-live="polite">
@@ -339,7 +339,7 @@ export function DocMarksLayer({
         {filling && (
           <div
             role="dialog"
-            aria-label={t('{text} 채우기').replace('{text}', filling.text)}
+            aria-label={t('{text} 입력').replace('{text}', filling.text)}
             className="pointer-events-auto absolute w-72 max-w-[calc(100%-1rem)] rounded-card border border-line bg-panel p-2.5 shadow-overlay"
             style={{
               top: filling.top + filling.height + 6,
@@ -347,7 +347,7 @@ export function DocMarksLayer({
             }}
           >
             <label className="block text-sm text-muted">
-              {t('{text} 자리에 들어갈 값').replace('{text}', filling.text)}
+              {t('{text} 자리에 입력할 값').replace('{text}', filling.text)}
               <input
                 autoFocus
                 value={value}

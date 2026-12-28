@@ -58,7 +58,7 @@ async function open(page: Page, kind: string, least = 1): Promise<boolean> {
 async function ribbon(page: Page, name: string) {
   // 파일, 보기 and 슬라이드 쇼: header buttons; the rest: editing tabs behind 「편집」.
   if (['파일', '보기', '슬라이드 쇼'].includes(name)) return
-  const target = ({ 홈: '테마', 레이아웃: '테마', 편집: '글자' } as Record<string, string>)[name] ?? name
+  const target = ({ 홈: '테마', 레이아웃: '테마', 편집: '텍스트' } as Record<string, string>)[name] ?? name
   const toggle = page.locator('[data-panel="artifact"] header, [role="dialog"] header').first()
     .getByRole('button', { name: '편집', exact: true })
   if ((await toggle.getAttribute('aria-pressed').catch(() => null)) === 'false') await toggle.click()
@@ -89,11 +89,11 @@ test('보고서 패널이 약속한 컨트롤을 내놓는다', async ({ page })
   // Reading header first, then each editing tab.
   named.push(...await controls(page.getByRole('dialog')))
   await page.getByRole('dialog').locator('header').first().getByRole('button', { name: '편집', exact: true }).click()
-  for (const tab of ['글자', '삽입', '테마', '검토']) {
+  for (const tab of ['텍스트', '삽입', '테마', '검토']) {
     await ribbon(page, tab)
     named.push(...await controls(page.getByRole('dialog')))
   }
-  for (const label of ['내려받기', '페이지뷰', '검사 결과']) {
+  for (const label of ['내려받기', '페이지 보기', '검사 결과']) {
     expect(named, `${label} 가 사라졌다`).toContain(label)
   }
   // 인쇄 lives inside 내려받기.
@@ -106,8 +106,8 @@ test('페이지뷰 토글이 두 방향 모두 간다', async ({ page }) => {
   await openAndSeedReport(page, ['## 현황', '', '지금은 이렇다.'].join('\n'))
 
   const home = page.locator('[data-panel="artifact"] header, [role="dialog"] header').first()
-  const webView = home.getByRole('button', { name: '웹뷰' })
-  const pageView = home.getByRole('button', { name: '페이지뷰' })
+  const webView = home.getByRole('button', { name: '웹 보기' })
+  const pageView = home.getByRole('button', { name: '페이지 보기' })
   // Both segments name their own mode and are always present; the active one
   // is pressed, so direction is read off that, not presence.
   await pageView.click()
@@ -159,7 +159,7 @@ test('페이지뷰의 편집 토글이 편집기를 연다', async ({ page }) =>
   test.skip(!(await open(page, 'report')), '보고서 아티팩트가 없습니다')
   await ribbon(page, '홈')
   const home = page.locator('[data-panel="artifact"] header, [role="dialog"] header').first()
-  const pageView = home.getByRole('button', { name: '페이지뷰' })
+  const pageView = home.getByRole('button', { name: '페이지 보기' })
   test.skip((await pageView.count()) === 0, '이 보고서는 아직 쓰는 중입니다')
   await pageView.click()
   const edit = home.getByRole('button', { name: '편집', exact: true })
@@ -188,7 +188,7 @@ test('발표 모드가 켜지고, 넘어가고, 장 목록을 열고, 꺼진다'
   await deckToolbar(page).getByRole('button', { name: '발표', exact: true }).click()
   const end = page.getByRole('button', { name: '발표 끝내기' })
   await expect(end).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByRole('button', { name: '발표 시간 다시 시작' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '발표 시간 초기화' })).toBeVisible()
   await expect(page.getByRole('button', { name: '전체 화면' })).toBeVisible()
 
   const counter = page.getByText(/^\d+ \/ \d+$/).first()

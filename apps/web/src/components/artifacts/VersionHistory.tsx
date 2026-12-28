@@ -4,7 +4,7 @@ import { Badge, Button, ConfirmDialog, Modal } from '@/components/ui'
 import { ApiError, artifactsApi, errorMessage } from '@/lib/api'
 import type { ArtifactVersionRow } from '@/lib/api'
 import { useStore } from '@/store/useStore'
-import { useT } from '@/lib/useT'
+import { useT, useTIn } from '@/lib/useT'
 import { RelTime } from '@/components/ui/RelTime'
 
 function historicalText(data: Record<string, unknown> | null): string {
@@ -97,6 +97,8 @@ export function VersionHistory({
   request?: { nonce: number; version?: number } | null
 }) {
   const t = useT()
+  const tDiff = useTIn('versionDiff')
+  const counted = (n: number, unit: '절' | '장') => (unit === '절' ? tDiff('{n}절') : tDiff('{n}장')).replace('{n}', String(n))
   const refreshArtifact = useStore((s) => s.refreshArtifact)
   const [open, setOpen] = useState(false)
   const [versions, setVersions] = useState<ArtifactVersionRow[] | null>(null)
@@ -123,8 +125,7 @@ export function VersionHistory({
     setRestoring(version)
     setError(null)
     try {
-      // Restore snapshots the current revision first: stays restorable. Conditional on the
-      // version on screen: a save from elsewhere since then is not silently replaced.
+      // Conditional on the version on screen, so a concurrent save is not silently replaced.
       await artifactsApi.restore(artifact.id, version, artifact.version)
       await refreshArtifact(artifact.id)
       onRestored?.()
@@ -170,11 +171,11 @@ export function VersionHistory({
       {/* aria-label replaces the visible text */}
       {!bare && <Button
         size="sm"
-        aria-label={`${t('버전 기록')} · ${t('저장 시점')} v${artifact.version}`}
+        aria-label={`${t('버전 기록')} · ${t('저장 버전')} v${artifact.version}`}
         onClick={() => void openHistory()}
       >
         <History size={13} />
-        {t('저장 시점')} v{artifact.version}
+        {t('저장 버전')} v{artifact.version}
       </Button>}
 
       <Modal
@@ -186,7 +187,7 @@ export function VersionHistory({
         <div className="space-y-1.5">
           {versions === null && <p className="text-base text-faint">{t('불러오는 중…')}</p>}
           {versions?.length === 0 && !error && (
-            <p className="text-base text-faint">{t('아직 저장된 이전 판이 없습니다.')}</p>
+            <p className="text-base text-faint">{t('아직 저장된 이전 버전이 없습니다.')}</p>
           )}
           {/* Server returns superseded revisions only. */}
           {versions?.map(({ version: v, summary, createdAt }) => (
@@ -212,10 +213,10 @@ export function VersionHistory({
                 <Button
                   size="sm"
                   disabled={restoring !== null}
-                  aria-label={t('v{n} 로 되돌리기').replace('{n}', String(v))}
+                  aria-label={t('v{n} 복원').replace('{n}', String(v))}
                   onClick={() => setPendingRestore(v)}
                 >
-                  {restoring === v ? t('되돌리는 중…') : t('되돌리기')}
+                  {restoring === v ? t('복원 중…') : t('되돌리기')}
                 </Button>
               </div>
             </div>
@@ -227,13 +228,13 @@ export function VersionHistory({
                 <p className="text-sm font-medium">{t('이전 내용')}</p>
               </div>
               {preview.comparison && (
-                <div aria-label={t('현재 판과 변경 비교')} className="mb-3 flex flex-wrap gap-1.5">
-                  <Badge>{t('추가')} {preview.comparison.added}{preview.comparison.unit}</Badge>
-                  <Badge>{t('삭제')} {preview.comparison.removed}{preview.comparison.unit}</Badge>
-                  <Badge>{t('수정')} {preview.comparison.modified}{preview.comparison.unit}</Badge>
-                  <Badge>{t('이동')} {preview.comparison.moved}{preview.comparison.unit}</Badge>
+                <div aria-label={t('현재 버전과 변경 내용 비교')} className="mb-3 flex flex-wrap gap-1.5">
+                  <Badge>{tDiff('추가')} {counted(preview.comparison.added, preview.comparison.unit)}</Badge>
+                  <Badge>{tDiff('삭제')} {counted(preview.comparison.removed, preview.comparison.unit)}</Badge>
+                  <Badge>{tDiff('수정')} {counted(preview.comparison.modified, preview.comparison.unit)}</Badge>
+                  <Badge>{tDiff('이동')} {counted(preview.comparison.moved, preview.comparison.unit)}</Badge>
                   <span className="self-center text-xs text-faint">
-                    {t('동일')} {preview.comparison.unchanged}{preview.comparison.unit}
+                    {t('동일')} {counted(preview.comparison.unchanged, preview.comparison.unit)}
                   </span>
                 </div>
               )}
@@ -248,11 +249,11 @@ export function VersionHistory({
       <ConfirmDialog
         open={pendingRestore !== null}
         onClose={() => setPendingRestore(null)}
-        title={t('v{n}으로 되돌릴까요?').replace('{n}', String(pendingRestore ?? ''))}
+        title={t('v{n} 버전을 복원할까요?').replace('{n}', String(pendingRestore ?? ''))}
         description={hasUnsavedChanges
-          ? t('저장하지 않은 변경은 사라지고, 지금 저장본은 버전 기록에 남습니다.')
-          : t('현재 저장본은 버전 기록에 남아 다시 복원할 수 있습니다.')}
-        confirmLabel={t('이 버전으로 복원')}
+          ? t('저장하지 않은 변경 내용은 사라집니다. 현재 저장된 버전은 버전 기록에 남습니다.')
+          : t('현재 저장된 버전은 버전 기록에 남아 있어 다시 복원할 수 있습니다.')}
+        confirmLabel={t('이 버전 복원')}
         onConfirm={() => {
           const version = pendingRestore
           setPendingRestore(null)

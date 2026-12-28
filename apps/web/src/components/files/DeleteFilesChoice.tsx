@@ -51,7 +51,7 @@ export function DeleteFilesChoice({
             : t.n('대화의 파일 {n}개도 함께 삭제', count)}
         </span>
         <span className="block text-muted">
-          {t('체크하지 않으면 파일함에 남고, 프로젝트 파일은 삭제하지 않습니다.')}
+          {t('선택하지 않으면 파일함에 남습니다. 프로젝트 파일은 삭제되지 않습니다.')}
         </span>
       </span>
     </label>

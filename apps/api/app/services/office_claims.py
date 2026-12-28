@@ -70,7 +70,7 @@ def _held_note(reply: str, ctx: Any) -> str:
     if not last.get("chart") and any(_CHART.search(x) for x in claimed):
         wrong.append("차트가 없습니다")
     if not last.get("picture") and any(_PICTURE.search(x) for x in claimed):
-        wrong.append("그림이 없습니다")
+        wrong.append("이미지가 없습니다")
     # the deck's size is the first count a claiming sentence gives (「15장(표지 + 본문 13장)」)
     said = [int(m.group(1)) for x in claimed if _CLAIMS.search(x) or "짜리" in x
             for m in list(_SLIDES.finditer(x))[:1]]
@@ -102,8 +102,8 @@ def _draft_note(reply: str, ctx: Any) -> str:
         return ""
     held = drafts[-1].get("contents") if isinstance(drafts[-1].get("contents"), dict) else {}
     size = f" 슬라이드 {held.get('slides')}장," if held.get("slides") else ""
-    return ("\n\n(확인: 이 파일은 도구 호출이 반복해서 실패해 서버가 마지막 내용으로 저장한 "
-            f"초안입니다.{size} 완성본이 아니니 확인하고 고쳐 주세요.)")
+    return ("\n\n(확인: 편집이 여러 번 실패해 마지막 내용으로 저장한 "
+            f"초안입니다.{size} 완성본이 아니므로 확인한 뒤 수정하세요.)")
 
 
 def _saved_note(reply: str, ctx: Any, offered: set[str]) -> str:
@@ -119,8 +119,9 @@ def _saved_note(reply: str, ctx: Any, offered: set[str]) -> str:
         version = next((s.get("version") for s in seen if s.get("version")), None)
         at = f" v{version}" if version else ""
         named = "·".join(_NAMES[k] for k in kinds)
-        return (f"\n\n(확인: 이번 답에서 {named}는 저장되지 않았습니다. 문서는{at} 그대로입니다. "
-                "바꾸려면 다시 요청해 주세요.)")
+        return (f"\n\n(확인: 이번 답변에서는 {named}에 저장된 변경 사항이 없습니다. 문서는{at} "
+                "그대로입니다. "
+                "변경하려면 다시 요청하세요.)")
     if not _FAILED.search(reply or "") and claims:
         return ""
     lines = []
@@ -128,4 +129,4 @@ def _saved_note(reply: str, ctx: Any, offered: set[str]) -> str:
         changes = "; ".join(str(c) for c in (record.get("changes") or [])[:6])
         lines.append(f"{_NAMES[kind]} v{record.get('version')}" + (f" ({changes})" if changes
                                                                    else ""))
-    return "\n\n(확인: 이번 턴에 저장된 판: " + ", ".join(lines) + ")"
+    return "\n\n(확인: 이번 답변에서 저장한 버전: " + ", ".join(lines) + ")"

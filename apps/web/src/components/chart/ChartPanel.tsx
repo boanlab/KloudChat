@@ -21,7 +21,6 @@ function seriesOf(chart: ChartArtifact) {
   return Array.isArray(chart.series) ? chart.series : []
 }
 
-/** All x values, first-appearance order. */
 function categories(chart: ChartArtifact): string[] {
   const out: string[] = []
   for (const one of seriesOf(chart)) {
@@ -64,7 +63,6 @@ function Plot({ chart, interactive = true }: { chart: ChartArtifact; interactive
   const valueAt = (index: number, key: string) =>
     pointsOf(series[index]).find((p) => p.x === key)?.y
 
-  // Stacked: scale to stack; grouped: to tallest bar.
   const totals = keys.map((key) =>
     series.reduce((sum, _, i) => sum + Math.max(valueAt(i, key) ?? 0, 0), 0),
   )
@@ -95,7 +93,7 @@ function Plot({ chart, interactive = true }: { chart: ChartArtifact; interactive
   if (keys.length === 0) {
     return (
       <div className="grid h-40 place-items-center text-base text-faint">
-        {t('그릴 수 있는 값이 없습니다')}
+        {t('차트로 표시할 값이 없습니다')}
       </div>
     )
   }
@@ -153,7 +151,6 @@ function Plot({ chart, interactive = true }: { chart: ChartArtifact; interactive
 
       {legend &&
         series.map((one, si) => {
-          // Approximate-width layout; SVG has no flexbox.
           const offset = series
             .slice(0, si)
             .reduce((x, prior) => x + prior.name.length * 7 + 26, padL)
@@ -228,7 +225,6 @@ function Plot({ chart, interactive = true }: { chart: ChartArtifact; interactive
                       points={run.map((d) => `${centre(d.i)},${y(d.v)}`).join(' ')}
                     />
                   ))}
-                {/* Points make single-value series visible. */}
                 {drawn.map((d) => (
                   <circle key={d.i} cx={centre(d.i)} cy={y(d.v)} r={3} fill={one.color} />
                 ))}

@@ -1,12 +1,7 @@
 """What minutes say about the meeting that the memo never says.
 
-A memo holds no meeting length, transition period or extra open questions, and no writer
-guesses, next-meeting agenda, missing-detail notes, later-promises, parts of the day, mail
-「제목:/본문:」 lines, advice, consequences of an undone task, unprefixed 오전·오후 or notes on what
-was left out. A length or end time stands only when the memo gives it, a month part (「10월 말」)
-only when named, an open question only when most of its words are the memo's, something left open
-only when the memo or a 미정 cell holds it, and no sentence calls every owner and deadline set
-while a cell says 미정.
+Lengths, end times, month parts (「10월 말」), open questions, guesses, advice, promises, mail
+lines and other claims stand only when the memo gives them.
 """
 
 from __future__ import annotations
@@ -487,10 +482,8 @@ def open_rows(sections: list[dict]) -> list[tuple[str, set[str]]] | None:
 
 def unraised(piece: str, material: str, rows: list[tuple[str, set[str]]] | None) -> bool:
     """Something called left open (「집행 담당자가 회의에서 지정되지 않았습니다」) sharing no word
-    with any
-    memo stretch leaving things open or open table row: an open question the memo never raised.
-    A missing head part (연도, 장소) is no question; with no table (`rows` None) nothing is
-    judged."""
+    with any memo stretch leaving things open or open table row. A missing head part (연도,
+    장소) is no question; with no table (`rows` None) nothing is judged."""
     if rows is None or piece.lstrip().startswith("|") or stated_policy.MARK in piece \
             or _HEAD_FIELD.search(piece):
         return False

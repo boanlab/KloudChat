@@ -4,48 +4,48 @@ title: Signing up and signing in
 
 # Signing up and signing in
 
-This page explains how to request an account and sign in, and how to manage your password and your devices.
+This page explains how to request an account, sign in, and manage your password and devices.
 
 ![Sign-in screen](/img/guide/login.png)
 
 ## Requesting an account
 
 1. On the sign-in screen, select the **Sign up** tab.
-2. Enter your name, email and password, then press **Request sign-up**. The password must be at least 10 characters long. If the screen lists the addresses that may sign up, only addresses at those domains may apply.
-3. What happens next depends on the sign-up method the administrator has set.
+2. Enter your name, email and password, then select **Request access**. The password must be at least 10 characters long. If the screen lists the domains that can sign up, only email addresses at those domains are accepted.
+3. What happens next depends on the sign-up mode the administrator has set.
 
-| Sign-up method | Right after you apply |
+| Sign-up mode | After you sign up |
 |---|---|
-| Use after approval | A waiting screen appears. It checks the status every 15 seconds and moves to the home screen automatically once you are approved. |
-| Use immediately | You can start using the service right away, with no waiting. |
+| Approval required | A waiting screen appears. It checks the status every 15 seconds and opens the home screen automatically when you're approved. |
+| Immediate access | You can start using the service right away. |
 
-If pressing **Request sign-up** shows the notice "Sign-ups are not being accepted at the moment", ask your administrator to create an account for you. Where email verification is configured, a confirmation mail is sent. If it does not arrive, you can send it again after one minute.
+If you select **Request access** and see "Sign-ups are closed.", ask your administrator to create an account for you. If email verification is on, a confirmation email is sent. If it doesn't arrive, you can send it again after one minute.
 
 ## Signing in
 
-Sign in with your email and password. **If you enter the wrong password five times in a row within 15 minutes, sign-in is blocked for 15 minutes.** While it is blocked, even the correct password will not sign you in. The screen shows the time left, and an administrator's password reset or your own reset lifts it at once.
+Sign in with your email and password. **If you enter the wrong password five times in a row within 15 minutes, sign-in is locked for 15 minutes.** During that time, even the correct password doesn't work. The screen shows the time left. The lock is removed right away if an administrator resets your password or you reset it yourself.
 
-If your account is suspended, an information screen appears instead of the home screen. In that case, contact your administrator.
+If your account is suspended, you see a notice instead of the home screen. Contact your administrator.
 
 ## Resetting your password
 
-If the sign-in screen has a **Forgot your password?** link, you can receive a reset mail. The link in the mail is valid for 30 minutes and can be used only once. When you set a new password you are signed in immediately and **every session on your other devices is signed out.** If the link is not shown, no mail server is configured in your environment, so ask your administrator to reset the password for you.
+If the sign-in screen has a **Forgot your password?** link, you can get a reset email. The link in the email is valid for 30 minutes and works only once. When you set a new password, you're signed in right away and **signed out on all your other devices.** If there's no link, no mail server has been set up, so ask your administrator to reset your password.
 
 ## Changing your password and managing devices
 
-- Changing your password: Account menu → **Settings** → **Security**. Changing it signs you out on your other devices.
-- List of signed-in devices and sign-in history: **Settings** → **Security**. For details, see [Settings](../personal/settings#security).
+- Change your password: account menu → **Settings** → **Security**. Changing it signs you out on your other devices.
+- Signed-in devices and access log: **Settings** → **Security**. For details, see [Settings](../personal/settings#security).
 
 ## Automatic sign-out
 
-Where the administrator has set an idle time, you are signed out automatically after that much time with no activity. When you connect again, the sign-in screen shows a notice that you were signed out automatically.
+If the administrator has set an idle time, you're signed out automatically after that much time without activity. When you come back, the sign-in screen shows that you were signed out automatically.
 
 ## Several tabs and lost connections
 
-- Signing out in one tab signs out the other tabs of the same browser. Signing in in one tab also signs in the tabs left on the sign-in screen.
-- When the internet connection drops, a notice shows at the top of the screen and goes away once you are back online. A brief outage or a server that does not answer for a moment does not sign you out.
-- A lookup that gets no answer for more than 60 seconds is stopped, with a notice to try again.
+- Signing out in one tab signs you out in the other tabs of the same browser. Signing in in one tab also signs you in in other tabs that show the sign-in screen.
+- If your internet connection drops, a notice appears at the top of the screen and goes away when you're back online. You stay signed in during a brief connection or server problem.
+- Requests that get no response for more than 60 seconds are stopped, and you're asked to try again.
 
 ## Interface language
 
-Use the **EN** button at the top right to switch the interface language. The language of an answer follows **the language you asked in**, regardless of the interface language.
+Use the **EN** button at the top right to switch the interface language. Answers are in **the language you asked in**, whatever the interface language is.

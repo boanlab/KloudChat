@@ -41,20 +41,20 @@ authorizes raw, masked or strict-local egress.
 
 | Side | Settings | Why there |
 | --- | --- | --- |
-| Deployment | `JWT_SECRET`, `SECRET_KEY`, `LITELLM_MASTER_KEY`, `TOOLS_GATEWAY_KEY`, `CODE_INTERPRETER_API_KEY`, `SCRAPER_API_KEY`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Secrets and keys. Never in a screen a browser can read; the master key can be replaced in **System › Proxy** but is never shown. |
-| Deployment | `BACKEND_BASE_URL`, `LITELLM_BASE_URL`, `PRINT_BASE_URL`, `SEARXNG_URL`, `SCRAPER_URL`, `CODE_INTERPRETER_URL`, `DEEP_RESEARCH_URL`, `INDEX_URL`, `OCR_URL`, `WHISPER_URL`, `PERF_METRICS_URL`, `GUIDE_BASE_URL`, `APP_BASE_URL` | Addresses of services this stack talks to. The gateway, LiteLLM, tool and mail-link addresses can also be overridden in **System** (they move without a redeploy); the environment is their boot value. |
+| Deployment | `JWT_SECRET`, `SECRET_KEY`, `KLOUDLLM_APP_KEY`, `TOOLS_GATEWAY_KEY`, `CODE_INTERPRETER_API_KEY`, `SCRAPER_API_KEY`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` | Secrets and keys. Never in a screen a browser can read; the app key can be replaced in **System settings › Proxy** but is never shown. |
+| Deployment | `KLOUDLLM_BASE_URL`, `LITELLM_BASE_URL`, `TOOLS_BASE_URL`, `PRINT_BASE_URL`, `SEARXNG_URL`, `SCRAPER_URL`, `CODE_INTERPRETER_URL`, `DEEP_RESEARCH_URL`, `INDEX_URL`, `OCR_URL`, `GUIDE_BASE_URL`, `APP_BASE_URL` | Addresses of services this stack talks to. The gateway, LiteLLM, tool and mail-link addresses can also be overridden in **System** (they move without a redeploy); the environment is their boot value. |
 | Deployment | `DATABASE_URL`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `API_REPLICAS`, `ENV`, `API_PREFIX` | Database and processes. |
 | Deployment | `CORS_ORIGINS`, `COOKIE_SECURE`, `COOKIE_DOMAIN`, `REFRESH_COOKIE_NAME`, `KCHAT_TRUSTED_PROXIES`, `KCHAT_WEB_PORT`, `KCHAT_API_URL` | Network, proxy and cookie security: they depend on how the host is exposed. |
 | Deployment | `FILE_STORAGE_DIR`, `MAX_UPLOAD_MB`, `STORAGE_RECLAIM_AT`, `GEOIP_DATABASE` | Storage paths and what the volume can hold (the upload limit must agree with the proxy's body limit). |
 | Deployment | `JWT_ALGORITHM`, `ACCESS_TOKEN_TTL_MIN`, `REFRESH_TOKEN_TTL_DAYS`, `REFRESH_GRACE_SEC`, `LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_MIN`, `ARGON2_TIME_COST`, `ARGON2_MEMORY_COST`, `ARGON2_PARALLELISM` | Sign-in mechanics, tuned to the host's CPU and the threat model, not a product choice. |
 | Deployment | `CHAT_TIMEOUT_SEC`, `CHAT_STALL_SEC`, `TURN_DRAIN_SEC`, `COMPLEX_DOCUMENT_SLOTS`, `COMPLEX_DOCUMENT_WAIT_SEC`, `COMPLEX_DOCUMENT_CALL_SEC`, `TOOL_TIMEOUT_SEC`, `MAX_TOOL_HOPS`, `TITLE_TIMEOUT_SEC`, `AGENT_DRAFT_TIMEOUT_SEC`, `LITELLM_TIMEOUT_SEC`, `LITELLM_PROBE_TIMEOUT_SEC`, `AUTO_ROUTING_CLASSIFIER_TIMEOUT_SEC`, `FILE_CONTEXT_CHARS`, `DEFAULT_CONTEXT_WINDOW`, `WEB_SEARCH_RESULTS`, `WEB_SEARCH_SCRAPE` | Timeouts and per-turn load, set by how fast the GPU nodes and the search backend are. |
 | Deployment | `SANDBOX_IN_BOUNDARY`, `SELF_HOSTED_THINKING_MODELS`, `OCR_VISION_MODEL`, `KNOWLEDGE_DIGEST_MODEL`, `SKILL_DRAFTS`, `TIMEZONE` | Facts about the infrastructure: whether the sandbox is inside the boundary, which served models think unless told not to, which served vision model reads pages best when the administrator picked **Auto**, which strict-local model writes the per-file digests of project material (only a strict-local one is ever used; empty: code digests only), whether this is an evaluation instance, the install's time zone. |
-| Deployment | `CREDITS_PER_USD`, `LITELLM_BUDGET_HEADROOM` | Accounting constants (shown read-only under **System › Proxy**). |
-| Deployment | `PERF_*` | Performance monitoring: mounts, targets and thresholds of this host. |
-| Product, seeded once | `DEFAULT_CHAT_MODEL`, `DEFAULT_REPORT_MODEL`, `DEFAULT_SLIDES_MODEL`, `DEFAULT_SHEET_MODEL`, `DEFAULT_IMAGE_MODEL`, `DEFAULT_AUDIO_MODEL`, `DEFAULT_VIDEO_MODEL`, `SELF_HOSTED_CHAT_THINKING`, `EXTERNAL_CHAT_THINKING` | **System › Model** (`models.*`, `thinking.*` in `system_settings`). The environment seeds a fresh install once. |
-| Product, seeded once | `DEFAULT_MONTHLY_CREDITS` | **System › Signup** (`credits.default_monthly`). Seeded once the same way. |
-| Product, environment as fallback | `ADAPTIVE_ROUTING_DEFAULT`, `ADAPTIVE_CLASSIFIER_MODEL_DEFAULT`, `ADAPTIVE_ECONOMY_MODELS_DEFAULT`, `ADAPTIVE_QUALITY_DEFAULT`, `ADAPTIVE_QUALITY_MODELS_DEFAULT`, `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | **System › Routing** and **Security · audit** (`governance` row). The environment only fills the row when it is first created. |
-| Product, environment as fallback | `BRAND_NAME`, `SIGNUP_MODE`, `SMTP_HOST` … `SMTP_FROM` | **System › Branding / Signup / Mail**. A stored value wins; with none stored the environment applies. |
+| Deployment | `CREDITS_PER_USD`, `LITELLM_BUDGET_HEADROOM` | Accounting constants (shown read-only under **System settings › Proxy**). |
+| Deployment | `PERF_*` | Performance monitoring: mounts and thresholds of this host. |
+| Product, seeded once | `DEFAULT_CHAT_MODEL`, `DEFAULT_REPORT_MODEL`, `DEFAULT_SLIDES_MODEL`, `DEFAULT_SHEET_MODEL`, `DEFAULT_IMAGE_MODEL`, `DEFAULT_AUDIO_MODEL`, `SELF_HOSTED_CHAT_THINKING`, `EXTERNAL_CHAT_THINKING` | **System settings › Model** (`models.*`, `thinking.*` in `system_settings`). The environment seeds a fresh install once. |
+| Product, seeded once | `DEFAULT_MONTHLY_CREDITS` | **System settings › Sign-up** (`credits.default_monthly`). Seeded once the same way. |
+| Product, environment as fallback | `ADAPTIVE_ROUTING_DEFAULT`, `ADAPTIVE_CLASSIFIER_MODEL_DEFAULT`, `ADAPTIVE_ECONOMY_MODELS_DEFAULT`, `ADAPTIVE_QUALITY_DEFAULT`, `ADAPTIVE_QUALITY_MODELS_DEFAULT`, `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | **System settings › Routing** and **System settings › Policy** (`governance` row). The environment only fills the row when it is first created. |
+| Product, environment as fallback | `BRAND_NAME`, `SIGNUP_MODE`, `SMTP_HOST` … `SMTP_FROM` | **System settings › Branding / Signup / Mail**. A stored value wins; with none stored the environment applies. |
 | Product, admin screen only | enabled surfaces, OCR on/off, reading mode, vision model, page limit, contact address, signup domains and verification, logo, governance policies | No environment variable. |
 
 ---
@@ -76,73 +76,80 @@ itself reads are in the second column.
 
 | `.env` | Container | Default | Notes |
 | --- | --- | --- | --- |
-| `BACKEND_BASE_URL` | `BACKEND_BASE_URL` | — | The KloudChat-LLM gateway. Setting this alone derives the LiteLLM address and the seven tool endpoints by appending paths. `/tools/index` is optional: without it, agent knowledge is searched lexically. `/tools/ocr` is optional: without it, scanned PDF pages are not read (document photos still are, by a strict-local vision model, when one is chosen). |
-| `KCHAT_TOOLS_GATEWAY_KEY` | `TOOLS_GATEWAY_KEY` | — | Shared secret the gateway requires on every `/tools/*` request, sent as `X-Tools-Key`. Must equal `TOOLS_GATEWAY_KEY` in KloudChat-LLM's `.env`. Generate with `openssl rand -hex 32`. Attached only to requests under a configured tool address (see below); blank sends nothing and a gateway that requires it answers 401. |
-| `LITELLM_BASE_URL` | `LITELLM_BASE_URL` | derived | Only when LiteLLM is not behind the gateway. |
-| `LITELLM_MASTER_KEY` | `LITELLM_MASTER_KEY` | — | Never leaves the API process. Not returned by any route, including admin routes. |
-| `SEARXNG_URL`, `SCRAPER_URL`, `CODE_INTERPRETER_URL`, `DEEP_RESEARCH_URL`, `INDEX_URL`, `OCR_URL`, `WHISPER_URL` | same | — | Per-tool addresses, used when a tool is not behind the gateway (they map to search, fetch, exec, research, index, ocr and stt). A saved address in **System › Features › Integrations** wins. Set them on the `api` service; compose does not pass them from `.env`. |
-| `SCRAPER_API_KEY`, `CODE_INTERPRETER_API_KEY` | same | `internal-shim-noauth`, — | Bearer keys for the fetch and exec backends when they are not behind the gateway. |
+| `KLOUDLLM_BASE_URL` | `KLOUDLLM_BASE_URL` | — | The [KloudLLM](https://github.com/boanlab/KloudLLM) gateway. LiteLLM is derived as `<address>/litellm`. |
+| `KLOUDLLM_APP_KEY` | `KLOUDLLM_APP_KEY` | — | KloudChat's KloudLLM application key, from `./scripts/manage.sh app create --name kloudchat --admin` in KloudLLM; it creates the per-person LiteLLM users, keys and budgets. **Never KloudLLM's master key**, which stays with its operator (the API ignores `LITELLM_MASTER_KEY` and warns at startup when it is set). Never leaves the API process and is not returned by any route, including admin routes. A value saved under **System settings › Proxy** wins. |
+| `LITELLM_BASE_URL` | `LITELLM_BASE_URL` | derived | Only when LiteLLM is not at `<KLOUDLLM_BASE_URL>/litellm`. |
+| `TOOLS_BASE_URL` | `TOOLS_BASE_URL` | — | The tools gateway of the `tools` profile ([tools.md](tools.md)): `http://tools-gateway:8080` when merged with this stack, `http://<tools-host>:8090` on another host. Setting it derives the six tool endpoints by appending paths. `/tools/index` is optional: without it, agent knowledge is searched lexically. `/tools/ocr` is optional: without it, scanned PDF pages are not read (document photos still are, by a strict-local vision model, when one is chosen). |
+| `TOOLS_GATEWAY_KEY` | `TOOLS_GATEWAY_KEY` | — | Shared secret the tools gateway requires on every `/tools/*` request, sent as `X-Tools-Key`. The same variable configures the gateway when the tools run from this `.env`. Generate with `openssl rand -hex 32`. Attached only to requests under a configured tool address (see below); blank sends nothing and the gateway answers 401. |
+| `SEARXNG_URL`, `SCRAPER_URL`, `CODE_INTERPRETER_URL`, `DEEP_RESEARCH_URL`, `INDEX_URL`, `OCR_URL` | same | — | Per-tool addresses, used when a tool is not behind the tools gateway (they map to search, fetch, exec, research, index and ocr). A saved address in **System settings › Features › Integrations › Tools gateway** wins. Set them on the `api` service; compose does not pass them from `.env`. |
+| `SCRAPER_API_KEY`, `CODE_INTERPRETER_API_KEY` | same | `internal-shim-noauth`, — | Bearer keys for the fetch and exec backends when they are not behind the tools gateway. |
 | `KCHAT_PRINT_BASE_URL` | `PRINT_BASE_URL` | `http://kloudchat-print:8200` | The printer — a headless browser that turns a finished document into a PDF that looks like the screen. Compose runs one, on a network with no route out. Blank turns it off: exports still produce a PDF, drawn by the structural renderer, carrying the words without the template's own layout. |
 
-The gateway derives these paths:
+The two gateways give these paths:
 
 ```
-<BACKEND_BASE_URL>/litellm          models
-<BACKEND_BASE_URL>/tools/search     web search
-<BACKEND_BASE_URL>/tools/fetch      document fetch
-<BACKEND_BASE_URL>/tools/exec       code execution
-<BACKEND_BASE_URL>/tools/research   deep research (MCP)
-<BACKEND_BASE_URL>/tools/stt        speech-to-text
-<BACKEND_BASE_URL>/tools/index      retrieval index for agent knowledge and chat uploads
-<BACKEND_BASE_URL>/tools/ocr        text from scanned pages (ocr-shim); `OCR_URL` without the gateway
+<KLOUDLLM_BASE_URL>/litellm      models, embeddings, rerank, speech (/v1/audio/*), pictures (/images/*)
+<TOOLS_BASE_URL>/tools/search    web search
+<TOOLS_BASE_URL>/tools/fetch     document fetch
+<TOOLS_BASE_URL>/tools/exec      code execution
+<TOOLS_BASE_URL>/tools/research  deep research (MCP)
+<TOOLS_BASE_URL>/tools/index     retrieval index for agent knowledge and chat uploads
+<TOOLS_BASE_URL>/tools/ocr       text from scanned pages (ocr-shim); `OCR_URL` without the gateway
 ```
+
+Speech-to-text is not a tool: transcripts come from KloudLLM's
+`/v1/audio/transcriptions` with `STT_MODEL` (`local/whisper-large-v3`) under the
+app key.
 
 Scanned pages are read in the background (`services/ocr_jobs.py`): the engine
 first, and pages it is unsure of or that hold a ruled table again by a vision
-model. That model is chosen in the admin screen (**System › Features › Text from scans (OCR)**) and must be strict-local and
-declare vision; right before each page is sent, every LiteLLM deployment under its name is checked to be strict-local,
-and the page is not sent otherwise.
+model. That model is chosen in the admin screen (**System settings › Features › Text recognition (OCR)**) and must be a `local/` model that
+declares vision; right before each page is sent it is checked to be served, and it is always called with no twin
+fallback, so the page never leaves.
 
 A feature with no address drops out of the tool list. It does not break
 anything else.
 
 #### Tools gateway key
 
-KloudChat-LLM's gateway refuses `/tools/*` with `401 {"error":"unauthorized"}`
-unless the request carries `X-Tools-Key: <TOOLS_GATEWAY_KEY>`. (`/litellm/*`
-and `/v1/*` are authenticated by LiteLLM itself; `/health` stays open.)
+The tools gateway (`tools-gateway`, [tools.md](tools.md)) refuses `/tools/*`
+with `401 {"error":"unauthorized"}` unless the request carries
+`X-Tools-Key: <TOOLS_GATEWAY_KEY>`; `/health` stays open. KloudLLM's `/litellm/*`
+is authenticated by LiteLLM itself and never gets this key.
 
 The API attaches the key in one place, `services/tools_gateway.py`: every
 client that talks to a tool backend (web search, document fetch, code
-execution, the deep-research MCP connector, speech-to-text, the retrieval
-index, the OCR engine, and the admin screen's connection test) is built by
+execution, the deep-research MCP connector, the retrieval index, the OCR
+engine, and the admin screen's connection test) is built by
 `tools_gateway.client()`, whose request hook adds the header only when the
-request URL lies under one of the seven tool addresses in effect (same scheme,
+request URL lies under one of the six tool addresses in effect (same scheme,
 host, port and path prefix) and strips it otherwise — so it never reaches a
 fetched page, a user's own MCP server or a redirect target. The MCP client is
 narrower still: it sends the key only to the deep-research address. The `youtube`
-catalogue connector, a stdio process that calls speech-to-text itself, gets the
-key as `TOOLS_GATEWAY_KEY` only while its `WHISPER_URL` is the configured
-speech-to-text address. The admin screen's connection test reports a 401 from
+catalogue connector, a stdio process that calls speech-to-text itself, gets no
+tools key: its `WHISPER_URL` is the LiteLLM address and its `WHISPER_API_KEY` a
+LiteLLM key the API mints from the app key and limits to `STT_MODEL`
+(`litellm.stt_key()`, stored sealed). The admin screen's connection test reports a 401 from
 the gateway as a key mismatch.
 
 Where it is set:
 
 | Repository | File | Variable |
 | --- | --- | --- |
-| KloudChat | `.env` | `KCHAT_TOOLS_GATEWAY_KEY` (compose passes it to the API as `TOOLS_GATEWAY_KEY`) |
-| KloudChat-LLM | `.env` | `TOOLS_GATEWAY_KEY` (compose passes it to the gateway) |
+| KloudChat | `.env` | `TOOLS_GATEWAY_KEY` (compose passes it to the API) |
+| Tools host | `.env` | `TOOLS_GATEWAY_KEY` (`docker-compose.tools.yml` passes it to the gateway; the same file when the tools run beside KloudChat) |
 
 Rotation (brief 401s on tool calls between steps 3 and 4 are expected; run
 it when nobody is mid-turn):
 
 1. `openssl rand -hex 32` → the new key.
-2. Write it to both `.env` files.
+2. Write it to the `.env` file(s).
 3. Recreate the API so it sends the new key: `docker compose up -d api`.
-4. Recreate only the gateway in KloudChat-LLM:
-   `docker compose up -d --no-deps --force-recreate gateway`.
-5. Check: **System › Features › Integrations** → test each tool, or
-   `curl -s -o /dev/null -w '%{http_code}' -H "X-Tools-Key: $KEY" <BACKEND_BASE_URL>/tools/search/healthz`
+4. Recreate only the tools gateway:
+   `docker compose -f docker-compose.tools.yml --profile tools up -d --no-deps --force-recreate tools-gateway`
+   (add `-f docker-compose.yml` first when the tools run beside KloudChat).
+5. Check: **System settings › Features › Integrations › Tools gateway** → test each tool, or
+   `curl -s -o /dev/null -w '%{http_code}' -H "X-Tools-Key: $KEY" <TOOLS_BASE_URL>/tools/search/healthz`
    (200) and the same without the header (401).
 
 ### Accounts and policy
@@ -153,25 +160,25 @@ it when nobody is mid-turn):
 | `KCHAT_ADMIN_PASSWORD` | `BOOTSTRAP_ADMIN_PASSWORD` | — | Set both to create an administrator on first boot. Never commit a value — this file is published. |
 | — | `BOOTSTRAP_ADMIN_NAME` | `관리자` | Display name of that administrator. |
 | `KCHAT_SIGNUP_MODE` | `SIGNUP_MODE` | `approval` | `open` (active immediately), `approval` (admin approves), `closed` (signup disabled). |
-| `KCHAT_DEFAULT_MONTHLY_CREDITS` | `DEFAULT_MONTHLY_CREDITS` | `500000` | First-install seed of **System › Signup › Monthly credits for new accounts**, which then decides. Assigned at approval unless the administrator overrides it. 1 credit = $0.00001, so 500,000 ≈ $5/month. |
-| `KCHAT_DEFAULT_CHAT_MODEL` | `DEFAULT_CHAT_MODEL` | `local/qwen3.8-flash` | First-install seed of **System › Model › Default chat model** (as are the four rows below). Absent from the catalogue (or outside an account's allowlist) → the first allowed chat model in catalogue order; price never picks a default. |
+| `KCHAT_DEFAULT_MONTHLY_CREDITS` | `DEFAULT_MONTHLY_CREDITS` | `500000` | First-install seed of **System settings › Sign-up › Monthly credits for new accounts**, which then decides. Assigned at approval unless the administrator overrides it. 1 credit = $0.00001, so 500,000 ≈ $5/month. |
+| `KCHAT_DEFAULT_CHAT_MODEL` | `DEFAULT_CHAT_MODEL` | `local/qwen3.8-flash` | First-install seed of **System settings › Model › Default chat model** (as are the four rows below). Absent from the catalogue (or outside an account's allowlist) → the first allowed chat model in catalogue order; price never picks a default. |
 | `KCHAT_DEFAULT_REPORT_MODEL` / `KCHAT_DEFAULT_SLIDES_MODEL` | `DEFAULT_REPORT_MODEL` / `DEFAULT_SLIDES_MODEL` | `local/qwen3.8-27b` | Per-surface defaults for Report and Slides; documents keep the larger model while chat uses the faster one. Empty falls back to the chat default. |
-| `KCHAT_DEFAULT_SHEET_MODEL` | `DEFAULT_SHEET_MODEL` | empty | Default model of the Sheet surface; empty follows the chat default. A new sheet conversation starts on Super Agent unless a model is picked (**System › Routing** sets the start mode). |
-| `KCHAT_DEFAULT_IMAGE_MODEL` | `DEFAULT_IMAGE_MODEL` | `bytedance-seed/seedream-5-0-flash` | Default picture model, for the image surface and for pictures in reports and decks. The picture models are whatever the gateway's catalogue lists; one that does not honour an aspect ratio is offered square only (`imagegen.aspects_for`). Absent from the catalogue → pictures are unavailable until an administrator picks one (`409 default_image_model_unset`); outside an account's allowlist → the first picture model it may use. A strict-local conversation never uses it: see [Governance](#governance-security--audit-admingovernance). |
-| `KCHAT_DEFAULT_AUDIO_MODEL` / `KCHAT_DEFAULT_VIDEO_MODEL` | `DEFAULT_AUDIO_MODEL` / `DEFAULT_VIDEO_MODEL` | `strict-local/qwen3-tts` / `google/veo-3.1-lite` | The Audio / Video surface keeps one default per modality. Absent from the catalogue → that mode is unavailable until an administrator picks one (`409 default_audio_model_unset` for audio). |
+| `KCHAT_DEFAULT_SHEET_MODEL` | `DEFAULT_SHEET_MODEL` | empty | Default model of the Sheet surface; empty follows the chat default. A new sheet conversation starts on Super Agent unless a model is picked (**System settings › Routing** sets the start mode). |
+| `KCHAT_DEFAULT_IMAGE_MODEL` | `DEFAULT_IMAGE_MODEL` | `bytedance-seed/seedream-5-0-flash` | Default picture model, for the image surface and for pictures in reports and decks. The picture models are whatever the gateway's catalogue lists; one that does not honour an aspect ratio is offered square only (`imagegen.aspects_for`). Absent from the catalogue → pictures are unavailable until an administrator picks one (`409 default_image_model_unset`); outside an account's allowlist → the first picture model it may use. A strict-local conversation never uses it: see [Governance](#governance-system-settings--policy-adminsystempolicy). |
+| `KCHAT_DEFAULT_AUDIO_MODEL` | `DEFAULT_AUDIO_MODEL` | `local/qwen3-tts` | The Audio surface's default. Absent from the catalogue → audio is unavailable until an administrator picks one (`409 default_audio_model_unset`). |
 
 ### Super Agent and Auto
 
 Super Agent has no switch: the model picker always lists **Super Agent** and **Super Agent
 (strict-local)** first on chat, report, sheet and slides, and a new conversation there starts on
-the surface's default from **System › Model** (see [Model](#model)). An entry whose class
+the surface's default from **System settings › Model** (see [Model](#model)). An entry whose class
 table has no model an account may use is shown as unavailable only while a conversation is
-on it; a new conversation then starts on the surface's model. **System › Routing** holds its
+on it; a new conversation then starts on the surface's model. **System settings › Routing** holds its
 classifier (`adaptive_classifier_model_id`, a live zero-cost strict-local model) and the
 class table (`super_agent_rules`, the admin's changes to `super_agent.DEFAULT_RULES`; see
 docs/architecture.md, "Super Agent"). A `super` pick must be a chat model the gateway
 serves; a `super_strict` pick must be strict-local. The API setting
-`api_super_agent_enabled` (**System › Features**, on unless set to `0`) lists the
+`api_super_agent_enabled` (**System settings › Features**, on unless set to `0`) lists the
 `kloudchat/super-agent` model ids on the `/llm` proxy.
 
 The two Auto lanes (`adaptive_routing_enabled`, `adaptive_economy_model_ids`,
@@ -180,38 +187,38 @@ offered in the picker:
 
 - **Auto · Save credits** (cost) sends a turn classified as low-complexity to one of
   one to three ordered economy models: cheaper than the chosen model on known
-  prices, with a stated context window, no `privacyOnly` flag, and a boundary
+  prices, with a stated context window and a boundary
   no wider than the chosen model's.
 - **Auto · Favour quality** (quality) sends a turn classified as high-complexity to one
   of one to three ordered upgrade models. An upgrade never widens the data
   boundary of the chosen model and keeps the turn's tools.
 
-Run information is declared the same way and is optional everywhere. `GET /models` adds
-`runInfo` to a model when the gateway declares any of `model_info.kchat_quantization`,
-`kchat_kv_cache`, `kchat_engine` (self-hosted: the weights' quantization, the KV-cache dtype,
-the serving engine and version), `kchat_provider_pinned`, `kchat_zdr` and `kchat_run_policy`
+Run information is declared by the gateway and is optional everywhere. `GET /models` adds
+`runInfo` to a model when the gateway declares any of `model_info.kloudllm_quantization`,
+`kloudllm_kv_cache`, `kloudllm_engine` (self-hosted: the weights' quantization, the KV-cache dtype,
+the serving engine and version), `kloudllm_provider_pinned`, `kloudllm_zdr` and `kloudllm_run_policy`
 (external: the pinned provider and its quantization, ZDR, and the policy that applies:
 `open_weight_strict` for disclosed-quantization ZDR endpoints, `zdr_only`). A client that does
 not know the field ignores it, and a model that declares nothing has `runInfo: null`. The
 picker shows one chip at most and the rest behind a pressed ⓘ. Each assistant message records
 `routing.runInfo`: the model that answered, the provider the gateway reported for the call
-(OpenRouter's `provider` field, carried through LiteLLM's stream by the gateway's
-`provider_echo` callback), whether a fallback answered, the declared facts of that model, and
+(OpenRouter's `provider` field, carried through LiteLLM's stream by the gateway), whether a fallback answered, the declared facts of that model, and
 the call settings the app sent (temperature, top_p, seed, max_tokens, reasoning effort, and a
 short hash of the system prompt, never its text). It is public to whoever can read the
-message; no migration is involved, since it lives in the message's existing routing JSON.
+message and lives in the message's routing JSON.
 
-A model's boundary comes from the gateway's catalogue metadata
-(`kchat_data_boundary`): `external`; `hybrid`, a `local/` model that runs on
-the organisation's GPUs first but may fall back to an external twin;
-`self_hosted`, a `local/` model with no such twin; and `self_hosted` with
-`kchat_strict_local`, a `strict-local/` model that never leaves. Only
-strict-local is inside the data boundary. `unknown` models are never economy
-candidates; a `hybrid` one qualifies only under a `hybrid` or `external` chosen
-model, an `external` one only under an `external` chosen model. A `local/`
-alias's advertised zero cost is not evidence that the turn stays inside.
-The classifier may be `privacyOnly`; answer models may not, which keeps privacy
-capacity reserved for protected traffic.
+A model's boundary comes from its name and the catalogue's
+`model_info.kloudllm_openrouter_twin`. KloudLLM serves only `local/<id>` models
+and never forwards one outside; each OpenRouter twin is a visible model of its
+own. A `local/` model whose row names a twin is `hybrid` — KloudChat itself
+may hand a chat turn to the twin when KloudLLM answers `429 local_saturated` —
+a `local/` model without one is `self_hosted` and strict local, and any other
+model is `external`. Strict local (the data boundary) is a `local/` model with
+that fallback off: the strict column, a conversation switched to 내부 전용
+(internal only), a turn the policy keeps inside, a `strict-local/` name on `/llm/v1`, and shelf,
+OCR, speech and image calls use it that way. `unknown` models are never economy candidates; a
+`hybrid` one qualifies only under a `hybrid` or `external` chosen model, an
+`external` one only under an `external` chosen model.
 
 Auto is an explicit, per-conversation choice. The selected real model remains
 the reference model and a new conversation starts in manual mode. In chat, a
@@ -256,7 +263,7 @@ shown instead of silently retrying the premium model.
 | — | `MEDIA_KEYFRAME_MIN_HEIGHT` / `MEDIA_KEYFRAME_MAX_GAP` (media) | `900` / `6` | A picture at least this tall whose keyframes come at least every this many seconds is read at its keyframes only (about a third of a full decode at 1080p); a slide shown for less than the gap may be missed. |
 | `KCHAT_MEDIA_CPUS` / `KCHAT_MEDIA_MEMORY` | — (compose) | `4` / `2g` | The worker container's CPU and memory caps. |
 
-Which vision model reads frames is the OCR one (System › Features › Text from scans): only a
+Which vision model reads frames is the OCR one (System settings › Features › Text from scans): only a
 strict-local model with vision is ever sent a frame.
 
 ### Database
@@ -265,6 +272,7 @@ strict-local model with vision is ever sent a frame.
 | --- | --- | --- |
 | `KCHAT_DB_USER` | part of `DATABASE_URL` | `kchat` |
 | `KCHAT_DB_PASSWORD` | part of `DATABASE_URL` | `kchat` |
+| `KCHAT_DB_BIND` | host address Postgres is published on (port 5433) | `127.0.0.1` |
 | `KCHAT_DB_POOL_SIZE` | `DB_POOL_SIZE` | `10` |
 | `KCHAT_DB_MAX_OVERFLOW` | `DB_MAX_OVERFLOW` | `20` |
 
@@ -312,16 +320,16 @@ effect only when added to the `api` service's `environment:`.
 | `RESEARCH_TIMEOUT_SEC` | `1800` | Deep-research modes that take 5 to 30 minutes (`detailed_research`, `generate_report`). |
 | `MAX_TOOL_HOPS` | `8` | Model↔tool round trips per turn; past eight a model is usually in a retry loop. The last hop runs without tools so the turn still ends in an answer. |
 | `MAX_UPLOAD_MB` | `200` | Exists so one upload cannot fill the disk. Set it as `KCHAT_MAX_UPLOAD_MB` in `.env`: compose hands that one value to the API and to `web`, whose nginx allows a request body 16 MB larger (multipart wrapping; computed at container start by `kchat-body-size.envsh`). `/auth/config` reports it as `upload.maxMb`, and the web app refuses a larger file before sending it. A proxy in front needs the same room — see the deployment guide. |
-| `STORAGE_RECLAIM_AT` | `0.8` | Disk fill (used ÷ total) past which the files of deleted accounts are removed, oldest first, until the volume is back under it. Checked every 30 minutes and from the admin usage screen's **Sweep orphaned files** button. `0` disables the sweep. Living accounts are never touched. |
+| `STORAGE_RECLAIM_AT` | `0.8` | Disk fill (used ÷ total) past which the files of deleted accounts are removed, oldest first, until the volume is back under it. Checked every 30 minutes and from the admin usage screen's **Clean up files** button. `0` disables the sweep. Living accounts are never touched. |
 | `BLANK_DOC_SWEEP_HOURS` | `6` | Hours after which an untouched blank office document (HWP, Word, PowerPoint or Excel started with "start blank", never edited, no message, file or share in its conversation) is deleted together with its empty conversation, for browsers that closed before the screen's own drop reached the server. A reload, a closed tab or a phone sent to the background does not ask for the drop (they cannot be told apart in the browser), so this sweep is what clears them. Checked every 30 minutes; a document a tab pinged within the last three minutes, and documents in a project, are left alone. `0` disables the sweep. |
 | `FILE_CONTEXT_CHARS` | `24000` | Floor for the characters of attached text carried per turn before excerpting. A model gets 35 % of its context window (about 2.5 characters a token, capped at 150,000) — its own window, or `DEFAULT_CONTEXT_WINDOW` when the catalogue does not state one — so a sixteen-page paper reaches a 128k-token model whole. |
-| `KNOWLEDGE_MODELS` | — | The knowledge shelf's model per output kind, as JSON over the table in `services/shelf_models.py` (e.g. `{"quiz": {"strictModel": "strict-local/qwen3.8-27b", "effort": "none"}}`): `strictModel` where internal material must stay inside, `model` where it may leave, `effort` `none` or `high`. Empty keeps the evaluated defaults. |
+| `KNOWLEDGE_MODELS` | — | The knowledge shelf's model per output kind, as JSON over the table in `services/shelf_models.py` (e.g. `{"quiz": {"strictModel": "local/qwen3.8-27b", "effort": "none"}}`): `strictModel` where internal material must stay inside, `model` where it may leave, `effort` `none` or `high`. Empty keeps the evaluated defaults. |
 | `KNOWLEDGE_CONCURRENCY` | `2` | Knowledge-shelf model calls in flight at once per API replica (source guides, studio outputs, their checks). The self-hosted models serve conversations on the same nodes. |
 | `DEFAULT_CONTEXT_WINDOW` | `131072` | The window (tokens) a chat is fitted to when the model's own is unknown — most hosted models, whose LiteLLM metadata carries no `max_input_tokens`. Longer conversations are cut and summarised instead of resent whole every turn. A model's real window goes in `MODEL_OVERRIDES` as `context_window`. |
 | `CREDITS_PER_USD` | `100000` | The single exchange rate. Adjust this when provider prices move, rather than re-cutting everyone's allowance. |
 | `LITELLM_BUDGET_HEADROOM` | `0.2` | How far above the KloudChat allowance the proxy-side budget sits. A backstop that sits exactly on the limit fires first, blocking someone with a number no screen shows them. |
 | `ARGON2_TIME_COST` / `ARGON2_MEMORY_COST` / `ARGON2_PARALLELISM` | `3` / `65536` / `4` | `memory_cost` is in KiB. |
-| `ADAPTIVE_CLASSIFIER_MODEL_DEFAULT` | `strict-local/qwen3.8-flash` | The Auto classifier of a fresh governance row; once an administrator saves **System › Routing**, the saved value wins. |
+| `ADAPTIVE_CLASSIFIER_MODEL_DEFAULT` | `local/qwen3.8-flash` | The Auto classifier of a fresh governance row; once an administrator saves **System settings › Routing**, the saved value wins. |
 | `WEB_SEARCH_RESULTS` / `WEB_SEARCH_SCRAPE` | `5` / `3` | Each scrape is a page fetch; this trades answer quality against turn latency. |
 | `APP_BASE_URL` | — | Origin used to build password reset links. Never taken from the request `Host`, which is attacker-controlled. |
 | `TIMEZONE` | `Asia/Seoul` | IANA name. The service time zone: the date given to the model on every turn, the monthly credit refill (the 1st at its midnight), the daily usage bars, and every date the web app prints or groups by (sent to the browser in `/auth/config`, whatever the browser's own zone). Every timestamp in the database stays UTC. Set through `KCHAT_TIMEZONE`. |
@@ -331,7 +339,7 @@ effect only when added to the `api` service's `environment:`.
 | `LITELLM_TIMEOUT_SEC` / `LITELLM_PROBE_TIMEOUT_SEC` | `20` / `4` | The master-key client — provisioning a user, issuing a key, listing the catalogue — and the probe behind the admin connection test. **Not the model call**, which is `CHAT_TIMEOUT_SEC` above; raising this one will not help a generation that is being cut off. |
 | `AUTO_ROUTING_CLASSIFIER_TIMEOUT_SEC` | `8` | Auto's classification call. On timeout the quality model answers. |
 | `FILE_STORAGE_DIR` | `/srv/data/files` | Where uploads and generated media are written. Mount it, or a container rebuild loses every picture. |
-| `SELF_HOSTED_CHAT_THINKING` | `false` | First-install seed of **System › Model**'s thinking switch. Whether self-hosted chat models may think before answering. Off sends `enable_thinking: false` to the models named below. Set through `KCHAT_SELF_HOSTED_CHAT_THINKING`. |
+| `SELF_HOSTED_CHAT_THINKING` | `false` | First-install seed of **System settings › Model**'s thinking switch. Whether self-hosted chat models may think before answering. Off sends `enable_thinking: false` to the models named below. Set through `KCHAT_SELF_HOSTED_CHAT_THINKING`. |
 | `SELF_HOSTED_THINKING_MODELS` | `qwen3.8-flash` | Comma-separated name fragments of self-hosted models that think unless told not to. Set through `KCHAT_SELF_HOSTED_THINKING_MODELS`. |
 | `SELF_HOSTED_THINKING_BUDGET_LOW`, `SELF_HOSTED_THINKING_BUDGET_HIGH` | `500`, `2000` | The thinking-token cap (`thinking_token_budget`, passed through the gateway to vLLM) sent with `enable_thinking: true` to those models when the routed effort is `low`, or `high` and deeper. Without a cap a thinking call can run many times longer. `0` sends no cap. Models that do not think by default are unaffected. |
 | `SELF_HOSTED_PRESENCE_PENALTY_MODELS` / `SELF_HOSTED_PRESENCE_PENALTY` | `qwen3.8-27b` / `1.0` | Comma-separated name fragments of self-hosted models that are sent this `presence_penalty`. |
@@ -342,16 +350,16 @@ effect only when added to the `api` service's `environment:`.
 | `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | `true` | Default of the governance switch that keeps turns carrying internal material (attachments, project files, memories) on strict-local models. The admin screen's value wins once saved. Compose reads it under this name, without the `KCHAT_` prefix. |
 | `ADAPTIVE_ROUTING_DEFAULT` / `ADAPTIVE_QUALITY_DEFAULT` | `true` / `true` | Initial value of the two Auto lane switches in a fresh governance row. |
 | `ADAPTIVE_ECONOMY_MODELS_DEFAULT` / `ADAPTIVE_QUALITY_MODELS_DEFAULT` | `local/qwen3.8-flash` / `deepseek/deepseek-v4.1-flash,z-ai/glm-5.3-flash` | Initial model lists of those lanes (comma-separated). |
-| `OCR_VISION_MODEL` | `strict-local/qwen3.8-flash` | The vision model used when **Text from scans** is set to **Auto**. |
-| `KNOWLEDGE_DIGEST_MODEL` | `strict-local/qwen3.8-flash` | Writes the per-file digests of project material. Only a strict-local model is used; empty gives code digests only. |
+| `OCR_VISION_MODEL` | `local/qwen3.8-flash` | The vision model used when **Text from scans** is set to **Auto**. |
+| `KNOWLEDGE_DIGEST_MODEL` | `local/qwen3.8-flash` | Writes the per-file digests of project material. Only a `local/` model is used, never its twin; empty gives code digests only. |
 | `SANDBOX_IN_BOUNDARY` | `true` | Whether the code sandbox counts as inside the data boundary, so that strict-local turns are offered code execution. Keep `true` only when the sandbox has no network. |
 | `SKILL_DRAFTS` | `false` | Seeds skills with `status: draft` (administrator-private, runnable). Off: neither. |
 | `GUIDE_BASE_URL` | `https://boanlab.github.io/KloudChat` | Base address of the user guide that in-app help links to. |
 | `VAPID_PRIVATE_KEY` / `VAPID_PUBLIC_KEY` / `VAPID_SUBJECT` | — | Web push key pair, passed from `KCHAT_VAPID_*`. Empty: the API generates a pair on first start and keeps it sealed in the database. The subject (`mailto:` or `https:`) is the contact push services see; empty uses the contact address of the admin settings. |
 | `PUSH_PER_MINUTE` / `PUSH_BACKOFF_SEC` / `PUSH_EXTRA_HOSTS` | `6` / `1.0` / `[]` | Notices per user per minute (all devices together), the first retry wait (doubles per attempt), and push-service hosts allowed besides the browsers' own. |
 | `API_REPLICAS` / `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | `1` / `10` / `20` | Set through `KCHAT_API_REPLICAS`, `KCHAT_DB_POOL_SIZE`, `KCHAT_DB_MAX_OVERFLOW` (above). |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | —, `587`, `starttls`, —, —, — | Seed values for **System › Mail**; the admin screen wins. |
-| `BRAND_NAME` | `KloudChat` | Service name when **System › Branding** has none stored. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | —, `587`, `starttls`, —, —, — | Seed values for **System settings › Email**; the admin screen wins. |
+| `BRAND_NAME` | `KloudChat` | Service name when **System settings › Branding** has none stored. |
 | `PERF_*` | | See [Performance monitoring](#performance-monitoring). |
 
 ---
@@ -361,7 +369,7 @@ effect only when added to the `api` service's `environment:`.
 The admin **Performance** page (`/admin/performance`) reads `metric_samples`,
 written once a minute: every `api` replica writes its own open streams, running
 turns and request durations, and one replica (holding a Postgres advisory
-lock) also reads the host, the GPU nodes and LiteLLM's request log, folds
+lock) also reads the host and LiteLLM's request log, folds
 minute rows into 10-minute rows after `PERF_RAW_HOURS` and deletes rows older
 than `PERF_RETENTION_DAYS`. Set these on the `api` service like the variables
 above.
@@ -373,12 +381,9 @@ above.
 | `PERF_HOST_PROC`, `PERF_HOST_CGROUP` | `/host/proc`, `/host/cgroup` | The host's `/proc` and `/sys/fs/cgroup`, mounted read-only in `docker-compose.yml`. Without them the page has no host or container figures. Containers are named from their processes (command line, process names, bind-mount sources) and from `PERF_DNS_NAMES`; there is no docker socket. |
 | `PERF_DNS_NAMES` | `web,db,print,kloudchat-web,kloudchat-db,kloudchat-print` | Container names resolved to addresses to label containers. |
 | `PERF_DISKS` | `data=/srv/data/files,docker=/` | `label=path` pairs whose filesystems are reported. |
-| `PERF_TARGETS` | — | Empty: every target the backend lists at `<backend address>/metrics/targets` (KloudChat-LLM finds the model servers and GPU nodes from its endpoint settings; [tools.md](https://github.com/boanlab/kloudchat-llm/blob/main/docs/tools.md)), each read from `/metrics/<name>` with `X-Tools-Key`; model servers are shown as `model · node`, GPU nodes by hostname. A comma list reads only those names (`gpu-*` as gpu-exporter). `PERF_METRICS_URL` overrides the base. |
-| `PERF_MODEL_LOGS` | `true` | Per-model latency and errors from LiteLLM `/spend/logs/v2` (master key; no prompts or responses are read). |
-| `PERF_VLLM_WAITING_MAX`, `PERF_KV_CACHE_MAX`, `PERF_TTFT_P95_MAX_SEC` | `2`, `90`, `10` | GPU saturation, KV cache and first-token verdicts, each sustained for `PERF_SUSTAIN_MIN` (10). |
+| `PERF_MODEL_LOGS` | `true` | Per-model calls, tokens, latency and errors from LiteLLM `/spend/logs/v2` (the app key; no prompts or responses are read). |
 | `PERF_API_CPU_MAX` | `80` | Percent of one core per api replica, sustained for `PERF_API_CPU_SUSTAIN_MIN` (15): the "consider adding an api replica" verdict. |
-| `PERF_MEM_MAX`, `PERF_DISK_WARN`, `PERF_DISK_CRITICAL`, `PERF_ERROR_RATE_MAX`, `PERF_GPU_TEMP_MAX` | `90`, `85`, `95`, `5`, `85` | |
-| `PERF_GPU_NODE_MEM_MAX` | `99` | Memory warning for a GPU node. vLLM reserves unified memory up front, so a node sits near 97% normally; kept apart from the host's `PERF_MEM_MAX`. |
+| `PERF_MEM_MAX`, `PERF_DISK_WARN`, `PERF_DISK_CRITICAL`, `PERF_ERROR_RATE_MAX` | `90`, `85`, `95`, `5` | Host memory, disk and model error-rate verdicts, sustained for `PERF_SUSTAIN_MIN` (10). |
 
 `GET /api/admin/perf/metrics` (an admin's bearer token) returns the latest
 value of every series in the Prometheus text format, for Grafana.
@@ -438,31 +443,39 @@ never reach the database and read **Private network** (`내부망`).
 
 ---
 
-## Runtime settings (System)
+## Runtime settings (System settings)
 
-The **System** (시스템) screen (`/admin/system`, in the account menu) is stored in
+The **System settings** (시스템 설정) screen (`/admin/system`, in the account menu) is stored in
 `system_settings`, editable by administrators, and applied without a restart.
 Secrets in this table are encrypted at rest with `SECRET_KEY` (or, when that is
 unset, a key derived from `JWT_SECRET`).
 
 ### Proxy
 
-- **LiteLLM address** — empty uses the server's address (`LITELLM_BASE_URL`,
-  else derived from the backend address).
-- **Master key** — never displayed once saved; leaving the field blank keeps
-  the current key. The tool endpoints use `TOOLS_GATEWAY_KEY` from `.env`
-  instead.
-- Connection test, model list refresh, and the models hidden because their
+- **KloudLLM gateway address** — LiteLLM (`/litellm`) is found under it;
+  empty uses `KLOUDLLM_BASE_URL`.
+- **LiteLLM address** — empty uses `LITELLM_BASE_URL`, else
+  `<KloudLLM gateway address>/litellm`.
+- **KloudLLM app key** — the key from `./scripts/manage.sh app create --name
+  kloudchat --admin` (run in KloudLLM), never KloudLLM's master key. Never displayed once saved; leaving
+  the field blank keeps the current key. The tool endpoints use
+  `TOOLS_GATEWAY_KEY` from `.env` instead. Per-person keys are created in the app's
+  KloudLLM team (the `litellm.team_id` setting, else the app key's own team from
+  `/key/info`), so the budget and limits KloudLLM sets on the app (`app create
+  --budget/--rpm`) cover them. The speech-to-text key (YouTube connector) is minted again
+  when the gateway, its address or the app key changes, or when the gateway refuses it.
+- Connection test (it reports an app key created without `--admin`, which cannot create
+  per-person accounts and keys), model list refresh, and the models hidden because their
   price is unknown.
 
 ### Features
 
 - **Features** (enabled surfaces) — see [Enabled surfaces](#enabled-surfaces-features).
-- **Integrations** (feature integrations) — one **server address** (the backend
-  gateway) derives the LiteLLM address and the seven tool endpoints. Each
+- **Integrations › Tools gateway** — one address (the `tools` profile's gateway, [tools.md](tools.md))
+  derives the six tool endpoints. Each
   feature has its own address field and connection test; a filled field
   overrides the derived one if you host that feature elsewhere.
-- **Text from scans (OCR)** — on/off, reading mode (engine, vision model or both),
+- **Text recognition (OCR)** — on/off, reading mode (engine, vision model or both),
   the strict-local vision model (**Auto** picks `OCR_VISION_MODEL`), and the most
   pages read from one document.
 
@@ -494,13 +507,11 @@ reset they asked for, or the confirmation of an address they signed up with.
 
 ### Model
 
-Which model does which job when the person has not chosen one: the default of
-each surface (chat, report, slides, image, audio, video), the model for
-titles, memories and the running summary, the model that writes `run_code`
-programs and its fallback, and whether self-hosted and external models think
-before answering. Chat and image must be chosen (`422 model_chat_required`,
-`422 model_image_required`), and audio and video too while the catalogue serves
-one (`422 model_audio_required`, `422 model_video_required`); report, sheet and slides
+Which model does which job when the person has not chosen one (**Models by
+job**): the default of each surface (chat, report, slides, sheet, image,
+audio), and whether self-hosted and external models think before answering. Chat and image must be chosen (`422 model_chat_required`,
+`422 model_image_required`), and audio too while the catalogue serves
+one (`422 model_audio_required`); report, sheet and slides
 left empty follow the chat default. Price never picks a default.
 
 Chat, report, slides and sheet also offer **Super Agent** and **Super Agent (strict-local)**,
@@ -511,56 +522,56 @@ listed first; Super Agent is the default for all four
 entry for that surface (home screen or Settings › Preferences) or its agent has its own model; a project conversation where
 internal material stays strict-local starts on `super_strict`. With a Super Agent entry
 chosen, the model last chosen for the surface stays stored as the fallback a turn uses when
-the class table has nothing usable. An agent saved
-with no model follows its surface's default. The
-Helper work (titles, memories, running summaries, `run_code` programs, tie-breaks) has no
-model setting of its own: it runs on the Super Agent table's self-hosted rows, and a strict-local
-turn uses the `strict-local/` twin. A saved model the gateway no longer serves stays
+the class table has nothing usable. An agent saved with no model follows its surface's
+default. Helper work (titles, memories, running summaries, `run_code` programs, tie-breaks) has no
+model setting of its own: it runs on the Super Agent table's self-hosted rows, which may hand
+over to their twin when saturated on a turn that may leave; a strict-local
+turn uses the strict view of the same `local/` model (no twin fallback). A saved model the gateway no longer serves stays
 selectable as it is, marked unavailable, and is not swapped silently.
 
 ### Routing
 
 Super Agent's classifier and class table — see
-[Super Agent and Auto](#super-agent-and-auto) — and the
-outline model, which plans
-a document before the surface's own model writes it.
+[Super Agent and Auto](#super-agent-and-auto). The table includes the document
+rows: the model that writes reports and slides, the one for complex documents,
+and the one for outlines, hard parts and repairs (empty: the writer does them).
 
 #### Which model does what
 
-With the two self-hosted models, the defaults split the work by what each does
-better on Korean institutional requests:
+Defaults of a fresh install (Super Agent's built-in table, `super_agent.DEFAULT_RULES`; the
+second model is the row's strict-local column):
 
 | Work | Model | Set by |
 | --- | --- | --- |
-| Chat answers | Super Agent's class table (Flash for everyday turns, DeepSeek V4.1 Flash for hard ones) | the person's choice; else **System › Model › Default chat model** (Super Agent by default; a fixed model there answers instead) |
-| Report and deck prose | `local/qwen3.8-27b` (Super Agent's `document` row) | the person's choice; else **System › Model › Default report / slides model** (Super Agent by default) |
-| Writing an empty or announced-only chat answer once more | the other self-hosted model (27B for Flash, Flash for 27B) | follows the chat, report and slides roles |
-| Outline, research plan, figure proposals; judging: key figures, cost and score readings, checks, repairs, title block | the writer | follows the writer |
-| Calculation programs for a document (`calc`) | the writer | follows the writer |
-| Missing-information questions judged against the material | the outline model's `strict-local/` twin, else the first strict-local model | follows the outline model |
-| Super Agent classifier | `strict-local/qwen3.8-flash` | **System › Routing › 분류 모델** |
-| Titles, memories, running summary | the Super Agent `simple` row's self-hosted model (`local/qwen3.8-flash`) | **System › Routing**, `simple` row; an outside model there is skipped (side work stays self-hosted) |
-| `run_code` file programs | the Super Agent `code` row's self-hosted model, then the next self-hosted fallback (Flash, then 27B) | **System › Routing**, `code` row |
-| Re-reading scanned pages | `strict-local/qwen3.8-flash` | **System › Features › Text from scans (OCR)** |
+| Everyday chat, rewriting, code (`simple`, `chat`, `transform`, `code` rows) | `local/qwen3.8-flash` | **System settings › Routing** |
+| Calculation, charts and dashboards, current events, long input, hard reasoning (`calc`, `visual`, `current`, `long`, `reasoning`) | `deepseek/deepseek-v4.1-flash` / `local/qwen3.8-flash` | **System settings › Routing** |
+| Report and deck writing (`document`, `complex_document`) | `local/qwen3.8-flash` | **System settings › Routing** |
+| Outline and storyline (`document_plan`) | `z-ai/glm-5.3-flash` / `local/qwen3.8-flash` | **System settings › Routing**; empty: the writer |
+| Hard sections or slides, and repairs (`document_hard`, `document_repair`) | `z-ai/glm-5.3` / `local/qwen3.8-flash` | **System settings › Routing**; empty: the writer |
+| After 「다시」, 「더 자세히」 or an empty answer (`escalation`) | `deepseek/deepseek-v4.1-flash` / `local/qwen3.8-flash` | **System settings › Routing** |
+| Super Agent classifier | `local/qwen3.8-flash` (strict) | **System settings › Routing › Classifier model** |
+| Titles, memories, running summary | the `simple` row's self-hosted model | **System settings › Routing**; an outside model there is skipped |
+| `run_code` file programs | the `code` row's self-hosted model, then Flash, then 27B | **System settings › Routing** |
+| Missing-information questions judged against the material | the conversation's model when strict-local, else the first strict-local model | — |
+| Re-reading scanned pages, video frames | `local/qwen3.8-flash` (strict) | **System settings › Features › Text recognition (OCR)** |
+| A fixed model (picked by the person, or a surface default in manual mode) | chat `local/qwen3.8-flash`; report and slides `local/qwen3.8-27b` | **System settings › Model** |
 
-Why this split: writing goes to the 27B, which invents fewer details and keeps Korean free of
-stray Chinese characters and English words; reading and judging go to Flash, which copies
-totals, writes calculation programs and classifies in a valid shape more reliably; code that
-reads files stays on the 27B; thinking stays off because it costs minutes a call instead of
-seconds; and prose, the bulk of the tokens, runs on the 27B's node while Flash's node takes the
-many short readings.
+Helper work runs only on self-hosted models. A hybrid one may hand a call over to its
+OpenRouter twin when KloudLLM refuses it as saturated (429 `local_saturated`), and only on a
+turn that may leave; on a strict-local turn it waits for room instead. Thinking is
+off by default because it costs minutes a call instead of seconds.
 
 ### MCP servers
 
 MCP servers are shared the way skills are: **by reference**. A person adds a
 server under **Customize › MCP servers** and, from its detail screen, chooses
-**Share with our organization** (`visibility = org`); it then appears in the
+**Share with your organization** (`visibility = org`); it then appears in the
 store (**Explore**, `GET /connectors/store`). Someone who installs it
 (`POST /connectors/install/{id}`) gets a row that only points at the shared one
 (`origin_id`, empty `endpoint`): the address, the sharer's shared environment
 values and the gateway key are read from the shared server at run time and are
 never copied. The receiver enters only the credentials the sharer listed under
-**Credentials receivers enter themselves** (`required_env`, up to 8); any other
+**Credentials recipients enter** (`required_env`, up to 8); any other
 variable is refused (`422 env_not_allowed`), a missing one too
 (`422 missing_env`). When sharing ends, or the sharer's server is removed, the
 reference reads `originGone` and cannot run. Stopping to share, or deleting, a
@@ -570,7 +581,7 @@ withdrawn first (`409 connector_in_use` on delete).
 A server is **Official** while its sharer is an administrator. Only an
 administrator can add or share a stdio server (it runs on the API host) and set
 `tools_key_var`/`tools_key_feature`, **Provide to everyone by default**
-(`by_default`) and **Show in the store** (`listed`); others get
+(`by_default`) and **Show in store** (`listed`); others get
 `403 shared_admin_only`. A non-administrator's own http/sse server must be on
 the public internet: loopback, private, link-local and metadata addresses and
 the deployment's service names are refused when saved and when called. Internal
@@ -593,15 +604,15 @@ Shipped servers, all built in and owned by the oldest administrator:
 |---|---|---|
 | `time` | `uvx --with 'mcp<2' mcp-server-time --local-timezone=Asia/Seoul` | PyPI reachable from the API container on first run (uv cache under `/srv/data/uv-cache`) |
 | `youtube` | `uv run --script /srv/mcp/youtube.py` | `./mcp` mounted at `/srv/mcp`; speech-to-text address for videos without captions |
-| `deep-research` | `${TOOLS_RESEARCH_URL}/mcp` | the deep-research address (`BACKEND_BASE_URL` + `/tools/research`, kloudchat-llm's `deep-research` service); runs within `TOOL_TIMEOUT_SEC` |
+| `deep-research` | `${TOOLS_RESEARCH_URL}/mcp` | the deep-research address (`TOOLS_BASE_URL` + `/tools/research`, the tools profile's `deep-research` service); runs within `TOOL_TIMEOUT_SEC` |
 
 ### Enabled surfaces (Features)
 
-Report, slides, image and audio/video can be turned on and off. Chat cannot —
-without conversation there is nothing this instance can do.
+Report, sheet, slides, image and audio can be turned on and off. Chat
+cannot — without conversation there is nothing this instance can do.
 
-Report and slides default to on. Image and audio/video default to **off**,
-because each generation spends credits.
+Report, sheet and slides default to on. Image and audio default to
+**off**, because each generation spends credits.
 
 Disabling a surface removes it from the UI **and** makes the server refuse to
 create sessions of that kind. Hiding it alone leaves it enabled for anyone who
@@ -619,15 +630,17 @@ changes its URL and no cache serves the old one.
 
 ### Governance (System settings › Policy, `/admin/system/policy`)
 
-Prohibited-intent categories, message-body retention, an idle sign-out timer
-(enforced by the browser; `0` disables it) and three privacy policies are
-available:
+The intent filter (prohibited request categories), conversation retention (applied when
+saved and swept hourly, `governance` retention loop: message text, earlier answers, steps, the
+record of what was sent outside, the running summary and pipeline snapshots), an
+idle sign-out timer (enforced by the browser; `0` disables it) and the privacy
+policies below:
 
 - **Internal material stays strict-local** — on by
   default (`INTERNAL_DATA_STRICT_LOCAL_DEFAULT`). A chat, report or deck turn
   that carries the organisation's own material — an attachment, a project's
-  files or instructions, a memory — runs on the strict-local twin of the chosen
-  model (`local/x` → `strict-local/x`), else the first strict-local safe model
+  files or instructions, a memory — runs on the chosen model's strict view
+  (a hybrid `local/x` without its twin fallback), else the first strict-local safe model
   in the order the admin set on the governance screen (the list is a priority
   list, kept as saved),
   else it is refused with `internal_data_requires_strict_local`. This is decided
@@ -642,29 +655,38 @@ available:
   into the document; a web fact-check of such a document is refused
   (`factcheck_needs_web`).
 
-- **PII masking** is the organisation-wide upper bound for what leaves the
+- **Personal data masking** is the organisation-wide upper bound for what leaves the
   boundary. When enabled, matching content on its way to an external, hybrid or
   unknown-boundary model is always masked and raw external delivery cannot be
   enabled. A turn that stays on strict-local models — a strict-local model the
   person picked, a Super Agent strict-local conversation, or a turn moved
   strict-local by **internal material on strict-local** — reads the prompt,
   attachments, history and material as given, and its answer keeps the values
-  the person gave. What still leaves such a turn (a web search query, an
-  external picture or OCR call) is masked on its way out. An answer whose turn went
-  out masked shows what was sent, as sent (**View what was sent out**), to the
+  the person gave. The only thing that leaves such a turn is a web search query,
+  under **Outside search in strict-local conversations**, masked on its way out. An answer whose turn went
+  out masked shows what was sent, as sent (**View what was sent externally**), to the
   conversation's owner.
-- **External data guard** protects chat. Administrators
-  choose a set of models whose live catalogue metadata explicitly says
-  `self_hosted` and `strictLocal`; stale or unknown model IDs are rejected.
-  The visible catalogue's top-to-bottom order is the fixed routing priority.
+- **Outside search in strict-local conversations** — whether a strict-local
+  turn may send a web search query out: ask each time (default), always allow
+  (queries only), or disabled. Material is never sent; a person can only make
+  it stricter.
+- **Personal data protection for external models** (the external data guard) protects chat, where the person
+  is asked. Nobody is asked on a report or deck turn or a published bot's question: personal
+  data there keeps the turn on the same `local/` writer's strict view, else it is masked
+  (`_document_route`, `_resolve_privacy` `unattended`). Administrators
+  choose the privacy-safe models from the strict view of any self-hosted chat model
+  (`models.strict_choices`: a `self_hosted` row, or a `hybrid` `local/` row without its
+  twin); stale or unknown model IDs are rejected
+  (`privacy_safe_models_must_be_strict_local`). The list is a priority order the
+  administrator sets on the governance screen, kept as saved.
   Administrators may optionally allow a user to choose raw external delivery
   after detection. A fresh install starts with the guard on and raw delivery
   disallowed.
 
 Each user can choose `ask`, strict-local routing, masked external delivery or,
 when permitted, raw external delivery as the default action. The server
-rechecks the administrator policy on every turn, so a previously saved raw
-preference becomes ineffective as soon as the allowance is removed.
+rechecks the administrator policy on every turn, so a saved raw preference has
+no effect once the allowance is removed.
 
 Policy is applied **before a message write, credit charge or completion call**.
 Detected values are not returned in the decision response or stored in audit
@@ -681,9 +703,10 @@ sources, model metadata contract and surface limits.
 | `/settings/preferences` | Default model, interface behaviour, privacy default action, the strict-local picture model (shown when two or more exist) |
 | `/settings/personalization` | About-me and response-style text prepended to every chat |
 | `/settings/memory` | Memories, global or per project |
-| `/settings/themes` | Themes — your own looks (colour, type, voice) beside the shipped ones |
 | `/settings/keys` | API key issue and revocation |
 | `/settings/access` | Sign-in history and active sessions |
+| `/settings/notifications` | Notifications and web push |
+| `/settings/app` | Installing the web app |
 
 An issued API key **is** a LiteLLM virtual key: spend and the model allow-list
 follow it. The monthly limit is attached to the account rather than to the key,
@@ -704,7 +727,6 @@ alongside the number:
 | Chat, report, slides | per 1k tokens (input and output priced separately) |
 | Image | per image |
 | Audio | per call |
-| Video | per second × (resolution, audio) |
 
 Input is billed as well as output. What a picker shows prominently is the
 output price, but on a shared proxy the money actually goes on long context —

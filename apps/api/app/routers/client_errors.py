@@ -20,10 +20,8 @@ log = logging.getLogger("kchat.client")
 
 router = APIRouter(tags=["client-errors"])
 
-#: A report is a message and a cut stack; anything longer is not one.
 MAX_BODY = 8 * 1024
-#: Reports per caller per window, counted in this process only: with N replicas a caller
-#: gets up to N times as many, which is fine for a log line.
+#: reports per caller per window, per process
 PER_WINDOW = 20
 WINDOW_SEC = 60.0
 
@@ -46,7 +44,7 @@ def _allowed(key: str, now: float) -> bool:
     if len(times) >= PER_WINDOW:
         return False
     times.append(now)
-    # Idle callers forgotten, so the table stays as small as the traffic.
+    # idle callers dropped: table bounded by traffic
     if len(_seen) > 10_000:
         for stale in [k for k, v in _seen.items() if not v or now - v[-1] > WINDOW_SEC]:
             del _seen[stale]
@@ -65,7 +63,7 @@ async def _body(request: Request) -> bytes:
 
 @router.post("/client-errors", status_code=status.HTTP_204_NO_CONTENT)
 async def report_client_error(request: Request) -> Response:
-    """Signed in or not: a sign-in page can fail too. The token only names the caller."""
+    """Signed in or not (sign-in pages fail too); the token only names the caller."""
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
     claims = decode_access_token(token) if scheme.lower() == "bearer" and token else None
     who = f"user:{claims.get('sub')}" if claims else f"ip:{client_ip(request)}"

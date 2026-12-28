@@ -47,31 +47,31 @@ test('장별 강조색과 그림 설명을 수정하고 그림을 제거할 수 
   const image = deckStage(page).locator('[data-slide-element="image"]')
   await deckSelect(page, 'image')
   await expect(image).toHaveAttribute('data-selected', 'true')
-  await expect(deckSelection(page).getByLabel('그림 설명')).toBeVisible()
+  await expect(deckSelection(page).getByLabel('이미지 설명')).toBeVisible()
   // the selected picture's controls are in the 이미지 menu
   let pictures = await deckToolbarMenu(page, '이미지')
-  await pictures.getByRole('button', { name: '그림 영역 채우기' }).click()
+  await pictures.getByRole('button', { name: '이미지로 영역 채우기' }).click()
   pictures = await deckToolbarMenu(page, '이미지')
-  await pictures.getByRole('button', { name: '그림 크기 크게' }).click()
+  await pictures.getByRole('button', { name: '이미지 크기 크게' }).click()
   await page.keyboard.press('Escape')
   // undo and redo cover the picture's size like any other edit
   const undo = deckToolbar(page).getByRole('button', { name: '실행 취소' })
   await expect(undo).toBeEnabled()
   await undo.click()
   pictures = await deckToolbarMenu(page, '이미지')
-  await expect(pictures.getByRole('button', { name: '그림 크기 보통' })).toHaveClass(/\bon\b/)
+  await expect(pictures.getByRole('button', { name: '이미지 크기 보통' })).toHaveClass(/\bon\b/)
   await page.keyboard.press('Escape')
   // Ctrl+Y redoes it, as in the PowerPoint editor
   await page.keyboard.press('Control+y')
   pictures = await deckToolbarMenu(page, '이미지')
-  await expect(pictures.getByRole('button', { name: '그림 크기 크게' })).toHaveClass(/\bon\b/)
-  await pictures.getByRole('button', { name: '그림 오른쪽' }).click()
-  await expect(pictures.getByRole('button', { name: '그림 오른쪽' })).toHaveClass(/\bon\b/)
-  await pictures.getByRole('button', { name: '그림 왼쪽' }).click()
-  await expect(pictures.getByRole('button', { name: '그림 왼쪽' })).toHaveClass(/\bon\b/)
+  await expect(pictures.getByRole('button', { name: '이미지 크기 크게' })).toHaveClass(/\bon\b/)
+  await pictures.getByRole('button', { name: '이미지 오른쪽' }).click()
+  await expect(pictures.getByRole('button', { name: '이미지 오른쪽' })).toHaveClass(/\bon\b/)
+  await pictures.getByRole('button', { name: '이미지 왼쪽' }).click()
+  await expect(pictures.getByRole('button', { name: '이미지 왼쪽' })).toHaveClass(/\bon\b/)
   await page.keyboard.press('Escape')
   await deckSelect(page, 'image')
-  await deckSelection(page).getByLabel('그림 설명').fill('수정한 그림 설명')
+  await deckSelection(page).getByLabel('이미지 설명').fill('수정한 그림 설명')
   await saveDeck(page)
 
   let stored = await storedSlide(page, id)
@@ -83,23 +83,23 @@ test('장별 강조색과 그림 설명을 수정하고 그림을 제거할 수 
   expect(stored.image.size).toBe('large')
   expect(stored.image.position).toBe('left')
 
-  // Delete removes the selected picture and Ctrl+Z brings it back; 이미지 › 그림 제거 does the same
+  // Delete removes the selected picture and Ctrl+Z brings it back; 이미지 › 이미지 제거 does the same
   await deckSelect(page, 'image')
   await page.keyboard.press('Delete')
   await expect(image).toHaveCount(0)
   await page.keyboard.press('Control+z')
   await expect(image).toHaveCount(1)
   const menu = await deckToolbarMenu(page, '이미지')
-  await menu.getByRole('button', { name: '그림 제거' }).click()
+  await menu.getByRole('button', { name: '이미지 제거' }).click()
   await expect(image).toHaveCount(0)
   await saveDeck(page)
   pictures = await deckToolbarMenu(page, '이미지')
-  await expect(pictures.getByRole('button', { name: '그림 넣기' })).toBeVisible()
+  await expect(pictures.getByRole('button', { name: '이미지 추가' })).toBeVisible()
   stored = await storedSlide(page, id)
   expect(stored.image).toBeUndefined()
 
-  // 이미지 › 그림 올리기 puts a local picture on the slide
-  await pictures.getByLabel('로컬 그림 올리기').setInputFiles({
+  // 이미지 › 이미지 올리기 puts a local picture on the slide
+  await pictures.getByLabel('내 컴퓨터에서 이미지 올리기').setInputFiles({
     name: '내그림.png',
     mimeType: 'image/png',
     buffer: Buffer.from(PNG.split(',')[1], 'base64'),

@@ -1,5 +1,4 @@
-"""PowerPoint document artifacts: create one (blank, or from an uploaded `.pptx`), fetch a
-version's file for the editor, and save the editor's file as a new version."""
+"""PowerPoint document routes (blank or from an uploaded `.pptx`), mounted by `office_docs`."""
 
 from __future__ import annotations
 

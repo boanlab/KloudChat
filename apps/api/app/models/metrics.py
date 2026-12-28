@@ -25,7 +25,7 @@ class MetricSample(SQLModel, table=True):
     ts: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
     #: bucket seconds: 60 raw, 600 rolled up
     step: int = Field(default=60)
-    #: host · container · vllm · gpu · model · app
+    #: host · container · model · app
     source: str = Field(default="")
     name: str = Field(default="")
     #: component, model, target or replica

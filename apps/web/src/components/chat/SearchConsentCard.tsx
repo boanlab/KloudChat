@@ -45,7 +45,7 @@ export function SearchConsentCard({
         ...(decision === 'allow' && remember ? { remember: true } : {}),
       })
     } catch (err) {
-      setError(errorMessage(err, t('답을 보내지 못했습니다. 다시 시도해 주세요.')))
+      setError(errorMessage(err, t('선택한 내용을 전송하지 못했습니다. 다시 시도하세요.')))
     } finally {
       setBusy(false)
     }
@@ -61,8 +61,8 @@ export function SearchConsentCard({
         <Globe size={16} className="mt-0.5 shrink-0 text-accent" />
         <span className="min-w-0">
           {t(document
-            ? '자료를 찾으려면 외부 검색이 필요합니다. 아래 검색어만 밖으로 나갑니다. 프로젝트 자료 내용은 보내지 않습니다.'
-            : '이 질문에 답하려면 외부 검색이 필요합니다. 아래 검색어만 밖으로 나갑니다. 프로젝트 자료 내용은 보내지 않습니다.')}
+            ? '자료를 찾으려면 외부 검색이 필요합니다. 아래 검색어만 외부로 전송되며, 프로젝트 자료의 내용은 전송되지 않습니다.'
+            : '이 질문에 답변하려면 외부 검색이 필요합니다. 아래 검색어만 외부로 전송되며, 프로젝트 자료의 내용은 전송되지 않습니다.')}
         </span>
       </p>
 
@@ -80,7 +80,7 @@ export function SearchConsentCard({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={t('검색어 빼기')}
+                aria-label={t('검색어 제거')}
                 disabled={editing.length <= 1}
                 onClick={() => setEditing(editing.filter((_, k) => k !== i))}
               >
@@ -91,15 +91,15 @@ export function SearchConsentCard({
           {editing.length < MAX_QUERIES && (
             <Button variant="ghost" size="sm" onClick={() => setEditing([...editing, ''])}>
               <Plus size={13} />
-              {t('검색어 더하기')}
+              {t('검색어 추가')}
             </Button>
           )}
           <p className="text-sm text-muted">
-            {t('고친 검색어도 보내기 전에 다시 검사합니다. 개인정보는 가리고, 비밀 값이나 자료 문장은 보내지 않습니다.')}
+            {t('수정한 검색어도 전송하기 전에 다시 검사합니다. 개인정보는 가리고, 비밀 값이나 자료의 문장은 전송하지 않습니다.')}
           </p>
         </div>
       ) : (
-        <ul className="mt-2 space-y-1" aria-label={t('보낼 검색어')}>
+        <ul className="mt-2 space-y-1" aria-label={t('전송할 검색어')}>
           {queries.map((q, i) => (
             <li
               key={i}
@@ -110,7 +110,7 @@ export function SearchConsentCard({
                 <span className="text-sm text-muted">{t('개인정보 가림')}</span>
               )}
               {q.blocked && (
-                <span className="basis-full text-sm text-warn">{t(q.reason || '보내지 않습니다.')}</span>
+                <span className="basis-full text-sm text-warn">{t(q.reason || '전송하지 않습니다.')}</span>
               )}
             </li>
           ))}
@@ -139,7 +139,7 @@ export function SearchConsentCard({
                   onClick={() => void decide('allow', editing)}
                 >
                   <ShieldCheck size={13} />
-                  {t('고친 검색어로 허용')}
+                  {t('수정한 검색어로 허용')}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(null)}>
                   {t('취소')}
@@ -162,7 +162,7 @@ export function SearchConsentCard({
                   onClick={() => setEditing(queries.length ? queries.map((q) => (q.blocked ? '' : q.text)) : [''])}
                 >
                   <Pencil size={13} />
-                  {t('검색어 고치고 허용')}
+                  {t('검색어 수정 후 허용')}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => void decide('deny')}>
                   {t('이번엔 자료만으로')}
@@ -173,7 +173,7 @@ export function SearchConsentCard({
           {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
         </>
       ) : (
-        <p className="mt-2 text-sm text-muted">{t('답하지 않은 확인 요청입니다. 아무것도 보내지 않았습니다.')}</p>
+        <p className="mt-2 text-sm text-muted">{t('응답하지 않은 검색 요청입니다. 외부로 전송된 내용은 없습니다.')}</p>
       )}
     </section>
   )

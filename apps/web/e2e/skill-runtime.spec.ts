@@ -215,7 +215,7 @@ test('도구가 필요한 스킬은 보고서에서 이유와 함께 비활성�
   const calculation = menu.getByRole('menuitemcheckbox').filter({ hasText: '계산·단위 검증' })
   await expect(calculation).toBeDisabled()
   await expect(calculation).toContainText(
-    '이 화면에서는 도구가 필요한 스킬을 실행할 수 없습니다.',
+    '이 화면에서는 도구가 필요한 스킬을 사용할 수 없습니다.',
   )
 })
 
@@ -383,7 +383,7 @@ test('개인정보 결정 재시도가 선택 스킬을 보존하고 두 SSE를 
 
   const modal = page.getByRole('dialog', { name: '개인정보가 포함된 요청입니다' })
   await expect(modal).toBeVisible()
-  await modal.getByRole('button', { name: '가린 뒤 기존 모델 사용' }).click()
+  await modal.getByRole('button', { name: '개인정보를 가리고 기존 모델 사용' }).click()
 
   await expect(page.getByRole('button').filter({ hasText: '스킬 1개 적용' })).toBeVisible()
   expect(sent).toHaveLength(2)
@@ -457,7 +457,7 @@ test('늦은 409는 새 초안에서 고른 스킬을 덮어쓰지 않고, 먼�
   releaseDecision?.()
   const modal = page.getByRole('dialog', { name: '개인정보가 포함된 요청입니다' })
   await expect(modal).toBeVisible()
-  await modal.getByRole('button', { name: '편집으로 돌아가기' }).click()
+  await modal.getByRole('button', { name: '메시지 수정으로 돌아가기' }).click()
 
   // Skills picked before and during the request both stay on after 편집으로 돌아가기.
   await expect(page.getByRole('button', { name: '의사결정 메모 제거' })).toBeVisible()
@@ -590,7 +590,7 @@ test('422로 거절된 턴은 입력 상태를 복원하고 재시도해도 한 
   await expect(page.getByRole('button', { name: '의사결정 메모 제거' })).toBeVisible()
   await expect(page.getByRole('button', { name: `${fileName} 제거` })).toBeVisible()
   await expect(page.getByRole('button', { name: '프롬프트 복사' })).toHaveCount(0)
-  await expect(page.getByText('답을 쓰는 중…')).toHaveCount(0)
+  await expect(page.getByText('답변 작성 중…')).toHaveCount(0)
 
   await composer.press('Enter')
   const timeline = page.getByRole('button').filter({ hasText: '스킬 1개 적용' })

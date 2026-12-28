@@ -164,8 +164,7 @@ def block(query: str, *, lang: str = "ko") -> str:
         link = page_link(row.get("path", ""), lang=lang)
         heads.append(f"## {where}\n" + (f"Guide page: {link}\n" if link else ""))
         texts.append(row["text"])
-    # Over the budget, the longest sections lose their ends first, so a lower-ranked short
-    # section still arrives whole instead of being cut off by the joined body's tail.
+    # over budget: longest sections trimmed first, so short lower-ranked ones arrive whole
     room = _BLOCK_CHARS - sum(map(len, heads)) - 2 * (len(found) - 1)
     cap = max(map(len, texts), default=0)
     while cap > 0 and sum(min(len(t), cap) for t in texts) > room:

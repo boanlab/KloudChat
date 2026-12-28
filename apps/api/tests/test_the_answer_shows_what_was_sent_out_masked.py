@@ -53,7 +53,7 @@ async def test_an_external_turn_keeps_the_masked_prompt_and_what_was_masked(monk
 
 @pytest.mark.asyncio
 async def test_a_strict_local_turn_records_nothing_sent_out(monkeypatch):
-    session = ChatSession(user_id="u2", model="strict-local/qwen")
+    session = ChatSession(user_id="u2", model="local/qwen")
     captured, _db = await _send(
         monkeypatch, session=session, models=[_strict()], policy=GUARD,
         content=f"{EMAIL} 확인해 줘",
@@ -120,7 +120,7 @@ async def test_a_report_keeps_what_it_sent_out_and_nothing_when_it_stayed_inside
         pass
 
     routing = captured["routing"] or {}
-    if model["id"].startswith("strict-local/"):
+    if model.get("strictLocal"):
         assert EMAIL in captured["request"]
         assert "egress" not in routing
     else:
@@ -143,3 +143,58 @@ async def test_only_the_conversations_owner_reads_its_messages():
     with pytest.raises(HTTPException) as refused:
         await sessions_router.list_messages("s9", stranger, Db())
     assert refused.value.status_code == 404
+
+
+@pytest.mark.parametrize("hybrid", [True, False], ids=["hybrid-local", "external"])
+@pytest.mark.asyncio
+async def test_a_report_over_personal_data_under_the_guard_stays_inside_or_is_masked(
+        monkeypatch, hybrid):
+    """No card to ask on a document: the writer's strict view, else masked; never raw to a twin."""
+    model = ({**_external_model("local/qwen"), "dataBoundary": "hybrid",
+              "openrouterTwin": "qwen/qwen", "kinds": ["chat", "report"]}
+             if hybrid else {**_external_model("external/report"), "kinds": ["report"]})
+    policy = Governance(pii_masking=False, external_data_guard=True,
+                        internal_data_strict_local=False)
+    user = User(id="u4", email="person@example.test", password_hash="hash", name="Person")
+    session = ChatSession(user_id=user.id, kind=SessionKind.report, model=model["id"])
+    await _patch_guard_dependencies(monkeypatch, session=session, models=[model], blocks=[])
+
+    async def current(*_args, **_kwargs):
+        return policy
+
+    async def ensure_key(*_args, **_kwargs):
+        return None
+
+    async def credentials(*_args, **_kwargs):
+        return "http://litellm.test", "key"
+
+    captured: dict = {}
+
+    async def run_document(**kwargs):
+        captured.update(kwargs)
+        yield 'data: {"type":"done"}\n\n'
+
+    class AcceptedDb(_NoWriteDb):
+        def is_modified(self, _value):
+            return False
+
+    monkeypatch.setattr(sessions_router.governance, "current_for_egress", current)
+    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions_router, "_run_report", run_document)
+    response = await sessions_router.send_message(
+        session.id, SendMessage(content=f"{EMAIL} 고객 응대 보고서"), _http_request(), user,
+        AcceptedDb())
+    async for _chunk in response.body_iterator:
+        pass
+
+    routing = captured["routing"] or {}
+    if hybrid:
+        assert captured["model"]["strictLocal"] and captured["model"]["id"] == "local/qwen"
+        assert EMAIL in captured["request"]
+        assert "egress" not in routing
+    else:
+        assert EMAIL not in captured["request"]
+        assert routing["egress"]["masked"] == [
+            {"category": "email", "label": "[이메일]", "count": 1}]

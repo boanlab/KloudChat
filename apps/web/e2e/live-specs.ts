@@ -96,7 +96,6 @@ export const liveSpecs = [
   'usage-chart.spec.ts',
   'user-crud.spec.ts',
   'version-history.spec.ts',
-  'video.spec.ts',
   'work-run.spec.ts',
   'work-scenario-catalog.spec.ts',
   'workspace.spec.ts',

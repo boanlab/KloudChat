@@ -13,7 +13,7 @@ from app.schemas.chat import SpeakRequest
 from app.services import audiogen
 
 QWEN = {
-    "id": "strict-local/qwen3-tts", "kinds": ["av"], "modality": "audio",
+    "id": "local/qwen3-tts", "kinds": ["av"], "modality": "audio",
     "dataBoundary": "self_hosted", "strictLocal": True, "speechEndpoint": True,
     "voices": list(audiogen.QWEN_VOICES), "creditCost": 0, "creditPerCall": 0,
 }
@@ -22,7 +22,7 @@ GPT = {
     "dataBoundary": "external", "strictLocal": False, "speechEndpoint": False,
     "voices": list(audiogen.VOICES), "creditCost": 100, "creditPerCall": 0,
 }
-PRICED = {**QWEN, "id": "strict-local/priced-tts", "creditPerCall": 3}
+PRICED = {**QWEN, "id": "local/priced-tts", "creditPerCall": 3}
 
 
 def _run(monkeypatch, *, models, default=QWEN["id"], headroom=True):
@@ -34,7 +34,7 @@ def _run(monkeypatch, *, models, default=QWEN["id"], headroom=True):
     settled: list[dict] = []
 
     async def catalogue(force: bool = False):
-        return {"models": models, "defaultAvModelByMode": {"audio": default}}
+        return {"models": models, "defaultModelByKind": {"av": default}}
 
     async def nothing(*args, **kwargs):
         return None

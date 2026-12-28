@@ -25,7 +25,7 @@ const PART_LABEL: Record<ContextPart, string> = {
   memory: '대화 요약·메모리',
   files: '첨부·프로젝트 자료',
   history: '대화 기록',
-  draft: '입력 중인 글',
+  draft: '작성 중인 메시지',
   tools: '도구 정의',
 }
 
@@ -176,7 +176,7 @@ export function ContextGauge({
   const tokens = t('대화 {used} / {window} 토큰')
     .replace('{used}', compactTokens(now.used))
     .replace('{window}', compactTokens(now.window))
-  const explain = t('대화 길이: 컨텍스트의 {n}%를 쓰고 있습니다').replace('{n}', String(percent))
+  const explain = t('대화 길이: 컨텍스트의 {n}% 사용 중').replace('{n}', String(percent))
   const willSummarise = now.used >= summaryLimit(now)
 
   return (
@@ -253,9 +253,9 @@ export function ContextGauge({
             </dl>
             {(now.summarised || willSummarise) && (
               <p className="mt-3 rounded-control bg-elevated px-2 py-1.5 text-fg" data-testid="context-gauge-summary">
-                {t('오래된 대화는 요약되어 이어집니다')}
+                {t('오래된 대화는 요약한 뒤 이어서 진행합니다')}
                 {now.summarisedMessages > 0 &&
-                  ` · ${t('앞선 메시지 {n}개').replace('{n}', String(now.summarisedMessages))}`}
+                  ` · ${t.n('이전 메시지 {n}개', now.summarisedMessages)}`}
               </p>
             )}
             {!now.summarised && !willSummarise && (
@@ -267,27 +267,27 @@ export function ContextGauge({
               </p>
             )}
             <p className="mt-2 text-muted" data-testid="context-gauge-model">
-              {t('모델 {model} · 창 {window} 토큰')
+              {t('모델 {model} · 컨텍스트 창 {window} 토큰')
                 .replace('{model}', label(now.model))
                 .replace('{window}', compactTokens(now.statedWindow))}
-              {now.foreignTokenizer && ` · ${t('외부 모델은 토큰을 다르게 세어 창을 작게 잡습니다')}`}
+              {now.foreignTokenizer && ` · ${t('외부 모델은 토큰 계산 방식이 달라 컨텍스트 창을 더 작게 잡습니다')}`}
             </p>
             {now.routed && (
               <p className="mt-1 text-muted">
                 {now.routedBasis === 'last'
-                  ? t('Auto가 턴마다 모델을 고릅니다. 마지막으로 답한 모델 기준입니다')
-                  : t('Auto가 턴마다 모델을 고릅니다. 기본 모델 기준입니다')}
+                  ? t('Auto가 메시지마다 모델을 선택합니다. 마지막으로 답변한 모델을 기준으로 표시합니다.')
+                  : t('Auto가 메시지마다 모델을 선택합니다. 기본 모델을 기준으로 표시합니다.')}
               </p>
             )}
             {now.lastTurn && (
               <p className="mt-1 text-muted">
-                {t('지난 답의 실제 입력 {n} 토큰(도구 단계 합산)').replace(
+                {t('지난 답변의 실제 입력 {n} 토큰(도구 사용 단계 포함)').replace(
                   '{n}',
                   compactTokens(now.lastTurn.inputTokens),
                 )}
               </p>
             )}
-            <p className="mt-2 text-xs text-faint">{t('보낼 내용을 미리 센 추정치입니다')}</p>
+            <p className="mt-2 text-xs text-faint">{t('전송할 내용을 기준으로 계산한 추정치입니다.')}</p>
           </div>,
           document.body,
         )}

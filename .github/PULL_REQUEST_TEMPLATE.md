@@ -29,7 +29,7 @@ the code. The next person to touch it will not have this pull request open.
 ## Checklist
 
 - [ ] A test fails without this change and passes with it, or the change is not testable and the description says why.
-- [ ] No credential, token, or master key is logged, returned in a response, or committed.
+- [ ] No credential, token, or key is logged, returned in a response, or committed.
 - [ ] User-facing strings go through `useT()`; new Korean source strings have an English entry in `lib/i18n.ts`.
 - [ ] Schema changes ship with an Alembic migration that runs on a populated database.
 - [ ] Anything priced (a model, a modality, a unit) reports the unit it is actually billed in.

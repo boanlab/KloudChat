@@ -12,7 +12,7 @@ import httpx
 
 from app.core.config import settings
 from app.models.chat import Message, Role, TurnFailure
-from app.services import settings_store, usage_fields
+from app.services import saturation, settings_store, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -145,13 +145,15 @@ async def generate_title(
     )
     try:
         base, _ = await settings_store.litellm_config()
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={
                 "Authorization": f"Bearer {api_key}",
                 **({"x-litellm-enable-message-redaction": "true"} if redact_logging else {}),
             },
             timeout=settings.title_timeout_sec,
+            # a short helper call: skipped, not waited for, while the model is full
+            wait_saturated=False,
         ) as client:
             response = await client.post(
                 "/v1/chat/completions",

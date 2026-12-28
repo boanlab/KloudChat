@@ -233,9 +233,9 @@ test('@phone the knowledge guidance names every kind the file picker accepts', a
   const state = await fixture(page, info, { files: false })
   await page.goto(`/projects/${projectId}`)
   await page.getByRole('tab', { name: /^지식/ }).click()
-  const guidance = page.getByText(/파일을 올려 두면 이 프로젝트의 모든 대화에서 참조합니다/)
-  for (const kind of ['PDF', 'Word', 'PowerPoint', '한글', 'CSV', '그림', '음성', '영상']) await expect(guidance).toContainText(kind)
-  const accept = (await page.getByLabel('지식 파일 선택').getAttribute('accept')) ?? ''
+  const guidance = page.getByText(/파일을 올리면 이 프로젝트의 모든 대화에서 참고합니다/)
+  for (const kind of ['PDF', 'Word', 'PowerPoint', '한글', 'CSV', '이미지', '음성', '영상']) await expect(guidance).toContainText(kind)
+  const accept = (await page.getByLabel('참고 파일 선택').getAttribute('accept')) ?? ''
   for (const type of ['.pdf', '.docx', '.pptx', '.hwp', '.csv', '.md', 'image/*', 'audio/*', 'video/*']) {
     expect(accept.split(',')).toContain(type)
   }
@@ -248,7 +248,7 @@ test('the knowledge guidance reads in English', async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem('kchat-lang', 'en'))
   await page.goto(`/projects/${projectId}`)
   await page.getByRole('tab', { name: /^Knowledge/ }).click()
-  await expect(page.getByText(/^Upload PDF, Word, PowerPoint, HWP, Excel, CSV, .* and video files and every conversation/)).toBeVisible()
+  await expect(page.getByText(/^Upload PDF, Word, PowerPoint, HWP, Excel, CSV, .* and video files to use them in every conversation/)).toBeVisible()
   await shot(page, 'knowledge-empty-en')
 })
 
@@ -369,7 +369,7 @@ test('@phone a knowledge row keeps its name and size on one line, the actions un
     await row.getByRole('button', { name: '자료 안내' }).click()
     await expect(row.getByText('평가 영역별 배점은 어떻게 되나요?')).toBeVisible()
     await shot(page, 'knowledge-guide', row)
-    await row.getByRole('button', { name: '읽은 내용 확인' }).click()
+    await row.getByRole('button', { name: '저장된 내용 보기' }).click()
     await expect(row.getByTestId('knowledge-preview')).toBeVisible()
     await shot(page, 'knowledge-read', row)
   }
@@ -381,7 +381,7 @@ test('@phone the project boxes keep their text readable beside or above their bu
     await page.setViewportSize({ width: phone, height: 844 })
     await page.addInitScript((value) => localStorage.setItem('kchat-lang', value), lang)
     await page.goto(`/projects/${projectId}`)
-    const heading = page.getByText(lang === 'en' ? 'Bring in existing work' : '기존 대화 편입', { exact: true })
+    const heading = page.getByText(lang === 'en' ? 'Bring in an existing conversation' : '기존 대화 가져오기', { exact: true })
     await expect(heading).toBeVisible({ timeout: 15_000 })
     expect(await lines(heading)).toBeLessThanOrEqual(1)
     const text = heading.locator('xpath=following-sibling::p[1]')

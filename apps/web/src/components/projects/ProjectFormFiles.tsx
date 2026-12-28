@@ -19,14 +19,14 @@ const SLOTS: { kind: FormKind; label: string; accept: string }[] = [
 /** Why a file cannot be a saved form, as the server says (`routers/forms.py`). */
 const REFUSALS: Record<string, string> = {
   form_hwp_needs_hwpx:
-    '예전 한글 형식(.hwp)은 양식으로 쓸 수 없습니다. 한글에서 다른 이름으로 저장 › 「한글 표준 문서 (*.hwpx)」로 저장해 올려 주세요.',
+    '이전 한글 형식(.hwp)은 양식으로 사용할 수 없습니다. 한글에서 다른 이름으로 저장 › 「한글 표준 문서 (*.hwpx)」로 저장한 뒤 올리세요.',
   form_xlsm_refused:
-    '매크로가 든 통합 문서(.xlsm)는 양식으로 쓸 수 없습니다. 엑셀에서 「Excel 통합 문서(*.xlsx)」로 저장해 올려 주세요.',
+    '매크로가 포함된 통합 문서(.xlsm)는 양식으로 사용할 수 없습니다. Excel에서 「Excel 통합 문서(*.xlsx)」로 저장한 뒤 올리세요.',
   form_xls_needs_xlsx:
-    '예전 엑셀 형식(.xls)은 양식으로 쓸 수 없습니다. 엑셀에서 「Excel 통합 문서(*.xlsx)」로 저장해 올려 주세요.',
-  form_kind_unknown: 'PowerPoint·Word·한글(HWPX)·Excel(xlsx) 파일만 양식으로 쓸 수 있습니다.',
+    '이전 Excel 형식(.xls)은 양식으로 사용할 수 없습니다. Excel에서 「Excel 통합 문서(*.xlsx)」로 저장한 뒤 올리세요.',
+  form_kind_unknown: 'PowerPoint·Word·한글(HWPX)·Excel(xlsx) 파일만 양식으로 사용할 수 있습니다.',
   form_unreadable: '이 파일을 양식으로 읽지 못했습니다. 다른 파일로 다시 시도하세요.',
-  form_kind_mismatch: '이 칸에 맞는 종류의 파일이 아닙니다.',
+  form_kind_mismatch: '이 항목에 맞는 파일 형식이 아닙니다.',
 }
 
 /** What a saved form holds, one line. */
@@ -46,12 +46,12 @@ function summary(row: FileRow, t: Translator): string {
       form.sections ? t.n('장 {n}개', form.sections) : t('장 제목 스타일 없음'),
       form.header && t('머리글'),
       form.cover && t('표지'),
-      form.fields ? t.n('채울 칸 {n}개', form.fields) : '',
+      form.fields ? t.n('입력할 항목 {n}개', form.fields) : '',
     ].filter(Boolean).join(' · ')
   }
   if (form.kind === 'hwpx') {
     return [
-      t.n('채울 칸 {n}개', form.fields ?? 0),
+      t.n('입력할 항목 {n}개', form.fields ?? 0),
       form.tables ? t.n('표 {n}개', form.tables) : '',
     ].filter(Boolean).join(' · ')
   }
@@ -81,7 +81,6 @@ export function FormFilesField({
     if (rows) setKnown((current) => [...rows, ...current.filter((row) => !rows.some((r) => r.id === row.id))])
   }, [rows])
   useEffect(() => {
-    // a saved form not at hand (an agent's): read its row for the name and summary
     for (const id of Object.values(value)) {
       if (id && !known.some((row) => row.id === id)) {
         void filesApi.get(id).then((row) => setKnown((current) => [...current, row])).catch(() => {})
@@ -128,7 +127,7 @@ export function FormFilesField({
                   size="sm"
                   variant="ghost"
                   className="size-8 px-0"
-                  aria-label={t('{name} 양식 빼기').replace('{name}', row.name)}
+                  aria-label={t('{name} 양식 제거').replace('{name}', row.name)}
                   onClick={() => void onSet(slot.kind, null)}
                 >
                   <X size={14} />
@@ -151,11 +150,11 @@ export function FormFilesField({
                 size="sm"
                 variant="ghost"
                 disabled={busy !== null}
-                aria-label={t('{kind} 양식을 파일함에서 고르기').replace('{kind}', t(slot.label))}
+                aria-label={t('파일함에서 {kind} 양식 선택').replace('{kind}', t(slot.label))}
                 onClick={() => setPicking(slot.kind)}
               >
                 <FolderOpen size={13} />
-                {t('파일함에서 고르기')}
+                {t('파일함에서 선택')}
               </Button>
               <input
                 ref={(el) => { inputs.current[slot.kind] = el }}
@@ -197,7 +196,7 @@ export function ProjectFormFiles({ project }: { project: Project }) {
       <div>
         <p className="text-base font-medium">{t('기본 양식 파일')}</p>
         <p className="text-sm text-muted">
-          {t('이 프로젝트의 파일이 따를 양식이며, 비워 둔 칸은 기본 구조와 디자인을 쓰고 대화에 첨부한 양식이 우선합니다.')}
+          {t('이 프로젝트의 파일에 적용할 양식입니다. 지정하지 않으면 기본 구조와 디자인을 사용합니다. 대화에 첨부한 양식이 우선합니다.')}
         </p>
       </div>
       <FormFilesField

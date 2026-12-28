@@ -46,7 +46,7 @@ export function MyUsagePage() {
   const other = data?.totals.otherCredits ?? 0
   // Charges outside a conversation: no kind entry.
   const surface = (kind: string) =>
-    kind === 'bot' ? t('공개 챗봇') : kind === 'api' ? t('API 키') : kind in kindMeta ? t(kindMeta[kind as keyof typeof kindMeta].label) : t('기타')
+    kind === 'bot' ? t('공유 챗봇') : kind === 'api' ? t('API 키') : kind in kindMeta ? t(kindMeta[kind as keyof typeof kindMeta].label) : t('기타')
 
   return (
     <>
@@ -56,7 +56,7 @@ export function MyUsagePage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{t('사용량')}</h1>
           <p className="mt-1 text-base text-muted">
-            {t('이 계정이 쓴 크레딧입니다. 매달 1일에 배정량으로 다시 채워집니다.')}
+            {t('이 계정에서 사용한 크레딧입니다. 매달 1일에 배정량만큼 다시 채워집니다.')}
           </p>
         </div>
         <div className="flex gap-1 rounded-control border border-line bg-elevated p-1">
@@ -82,7 +82,7 @@ export function MyUsagePage() {
             <p className="text-base text-muted">
               <span className="tabular-nums text-fg">{cycle.remaining.toLocaleString()}</span>{' '}
               {t('남음')}
-              {cycle.allowance > 0 && ` · ${t('배정 {n}').replace('{n}', cycle.allowance.toLocaleString())}`}
+              {cycle.allowance > 0 && ` · ${t('배정량 {n}').replace('{n}', cycle.allowance.toLocaleString())}`}
             </p>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-elevated">
@@ -92,7 +92,7 @@ export function MyUsagePage() {
             />
           </div>
           <p className="mt-2 text-xs text-faint">
-            {t('최근 {days}일 동안 {reqs}회 요청 · {credits} 크레딧. 자체 GPU 모델은 크레딧을 쓰지 않습니다.')
+            {t('최근 {days}일 동안 {reqs}회 요청 · {credits} 크레딧. 자체 GPU 모델은 크레딧이 차감되지 않습니다.')
               .replace('{days}', String(days))
               .replace('{reqs}', formatTokens(data?.totals.requests ?? 0))
               .replace('{credits}', (data?.totals.credits ?? 0).toLocaleString())}
@@ -122,7 +122,7 @@ export function MyUsagePage() {
           <EmptyState
             icon={<BarChart3 size={18} />}
             title={t('이 기간에 사용 기록이 없습니다')}
-            description={t('대화를 시작하면 모델별·화면별 사용량이 여기에 쌓입니다.')}
+            description={t('대화를 시작하면 모델별·화면별 사용량이 여기에 표시됩니다.')}
           />
         </div>
       ) : (
@@ -133,7 +133,7 @@ export function MyUsagePage() {
               {!byCredits && (
                 <span className="font-normal text-faint">
                   {' '}
-                  — {t('이 기간에는 과금되는 모델을 쓰지 않았습니다')}
+                  — {t('이 기간에는 크레딧이 차감되는 모델을 사용하지 않았습니다')}
                 </span>
               )}
             </p>
@@ -177,7 +177,7 @@ export function MyUsagePage() {
             <Card className="mt-4 p-4">
               <p className="text-base font-medium">{t('API 키')}</p>
               <p className="mt-0.5 text-sm text-muted">
-                {t('외부 도구가 API 키로 쓴 양입니다. 월 한도는 계정과 함께 씁니다.')}
+                {t('외부 도구에서 API 키로 사용한 양입니다. 계정의 월 한도에 포함됩니다.')}
               </p>
               <ul className="mt-2 space-y-1.5">
                 {(data?.apiKeys ?? []).map((k) => (
@@ -251,9 +251,9 @@ export function MyUsagePage() {
 /** Free-model work: seconds transcribed, chunks embedded, pages read. */
 function unitsLabel(units: number | undefined, unit: string | undefined, t: Translator): string {
   if (!units) return ''
-  if (unit === 'seconds') return t.n('{n}초 받아씀', units)
-  if (unit === 'spoken') return t.n('{n}초 읽어 줌', units)
-  if (unit === 'chunks') return t.n('{n}청크 색인', units)
-  if (unit === 'pages') return t.n('{n}쪽 글자 읽음', units)
+  if (unit === 'seconds') return t.n('{n}초 전사', units)
+  if (unit === 'spoken') return t.n('{n}초 낭독', units)
+  if (unit === 'chunks') return t.n('청크 {n}개 색인', units)
+  if (unit === 'pages') return t.n('{n}페이지 텍스트 인식', units)
   return ''
 }

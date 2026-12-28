@@ -5,7 +5,7 @@ import { shellRead } from './shell-mocks'
 
 /**
  * The pipeline canvas of an agent's 직접 구성: placing steps, drawing lines, problems, skills,
- * condition branches, 목록으로 보기 and 실행 기록. Answers come from `fixtures/chain-canvas.json`,
+ * condition branches, 목록 보기 and 실행 기록. Answers come from `fixtures/chain-canvas.json`,
  * which `test_the_chain_canvas_fixture_is_the_apis.py` keeps equal to the API.
  */
 
@@ -202,7 +202,7 @@ test('build a chain on the canvas: add, drag, connect, skills, save the same ste
   // Drag: placed loose, so it is flagged until a line reaches it.
   await palette(page).getByRole('button', { name: '개요 확인' }).dragTo(page.getByTestId('chain-canvas'), { targetPosition: { x: 200, y: 320 } })
   await expect(page.getByTestId('chain-node')).toHaveCount(6)
-  await expect(page.getByTestId('chain-banner')).toContainText('확인할 단계가 1개 있습니다')
+  await expect(page.getByTestId('chain-banner')).toContainText('확인할 단계 1개')
   await expect(node(page, 's5').getByTestId('node-problem')).toBeVisible()
 
   // Keyboard way: 다음 단계 from the review step.
@@ -227,7 +227,7 @@ test('build a chain on the canvas: add, drag, connect, skills, save the same ste
   expect(state.patches).toEqual([{ id: MAIL, body: { activeSkillIds: ['k2'], skillIds: ['k2'], model: 'fixture/base' } }])
 
   // The same steps as a list.
-  await page.getByRole('tab', { name: '목록으로 보기' }).click()
+  await page.getByRole('tab', { name: '목록 보기' }).click()
   await expect(page.getByTestId('chain-list').getByTestId('pipeline-step')).toHaveText([/회의록 정리/, /근거 대조/, /후속 메일 초안/, /검토/, /개요 확인/])
   expect(state.problems).toEqual([])
   expect(state.unexpected).toEqual([])
@@ -242,17 +242,17 @@ test('a condition step: rule from a preceding value, two branches, saved as edge
   await expect(cond).toContainText('조건')
   // Its 예 took over the old line; 아니오 leads nowhere yet.
   const side = panel(page)
-  await expect(page.getByTestId('chain-banner')).toContainText('확인할 단계가 1개 있습니다')
+  await expect(page.getByTestId('chain-banner')).toContainText('확인할 단계 1개')
   await expect(side.getByRole('alert')).toContainText('규칙이 읽을 값을 이 조건 앞 단계에서 골라 주세요.')
-  await expect(side.getByRole('alert')).toContainText('「아니오」 갈래 뒤에 이어질 단계가 없습니다')
+  await expect(side.getByRole('alert')).toContainText('「아니오」 분기 뒤에 연결된 단계가 없습니다')
 
   await side.getByLabel('이름').fill('실행 과제가 있나?')
   await expect(side.getByRole('radio', { name: /규칙으로/ })).toHaveAttribute('aria-checked', 'true')
   const value = side.getByTestId('condition-rule').getByLabel('값')
   // The request and what the steps before it leave behind (catalogue `condition_values`).
-  await expect(value.locator('option')).toHaveText(['값 고르기', '요청 · 첨부 수', '요청 · 첨부 형식', '요청 · 요청 글',
-    '회의록 정리 · 결과 종류(문서·답)', '회의록 정리 · 쓴 장 수', '회의록 정리 · 결과 글자 수', '회의록 정리 · 결과 글'])
-  await value.selectOption({ label: '회의록 정리 · 쓴 장 수' })
+  await expect(value.locator('option')).toHaveText(['값 선택', '요청 · 첨부 수', '요청 · 첨부 형식', '요청 · 요청 내용',
+    '회의록 정리 · 결과 종류(문서·답변)', '회의록 정리 · 작성한 절 수', '회의록 정리 · 결과 글자 수', '회의록 정리 · 결과 내용'])
+  await value.selectOption({ label: '회의록 정리 · 작성한 절 수' })
   await side.getByLabel('비교').selectOption({ label: '보다 크면' })
   await side.getByLabel('기준').fill('0')
   const branches = side.getByTestId('condition-branch')
@@ -265,10 +265,10 @@ test('a condition step: rule from a preceding value, two branches, saved as edge
   // AI 판단 offers more branches; back to a rule it is 예/아니오 again.
   await side.getByRole('radio', { name: /AI 판단으로/ }).click()
   // Up to the catalogue's `maxBranches` (4).
-  await side.getByRole('button', { name: /갈래 추가/ }).click()
-  await side.getByRole('button', { name: /갈래 추가/ }).click()
+  await side.getByRole('button', { name: /분기 추가/ }).click()
+  await side.getByRole('button', { name: /분기 추가/ }).click()
   await expect(branches).toHaveCount(4)
-  await expect(side.getByRole('button', { name: /갈래 추가/ })).toBeDisabled()
+  await expect(side.getByRole('button', { name: /분기 추가/ })).toBeDisabled()
   await side.getByRole('radio', { name: /규칙으로/ }).click()
   await expect(branches).toHaveCount(2)
 
@@ -276,7 +276,7 @@ test('a condition step: rule from a preceding value, two branches, saved as edge
   await node(page, 's3').click()
   await expect(side.getByTestId('condition-rule')).toHaveCount(0)
   await side.getByTestId('next-step').selectOption('s1')
-  await expect(page.getByText('앞 단계로 되돌아가는 선(반복)은 이을 수 없습니다.')).toBeVisible()
+  await expect(page.getByText('이전 단계로 되돌아가는 연결(반복)은 만들 수 없습니다.')).toBeVisible()
 
   await page.getByRole('button', { name: '저장', exact: true }).click()
   await expect(page.getByText('저장했습니다.')).toBeVisible()
@@ -295,8 +295,8 @@ test('a condition step: rule from a preceding value, two branches, saved as edge
   ])
 
   // A branched order is shown, not edited, as a list.
-  await page.getByRole('tab', { name: '목록으로 보기' }).click()
-  await expect(page.getByTestId('chain-list')).toContainText('갈래가 있는 순서는 목록에서 볼 수만 있습니다')
+  await page.getByRole('tab', { name: '목록 보기' }).click()
+  await expect(page.getByTestId('chain-list')).toContainText('조건 분기가 있는 순서는 목록에서 수정할 수 없습니다')
   expect(state.problems).toEqual([])
   expect(state.unexpected).toEqual([])
 })
@@ -320,9 +320,9 @@ test('a skill dropped opens its agent draft, and the agent made comes back as a 
 test('실행 기록: per-step status on the canvas, what a step took and gave, read again on 새로 고침', async ({ page }, testInfo) => {
   const state = await fixture(page, testInfo)
   await openCanvas(page, '?view=runs')
-  await expect(page.getByTestId('run-row')).toHaveText([/#2 · 기다리는 중.*주간회의 메모로 회의록을.*첨부 1개/, /#1 · 실패.*기획회의 메모 정리/])
-  await expect(page.getByTestId('run-status')).toContainText('#2 기다리는 중')
-  await expect(page.getByTestId('run-status')).toContainText('2단계 끝 · 1단계 대기')
+  await expect(page.getByTestId('run-row')).toHaveText([/#2 · 대기 중.*주간회의 메모로 회의록을.*첨부 1개/, /#1 · 실패.*기획회의 메모 정리/])
+  await expect(page.getByTestId('run-status')).toContainText('#2 대기 중')
+  await expect(page.getByTestId('run-status')).toContainText('2단계 완료 · 1단계 대기')
   await expect(node(page, 's1')).toHaveAttribute('data-status', 'done')
   await expect(node(page, 's3')).toHaveAttribute('data-status', 'waiting')
   await node(page, 's2').click()
@@ -331,7 +331,7 @@ test('실행 기록: per-step status on the canvas, what a step took and gave, r
   await expect(io).toContainText('「회의록 정리」 회의록 1부')
   await expect(io).toContainText('메모에 없는 문장 2곳 표시 → 후속 메일 초안')
   // A finished step says it finished, never 「아직 없습니다」.
-  await expect(io).toContainText('마쳤습니다 · 메모에 없는 문장 2곳 표시')
+  await expect(io).toContainText('완료했습니다 · 메모에 없는 문장 2곳 표시')
   await expect(io).not.toContainText('아직 없습니다')
   await shot(page, testInfo, 'runs')
   // One read per run picked; 새로 고침 reads again.
@@ -342,8 +342,8 @@ test('실행 기록: per-step status on the canvas, what a step took and gave, r
   await expect(node(page, 's2')).toHaveAttribute('data-status', 'failed')
   await expect(node(page, 's3')).toHaveAttribute('data-status', 'skipped')
   await node(page, 's2').click()
-  await expect(io).toContainText('이 단계에서 멈췄습니다')
-  await io.getByRole('button', { name: '이 단계 설정 고치기' }).click()
+  await expect(io).toContainText('이 단계에서 중단되었습니다')
+  await io.getByRole('button', { name: '이 단계 설정 수정' }).click()
   await expect(panel(page)).toContainText('근거 대조')
   expect(state.problems).toEqual([])
   expect(state.unexpected).toEqual([])
@@ -382,9 +382,9 @@ test('a step the server would refuse is flagged in the palette before it is adde
   await node(page, 's3').click()
   const exporting = palette(page).getByRole('button', { name: 'PDF·Word 내보내기' })
   await expect(exporting).toHaveAttribute('data-warn', 'true', { timeout: 8_000 })
-  await expect(exporting).toHaveAccessibleDescription(/앞 단계에서 만든 문서가 있어야 합니다\. 이 단계 앞에 보고서\(문서\)를 쓰는 에이전트를 두세요\./)
+  await expect(exporting).toHaveAccessibleDescription(/앞 단계에서 만든 문서가 필요합니다\. 이 단계 앞에 문서를 작성하는 에이전트를 추가하세요\./)
   const asking = palette(page).getByRole('button', { name: '확인 질문' })
-  await expect(asking).toHaveAccessibleDescription(/뒤에 에이전트 단계가 있어야 합니다\. 받은 답으로 쓸 에이전트를 이 단계 뒤에 이으세요\./)
+  await expect(asking).toHaveAccessibleDescription(/뒤에 에이전트 단계가 필요합니다\. 답변을 사용할 에이전트를 이 단계 다음에 연결하세요\./)
   // Before 회의록 정리 the card is fine.
   await node(page, '__start').click()
   await expect(asking).not.toHaveAttribute('data-warn', 'true', { timeout: 8_000 })
@@ -392,7 +392,7 @@ test('a step the server would refuse is flagged in the palette before it is adde
   await node(page, 's3').click()
   await exporting.click()
   await expect(node(page, 's4').getByTestId('node-problem')).toBeVisible()
-  await expect(page.getByTestId('chain-banner')).toContainText('이 단계 앞에 보고서(문서)를 쓰는 에이전트를 두세요')
+  await expect(page.getByTestId('chain-banner')).toContainText('이 단계 앞에 문서를 작성하는 에이전트를 추가하세요')
   expect(state.problems).toEqual([])
   expect(state.unexpected).toEqual([])
 })
@@ -417,7 +417,7 @@ test('화면에 맞추기 shows every step of a long chain, and new branch steps
   await palette(page).getByRole('button', { name: '조건' }).click()
   const side = panel(page)
   await side.getByRole('radio', { name: /AI 판단으로/ }).click()
-  await side.getByRole('button', { name: /갈래 추가/ }).click()
+  await side.getByRole('button', { name: /분기 추가/ }).click()
   for (const name of ['검토', '날짜 계산', '근거 대조']) {
     await node(page, 's8').click()
     await palette(page).getByRole('button', { name }).click()
@@ -433,7 +433,7 @@ test('화면에 맞추기 shows every step of a long chain, and new branch steps
   expect(state.problems).toEqual([])
 })
 
-test('an unsaved canvas asks before an in-app link leaves it: 머물기 keeps it, 버리고 옮기기 leaves', async ({ page }, testInfo) => {
+test('an unsaved canvas asks before an in-app link leaves it: 머물기 keeps it, 버리고 이동 leaves', async ({ page }, testInfo) => {
   const state = await fixture(page, testInfo)
   await openCanvas(page)
   await node(page, 's3').click()
@@ -444,9 +444,9 @@ test('an unsaved canvas asks before an in-app link leaves it: 머물기 keeps it
   const confirm = page.getByRole('dialog', { name: '저장하지 않은 변경 내용이 있습니다' })
   await back.click()
   await expect(confirm).toBeVisible()
-  await expect(confirm).toContainText('이 화면을 떠나면 바꾼 내용이 사라집니다.')
+  await expect(confirm).toContainText('이 화면을 떠나면 변경 내용이 사라집니다.')
   await shot(page, testInfo, 'unsaved-guard')
-  await confirm.getByRole('button', { name: '머물기' }).click()
+  await confirm.getByRole('button', { name: '계속 편집' }).click()
   await expect(confirm).toHaveCount(0)
   await expect(page).toHaveURL(new RegExp(`/customize/agents/${CHAIN}/chain`))
   await expect(page.getByTestId('chain-node')).toHaveCount(5)
@@ -455,7 +455,7 @@ test('an unsaved canvas asks before an in-app link leaves it: 머물기 keeps it
   expect(state.unexpected).toEqual([])
 
   await back.click()
-  await confirm.getByRole('button', { name: '버리고 옮기기' }).click()
+  await confirm.getByRole('button', { name: '버리고 이동' }).click()
   await expect(page).toHaveURL(new RegExp(`/customize/agents/${CHAIN}$`))
   await expect(confirm).toHaveCount(0)
 })

@@ -82,7 +82,7 @@ test('스킬을 만들고 지운다', async ({ page }) => {
   await page.getByRole('button', { name: '새 스킬' }).click()
   const dlg = page.locator('[role="dialog"]').first()
   await dlg.getByPlaceholder('예: 배포 전 리스크 검토').fill(name)
-  await dlg.getByPlaceholder('이 스킬이 무엇을 하는지 한 줄로').fill('검증용 스킬')
+  await dlg.getByPlaceholder('스킬이 하는 일을 한 줄로 입력하세요').fill('검증용 스킬')
   await dlg
     .getByPlaceholder('사용자가 의사결정 자료를 붙여넣고 리스크 검토를 요청할 때')
     .fill('검증 스펙이 스킬을 만들 때')
@@ -131,7 +131,7 @@ test('프로젝트를 만들고 지침이 남는다', async ({ page }) => {
   await page.getByRole('button', { name: '새 프로젝트' }).click()
   const dlg = page.locator('[role="dialog"]').first()
   await dlg.getByPlaceholder('예: 제품 출시 준비').fill(name)
-  await dlg.getByPlaceholder('한 줄로 무엇에 대한 프로젝트인지').fill('검증용')
+  await dlg.getByPlaceholder('프로젝트를 한 줄로 설명하세요').fill('검증용')
   await dlg.locator('textarea').last().fill(rule)
   await dlg.getByRole('button', { name: '만들기' }).click()
   await expect(dlg).toBeHidden({ timeout: 15_000 })

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import socket
+import sys
 
 import httpx
 import pytest
@@ -17,14 +18,16 @@ from app.routers import sessions as sessions_router
 from app.schemas.chat import SendMessage, SessionCreate, SessionPatch
 from app.services import settings_store
 from app.services import super_agent as sa
+from app.services.models import local_only_view
 from app.services.tools.base import Tool
 
 
 def _model(model_id: str, *, boundary: str, strict: bool = False, cost: int = 0,
-           privacy_only: bool = False) -> dict:
+           twin: str | None = None) -> dict:
     return {
         "id": model_id, "label": model_id, "kinds": ["chat", "report", "slides"],
-        "dataBoundary": boundary, "strictLocal": strict, "privacyOnly": privacy_only,
+        "dataBoundary": boundary, "strictLocal": strict, "privacyOnly": False,
+        "openrouterTwin": twin,
         "inputCreditCost": cost, "creditCost": cost, "contextWindow": 128_000,
         "supportsTools": True,
         "reasoning": {"efforts": ["none", "low", "high"], "default": "high",
@@ -32,13 +35,19 @@ def _model(model_id: str, *, boundary: str, strict: bool = False, cost: int = 0,
     }
 
 
-FLASH = _model("local/qwen3.8-flash", boundary="hybrid")
-STRICT_FLASH = _model("strict-local/qwen3.8-flash", boundary="self_hosted", strict=True,
-                      privacy_only=True)
-STRICT_27B = _model("strict-local/qwen3.8-27b", boundary="self_hosted", strict=True,
-                    privacy_only=True)
+#: a local model with an OpenRouter twin: it may leave when saturated, unless the turn is strict
+FLASH = _model("local/qwen3.8-flash", boundary="hybrid", twin="openrouter/qwen/qwen3.8-flash")
+#: the same model as a strict (local-only) turn sees it
+STRICT_FLASH = local_only_view(FLASH)
+#: a local model without a twin: strict everywhere
+STRICT_27B = _model("local/qwen3.8-27b", boundary="self_hosted", strict=True)
 DEEPSEEK = _model("deepseek/deepseek-v4.1-flash", boundary="external", cost=2)
-CATALOGUE = [FLASH, STRICT_FLASH, STRICT_27B, DEEPSEEK]
+CATALOGUE = [FLASH, STRICT_27B, DEEPSEEK]
+
+
+def _inside(call: dict) -> bool:
+    """The writer ran on a `local/` model and was given no OpenRouter twin to move to."""
+    return call["model"].startswith("local/") and call["twin_model"] is None
 
 
 class _Db(_NoWriteDb):
@@ -105,7 +114,7 @@ async def _turn(monkeypatch, text: str, *, mode: str = "super", history: list | 
         calls.append({"model": model_id, "tools": [t.name for t in tools],
                       "reasoning": sessions_router.agent_service.TURN_REASONING.get(),
                       **{k: kwargs.get(k) for k in ("disable_fallbacks", "fallback_model",
-                                                    "rescue_model")}})
+                                                    "rescue_model", "twin_model")}})
         yield {"type": "model_route", "routedModel": model_id, "actualModel": model_id}
         yield {"type": "delta", "text": "답입니다."}
         yield {"type": "usage", "inputTokens": 10, "outputTokens": 5}
@@ -215,15 +224,17 @@ async def test_strict_entry_never_leaves_even_when_the_table_says_so(monkeypatch
         "escalation": {"strictModel": DEEPSEEK["id"]}})
     out = await _turn(monkeypatch, "마이크로서비스로 쪼갤지 판단해 줘. 위험도 같이.",
                       mode="super_strict", policy=policy)
-    assert sa.strict_model(next(m for m in CATALOGUE if m["id"] == out["calls"][0]["model"]))
-    assert all(model.startswith("strict-local/") for model in out["calls"][0]["reasoning"] or {})
+    assert _inside(out["calls"][0])
+    assert sa.strict_model(local_only_view(
+        next(m for m in CATALOGUE if m["id"] == out["calls"][0]["model"])))
+    assert all(model.startswith("local/") for model in out["calls"][0]["reasoning"] or {})
     assert out["route"]["mode"] == "super_strict"
 
 
 @pytest.mark.asyncio
 async def test_personal_data_picks_inside_and_skips_the_classifier(monkeypatch) -> None:
     out = await _turn(monkeypatch, "고객 연락처 010-2345-6789 로 사과 문자 초안 하나")
-    assert out["calls"][0]["model"].startswith("strict-local/")
+    assert _inside(out["calls"][0])
     assert out["route"]["strictReason"] == "personal_data"
     assert out["classifier"] == []
 
@@ -233,8 +244,17 @@ async def test_project_material_keeps_the_turn_inside(monkeypatch) -> None:
     policy = Governance(external_data_guard=True, internal_data_strict_local=True)
     out = await _turn(monkeypatch, "이 설계를 MSA로 바꿀지 판단해 줘. 위험도 같이.", policy=policy,
                       project="p1")
-    assert out["calls"][0]["model"].startswith("strict-local/")
+    assert _inside(out["calls"][0])
     assert out["route"]["strictReason"] == "internal_data"
+
+
+@pytest.mark.asyncio
+async def test_an_ordinary_turn_on_a_local_model_may_move_to_its_twin(monkeypatch) -> None:
+    twin = _model(FLASH["openrouterTwin"], boundary="external")
+    monkeypatch.setattr(sys.modules[__name__], "CATALOGUE", [*CATALOGUE, twin])
+    out = await _turn(monkeypatch, "안녕하세요!")
+    assert out["calls"][0]["model"] == FLASH["id"]
+    assert out["calls"][0]["twin_model"] == twin["id"]
 
 
 @pytest.mark.asyncio

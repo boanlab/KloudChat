@@ -146,7 +146,7 @@ test('슬라이드 한 장을 고치면 저장되고 새로고침 뒤에도 남�
   await saveDeck(page)
 
   // A refused save says so and keeps the edits unsaved; check for that first.
-  await expect(deckPanel(page).getByText('그사이 다른 판이 저장되어 저장하지 않았습니다.')).toHaveCount(0)
+  await expect(deckPanel(page).getByText('그사이 다른 버전이 저장되어 편집 내용을 저장하지 않았습니다.')).toHaveCount(0)
   await expect(deckNotes(page)).toHaveValue('여기서는 이렇게 말한다')
   await expect(deckTitle(page)).toHaveText(edited)
 

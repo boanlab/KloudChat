@@ -2,10 +2,12 @@
 #
 #   docker compose up -d
 #
-# Models and tools live in KloudChat-LLM, reached through one gateway URL
-# (BACKEND_BASE_URL in .env, or the address saved under System › Features ›
-# Integrations). With that backend down, sign-in, history, workspace and
-# settings keep working; model calls and tools report "not connected".
+# Models live in KloudLLM, reached through its gateway URL (KLOUDLLM_BASE_URL in
+# .env, or the address saved under System › Proxy) with KloudChat's own KloudLLM
+# application key. The tools (search, fetch, code, research, index, OCR) are
+# KloudChat's: docker-compose.tools.yml, on this host or another (TOOLS_BASE_URL).
+# With either down, sign-in, history, workspace and settings keep working; model
+# calls and tools report "not connected".
 #
 # `latest` moves with every push to main. Pin a version tag in production.
 # To build from this checkout, overlay docker-compose.build.yml.
@@ -22,8 +24,7 @@ x-first-install-seeds: &first-install-seeds
   DEFAULT_SLIDES_MODEL: ${KCHAT_DEFAULT_SLIDES_MODEL:-local/qwen3.8-27b}
   DEFAULT_SHEET_MODEL: ${KCHAT_DEFAULT_SHEET_MODEL:-}
   DEFAULT_IMAGE_MODEL: ${KCHAT_DEFAULT_IMAGE_MODEL:-bytedance-seed/seedream-5-0-flash}
-  DEFAULT_AUDIO_MODEL: ${KCHAT_DEFAULT_AUDIO_MODEL:-strict-local/qwen3-tts}
-  DEFAULT_VIDEO_MODEL: ${KCHAT_DEFAULT_VIDEO_MODEL:-google/veo-3.1-lite}
+  DEFAULT_AUDIO_MODEL: ${KCHAT_DEFAULT_AUDIO_MODEL:-local/qwen3-tts}
   # 1 credit = $0.00001; 500,000 ≈ $5/month.
   DEFAULT_MONTHLY_CREDITS: ${KCHAT_DEFAULT_MONTHLY_CREDITS:-500000}
   SELF_HOSTED_CHAT_THINKING: ${KCHAT_SELF_HOSTED_CHAT_THINKING:-false}
@@ -39,8 +40,9 @@ services:
       POSTGRES_PASSWORD: ${KCHAT_DB_PASSWORD:-kchat}
       POSTGRES_DB: kchat
     ports:
-      # 5433: 5432 is commonly taken by a vector database on the same host.
-      - "5433:5432"
+      # Loopback only: for psql and backups on this host. 5433: 5432 is commonly taken by a
+      # vector database there.
+      - "${KCHAT_DB_BIND:-127.0.0.1}:5433:5432"
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
@@ -58,8 +60,7 @@ services:
     volumes:
       - ./data:/d
 
-  # One-shot: applies migrations before any `api` replica starts, so N
-  # replicas booting together never race the same `alembic upgrade head`.
+  # One-shot migrations before any `api` replica starts; no replica races `alembic upgrade`.
   migrate:
     container_name: kloudchat-migrate
     image: boanlab/kloudchat-api:latest
@@ -117,16 +118,21 @@ services:
       INTERNAL_DATA_STRICT_LOCAL_DEFAULT: ${INTERNAL_DATA_STRICT_LOCAL_DEFAULT:-true}
       COOKIE_SECURE: ${KCHAT_COOKIE_SECURE:-false}
       CORS_ORIGINS: ${KCHAT_CORS_ORIGINS:-["http://localhost:5173"]}
-      # The master key never leaves this container. A value saved in the admin
-      # screen is stored in the database and wins over this without a restart.
+      # KloudLLM: its gateway (LiteLLM at /litellm) and
+      # KloudChat's application key (`manage.sh app create --name kloudchat --admin`),
+      # never the master key. The key never leaves this container. Values saved in
+      # the admin screen are stored in the database and win without a restart.
+      # BACKEND_BASE_URL: alias read when KLOUDLLM_BASE_URL is unset.
+      KLOUDLLM_BASE_URL: ${KLOUDLLM_BASE_URL:-${BACKEND_BASE_URL:-}}
+      KLOUDLLM_APP_KEY: ${KLOUDLLM_APP_KEY:-}
       LITELLM_BASE_URL: ${LITELLM_BASE_URL:-}
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-}
-      # Bootstrap value; the admin screen overrides it. A tool with no URL is
-      # absent from the tool list rather than broken.
-      BACKEND_BASE_URL: ${BACKEND_BASE_URL:-}
-      # Sent as X-Tools-Key to the tool addresses only; KloudChat-LLM's gateway
-      # refuses /tools/* without it. Same value as TOOLS_GATEWAY_KEY there.
-      TOOLS_GATEWAY_KEY: ${KCHAT_TOOLS_GATEWAY_KEY:-}
+      # The tools gateway (docker-compose.tools.yml): http://tools-gateway:8080 on
+      # this host, http://<host>:8090 from another. A tool with no URL is absent
+      # from the tool list rather than broken.
+      TOOLS_BASE_URL: ${TOOLS_BASE_URL:-}
+      # Sent as X-Tools-Key to the tool addresses only; the tools gateway refuses
+      # /tools/* without it. Same value as TOOLS_GATEWAY_KEY there.
+      TOOLS_GATEWAY_KEY: ${TOOLS_GATEWAY_KEY:-${KCHAT_TOOLS_GATEWAY_KEY:-}}
       # Blank disables the printer; PDFs then come from the structural renderer.
       PRINT_BASE_URL: ${KCHAT_PRINT_BASE_URL:-http://kloudchat-print:8200}
       FILE_STORAGE_DIR: /srv/data/files
@@ -137,7 +143,7 @@ services:
       # Path to a mounted GeoLite2 City .mmdb. Empty: no region lookup.
       GEOIP_DATABASE: ${KCHAT_GEOIP_DATABASE:-}
       # Audio/video understanding through the `media` worker (stock ffmpeg). Blank: audio and
-      # video are transcribed whole at upload as before (Whisper's 25 MB), no frames read.
+      # video transcribed whole at upload (Whisper's 25 MB), no frames read.
       MEDIA_URL: ${KCHAT_MEDIA_URL:-http://kloudchat-media:8300}
       # One audio/video file's ceiling; it goes up in UPLOAD_PIECE_MB pieces, so nginx's body
       # limit (MAX_UPLOAD_MB) does not grow with it.
@@ -149,8 +155,8 @@ services:
     # `default` reaches the database, the gateway and the internet; `printer`
     # is the only way to the print service.
     #
-    # KloudChat-LLM's docker network is not joined, even on a shared host: the
-    # backend is reached by address through its gateway port (BACKEND_BASE_URL)
+    # KloudLLM's docker network is not joined, even on a shared host: it is
+    # reached by address through its gateway port (KLOUDLLM_BASE_URL)
     # so this stack deploys the same way on any machine. On a shared host use
     # host.docker.internal rather than a public domain — a TLS proxy in front
     # of one commonly times out long document sections at 60 seconds.
@@ -195,9 +201,12 @@ services:
     container_name: kloudchat-print
     image: boanlab/kloudchat-print:latest
     restart: unless-stopped
-    # A real PID 1 that reaps: soffice's orphaned children are reparented to PID 1, and
-    # uvicorn never waits for them (38,000 zombies exhausted the pid limit in five days).
+    # A real PID 1 that reaps soffice's orphaned children; uvicorn never waits for them.
     init: true
+    # One runaway page must not take the host's cores or memory.
+    cpus: ${KCHAT_PRINT_CPUS:-4}
+    mem_limit: ${KCHAT_PRINT_MEMORY:-4g}
+    pids_limit: 2048
     networks:
       - printer
     # Starts a browser page, so a wedged Chromium shows as unhealthy, not just an open port.

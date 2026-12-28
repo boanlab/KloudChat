@@ -104,7 +104,7 @@ async def _pictures(db: Any, ctx: ToolContext, ops: list) -> dict[str, tuple[str
     from sqlmodel import col, select
 
     from app.models.workspace import StoredFile
-    from app.services import files
+    from app.services import files, sandbox
 
     wanted = {
         str(op.get("file") or "").strip()
@@ -122,10 +122,12 @@ async def _pictures(db: Any, ctx: ToolContext, ops: list) -> dict[str, tuple[str
             .order_by(col(StoredFile.created_at).desc())
         )
     ).all()
+    attached = await sandbox.attached_ids(db, ctx.session_id) if ctx.session_id else set()
     out: dict[str, tuple[str, bytes]] = {}
     for row in rows:
-        # the conversation's own files first: a name shared with another chat's file
-        if ctx.session_id and row.session_id not in (None, ctx.session_id):
+        # this conversation's files only: a name may be shared with another chat's file
+        if ctx.session_id and row.session_id not in (None, ctx.session_id) \
+                and row.id not in attached:
             continue
         mime = (row.mime or "").split(";")[0].strip().lower()
         if mime not in _PICTURE_MIMES or not row.storage_key or row.size > MAX_PICTURE:
@@ -413,7 +415,7 @@ def tools_for(kit: Toolset) -> tuple[Tool, Tool, Tool, Tool]:
                     )
                 try:
                     saved = await kit.doc.save(
-                        db, artifact, data, expected=artifact.version, summary="에이전트 다시 씀",
+                        db, artifact, data, expected=artifact.version, summary="에이전트 재작성",
                         title=title,
                     )
                 except kit.doc.Conflict:
@@ -518,7 +520,7 @@ def tools_for(kit: Toolset) -> tuple[Tool, Tool, Tool, Tool]:
             "additionalProperties": False,
         },
         run=read,
-        label="문서 확인하는 중",
+        label="문서 확인 중",
         title="문서 확인",
         wants_context=True,
     )
@@ -617,7 +619,7 @@ def tools_for(kit: Toolset) -> tuple[Tool, Tool, Tool, Tool]:
             "required": ["ops"],
         },
         run=edit,
-        label="문서 고치는 중",
+        label="문서 수정 중",
         title="문서 편집",
         read_only=False,
         wants_context=True,
@@ -654,7 +656,7 @@ def tools_for(kit: Toolset) -> tuple[Tool, Tool, Tool, Tool]:
         }),
         run=write,
         draft=kit.draft,
-        label="문서 쓰는 중",
+        label="문서 작성 중",
         title="문서 작성",
         read_only=False,
         wants_context=True,
@@ -674,7 +676,7 @@ def tools_for(kit: Toolset) -> tuple[Tool, Tool, Tool, Tool]:
             "additionalProperties": False,
         },
         run=restore,
-        label="이전 판으로 되돌리는 중",
+        label="이전 버전으로 되돌리는 중",
         title="문서 되돌리기",
         read_only=False,
         wants_context=True,

@@ -94,9 +94,7 @@ answer>". Answer with one JSON object only: {"1": "yes", "2": "no: ..."}"""
 
 async def answerable(user: User, judges: list, questions: list[str], files: list[StoredFile],
                      db) -> list[str]:
-    """The questions whose answer the sources state: each judge (the writer and the guide
-    model) reads every question with its best passages, and a question stays only when no
-    judge finds a part the passages leave unanswered. A judge that cannot answer is skipped."""
+    """Questions no judge finds unanswered by their best passages; a failing judge is skipped."""
     if not questions or not files:
         return questions
     docs = [(f.name, f.text or "", None) for f in files]
@@ -205,7 +203,7 @@ async def _write(guide_id: str, user_id: str, project_id: str, subject: str) -> 
             if made is None:
                 raise ValueError("guide answer unreadable")
             readable = files if subject == PROJECT else [stored]
-            # two judges, each unsteady alone: a question either finds unanswered goes
+            # two judges; a question either rejects is dropped
             writer = await shelf_calls.route(user, role="answerable")
             judges = [how] + ([writer] if writer.model["id"] != how.model["id"] else [])
             made["questions"] = await answerable(user, judges, made["questions"], readable, db)

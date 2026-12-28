@@ -36,7 +36,7 @@ function run(withEvidence: boolean) {
 
 function message(id: string, role: 'user' | 'assistant', content: string, extra: Record<string, unknown> = {}) {
   return {
-    id, role, content, steps: null, attachments: null, variants: null, usage: null, model: role === 'assistant' ? 'strict-local/w' : null,
+    id, role, content, steps: null, attachments: null, variants: null, usage: null, model: role === 'assistant' ? 'local/w' : null,
     routing: null, startedFrom: null, rating: null, artifactIds: null, failure: null, createdAt: at, ...extra,
   }
 }
@@ -49,7 +49,7 @@ const messages = [
 ]
 
 const session = {
-  id: sessionId, kind: 'chat', title: '매출 표 정리', projectId: null, agentId: null, model: 'strict-local/w',
+  id: sessionId, kind: 'chat', title: '매출 표 정리', projectId: null, agentId: null, model: 'local/w',
   routingMode: 'manual', artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false,
   createdAt: at, updatedAt: at, preview: null, messageCount: 2, made: null, messages,
 }
@@ -65,7 +65,7 @@ function reportRow(extra: Record<string, unknown> = {}) {
 }
 
 const snapshot = {
-  session: { id: sessionId, title: '매출 표 정리', kind: 'chat', model: 'strict-local/w', agent: '데이터 분석', project: null,
+  session: { id: sessionId, title: '매출 표 정리', kind: 'chat', model: 'local/w', agent: '데이터 분석', project: null,
     pipeline: null, artifactId: null, createdAt: at, updatedAt: at },
   messages,
   runs: [{ ...run(true), sessionId, messageId: answerId, artifactId: null, artifactVersion: null, createdAt: at, updatedAt: at }],
@@ -105,10 +105,10 @@ async function fixture(page: Page, testInfo: TestInfo, { admin = false } = {}) {
     if (method === 'GET' && path === '/auth/config') return route.fulfill({ json: { brand: { name: 'KloudChat', logo: '' },
       enabledKinds: ['chat', 'report', 'slides'], privacy: { externalDataGuard: false }, passwordResetEnabled: false,
       dictationEnabled: false } })
-    if (method === 'GET' && path === '/models') return route.fulfill({ json: { models: [{ id: 'strict-local/w', label: 'Local',
+    if (method === 'GET' && path === '/models') return route.fulfill({ json: { models: [{ id: 'local/w', label: 'Local',
       name: 'Local', vendor: 'Fixture', provider: 'fixture', kinds: ['chat', 'report', 'slides'], modality: 'chat',
       dataBoundary: 'self_hosted', creditCost: 0, inputCreditCost: 0, supportsTools: true, contextWindow: 64000 }],
-      defaultChatModel: 'strict-local/w', litellmAvailable: false, autoRouting: { enabled: false, available: false } } })
+      defaultChatModel: 'local/w', litellmAvailable: false, autoRouting: { enabled: false, available: false } } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
     if (method === 'GET' && path === '/sessions') return route.fulfill({ json: [{ ...session, messages: null }] })
     if (method === 'GET' && path === `/sessions/${sessionId}`) return route.fulfill({ json: session })
@@ -116,7 +116,7 @@ async function fixture(page: Page, testInfo: TestInfo, { admin = false } = {}) {
     // people
     if (method === 'GET' && path === `/issues/session-info/${sessionId}`) return route.fulfill({ json: { id: sessionId,
       title: '매출 표 정리', kind: 'chat', messageCount: 2, artifactCount: 0, fileCount: 1, runCount: 1, strictLocal: true,
-      models: ['strict-local/w'], agent: null, pipeline: null } })
+      models: ['local/w'], agent: null, pipeline: null } })
     if (method === 'POST' && path === '/files') return route.fulfill({ status: 201, json: { id: 'shot1', name: 'shot.png',
       size: PNG.length, mime: 'image/png', tokens: 0, createdAt: at } })
     if (method === 'POST' && path === '/issues') {
@@ -156,9 +156,9 @@ async function fixture(page: Page, testInfo: TestInfo, { admin = false } = {}) {
     const detail = () => ({ ...adminRow, thread, context: {
       client: { userAgent: 'Mozilla/5.0 (fixture)', appBuild: 'index-abc123.js', path: `/s/${sessionId}`, viewport: '1440x900', lang: 'ko' },
       apiVersion: '0.1.0',
-      session: { id: sessionId, kind: 'chat', model: 'strict-local/w', routingMode: 'manual', agent: '데이터 분석', pipeline: null,
+      session: { id: sessionId, kind: 'chat', model: 'local/w', routingMode: 'manual', agent: '데이터 분석', pipeline: null,
         renderTemplateId: null, messageCount: 2, strictLocal: true },
-      models: ['strict-local/w'], failures: [], runs: [{ ...run(false), sessionId, messageId: answerId, artifactId: null,
+      models: ['local/w'], failures: [], runs: [{ ...run(false), sessionId, messageId: answerId, artifactId: null,
         artifactVersion: null, createdAt: at, updatedAt: at }], artifacts: [], pinned: { messageId: answerId, artifactId: null } },
       admins: [{ id: 'fixture-user', name: '김신고' }],
       transitions: adminRow.status === 'received' ? ['checking', 'on_hold', 'resolved'] : adminRow.status === 'on_hold'
@@ -222,18 +222,18 @@ test('reporter: report a 👎 answer with consent, a screenshot and the extra st
   const dialog = page.getByRole('dialog', { name: '문의·신고' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('표의 합계가 1,200원으로')).toBeVisible()
-  const share = dialog.getByRole('checkbox', { name: '이 세션을 관리자에게 공유합니다' })
+  const share = dialog.getByRole('checkbox', { name: '이 대화를 관리자에게 공유합니다' })
   await expect(share).not.toBeChecked()
   await dialog.getByRole('textbox').first().fill('합계가 틀리게 나옵니다. 1,000원이어야 합니다.')
-  await dialog.getByLabel('스크린샷 고르기').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: PNG })
+  await dialog.getByLabel('스크린샷 선택').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: PNG })
   await expect(dialog.getByRole('img', { name: '스크린샷 미리보기' })).toBeVisible()
   await share.check()
   // A strict-local conversation asks once more; sending waits for it.
-  await expect(dialog.getByRole('alert')).toContainText('strict-local')
+  await expect(dialog.getByRole('alert')).toContainText('내부 모델로만 처리')
   const send = dialog.getByRole('button', { name: '보내기' })
   await expect(send).toBeDisabled()
   await shot('form-strict-confirm')
-  await dialog.getByRole('checkbox', { name: '내부 자료가 포함된 것을 알고 공유합니다' }).check()
+  await dialog.getByRole('checkbox', { name: '내부 자료가 포함되어 있음을 확인했으며 공유에 동의합니다' }).check()
   await expect(send).toBeEnabled()
   await send.click()
 
@@ -278,7 +278,7 @@ test('reporter: the account menu opens 「문의·신고」; new report and inqu
   await page.getByRole('button', { name: '새 문의' }).click()
   let dialog = page.getByRole('dialog', { name: '문의·신고' })
   await expect(dialog.getByRole('radio', { name: '문의' })).toHaveAttribute('aria-checked', 'true')
-  await expect(dialog.getByText('세션 첨부')).toBeVisible()
+  await expect(dialog.getByText('대화 첨부')).toBeVisible()
   await dialog.getByRole('textbox').first().fill('표를 CSV로 받을 수 있나요?')
   await dialog.getByRole('button', { name: '보내기' }).click()
   await expect(dialog.getByText('접수되었습니다')).toBeVisible()
@@ -295,8 +295,8 @@ test('reporter: the account menu opens 「문의·신고」; new report and inqu
   await shot('new-report')
   await dialog.getByRole('radio', { name: '기능 요청' }).click()
   await dialog.getByRole('textbox').first().fill('표를 CSV로 바로 받고 싶습니다.')
-  await dialog.getByLabel('이 세션을 관리자에게 공유합니다').check()
-  await dialog.getByRole('checkbox', { name: '내부 자료가 포함된 것을 알고 공유합니다' }).check()
+  await dialog.getByLabel('이 대화를 관리자에게 공유합니다').check()
+  await dialog.getByRole('checkbox', { name: '내부 자료가 포함되어 있음을 확인했으며 공유에 동의합니다' }).check()
   await dialog.getByRole('button', { name: '보내기' }).click()
   await expect(dialog.getByText('접수되었습니다')).toBeVisible()
   await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
@@ -312,7 +312,7 @@ test('reporter: the account menu opens 「문의·신고」; new report and inqu
   dialog = page.getByRole('dialog', { name: '문의·신고' })
   await expect(dialog.getByRole('radio', { name: '오류 신고' })).toHaveAttribute('aria-checked', 'true')
   await expect(dialog.getByRole('textbox').first()).toBeVisible()
-  await expect(dialog.getByText('세션 첨부')).toHaveCount(0)
+  await expect(dialog.getByText('대화 첨부')).toHaveCount(0)
   expect(state.unexpected).toEqual([])
   expect(state.problems).toEqual([])
 })
@@ -331,18 +331,18 @@ test('admin: queue, status flow with a hold reason, reply, read-only session cop
   await expect(page.getByText('index-abc123.js · API 0.1.0')).toBeVisible()
 
   // On hold needs a reason; the change and the reply go to the reporter's thread.
-  await page.getByRole('combobox', { name: '상태 바꾸기' }).selectOption('on_hold')
+  await page.getByRole('combobox', { name: '상태 변경' }).selectOption('on_hold')
   await expect(page.getByRole('button', { name: '상태 저장' })).toBeDisabled()
-  await page.getByPlaceholder('신고한 사람에게 보입니다').fill('다음 배포에서 고칩니다')
+  await page.getByPlaceholder('신고한 사람에게 표시됩니다').fill('다음 배포에서 고칩니다')
   await page.getByRole('button', { name: '상태 저장' }).click()
   await expect(page.getByText('· 다음 배포에서 고칩니다')).toBeVisible()
-  await page.getByRole('textbox', { name: '답변 쓰기' }).fill('재현했습니다.')
+  await page.getByRole('textbox', { name: '답변 작성' }).fill('재현했습니다.')
   await page.getByRole('button', { name: '답변 보내기' }).click()
   await expect(page.getByText('재현했습니다.', { exact: true })).toBeVisible()
 
   // The copy opens on request (audited server-side), read-only, the reported answer marked.
   expect(state.calls).not.toContain('GET /admin/issues/i1/snapshot')
-  await page.getByRole('button', { name: '세션 사본 열기' }).click()
+  await page.getByRole('button', { name: '대화 사본 열기' }).click()
   const copy = page.getByTestId('issue-snapshot')
   await expect(copy).toBeVisible()
   const pinned = copy.locator('[data-pinned]')
@@ -350,10 +350,10 @@ test('admin: queue, status flow with a hold reason, reply, read-only session cop
   await expect(pinned).toContainText('표의 합계가 1,200원으로')
   await expect(pinned.getByText('신고한 답변')).toBeVisible()
   // The route reads in words, not as its code.
-  await expect(pinned.getByText('내부 자료 strict-local 처리')).toBeVisible()
+  await expect(pinned.getByText('내부 자료를 내부 모델로 처리')).toBeVisible()
   await expect(copy.getByText('internal_strict_local')).toHaveCount(0)
   await expect(pinned.getByTestId('stage-list')).toBeVisible()
-  await expect(copy.getByText('용량 한도로 단계 근거를 뺐습니다')).toBeVisible()
+  await expect(copy.getByText('용량 한도 초과: 단계별 근거를 제외했습니다')).toBeVisible()
   // Read-only: no rerun, rating or edit controls.
   await expect(copy.getByRole('button', { name: /단계 메뉴|좋아요|싫어요|편집/ })).toHaveCount(0)
   await shot('detail-snapshot', true)

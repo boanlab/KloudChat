@@ -4,7 +4,7 @@ import { openTool } from './composer-tools'
 import { openSidebar } from './helpers'
 
 /**
- * 파일함: the account's own files apart from conversation outputs; 「파일함에서 고르기」 attaches
+ * 파일함: the account's own files apart from conversation outputs; 「파일함에서 선택」 attaches
  * one by id; deleting a conversation asks whether its files go too.
  */
 
@@ -33,7 +33,7 @@ test('파일함 lists uploaded and made files apart and deletes one after asking
 
   await page.getByRole('tab', { name: /만든 파일\s*2/ }).click()
   await expect(rows).toHaveCount(2)
-  await expect(rows.filter({ hasText: '방법 구조도.png' })).toContainText('삭제한 대화')
+  await expect(rows.filter({ hasText: '방법 구조도.png' })).toContainText('삭제된 대화')
   await page.getByLabel('파일 검색').fill('lru')
   await expect(rows).toHaveCount(1)
 
@@ -83,15 +83,15 @@ test('파일함 previews a picture as itself and a document as its text', async 
   expect(unexpected).toEqual([])
 })
 
-test('「파일함에서 고르기」 attaches a file already in the account, nothing uploaded', async ({ page }, info) => {
+test('「파일함에서 선택」 attaches a file already in the account, nothing uploaded', async ({ page }, info) => {
   const { unexpected, sends } = await composerFixture(page, info, { files })
   await page.goto(`/s/${chatId}`)
   await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
-  await openTool(page, '파일함에서 고르기')
-  const dialog = page.getByRole('dialog', { name: '파일함에서 고르기' })
+  await openTool(page, '파일함에서 선택')
+  const dialog = page.getByRole('dialog', { name: '파일함에서 선택' })
   await expect(dialog.getByTestId('file-row')).toHaveCount(2)
-  await dialog.getByLabel('검색서비스_월별지표.csv 고르기').check()
-  await dialog.getByRole('button', { name: '1개 붙이기' }).click()
+  await dialog.getByLabel('검색서비스_월별지표.csv 선택').check()
+  await dialog.getByRole('button', { name: '1개 첨부' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('검색서비스_월별지표.csv')).toBeVisible()
 
@@ -132,7 +132,7 @@ test('파일함 pages through a long box and searches every file on the server',
   await expect(rows).toHaveCount(15)
   const pager = page.getByRole('navigation', { name: '파일 페이지' })
   await expect(pager).toContainText('1–15 / 전체 60건')
-  await pager.getByRole('button', { name: '4쪽' }).click()
+  await pager.getByRole('button', { name: '4페이지' }).click()
   await expect(rows).toHaveCount(15)
   await expect(pager).toContainText('46–60 / 전체 60건')
   expect(asked.some((q) => q.includes('offset=45'))).toBe(true)
@@ -178,7 +178,7 @@ test('파일함 sorts on its column headings, on the server, and keeps the order
   const rows = page.getByTestId('file-row')
   const heading = (name: string) => page.getByRole('columnheader', { name })
   await expect(rows).toHaveCount(3)
-  await expect(heading('올린 때')).toHaveAttribute('aria-sort', 'descending')
+  await expect(heading('올린 날짜')).toHaveAttribute('aria-sort', 'descending')
   await heading('크기').getByRole('button').click()
   await expect(page).toHaveURL(/sort=size&dir=desc/)
   await expect(heading('크기')).toHaveAttribute('aria-sort', 'descending')
@@ -210,7 +210,7 @@ test('파일함 on a phone sorts with a column and a direction instead of headin
   await page.getByLabel('정렬 기준').selectOption('size')
   await expect(page).toHaveURL(/sort=size&dir=desc/)
   await expect(rows.first()).toContainText('c_큰.txt')
-  await page.getByRole('button', { name: '내림차순 정렬됨, 오름차순으로 바꾸기' }).click()
+  await page.getByRole('button', { name: '내림차순 정렬됨, 오름차순으로 변경' }).click()
   await expect(page).toHaveURL(/sort=size&dir=asc/)
   await expect(rows.first()).toContainText('a_작은.txt')
   expect(unexpected).toEqual([])

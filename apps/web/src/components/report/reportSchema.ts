@@ -8,10 +8,12 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import { figureColumns, isTotal } from '@/components/report/figureColumns'
 import { fenceHtml } from '@/components/report/reportHtml'
+import { currentLang, translator } from '@/lib/i18n'
 import { newSectionId } from '@/lib/reportDoc'
 
-// All MIT (no `@tiptap-pro`). The schema holds only what Markdown can write back:
-// `lib/reportDoc.ts` reads stored Markdown into it and serialises it out again.
+const tr = translator(currentLang)
+
+// MIT only (no `@tiptap-pro`); the schema holds only what Markdown writes back (`lib/reportDoc.ts`).
 
 /** Pandoc's `<!-- pagebreak -->`, which the exporters read. */
 const PageBreak = Node.create({
@@ -23,7 +25,7 @@ const PageBreak = Node.create({
   renderHTML: () => ['div', { 'data-page-break': 'true', class: 'page-break' }],
 })
 
-export interface FenceStorage {
+interface FenceStorage {
   /** Drawn picture per mermaid source. */
   pictures: Map<string, string>
   listeners: Set<() => void>
@@ -72,11 +74,11 @@ const FenceBlock = Node.create({
         const lang = String(current.attrs.lang)
         const source = String(current.attrs.source)
         dom.dataset.fence = lang
-        dom.title = `${FENCE_NAMES[lang] ?? lang} · 두 번 누르면 Markdown 원문에서 고칩니다`
+        dom.title = `${tr(FENCE_NAMES[lang] ?? lang)} · ${tr('두 번 누르면 원문 편집에서 수정할 수 있습니다')}`
         const drawn = fenceHtml(lang, source, escape, storage.pictures)
         const empty = lang === 'mermaid' && !storage.pictures.get(source)
         dom.innerHTML = empty
-          ? `<figure class="diagram fence-pending"><figcaption>${FENCE_NAMES.mermaid} · 그리는 중…</figcaption></figure>`
+          ? `<figure class="diagram fence-pending"><figcaption>${tr(FENCE_NAMES.mermaid)} · ${tr('그리는 중…')}</figcaption></figure>`
           : drawn || `<pre class="fence-source"><code>${escape(source)}</code></pre>`
       }
       render()
@@ -105,7 +107,7 @@ const RawBlock = Node.create({
   selectable: true,
   addAttributes: () => ({ source: { default: '' } }),
   parseHTML: () => [{ tag: 'pre[data-raw]', getAttrs: (node) => ({ source: (node as HTMLElement).textContent ?? '' }) }],
-  renderHTML: ({ node }) => ['pre', { 'data-raw': '', class: 'raw-markdown', title: 'Markdown 원문에서 고칩니다' }, node.attrs.source],
+  renderHTML: ({ node }) => ['pre', { 'data-raw': '', class: 'raw-markdown', title: tr('원문 편집에서 수정할 수 있습니다') }, node.attrs.source],
 })
 
 const RawInline = Node.create({
@@ -164,7 +166,7 @@ export type SectionLabel = { label: string; reset: string }
 
 const labelsKey = new PluginKey('sectionLabels')
 
-/** Format heading numbers (「1.」, 「가.」) on section headings, and the counters their content headings count from, as the page view draws them; nothing saved. */
+/** Format heading numbers and content-heading counters, as the page view draws them; nothing saved. */
 const SectionLabels = Extension.create({
   name: 'sectionLabels',
   addProseMirrorPlugins: () => [new Plugin<{ labels: Record<string, SectionLabel>; set: DecorationSet }>({
@@ -263,7 +265,7 @@ function syncSelection(view: EditorView) {
   ;(view as unknown as { domObserver?: { flush?: () => void } }).domObserver?.flush?.()
 }
 
-/** Typing over a cross-block selection is handled here: a native edit merges blocks with inline styles. An IME composition clears the range first. */
+/** Typing over a cross-block selection (a native edit would merge blocks with inline styles); IME clears the range first. */
 const CrossBlockInput = Extension.create({
   name: 'crossBlockInput',
   // Before the keymaps: they act on the selection this reads.
@@ -271,8 +273,7 @@ const CrossBlockInput = Extension.create({
   addProseMirrorPlugins: () => [new Plugin({
     key: new PluginKey('crossBlockInput'),
     props: {
-      // Inside the page's shadow root `selectionchange` can arrive after the next key:
-      // the browser's selection is read first, so Enter splits where the caret is.
+      // In the shadow root `selectionchange` can arrive after the next key: read the selection first.
       handleKeyDown: (view) => {
         syncSelection(view)
         return false
@@ -340,7 +341,7 @@ export const REPORT_EXTENSIONS = [
 export const REPORT_EDITOR_CSS = `
   .ProseMirror { outline: none; }
   .ProseMirror .page-break { position: relative; display: block; height: 24px; margin: 14px 0; border-top: 1px dashed #9ca3af; cursor: pointer; }
-  .ProseMirror .page-break::after { content: '쪽 나누기'; position: absolute; top: -9px; right: 8px; padding: 0 6px; background: white; color: #777; font-size: 11px; line-height: 18px; }
+  .ProseMirror .page-break::after { content: '페이지 나누기'; position: absolute; top: -9px; right: 8px; padding: 0 6px; background: white; color: #777; font-size: 11px; line-height: 18px; }
   .ProseMirror .ProseMirror-selectednode { outline: 2px solid var(--accent, #5b5bd6); outline-offset: 2px; }
   .ProseMirror h2[data-num]::before, .ProseMirror h3[data-num]::before { content: attr(data-num) ' '; }
   .ProseMirror h2:empty::after { content: '절 제목'; color: #9ca3af; }

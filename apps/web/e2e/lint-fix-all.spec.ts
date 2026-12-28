@@ -32,7 +32,7 @@ test('모두 고치기는 절마다 한 번씩만 다시 쓴다', async ({ page 
   await expect(badge).toBeVisible({ timeout: 20_000 })
   await badge.click()
 
-  const all = page.getByRole('button', { name: /모두 고치기/ })
+  const all = page.getByRole('button', { name: /모두 수정/ })
   if ((await all.count()) === 0) {
     test.skip(true, '이 문서에는 지적이 둘 이상 없습니다')
   }

@@ -19,9 +19,9 @@ BEFORE = ("일정은 다음과 같습니다. 3월에 설계, 4월에 구현, 5�
 
 def test_a_shortening_that_drops_the_table_or_the_list_is_refused():
     no_table = BEFORE.split("\n\n| 단계")[0] + "\n\n- 첫째 고려 사항\n- 둘째 고려 사항"
-    assert "표가 통째로" in revise.shortening_loss(BEFORE, no_table, "절반으로 줄여 줘")
+    assert "표가 모두 삭제" in revise.shortening_loss(BEFORE, no_table, "절반으로 줄여 줘")
     no_list = BEFORE.rsplit("\n\n- ", 1)[0]
-    assert "목록이 통째로" in revise.shortening_loss(BEFORE, no_list, "2절을 줄여 줘")
+    assert "목록이 모두 삭제" in revise.shortening_loss(BEFORE, no_list, "2절을 줄여 줘")
     tiny = "| 단계 | 시기 |\n| --- | --- |\n| 설계 | 3월 |\n\n- 고려 사항"
     assert "%만 남습니다" in revise.shortening_loss(BEFORE, tiny, "절반으로 줄여 줘")
 
@@ -36,7 +36,7 @@ def test_a_fair_shortening_and_other_edits_pass():
 
 def test_the_section_tool_refuses_it():
     data = {"sections": [{"id": "a", "heading": "일정", "content": BEFORE}]}
-    with pytest.raises(web_doc_edit.WebDocError, match="표가 통째로"):
+    with pytest.raises(web_doc_edit.WebDocError, match="표가 모두 삭제"):
         web_doc_edit.apply(data, "보고", [{"op": "set_section", "section": "s1",
                                            "text": "짧게 씀"}],
                            deck=False, request="1절을 절반으로 줄여 줘")

@@ -11,7 +11,7 @@ set -euo pipefail
 # shellcheck source=scripts/lib/env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/env.sh"
 
-API=${API:-http://localhost:8100/api}
+API=${API:-http://localhost:5173/api}
 ADMIN_EMAIL=${ADMIN_EMAIL:-admin@example.com}
 ADMIN_PASS=${ADMIN_PASS:-KloudChat-Admin-1234}
 # Must match E2E_ADMIN in apps/web/e2e/helpers.ts.
@@ -91,9 +91,6 @@ seed projects 학위논문 '{"name":"학위논문","emoji":"📚","description":
 seed skills 실험\ 로그\ 요약 '{"name":"실험 로그 요약","description":"학습 로그에서 핵심 지표만 뽑는다","whenToUse":"사용자가 학습 로그를 붙여넣고 요약을 요청할 때","body":"1. epoch/loss/metric 열을 찾는다\n2. 최고 성능 지점을 표로 정리한다","kinds":["chat","report"]}'
 seed skills 인용\ 형식\ 맞추기 '{"name":"인용 형식 맞추기","description":"출처를 APA 형식으로 정리한다","whenToUse":"보고서에 인용을 넣을 때","body":"저자, 연도, 제목, 출처 순으로 적는다.","kinds":["report","slides"]}'
 seed memory 답변\ 길이\ 선호 '{"name":"답변 길이 선호","type":"feedback","description":"짧은 답을 선호","body":"사용자는 서론 없이 결론부터 짧게 답하는 것을 선호한다.","pinned":true}'
-seed agents 논문\ 리뷰어 '{"name":"논문 리뷰어","description":"초록과 방법론을 검토한다","model":"local/qwen3.6-27b","systemPrompt":"당신은 논문 리뷰어입니다. 주장과 근거의 연결을 먼저 봅니다.","kinds":["chat","report"]}'
-
-# Idempotent by slug; the server rejects a duplicate install.
-curl -s -o /dev/null -X POST "$API/connectors/install/time" -H "$A"
+seed agents 논문\ 리뷰어 '{"name":"논문 리뷰어","description":"초록과 방법론을 검토한다","model":"local/qwen3.8-27b","systemPrompt":"당신은 논문 리뷰어입니다. 주장과 근거의 연결을 먼저 봅니다.","kinds":["chat","report"]}'
 
 echo "workspace seed complete"

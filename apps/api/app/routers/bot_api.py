@@ -60,7 +60,7 @@ class Failed(Exception):
 #: refusal codes → developer-facing text
 _MESSAGES = {
     "too_long": "The question is longer than this bot accepts.",
-    "conversation_full": "This conversation has reached its turn limit; start a new one.",
+    "conversation_full": "This conversation has reached its message limit. Start a new one.",
     "bot_paused": "The bot is paused.",
     "visitor_blocked": "This key was blocked by the bot's owner.",
     "published_model_unavailable": "The bot's model is unavailable.",
@@ -71,7 +71,7 @@ _MESSAGES = {
     "daily_turns_reached": "The bot's daily limit is reached.",
     "daily_tokens_reached": "The bot's daily limit is reached.",
     "daily_credits_reached": "The bot's daily credit cap is reached.",
-    "bot_busy": "The bot is busy; retry shortly.",
+    "bot_busy": "The bot is busy. Try again in a moment.",
 }
 
 
@@ -152,8 +152,8 @@ def _text_of(content: Any) -> str:
 
 
 def citations_of(content: str) -> tuple[str, list[dict[str, Any]]]:
-    """Answer without sources list, plus that list as data; the app's block fences (```kpi,
-    ```callout) as plain Markdown, which a caller would otherwise show as they stand."""
+    """Answer without sources list, plus that list as data; app block fences (```kpi,
+    ```callout) as plain Markdown."""
     content = block_fences.plain(content or "")
     found = _SOURCES.search(content)
     if found is None:
@@ -484,17 +484,17 @@ async def mcp_delete(slug: str) -> Response:
 
 #: tool-error text for an MCP caller, shown to its user
 _TOOL_ERRORS = {
-    "bot_paused": "이 챗봇은 지금 일시 중지되어 답할 수 없습니다. 잠시 뒤에 다시 시도하세요.",
-    "channel_closed": "이 챗봇의 MCP 연결은 지금 열려 있지 않습니다.",
-    "visitor_blocked": "이 키는 챗봇 공개자가 막았습니다.",
-    "visitor_rate_limited": "요청이 많아 잠시 뒤에 다시 시도해야 합니다.",
-    "bot_rate_limited": "요청이 많아 잠시 뒤에 다시 시도해야 합니다.",
-    "bot_busy": "챗봇이 바빠 잠시 뒤에 다시 시도해야 합니다.",
-    "visitor_daily_limit": "이 키의 오늘 사용 한도에 이르렀습니다.",
-    "daily_turns_reached": "챗봇의 오늘 사용 한도에 이르렀습니다.",
-    "daily_tokens_reached": "챗봇의 오늘 사용 한도에 이르렀습니다.",
-    "daily_credits_reached": "챗봇의 오늘 사용 한도에 이르렀습니다.",
-    "answer_failed": "챗봇이 답하지 못했습니다. 다시 시도하세요.",
+    "bot_paused": "이 챗봇은 일시 중지되어 답변할 수 없습니다. 잠시 뒤 다시 시도하세요.",
+    "channel_closed": "이 챗봇의 MCP 연결을 지금은 사용할 수 없습니다.",
+    "visitor_blocked": "챗봇 소유자가 차단한 키입니다.",
+    "visitor_rate_limited": "요청이 많습니다. 잠시 뒤 다시 시도하세요.",
+    "bot_rate_limited": "요청이 많습니다. 잠시 뒤 다시 시도하세요.",
+    "bot_busy": "챗봇의 이용량이 많습니다. 잠시 뒤 다시 시도하세요.",
+    "visitor_daily_limit": "이 키의 오늘 사용 한도에 도달했습니다.",
+    "daily_turns_reached": "챗봇의 오늘 사용 한도에 도달했습니다.",
+    "daily_tokens_reached": "챗봇의 오늘 사용 한도에 도달했습니다.",
+    "daily_credits_reached": "챗봇의 오늘 사용 한도에 도달했습니다.",
+    "answer_failed": "챗봇이 답변하지 못했습니다. 잠시 뒤 다시 시도하세요.",
 }
 
 

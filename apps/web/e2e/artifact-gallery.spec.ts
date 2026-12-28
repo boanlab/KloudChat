@@ -78,7 +78,7 @@ test('아티팩트 목록은 한 페이지씩 오고, 개수와 검색은 전체
   expect(more.length).toBeGreaterThan(0)
   expect(more.some((row) => rows.some((first) => first.id === row.id))).toBe(false)
   await expect(cards).toHaveCount(more.length, { timeout: 20_000 })
-  await page.getByRole('navigation', { name: '아티팩트 페이지' }).getByRole('button', { name: '1쪽' }).click()
+  await page.getByRole('navigation', { name: '아티팩트 페이지' }).getByRole('button', { name: '1페이지' }).click()
 
   const searched = page.waitForResponse(
     (r) => r.url().includes('/api/artifacts/gallery?') && r.url().includes('q=') && r.ok(),

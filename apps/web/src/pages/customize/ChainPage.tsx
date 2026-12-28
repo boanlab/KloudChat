@@ -50,7 +50,7 @@ type View = 'edit' | 'runs' | 'list'
 const VIEWS: { id: View; label: string }[] = [
   { id: 'edit', label: '편집' },
   { id: 'runs', label: '실행 기록' },
-  { id: 'list', label: '목록으로 보기' },
+  { id: 'list', label: '목록 보기' },
 ]
 
 const COL = 230
@@ -237,7 +237,7 @@ export function ChainPage() {
       name: nameOf,
       agent: (id) => agentOf(steps.find((s) => s.id === id)),
       note: (id) => {
-        if (id === START) return '대화·첨부로'
+        if (id === START) return '대화·첨부'
         const step = steps.find((s) => s.id === id)
         if (isCondition(step)) return step.mode === 'ai' ? 'AI 판단' : '규칙'
         const a = agentOf(step)
@@ -290,20 +290,25 @@ export function ChainPage() {
     changed()
   }
 
-  const removeStep = (id: string) => {
-    if (id === START) return
-    const step = steps.find((s) => s.id === id)
-    const into = lines.filter((l) => l.target === id)
-    const out = lines.filter((l) => l.source === id)
-    let rest = lines.filter((l) => l.source !== id && l.target !== id)
-    // A step in a chain: its neighbours join up.
-    if (!isCondition(step) && out.length === 1) for (const l of into) rest = connect(rest, l.source, out[0].target, l.sourceHandle)
-    setSteps((s) => s.filter((x) => x.id !== id))
+  const removeSteps = (ids: string[]) => {
+    const gone = new Set(ids.filter((id) => id !== START))
+    if (!gone.size) return
+    let rest = lines
+    for (const id of gone) {
+      const step = steps.find((s) => s.id === id)
+      const into = rest.filter((l) => l.target === id)
+      const out = rest.filter((l) => l.source === id)
+      rest = rest.filter((l) => l.source !== id && l.target !== id)
+      // A step in a chain: its neighbours join up.
+      if (!isCondition(step) && out.length === 1) for (const l of into) rest = connect(rest, l.source, out[0].target, l.sourceHandle)
+    }
+    setSteps((s) => s.filter((x) => !gone.has(x.id)))
     setEdges(rest.map(edgeFor))
-    setNodes((ns) => ns.filter((n) => n.id !== id))
-    if (selected === id) setSelected(null)
+    setNodes((ns) => ns.filter((n) => !gone.has(n.id)))
+    if (selected && gone.has(selected)) setSelected(null)
     changed()
   }
+  const removeStep = (id: string) => removeSteps([id])
 
   const link = (source: string, target: string, handle?: string | null) => {
     const rest = lines.filter((l) => !(l.source === source && (l.sourceHandle ?? null) === (handle ?? null)))
@@ -312,7 +317,7 @@ export function ChainPage() {
       return changed()
     }
     if (target === START || wouldCycle(rest, source, target)) {
-      setToast({ text: t('앞 단계로 되돌아가는 선(반복)은 이을 수 없습니다.') })
+      setToast({ text: t('이전 단계로 되돌아가는 연결(반복)은 만들 수 없습니다.') })
       return
     }
     setEdges(connect(rest, source, target, handle).map(edgeFor))
@@ -322,7 +327,7 @@ export function ChainPage() {
   const onNodesChange = (changes: NodeChange[]) => {
     const removed = changes.filter((c) => c.type === 'remove').map((c) => c.id)
     if (removed.length) {
-      removed.forEach(removeStep)
+      removeSteps(removed)
       return
     }
     if (changes.some((c) => c.type === 'position' && c.dragging)) setDirty(true)
@@ -447,7 +452,7 @@ export function ChainPage() {
           {workspaceLoading || agents.length === 0 ? (
             <LoadingState label={t('에이전트를 불러오는 중…')} />
           ) : (
-            <EmptyState icon={<Bot size={18} />} title={t('이 에이전트를 찾을 수 없습니다')} description={t('삭제되었거나 볼 수 없는 에이전트입니다.')} />
+            <EmptyState icon={<Bot size={18} />} title={t('이 에이전트를 찾을 수 없습니다')} description={t('삭제되었거나 볼 권한이 없는 에이전트입니다.')} />
           )}
         </PageBody>
       </>
@@ -484,7 +489,7 @@ export function ChainPage() {
         <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line bg-panel px-4 py-3 sm:px-5">
           <div className="flex min-w-0 flex-[1_1_240px] items-center gap-2">
             <h1 className="truncate text-lg font-semibold">{agent.name}</h1>
-            <Badge>{agent.visibility === 'org' ? t('조직 공개') : t('나만 보기')}</Badge>
+            <Badge>{agent.visibility === 'org' ? t('우리 조직') : t('나만 사용')}</Badge>
             {dirty && <Badge tone="warn">{t('저장 안 됨')}</Badge>}
           </div>
           <div role="tablist" aria-label={t('보기')} className="flex gap-1 rounded-card bg-elevated p-1">
@@ -510,7 +515,7 @@ export function ChainPage() {
                 {t('시험 실행')}
               </Button>
               <Button type="button" variant="primary" onClick={() => void save()} disabled={saving || !dirty}>
-                {saving ? t('저장하는 중…') : t('저장')}
+                {saving ? t('저장 중…') : t('저장')}
               </Button>
             </div>
           )}
@@ -522,7 +527,7 @@ export function ChainPage() {
         )}
         {!mine ? (
           <PageBody>
-            <EmptyState icon={<Bot size={18} />} title={t('이 에이전트의 순서는 만든 사람만 고칩니다')} />
+            <EmptyState icon={<Bot size={18} />} title={t('진행 순서는 이 에이전트를 만든 사람만 수정할 수 있습니다')} />
           </PageBody>
         ) : view === 'runs' ? (
           <ChainContext.Provider value={viewCtx}>
@@ -549,7 +554,7 @@ export function ChainPage() {
               />
             ) : (
               <div className="space-y-3">
-                <p className="text-sm text-muted">{t('갈래가 있는 순서는 목록에서 볼 수만 있습니다. 고치려면 편집 탭의 캔버스를 쓰세요.')}</p>
+                <p className="text-sm text-muted">{t('조건 분기가 있는 순서는 목록에서 수정할 수 없습니다. 편집 탭의 캔버스에서 수정하세요.')}</p>
                 <ol className="divide-y divide-line rounded-card border border-line">
                   {graph.steps.map((s, i) => (
                     <li key={s.id} className="flex items-center gap-2 px-3 py-2 text-base" data-testid="pipeline-step">
@@ -581,7 +586,7 @@ export function ChainPage() {
                     <div className="space-y-0.5">
                       {flagged.length > 0 && (
                         <p>
-                          {t('확인할 단계가 {n}개 있습니다').replace('{n}', String(flagged.length))}:{' '}
+                          {t.n('확인할 단계 {n}개', flagged.length)}:{' '}
                           {flagged.map((s, i) => (
                             <span key={s.id}>
                               {i > 0 && ', '}
@@ -623,14 +628,14 @@ export function ChainPage() {
                         {t('단계 추가')}
                       </Button>
                       <span className="text-sm text-muted">
-                        {t('{n}단계 · 저장하면 목록으로 보기에도 같은 순서로 보입니다.').replace('{n}', String(steps.length))}
+                        {t.n('{n}단계 · 저장하면 목록 보기에도 같은 순서로 표시됩니다.', steps.length)}
                       </span>
                       </>
                     }
                   />
                 </ReactFlowProvider>
                 <p className="text-sm text-muted">
-                  {t('단계를 끌어 놓고, 오른쪽 점에서 다음 단계로 선을 이으세요.')}
+                  {t('단계를 끌어다 놓고, 오른쪽 점에서 다음 단계로 선을 연결하세요.')}
                 </p>
               </main>
               <aside
@@ -659,7 +664,7 @@ export function ChainPage() {
                     }}
                   />
                 ) : (
-                  <p className="text-sm text-muted">{t('단계를 고르면 여기서 설정합니다.')}</p>
+                  <p className="text-sm text-muted">{t('단계를 선택하면 여기에서 설정할 수 있습니다.')}</p>
                 )}
               </aside>
             </div>

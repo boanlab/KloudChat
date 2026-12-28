@@ -113,7 +113,7 @@ async def test_the_same_card_is_not_put_up_twice_in_a_row(monkeypatch):
     asked = Message(
         session_id="s",
         role=Role.assistant,
-        content="시작하기 전에 확인할 것이 있습니다.",
+        content="시작하기 전에 확인할 내용이 있습니다.",
         routing={"askedCard": {"ids": ["unreadable"], "attachments": []}},
     )
     response, _seen, _session, _db = await _send(

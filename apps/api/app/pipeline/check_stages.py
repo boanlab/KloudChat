@@ -176,10 +176,8 @@ TRACE = "grounding-check"
 
 
 def has_sources(req) -> bool:
-    """Whether the turn carries anything an answer's values could be traced to: the person's
-    material or files, a tool's output, search evidence, or an earlier answer's cited sources.
-    The person's own typed words are not a source: a plain question has none to quote.
-    Pasted material arrives as `traced`."""
+    """Whether the turn has a trace source: material, files, tool output, search evidence or
+    earlier cited sources; the person's typed words are not one (pasted material is `traced`)."""
     if req.traced or req.advice or (req.check_material or "").strip():
         return True
     if any(str(o or "").strip() for o in (*(req.tool_outputs or ()), *(req.evidence or ()))):
@@ -295,12 +293,13 @@ class AnswerGrounding(Base):
         ground_step = {
             "category": "thinking", "id": "grounding",
             "label": (f"근거 확인({_advice_label(req.advice)}): "
-                      + (f"근거 없는 값 {marked}개 → 확인 필요" if marked
+                      + (f"근거 없는 값 {marked}개를 확인 필요로 표시" if marked
                          else "확인 필요한 값 없음")
                       if req.advice and traced.traced_only
-                      else f"근거 없는 값 {marked}개 → 확인 필요" if traced.traced_only and marked
-                      else "답 점검: 근거 확인됨" if traced.traced_only
-                      else "답 점검: " + traced.summary[:120]),
+                      else f"근거 없는 값 {marked}개를 확인 필요로 표시"
+                      if traced.traced_only and marked
+                      else "답변 점검: 근거 확인됨" if traced.traced_only
+                      else "답변 점검: " + traced.summary[:120]),
             "status": "error" if traced.left and marked else "done",
             "detail": traced.summary[:1500],
         }
@@ -346,7 +345,7 @@ class CopyCheck(Base):
             "category": "thinking", "id": "copy_check",
             "label": (f"카피 점검: 근거 없는 표현 {len(outcome.found)}개"
                       + (f" · 한도 초과 {len(outcome.over)}개" if outcome.over else "")
-                      if outcome.changed else "카피 점검: 고칠 것 없음"),
+                      if outcome.changed else "카피 점검: 수정할 내용 없음"),
             "status": "error" if still else "done",
             **({"detail": " · ".join(x for x in (outcome.detail, settled.note()) if x)[:1500]}
                if outcome.detail or settled.changed else {}),
@@ -1067,10 +1066,11 @@ class DeckGrounding(Base):
             return
         bundle.document.sections = slides
         step = {"category": "thinking", "id": "grounding", "status": "done",
-                "label": (f"근거 없는 값 {len(found) + placed}개 → 확인 필요" if found or placed
-                          else "근거 없는 값 → 다시 써서 고침"),
+                "label": (f"근거 없는 값 {len(found) + placed}개를 확인 필요로 표시"
+                          if found or placed
+                          else "근거 없는 값을 다시 작성해 수정"),
                 "detail": " · ".join(x for x in (
-                    f"다시 쓴 장 {len(handed)}개" if handed else "",
+                    f"다시 작성한 슬라이드 {len(handed)}장" if handed else "",
                     check_skills.entry(TRACE).summary(found)) if x)[:1500]}
         yield {"type": "step", **step}
         for old, new in zip(before, slides, strict=True):

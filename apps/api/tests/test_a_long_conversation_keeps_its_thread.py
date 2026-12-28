@@ -1173,7 +1173,7 @@ def test_the_revision_planner_reads_an_insert_as_one_new_part_after_a_neighbour(
     )
     assert plan.inserts and plan.scope == "insert"
     assert plan.after == 5 and plan.names == ["위험"]  # zero-based: after the sixth part
-    assert label(plan, []) == "추가하는 중: 위험"
+    assert label(plan, []) == "추가 중: 위험"
     # No names: fall back to a restructure. No place: before the last part.
     assert _parse('{"scope": "insert", "names": []}', 8, "x").restructures
     assert _parse('{"scope": "insert", "names": ["한계"]}', 8, "x").after == 6
@@ -1633,7 +1633,7 @@ def test_a_stdio_server_inherits_only_a_minimal_environment(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgres://secret")
     monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-secret")
     monkeypatch.setenv("PATH", "/usr/bin")
-    session = mcp._StdioSession("echo hi", {"MY_TOKEN": "x"})
+    session = mcp._StdioSession(["echo", "hi"], {"MY_TOKEN": "x"})
     assert "DATABASE_URL" not in session.env and "LITELLM_MASTER_KEY" not in session.env
     assert session.env["PATH"] == "/usr/bin" and session.env["MY_TOKEN"] == "x"
 
@@ -2017,7 +2017,8 @@ def test_a_self_hosted_qwen_is_told_not_to_think_through_its_chat_template():
     local = thinking.switch("local/qwen3.8-flash")
     assert local["chat_template_kwargs"] == {"enable_thinking": False}
     assert local["reasoning"] == thinking.NO_REASONING
-    assert "chat_template_kwargs" in thinking.switch("strict-local/qwen3.8-flash")
+    # an OpenRouter twin of the same model is outside: no template variable
+    assert "chat_template_kwargs" not in thinking.switch("qwen/qwen3.8-flash")
     # A self-hosted model that never thinks is not handed the template variable.
     assert "chat_template_kwargs" not in thinking.switch("local/qwen3.8-27b")
     assert "chat_template_kwargs" not in thinking.switch("deepseek/deepseek-v4-flash")
@@ -2064,18 +2065,6 @@ def test_the_default_local_model_plans_for_a_different_writer_but_not_for_itself
         writer=local, strict_local=False,
     )
     assert same is not None and same["id"] == local["id"]
-
-
-def test_a_kpi_block_that_repeats_its_table_is_dropped():
-    from app.services.report import drop_redundant_kpi
-
-    table = (
-        "| 지표 | 수치 |\n|---|---|\n| 참여 인원 | 742명 |\n| 만족도 | 4.1/5 |\n\n"
-        "```kpi\n742명 | 참여 인원\n4.1/5 | 만족도\n```\n\n설명."
-    )
-    assert "```kpi" not in drop_redundant_kpi(table)
-    partial = table.replace("4.1/5 | 만족도\n```", "3분 | 검색 시간\n```")
-    assert "```kpi" in drop_redundant_kpi(partial)
 
 
 def test_speaker_notes_that_only_read_the_slide_aloud_are_dropped():

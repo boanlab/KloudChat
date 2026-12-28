@@ -84,12 +84,11 @@ class Config:
 
 
 def vision_choices(catalogue: dict[str, Any]) -> list[dict[str, Any]]:
-    """Eligible models: strict-local with vision only."""
+    """Eligible models: self-hosted (`local/`) with vision only."""
     return [
         model
-        for model in catalogue.get("models") or []
-        if model.get("strictLocal")
-        and model.get("supportsVision")
+        for model in model_service.strict_choices(catalogue.get("models") or [])
+        if model.get("supportsVision")
         and "chat" in (model.get("kinds") or [])
     ]
 
@@ -293,12 +292,12 @@ class OcrRefused(OcrError):
 
 
 _REASONS = {
-    "too_large": "파일이 너무 커서 글자를 읽지 못했습니다.",
-    "too_many_pixels": "그림이 너무 커서 글자를 읽지 못했습니다.",
-    "too_many_pages": "쪽 수가 너무 많아 글자를 읽지 못했습니다.",
-    "unreadable_pdf": "손상된 PDF라 글자를 읽지 못했습니다.",
-    "unreadable_image": "그림을 열 수 없어 글자를 읽지 못했습니다.",
-    "unsupported": "글자를 읽을 수 없는 형식입니다.",
+    "too_large": "파일이 너무 커서 텍스트를 인식하지 못했습니다.",
+    "too_many_pixels": "이미지가 너무 커서 텍스트를 인식하지 못했습니다.",
+    "too_many_pages": "페이지 수가 너무 많아 텍스트를 인식하지 못했습니다.",
+    "unreadable_pdf": "PDF 파일이 손상되어 텍스트를 인식하지 못했습니다.",
+    "unreadable_image": "이미지를 열 수 없어 텍스트를 인식하지 못했습니다.",
+    "unsupported": "텍스트를 인식할 수 없는 형식입니다.",
 }
 
 
@@ -307,7 +306,7 @@ def _engine_reason(response: httpx.Response) -> str:
         detail = str(response.json().get("detail") or "")
     except ValueError:
         detail = ""
-    return _REASONS.get(detail, "글자를 읽지 못했습니다.")
+    return _REASONS.get(detail, "텍스트를 인식하지 못했습니다.")
 
 
 async def vision_read(cfg: Config, picture: bytes, mime: str, api_key: str) -> str:
@@ -325,7 +324,7 @@ async def vision_read(cfg: Config, picture: bytes, mime: str, api_key: str) -> s
         "model": cfg.vision_model,
         "temperature": 0,
         "max_tokens": _VISION_MAX_TOKENS,
-        # strict-local has no outside twin; guard if one appears
+        # strict-local: never routed to an outside fallback
         "disable_fallbacks": True,
         "messages": [
             {
@@ -361,12 +360,15 @@ async def vision_read(cfg: Config, picture: bytes, mime: str, api_key: str) -> s
 
 
 async def _every_deployment_contained(alias: str) -> bool:
-    """Whether every LiteLLM deployment under alias is strict-local (uncached; load balancing)."""
+    """Whether alias is a served `local/` model: KloudLLM never sends one out, and the OCR
+    call has no fallback to an OpenRouter twin (uncached)."""
+    if not model_service.is_local(alias):
+        return False
     try:
         rows = [row for row in await litellm_service.model_info() if row.get("model_name") == alias]
     except litellm_service.LiteLLMError:
         return False
-    return bool(rows) and all(model_service.contained(row.get("model_info") or {}) for row in rows)
+    return bool(rows)
 
 
 _FENCE = re.compile(r"^```[a-zA-Z]*\n(.*)\n```$", re.S)
@@ -423,7 +425,8 @@ async def read_page(
     if cfg.mode == "vision":
         if kind == "pdf":
             if not cfg.engine_url:
-                raise OcrRefused("PDF 쪽을 그림으로 바꿀 OCR 서비스가 없어 글자를 읽지 못했습니다.")
+                raise OcrRefused("PDF 페이지를 이미지로 변환할 OCR 서비스가 없어 텍스트를 "
+                                 "인식하지 못했습니다.")
             picture, picture_mime = await render(cfg, data, page), "image/jpeg"
         else:
             picture, picture_mime = await _picture_for_model(data, mime, page)
@@ -492,12 +495,12 @@ def _frame_jpeg(data: bytes, page: int) -> bytes:
             picture.seek(page - 1)
             width, height = picture.size
             if width * height > MAX_PIXELS:
-                raise OcrRefused("그림이 너무 커서 글자를 읽지 못했습니다.")
+                raise OcrRefused("이미지가 너무 커서 텍스트를 인식하지 못했습니다.")
             frame = picture.convert("RGB")
     except OcrRefused:
         raise
     except Exception as exc:  # noqa: BLE001 — Pillow raises many types for bad input
-        raise OcrRefused("그림을 열 수 없어 글자를 읽지 못했습니다.") from exc
+        raise OcrRefused("이미지를 열 수 없어 텍스트를 인식하지 못했습니다.") from exc
     longest = max(frame.size)
     if longest > 2000:
         ratio = 2000 / longest
@@ -515,7 +518,7 @@ def joined(pages: list[tuple[int, str]], kind: str) -> str:
 
 
 async def api_key_for(user) -> str:
-    """Owner's model key for ledger attribution; master key fallback."""
+    """Owner's model key for ledger attribution; application key fallback."""
     return litellm_service.user_key(user) or (await settings_store.litellm_config())[1]
 
 

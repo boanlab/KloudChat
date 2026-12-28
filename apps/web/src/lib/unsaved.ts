@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 
 /** Unsaved forms by key: in-app links, tabbed screens and tab close ask first. */
-export const useUnsaved = create<{ dirty: Record<string, boolean>; mark: (key: string, on: boolean) => void; clear: () => void }>(
+const useUnsaved = create<{ dirty: Record<string, boolean>; mark: (key: string, on: boolean) => void; clear: () => void }>(
   (set) => ({
     dirty: {},
     mark: (key, on) => set((s) => (Boolean(s.dirty[key]) === on ? s : { dirty: { ...s.dirty, [key]: on } })),

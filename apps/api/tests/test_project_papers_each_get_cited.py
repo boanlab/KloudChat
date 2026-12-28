@@ -147,7 +147,7 @@ def test_a_paper_the_writer_cannot_supply_is_named_in_the_document(monkeypatch):
     last = bundle.document.sections[-1]["content"]
     assert "H$_2$O" in last and "반영하지 못했습니다" in last
     step = next(e for e in events if e.get("id") == "paper-cites")
-    assert "2편 빠짐" in step["label"]
+    assert "2편 누락" in step["label"]
 
 
 def test_nothing_is_asked_when_every_paper_is_cited(monkeypatch):

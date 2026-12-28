@@ -9,8 +9,8 @@ const at = '2026-09-12T00:00:00.000Z'
 type Kind = 'chat' | 'report' | 'slides'
 const placeholders: Record<Kind, string> = {
   chat: '무엇이든 물어보세요',
-  report: '보고서 주제와 넣고 싶은 절을 적으세요',
-  slides: '발표 주제와 시간을 적으세요',
+  report: '보고서 주제와 포함할 절을 입력하세요',
+  slides: '발표 주제와 시간을 입력하세요',
 }
 const prompt = '점검 결과 보고서를 작성해줘.'
 // An Agent chat that offers the report surface hands a document order there (Composer's
@@ -200,7 +200,7 @@ for (const status of [404, 503]) {
       await page.goto(`/s/${id}`)
       // 404: said to be missing (deleted or not ours), still retryable; 503: a load failure.
       await expect(page.getByText(
-        status === 404 ? '대화를 찾을 수 없습니다. 삭제되었거나 볼 수 없는 대화입니다.' : '최신 내용을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.',
+        status === 404 ? '대화를 찾을 수 없습니다. 삭제되었거나 볼 권한이 없는 대화입니다.' : '최신 내용을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.',
         { exact: true },
       )).toBeVisible()
       await expect(page.getByLabel('프롬프트 입력')).toHaveCount(0)

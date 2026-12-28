@@ -7,16 +7,16 @@ import { Btn, Menu, Sep } from '@/components/pptx/chrome'
 import { useT } from '@/lib/useT'
 
 /** The text colours, as the PowerPoint editor's toolbar offers them. */
-export const TEXT_COLORS = [
+const TEXT_COLORS = [
   '#000000', '#434343', '#666666', '#999999', '#cccccc', '#ffffff', '#c00000', '#e69138',
   '#f1c232', '#6aa84f', '#45818e', '#3c78d8', '#3d85c6', '#674ea7', '#a64d79', '#e06666',
   '#ffd966', '#93c47d', '#6fa8dc', '#8e7cc3',
 ]
 /** Size steps, % of the text's own size (a selection) or of the slide's (no selection). */
-export const SIZE_STEPS = [80, 90, 100, 110, 120, 140, 160, 200]
+const SIZE_STEPS = [80, 90, 100, 110, 120, 140, 160, 200]
 const ZOOMS = [50, 75, 100, 150, 200]
 
-export interface DeckToolbarProps {
+interface DeckToolbarProps {
   width: number
   canUndo: boolean
   canRedo: boolean
@@ -58,11 +58,7 @@ export interface DeckToolbarProps {
   onPresent: () => void
 }
 
-/**
- * One toolbar row in the PowerPoint editor's order and icons. Layout, table and chart stand where
- * the PowerPoint editor puts text box/shape/table (web slides place content by layout, so no paragraph group).
- * When narrow, the type controls fold into ⋮.
- */
+/** Toolbar row in the PowerPoint editor's order; type controls fold into ⋮ when narrow. */
 export function DeckToolbar(p: DeckToolbarProps) {
   const t = useT()
   const narrow = p.width < 780
@@ -187,7 +183,7 @@ export function DeckToolbar(p: DeckToolbarProps) {
         {p.design}
       </Menu>
       <span className="kc-fill" />
-      <Btn label={p.reviewCount > 0 ? t('검토 · 확인 {count}').replace('{count}', String(p.reviewCount)) : t('검토')}
+      <Btn label={p.reviewCount > 0 ? t('검토 · 확인 필요 {count}').replace('{count}', String(p.reviewCount)) : t('검토')}
         icon={ShieldQuestion} pressed={p.reviewOpen} onClick={p.onReview}>
         {p.reviewCount > 0 ? <span className="kc-count">{p.reviewCount}</span> : null}
       </Btn>

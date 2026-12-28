@@ -10,11 +10,13 @@ from app.routers import sessions
 from app.services import models as model_service
 
 
-def _row(model_id: str, kinds: list[str], *, cost: int = 0, strict: bool = False,
-         modality: str = "chat") -> dict:
+def _row(model_id: str, kinds: list[str], *, cost: int = 0, modality: str = "chat") -> dict:
+    # every `local/` model here has an OpenRouter twin (`hybrid`); the rest are outside
+    local = model_id.startswith("local/")
     return {"id": model_id, "kinds": kinds, "creditCost": cost, "inputCreditCost": 0,
-            "strictLocal": strict, "modality": modality,
-            "dataBoundary": "self_hosted" if strict else "hybrid"}
+            "strictLocal": False, "modality": modality,
+            "dataBoundary": "hybrid" if local else "external",
+            "openrouterTwin": model_id.removeprefix("local/") if local else None}
 
 
 DOCS = ["chat", "report", "slides"]
@@ -22,16 +24,13 @@ DOCS = ["chat", "report", "slides"]
 CODER = _row("local/qwen3-coder-next", DOCS)
 FLASH = _row("local/qwen3.8-flash", DOCS)
 BIG = _row("local/qwen3.8-27b", DOCS)
-STRICT_CODER = _row("strict-local/qwen3-coder-next", ["chat"], strict=True)
-STRICT_FLASH = _row("strict-local/qwen3.8-flash", ["chat"], strict=True)
 PRICEY_IMAGE = _row("vendor/pricey-image", ["image"], cost=900, modality="image")
 CHEAP_IMAGE = _row("vendor/cheap-image", ["image"], cost=1, modality="image")
-MODELS = [CODER, BIG, FLASH, STRICT_CODER, STRICT_FLASH, PRICEY_IMAGE, CHEAP_IMAGE]
+MODELS = [CODER, BIG, FLASH, PRICEY_IMAGE, CHEAP_IMAGE]
 CATALOGUE = {
     "models": MODELS,
     "defaultChatModel": FLASH["id"],
     "defaultModelByKind": {"report": BIG["id"], "slides": BIG["id"]},
-    "defaultAvModelByMode": {},
 }
 
 
@@ -82,10 +81,10 @@ async def test_media_calls_follow_the_defaults_and_a_strict_turn_takes_the_defau
     assert sessions._media_model(
         user, MODELS, kind="chat", boundary=outside, defaults=defaults
     ) is FLASH
+    # a strict turn: the same default, used strictly (no twin)
     inside = sessions._MediaBoundary(True, "x", "internal_data", [])
-    assert sessions._media_model(
-        user, MODELS, kind="chat", boundary=inside, defaults=defaults
-    ) is STRICT_FLASH
+    strict = sessions._media_model(user, MODELS, kind="chat", boundary=inside, defaults=defaults)
+    assert strict is not None and strict["id"] == FLASH["id"] and strict["strictLocal"] is True
     # No picture default: nothing drawn rather than the cheapest model.
     assert sessions._media_model(
         user, MODELS, kind="image", boundary=outside,
@@ -121,7 +120,7 @@ async def test_audio_without_a_default_says_so_instead_of_choosing(monkeypatch) 
 
 
 @pytest.mark.asyncio
-async def test_an_instance_serving_no_audio_or_video_may_leave_them_unset(monkeypatch) -> None:
+async def test_an_instance_serving_no_audio_may_leave_it_unset(monkeypatch) -> None:
     from app.routers.admin import _check_model_roles
     from app.schemas.admin import SystemSettingsIn
     from app.services import settings_store
@@ -134,4 +133,4 @@ async def test_an_instance_serving_no_audio_or_video_may_leave_them_unset(monkey
 
     monkeypatch.setattr(settings_store, "all_values", all_values)
     monkeypatch.setattr(model_service, "list_models", catalogue)
-    await _check_model_roles(SystemSettingsIn(model_audio="", model_video=""))
+    await _check_model_roles(SystemSettingsIn(model_audio=""))

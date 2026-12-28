@@ -53,7 +53,7 @@ layouts = ["checklist", "closing"]
 
 [[questions]]
 id = "decider"
-label = "결정하는 곳"
+label = "결정 기관"
 question = "이 제안을 누가(어느 기관·위원회가) 결정하나요?"
 why = "요청 장에 들어갑니다."
 placeholder = "[결정 기관]"

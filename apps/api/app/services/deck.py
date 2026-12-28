@@ -43,6 +43,7 @@ from app.services import (
     ratelimit,
     research,
     revise,
+    saturation,
     scheduling,
     settings_store,
     slide_patterns,
@@ -1587,7 +1588,7 @@ async def _complete_once(
     max_tokens: int,
 ) -> tuple[str, dict]:
     base, _ = await settings_store.litellm_config()
-    async with httpx.AsyncClient(
+    async with saturation.client(
         base_url=base.rstrip("/"),
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -1612,7 +1613,9 @@ async def _complete_once(
                         **thinking.writer_switch(model),
                     },
                 )
-            if response.status_code != 429 or attempt == len(_BACKOFF):
+            if response.status_code != 429 or attempt == len(_BACKOFF) \
+                    or saturation.waited(response):
+                # a saturated model already waited for by the transport is not asked again
                 break
             # TPM 429 names its reset time
             delay = ratelimit.retry_delay(response.text, dict(response.headers), _BACKOFF[attempt])
@@ -1624,7 +1627,7 @@ async def _complete_once(
     # reasoning may eat the whole budget (`services/thinking.py`)
     if bigger := thinking.starved(payload, max_tokens):
         log.info("%s: answer starved by reasoning, re-asking with %s tokens", model, bigger)
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -1791,10 +1794,10 @@ def count_note(request: str, written: int, *, english: bool = False) -> str:
         # 「10장 안팎」 (8~12) met anywhere inside it
         return ""
     if english:
-        return (f"You asked for {wanted} slides; this deck has {written}. Say which to add or "
-                "take out to change it.")
-    return (f"요청하신 {wanted}장과 달리 {written}장입니다. 더하거나 뺄 슬라이드를 말씀해 "
-            "주시면 맞추겠습니다.")
+        return (f"You asked for {wanted} slides; this deck has {written}. Tell me which "
+                "slides to add or remove.")
+    return (f"요청하신 {wanted}장과 달리 {written}장입니다. 추가하거나 삭제할 슬라이드를 알려 "
+            "주시면 조정하겠습니다.")
 
 
 def slides_for_minutes(request: str) -> int | None:
@@ -3300,13 +3303,11 @@ def _combinations(items: list[int], size: int) -> list[tuple[int, ...]]:
 
 
 def code_chart(title: str, material: list[str]) -> dict[str, Any] | None:
-    """The chart a table in the material gives for a slide titled `title`, read by code: categories
-    are the first column's; series are the columns carrying the slide's measure (header sharing a
-    stem with the title), else the parts of the table's total column, else every numeric column in
-    the table's unit; never a total, never a column in another unit (「신규 계약(개사)」). A
-    column's
-    gap (a figure still being counted) ends its series there. `None` when no table fits; the model
-    writes only the slide's title and takeaway, never the figures."""
+    """Chart read by code from a material table for a slide titled `title`; None when none fits.
+
+    Categories: first column. Series: columns naming the title's measure, else the total's parts,
+    else every numeric column in the table's unit; never a total or another unit. A gap ends its
+    series."""
     words = re.findall(r"[가-힣A-Za-z]{2,}", title or "")
     best: tuple[int, dict[str, Any]] | None = None
     for table in material_tables(material):
@@ -3736,7 +3737,7 @@ async def _write_slides(
     drafted: dict[int, dict[str, Any]] = {}
     #: Rest-of-deck view for a retold slide's rewrite.
     elsewhere: dict[int, str] = {}
-    yield {"type": "step", "id": "draft", "label": "초안 쓰는 중", "status": "running"}
+    yield {"type": "step", "id": "draft", "label": "초안 작성 중", "status": "running"}
     try:
         draft_text, spent = await _complete(
             model,
@@ -3792,10 +3793,10 @@ async def _write_slides(
                 for i in retold
             }
             drafted = {i: row for i, row in drafted.items() if i not in retold}
-        yield {"type": "step", "id": "draft", "label": "초안 쓰는 중", "status": "done"}
+        yield {"type": "step", "id": "draft", "label": "초안 작성 중", "status": "done"}
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
         log.warning("deck draft failed, writing slide by slide: %s", exc)
-        yield {"type": "step", "id": "draft", "label": "초안 쓰는 중", "status": "error"}
+        yield {"type": "step", "id": "draft", "label": "초안 작성 중", "status": "error"}
 
     density_rule = (
         "\n\nThis material is handed out and read without a presenter. Write so the "
@@ -3953,7 +3954,7 @@ async def _write_slides(
             yield {
                 "type": "step",
                 "id": f"fig{index}",
-                "label": drawing.get("caption") or "그림 그리는 중",
+                "label": drawing.get("caption") or "이미지 생성 중",
                 "status": "running",
                 "progress": progress,
             }
@@ -4471,8 +4472,8 @@ async def _write_slides(
         names = ", ".join(f"「{s.get('title') or i + 1}」" for i, s in gone)
         log.warning("deck slides dropped unwritten: %s", names)
         yield {"type": "step", "id": "dropped", "status": "error",
-               "label": f"내용을 채우지 못한 장 {len(gone)}개를 뺐습니다",
-               "detail": f"다시 써도 비어 있거나 내부 문구가 남아 뺀 장: {names}"}
+               "label": f"내용을 작성하지 못한 장 {len(gone)}개를 제외했습니다",
+               "detail": f"다시 작성해도 내용이 비어 있거나 올바르지 않아 제외한 장: {names}"}
     if [id(s) for s in slides] != [id(s) for s in before]:
         refresh_agenda(slides, before)
     findings = quality_gate.deck_findings(slides)
@@ -4490,12 +4491,12 @@ async def _write_slides(
             {k: v for k, v in slide.items() if k not in ("image", "diagram")}))
     quality_detail = "\n".join(filter(None, [
         f"채울 빈칸: {named}" if blanks else "",
-        ("코드 계산 값으로 바로잡음: " + "; ".join(recomputed[:12])) if recomputed else "",
+        ("계산한 값으로 수정: " + "; ".join(recomputed[:12])) if recomputed else "",
     ]))
     yield {
         "type": "step", "id": "quality",
         "label": ("품질 점검: 문제 없음" if not findings else f"품질 점검 {len(findings)}건")
-        + (f" · 계산 값 {len(recomputed)}곳 바로잡음" if recomputed else "")
+        + (f" · 계산 값 {len(recomputed)}곳 수정" if recomputed else "")
         + (f" · 빈칸 {blanks}개" if blanks else ""),
         "status": "done" if not findings else "error",
         **({"detail": quality_detail} if quality_detail else {}),
@@ -4559,7 +4560,7 @@ async def _draw_figures(
         yield {
             "type": "step",
             "id": f"dia{row.index}",
-            "label": f"{name} 그리는 중",
+            "label": f"도식 생성 중: {name}",
             "status": "running",
             "progress": progress,
         }
@@ -4895,9 +4896,9 @@ async def _draw_pictures(
     usage_fields.add_cached(usage, spent)
     for row in planned:
         slide = slides[row.index]
-        name = row.caption or "그림"
+        name = row.caption or "이미지"
         progress = {"current": row.index + 1, "total": len(slides)}
-        yield {"type": "step", "id": f"fig{row.index}", "label": f"{name} 그리는 중",
+        yield {"type": "step", "id": f"fig{row.index}", "label": f"이미지 생성 중: {name}",
                "status": "running", "progress": progress}
         picture = await illustrations.draw(
             row, image_model=image_model, api_key=api_key, aspect="4:3")
@@ -4982,15 +4983,13 @@ async def write(
     code_calc: bool = False,
     #: reshapes the open deck (a shrink): an outline still over the count is merged to it
     reshape: bool = False,
+    #: filled in as calls finish, for a caller that may stop the stream before its `usage` event
+    spent: dict[str, Any] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Streams `step`, `title`, `slide`, `deck`, `usage`; planning pass emits `proposal` only."""
     # outline usage apart (may be another model)
-    usage = {
-        "inputTokens": 0,
-        "outputTokens": 0,
-        "outlineInputTokens": 0,
-        "outlineOutputTokens": 0,
-    }
+    usage = spent if spent is not None else {}
+    usage.update(inputTokens=0, outputTokens=0, outlineInputTokens=0, outlineOutputTokens=0)
     if rule := bilingual_terms_rule(request, untrusted_context or []):
         trusted_context = [*(trusted_context or []), rule]
     wanted = requested_slides(request)
@@ -5088,8 +5087,8 @@ async def write(
             yield {
                 "type": "step", "id": "calc",
                 "label": "코드로 수치 계산" if status == "done"
-                else "코드로 수치 계산(검산 시간 초과)" if status == "partial"
-                else "코드 계산 없음 — 모델이 계산",
+                else "코드로 수치 계산(검산은 시간 초과)" if status == "partial"
+                else "코드 계산 실패 · 모델이 직접 계산",
                 "status": "done" if status in ("done", "partial") else "error",
             }
         # settled figures: told to every slide, checked at the end
@@ -5171,13 +5170,14 @@ async def write(
             usage,
         )
 
-    yield {"type": "step", "id": "outline", "label": "구성 잡는 중", "status": "running"}
+    yield {"type": "step", "id": "outline", "label": "구성 작성 중", "status": "running"}
     try:
         text, spent = await ask()
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
         log.warning("deck outline failed: %s", exc)
-        yield {"type": "step", "id": "outline", "label": "구성 잡는 중", "status": "error"}
-        yield {"type": "error", "message": "슬라이드 구성을 만들지 못했습니다."}
+        yield {"type": "step", "id": "outline", "label": "구성 작성 중", "status": "error"}
+        yield {"type": "error", "message": "슬라이드 구성을 만들지 못했습니다. 잠시 뒤 다시 "
+                                           "시도하세요."}
         yield {"type": "usage", **usage}
         return
 
@@ -5204,10 +5204,10 @@ async def write(
                     id="subject",
                     question=(
                         "어떤 연구입니까? 주제, 연구 질문, 방법과 지금까지의 결과를 "
-                        "적거나 파일을 붙여 주세요."
+                        "입력하거나 파일을 첨부하세요."
                         if _OWN_WORK.search(request)
-                        else "무엇에 대한 발표입니까? 주제와, 보여 줄 결과·수치가 있으면 "
-                        "함께 적어 주세요."
+                        else "무엇에 대한 발표입니까? 주제를 입력하고, 보여 줄 결과나 수치가 "
+                        "있으면 함께 입력하세요."
                     ),
                     options=[],
                 ).wire()
@@ -5377,21 +5377,21 @@ async def write(
         if len(plan) > wanted and reshape:
             plan = merge_to_count(plan, wanted)
         if len(plan) != wanted:
-            yield {"type": "step", "id": "outline", "label": "구성 잡는 중", "status": "error"}
+            yield {"type": "step", "id": "outline", "label": "구성 작성 중", "status": "error"}
             yield {
                 "type": "error",
                 "message": (
-                    f"요청한 {wanted}장에 맞는 구성을 만들지 못했습니다. 다시 시도해 주세요."
+                    f"요청한 {wanted}장에 맞는 구성을 만들지 못했습니다. 다시 시도하세요."
                 ),
             }
             yield {"type": "usage", **usage}
             return
 
     if not plan:
-        yield {"type": "step", "id": "outline", "label": "구성 잡는 중", "status": "error"}
+        yield {"type": "step", "id": "outline", "label": "구성 작성 중", "status": "error"}
         yield {
             "type": "error",
-            "message": "슬라이드 구성을 만들지 못했습니다. 요청을 조금 더 구체적으로 적어 주세요.",
+            "message": "슬라이드 구성을 만들지 못했습니다. 요청을 더 구체적으로 입력하세요.",
         }
         yield {"type": "usage", **usage}
         return
@@ -5570,9 +5570,9 @@ def unmet_asks(slide: dict, words: str) -> list[str]:
         shape = _SHAPE_WORDS.get(asked, asked)
         out.append(f"{shape}{revise._particle(shape, '으로', '로')} 바꾸기")
     if revise.removes_picture(words) and picture_of(slide):
-        out.append("그림 빼기")
+        out.append("이미지 제거")
     if revise.removes_chart(words) and chart_of(slide):
-        out.append("차트 빼기")
+        out.append("차트 제거")
     return out
 
 
@@ -6784,8 +6784,7 @@ _MONOTONE = "bullets"
 _DIAGRAM_LAYOUTS = ("bullets", "two-column", "cards", "bands", "tiles")
 
 
-#: the fewest sentences a content slide's notes say before they are asked for more (three
-#: re-asked more notes than it fixed: each re-ask is new model text a check never reads)
+#: fewest note sentences before a re-ask (each re-ask is unchecked model text)
 _NOTE_SENTENCES = 2
 
 _NOTES_PROMPT = """The screen of the "{heading}" slide already reads:

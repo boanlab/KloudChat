@@ -1,13 +1,13 @@
 # KloudChat API
 
-The backend. **The only process holding the LiteLLM master key**, and as far as
+The backend. **The only process holding the KloudLLM app key**, and as far as
 the browser ever gets.
 
 ## Running
 
 ```bash
 cd ../..                    # repository root
-cp .env.example .env        # fill in KCHAT_JWT_SECRET and BACKEND_BASE_URL
+cp .env.example .env        # fill in KCHAT_JWT_SECRET, KLOUDLLM_BASE_URL and KLOUDLLM_APP_KEY
 make build                  # builds this image from the checkout;
                             # `make up` would run the published one
 curl localhost:5173/api/health
@@ -19,10 +19,11 @@ The API listens on 8100 inside the compose network only; it runs as
 port 5433. Migrations are applied once by the one-shot `migrate` container
 (`alembic upgrade head`) before any replica starts.
 
-With `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` set, that account is
-created as administrator when the database has no users at all. Without them,
-the first account to sign up becomes administrator and later signups follow
-`SIGNUP_MODE` (default `approval`).
+With `KCHAT_ADMIN_EMAIL` and `KCHAT_ADMIN_PASSWORD` set in `.env`
+(`BOOTSTRAP_ADMIN_*` in the container), that account is created as
+administrator when the database has no users at all. Without them, the first
+account to sign up becomes administrator and later signups follow
+`KCHAT_SIGNUP_MODE` (default `approval`).
 
 For local work without Docker, see
 [docs/development.md](../../docs/development.md).
@@ -54,9 +55,9 @@ All under `/api` except `/llm`. The complete list is the OpenAPI document at
 | `POST /auth/password/forgot` · `reset` · `POST /auth/verify-email` · `verify-email/resend` | Active only when SMTP is configured |
 | `GET/PATCH /auth/me` · `GET /auth/me/access` · `GET /auth/me/sessions` · `DELETE /auth/me/sessions/{family}` · `POST /auth/me/sessions/revoke-others` | Profile and preferences, own sign-in history, own refresh-token families and their revocation |
 | `GET /models` · `POST /models/refresh` · `GET /credits` | Catalogue (LiteLLM merged with adapter declarations), remaining credits |
-| `GET /sessions` · `/sessions/paged` · `POST` · `GET/PATCH/DELETE {id}` · `POST /sessions/delete` | Conversations of all five surfaces; bulk delete removes their artifacts too. `GET /sessions?limit=n` (1–500): every pinned conversation plus the `n` most recent others |
-| `POST /sessions/{id}/messages` → SSE · `POST /sessions/{id}/stop` | Streaming turn for chat, report and slides; stop keeps the partial answer |
-| `POST /sessions/{id}/messages/{mid}/fork` · `PATCH /messages/{id}/rating` | Branch a conversation before a message; rate an answer |
+| `GET /sessions` · `/sessions/paged` · `POST` · `GET/PATCH/DELETE {id}` · `POST /sessions/delete` | Conversations of all six surfaces; bulk delete removes their artifacts too. `GET /sessions?limit=n` (1–500): every pinned conversation plus the `n` most recent others |
+| `POST /sessions/{id}/messages` → SSE · `POST /sessions/{id}/stop` | Streaming turn for chat, report, sheet and slides; stop keeps the partial answer |
+| `GET /sessions/{id}/messages` · `PATCH /messages/{id}/rating` | A conversation's messages; rate an answer |
 | `GET /sessions/{id}/runs` · `…/runs/{run}` · `…/rerun` | The stages a document turn ran through, and rerunning one |
 | `POST /sessions/{id}/figure-suggestion` · `diagrams` | Figure proposals and flowcharts for a document |
 | `GET /sessions/{id}/agent-draft` · `…/agent-draft/decided` | The conversation as an unsaved draft agent (「에이전트로 저장」), and its instructions alone |
@@ -67,10 +68,10 @@ All under `/api` except `/llm`. The complete list is the OpenAPI document at
 | `GET /artifacts` · `gallery` · `counts` · `working` · `GET/PATCH/DELETE {id}` · `GET {id}/export` · `GET {id}/versions` · `POST {id}/restore` | Artifacts (`gallery` is the page of cards, `working` the documents in progress), version history and restore, export |
 | `POST /artifacts/{hwp,docx,pptx}` · `GET/PUT /artifacts/{id}/{hwp,docx,pptx}` · `POST …/session` | HWP, Word and PowerPoint documents: create or import, read and save the file (a stale save answers 409), attach a conversation |
 | `POST /artifacts/{id}/sections/…` · `slides/…` · `blocks/…` · `critique` · `GET {id}/marks` | Rewrite, fact-check, picture and figure on a finished document; review; check marks |
-| `GET /projects` · `files` · `skills` · `memory` · `agents` · `designs` | Workspace (`designs` are themes) |
+| `GET /projects` · `files` · `skills` · `memory` · `agents` · `designs` | Workspace (`designs` lists old themes; creating, editing and `POST /designs/extract` answer 410 `themes_retired`: a look is a project's or agent's 디자인 지침) |
 | `GET /projects/{id}/shelf` · `POST …/shelf/text` · `…/shelf/guide/{subject}` · `…/shelf/locate` · `GET/PUT /sessions/{id}/sources` · `…/studio` · `/studio/{id}` · `…/notes` · `/notes/{id}` | The knowledge shelf: sources, guides, per-conversation source selection, Studio items (guides, FAQs, quizzes…) and notes |
 | `GET /files/page` · `/issues/page` · `/publications/{id}/conversations/page` · `/admin/publications/{id}/conversations/page` | Long lists by keyset: `cursor` (opaque, from the last page's `next`; malformed → 422), `limit` (default 50, at most 200); `{items, total, next}`, `next` null on the last page. Files add `box`, `origin`, `q`, `projectId`/`sessionId` filters and per-origin `counts`; issues add `unread`; the admin list needs `reason` (audited per page) and takes `date_from`/`date_to` (inclusive UTC days, on last activity) |
-| `GET /files/{id}/content` · `text` · `POST /files/{id}/open-as-document` · `POST /designs/extract` | File bytes and extracted text (these accept `?t=<token>` for media elements); `open-as-document` answers 410 — open an `.hwpx` with `POST /artifacts/hwp` and `fileId`; draft a theme from a file or URL |
+| `GET /files/{id}/content` · `text` | File bytes and extracted text (these accept `?t=<token>` for media elements) |
 | `POST /uploads` · `PUT/GET/DELETE /uploads/{id}` · `POST …/finish` · `GET /files/{id}/media` · `stream` · `frames/{n}` · `poster` · `GET /media/estimate` | Large audio and video uploaded in pieces, then read through the media worker (transcript with frames); playback by signed URL, with Range |
 | `POST /forms` · `/forms/from-file` · `/design-brief/read` | Form files (양식) and a design brief read from a file |
 | `POST /projects/{id}/knowledge/url` · `…/reindex` · `POST /agents/{id}/knowledge` · `…/url` · `…/from-files` · `…/reindex` | Project and agent knowledge, and backfilling the vector index |
@@ -86,11 +87,11 @@ All under `/api` except `/llm`. The complete list is the OpenAPI document at
 | `/bots/v1/models` · `/bots/v1/chat/completions` · `/bots/mcp/{slug}` · `/embed/frame-policy` | A bot's API (OpenAI-compatible), MCP and embed channels |
 | `GET /keys` · `POST` · `DELETE {id}` | API keys users take away with them |
 | `GET /me/usage` | Own usage |
-| `POST /transcriptions` | Composer microphone → speech-to-text |
+| `POST /transcriptions` · `POST /audio/speak` | Composer microphone → speech-to-text; an answer read aloud (WAV, self-hosted speech models only) |
 | `/issues…` | Questions and reports sent from the app, and the answers |
 | `/admin/users…` · `settings` · `models` · `usage` · `audit` · `governance` · `storage` · `publications` · `issues` · `skills` · `user-pipelines` · `perf` | Administration; `POST /admin/storage/reclaim` and `POST /credits/refill` are its manual triggers |
 | `POST /admin/branding/logo` · `DELETE` | Logo upload and removal (`GET /branding/logo` is public) |
-| `/llm/*` | LiteLLM passthrough. Authenticates **by API key, not by session** |
+| `/llm/*` | LiteLLM passthrough, plus `kloudchat/super-agent` and `/llm/v1/audio/{transcriptions,speech}` on internal models. A `local/` model KloudLLM refuses as saturated is sent once to its OpenRouter twin, except for a `strict-local/` name, `disable_fallbacks`, `kloudchat/super-agent-strict-local` or a Super Agent route that is strict (personal data kept inside, or a strict-local pick); no other error hands over. Authenticates **by API key, not by session** |
 | `GET /health` (also `HEAD`) | Reports KloudChat and LiteLLM status separately |
 
 `/docs` serves interactive documentation when `ENV=dev`, and is disabled in
@@ -162,7 +163,7 @@ list" from "the proxy is broken".
 ```
 app/
 ├── main.py                 App assembly, CORS, /health
-├── core/                   config.py (settings — the only place the master key lives), db.py,
+├── core/                   config.py (settings — the only place the app key lives), db.py,
 │                           security.py (argon2id, JWT, refresh hashing), deps.py (current_identity
 │                           allows pending / current_viewer also takes ?t= / current_user /
 │                           require_admin), request_id.py, logs.py (sanitising outside text)
@@ -193,7 +194,7 @@ app/
     ├── hwp_doc.py · docx_doc.py · pptx_doc.py · office_*.py    Office documents and their editing
     ├── diagrams.py · flow_layout.py · diagram_shapes.py · diagram_render.py   Figures: a planned
     │                       flowchart is laid out by code and drawn with python-pptx
-    ├── imagegen.py · audiogen.py · videogen.py · video_*.py · media_client.py   Media producers
+    ├── imagegen.py · audiogen.py · video_*.py · media_client.py   Media producers
     │                       (video is the one job kind) and the media worker client
     ├── shelf_*.py · studio.py · source_*.py · knowledge.py · index_client.py   Knowledge shelf,
     │                       Studio, lexical retrieval and the vector index

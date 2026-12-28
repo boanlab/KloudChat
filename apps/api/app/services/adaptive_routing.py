@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
-from app.services import settings_store
+from app.services import saturation, settings_store
 
 log = logging.getLogger(__name__)
 
@@ -100,8 +100,8 @@ def classifier_is_usable(
         model_id
         and (not allowed_model_ids or model_id in allowed_model_ids)
         and "chat" in model.get("kinds", [])
-        and model.get("dataBoundary") == "self_hosted"
-        and model.get("strictLocal") is True
+        # a `local/` model: the classifier call goes to it directly, never to its twin
+        and model.get("dataBoundary") in ("self_hosted", "hybrid")
         and _non_negative_int(model.get("inputCreditCost")) == 0
         and _non_negative_int(model.get("creditCost")) == 0
     )
@@ -239,13 +239,15 @@ async def classify(
     if not base_url or not api_key:
         return None
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base_url.rstrip("/"),
             headers={
                 "Authorization": f"Bearer {api_key}",
                 "x-litellm-enable-message-redaction": "true",
             },
             timeout=httpx.Timeout(settings.auto_routing_classifier_timeout_sec, connect=4.0),
+            # a short helper call: skipped, not waited for, while the model is full
+            wait_saturated=False,
         ) as client:
             response = await client.post(
                 "/v1/chat/completions",

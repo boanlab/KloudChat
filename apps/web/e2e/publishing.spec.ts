@@ -29,16 +29,16 @@ function publication(extra: Record<string, unknown> = {}) {
     requestedVisibility: '', reviewState: '', reviewNote: '', reviewedAt: null, pendingVersionId: null, needsLook: false,
     ...channels,
     versions: [
-      { id: 'v2', number: 2, model: 'strict-local/qwen', note: '2026학년도 학칙', active: true, createdAt: at,
+      { id: 'v2', number: 2, model: 'local/qwen', note: '2026학년도 학칙', active: true, createdAt: at,
         summary: { knowledge: [{ name: '학칙.pdf', chars: 12000 }] } },
-      { id: 'v1', number: 1, model: 'strict-local/qwen', note: '', active: false, createdAt: at, summary: { knowledge: [] } },
+      { id: 'v1', number: 1, model: 'local/qwen', note: '', active: false, createdAt: at, summary: { knowledge: [] } },
     ],
     ...extra,
   }
 }
 
 const preflight = (extra: Record<string, unknown> = {}) => ({
-  ok: true, problems: [], model: { id: 'strict-local/qwen', label: '내부 Qwen' }, tools: ['calculate', 'search_knowledge'],
+  ok: true, problems: [], model: { id: 'local/qwen', label: '내부 Qwen' }, tools: ['calculate', 'search_knowledge'],
   checks: ['answer-hold', 'contact-note', 'pii-mask'],
   disabled: ['memory', 'personal', 'files', 'connectors', 'web', 'documents'],
   knowledge: [{ name: '학칙.pdf', chars: 12000, findings: [{ category: 'phone', count: 1 }] }],
@@ -95,7 +95,7 @@ async function botRoutes(
   })
   const messages = () => asked ? [
     { id: 'm1', role: 'user', content: '휴학은 언제까지 신청하나요?', rating: null, createdAt: at, steps: null },
-    { id: 'm2', role: 'assistant', content: ANSWER, rating, createdAt: at, model: 'strict-local/qwen',
+    { id: 'm2', role: 'assistant', content: ANSWER, rating, createdAt: at, model: 'local/qwen',
       steps: [{ id: 'h1_0', label: '자료 찾기', status: 'done', category: 'tool' }] },
   ] : []
   const conversation = () => ({ id: SID, title: asked ? '휴학 신청 기한' : '', sharedAt: shared, updatedAt: at, messages: messages() })
@@ -151,7 +151,7 @@ async function botRoutes(
       if (options.capped) return route.fulfill({ status: 429, headers: { 'Retry-After': '3600' }, json: { detail: 'daily_credits_reached' } })
       asked = true
       const events = [
-        { type: 'model', models: ['strict-local/qwen'] },
+        { type: 'model', models: ['local/qwen'] },
         { type: 'step', id: 'h1_0', label: '자료 찾기', status: 'running', category: 'tool' },
         { type: 'step', id: 'h1_0', label: '자료 찾기', status: 'done', category: 'tool' },
         { type: 'delta', text: '휴학은 학기 개시일 전까지 신청합니다 [1].' },
@@ -186,7 +186,7 @@ async function botRoutes(
         owner: { name: '학사지원팀 김담당', email: 'owner@example.test' },
         version: { ...publication().versions[0], pending: false, approvedAt: null },
         agent: { name: '학사 안내', description: '', instructions: '학칙에서 찾아 근거 조항과 함께 답한다.', contact: '학사지원팀 02-760-1234',
-          guide: '', starters: [], tools: ['calculate', 'search_knowledge'], checks: ['answer-hold'], model: 'strict-local/qwen' },
+          guide: '', starters: [], tools: ['calculate', 'search_knowledge'], checks: ['answer-hold'], model: 'local/qwen' },
         request: 'visibility',
         changes: [{ field: 'instructions', before: '학칙에서 찾아 답한다.', after: '학칙에서 찾아 근거 조항과 함께 답한다.' }],
         knowledge: [{ name: '학칙.pdf', chars: 12000, findings: [{ category: 'phone', count: 1 }], preview: '제12조(휴학) 문의 [전화번호]' }],
@@ -335,7 +335,7 @@ test('the owner publishes a chat agent to members and gets its address', async (
   // Members by default, at once; no credit cap asked.
   await expect(dialog.getByRole('radio', { name: /우리 조직/ })).toHaveAttribute('aria-checked', 'true')
   // Members find it among shared agents.
-  await expect(dialog.getByTestId('scope-picker')).toContainText('「공유된 에이전트」에서 찾아 씁니다')
+  await expect(dialog.getByTestId('scope-picker')).toContainText('「공유된 에이전트」에서 찾아 사용할 수 있습니다')
   await expect(dialog).not.toContainText(/(?<!공개 )챗봇 목록/)
   await expect(dialog.getByTestId('scope-credits')).toHaveCount(0)
   await expect(dialog.getByTestId('publish-disabled')).toContainText('내 메모리')
@@ -343,7 +343,7 @@ test('the owner publishes a chat agent to members and gets its address', async (
   await expect(dialog.getByTestId('publish-finding')).toContainText('휴대전화 번호 1')
   // Only the scope and (for approval scopes) the cap are asked; the rest starts at its default.
   await expect(dialog.getByLabel('이름')).toHaveCount(0)
-  await expect(dialog).toContainText('이름, 첫 인사, 보관 기간 같은 설정은 공유한 뒤 관리 화면에서 바꿉니다.')
+  await expect(dialog).toContainText('이름, 첫 인사, 보관 기간 등의 설정은 공유한 뒤 관리 화면에서 변경할 수 있습니다.')
   await shot(page, 'publish-dialog', viewport(testInfo))
   await dialog.getByRole('button', { name: '공유하기' }).click()
   // The result screen is a new step of the same dialog, titled by what it shows.
@@ -353,7 +353,7 @@ test('the owner publishes a chat agent to members and gets its address', async (
   await expect(result.getByTestId('publish-scope-internal')).toContainText('「공유된 에이전트」에서 열 수 있습니다')
   await expect(result.getByTestId('publish-scope-internal')).toContainText('열림')
   await expect(result.getByTestId('publish-scope-link')).toHaveCount(0)
-  await expect(result.getByRole('button', { name: '구성원에게 복사' })).toBeVisible()
+  await expect(result.getByRole('button', { name: '구성원용 주소 복사' })).toBeVisible()
   await expect(result.getByTestId('publish-requested')).toHaveCount(0)
   await shot(page, 'publish-done', viewport(testInfo))
   const sent = writes.find((w) => w.method === 'POST' && w.path === '/publications')?.body as Record<string, unknown>
@@ -373,7 +373,7 @@ test('opening a bot by link asks an administrator and needs a daily credit cap',
   await expect(dialog.getByTestId('scope-picker')).toContainText('관리자 승인이 필요합니다')
   // The cap starts at a default, with its reason beside it; the button names the next step.
   await expect(dialog.getByTestId('scope-credits')).toHaveValue('3000')
-  await expect(dialog).toContainText('방문자가 쓰는 크레딧은 내 크레딧에서 빠집니다. 다 쓰면 다음 날까지 멈춥니다. 나중에 바꿀 수 있습니다.')
+  await expect(dialog).toContainText('방문자가 사용한 크레딧은 내 크레딧에서 차감됩니다. 하루 한도를 모두 사용하면 다음 날까지 챗봇이 일시 중지됩니다. 한도는 나중에 변경할 수 있습니다.')
   await expect(dialog.getByRole('button', { name: '승인 요청하기' })).toBeEnabled()
   // Out of range says why, next to the box, instead of only greying the button out.
   await dialog.getByTestId('scope-credits').fill('0')
@@ -390,8 +390,8 @@ test('opening a bot by link asks an administrator and needs a daily credit cap',
   await expect(result.getByTestId('publish-scope-link')).toContainText('승인 대기')
   await expect(result.getByTestId('publish-scope-link')).toContainText('승인되면 알려 드립니다')
   await expect(result.getByTestId('publish-scope-external')).toHaveCount(0)
-  await expect(result.getByRole('button', { name: '구성원에게 복사' })).toBeVisible()
-  await expect(result.getByTestId('publish-requested')).toContainText('승인 전에는 조직 밖 사람에게 이 주소를 보내지 마세요. 열리지 않습니다.')
+  await expect(result.getByRole('button', { name: '구성원용 주소 복사' })).toBeVisible()
+  await expect(result.getByTestId('publish-requested')).toContainText('승인 전에는 조직 밖의 사람이 이 주소를 열 수 없습니다. 승인된 뒤에 보내세요.')
   const sent = writes.find((w) => w.method === 'POST' && w.path === '/publications')?.body as Record<string, unknown>
   expect(sent).toMatchObject({ visibility: 'link', limits: { creditsPerDay: 3000 } })
   expect(state.unexpected).toEqual([])
@@ -416,12 +416,12 @@ test('the owner widens the scope from the dashboard and can take the request bac
   await ask.getByTestId('scope-credits').fill('5000')
   await ask.getByRole('button', { name: '승인 요청하기' }).click()
   await expect(scope.getByTestId('scope-row-external')).toContainText('승인 대기')
-  await expect(scope.getByTestId('scope-row-external')).toContainText('관리자가 확인하고 있습니다. 승인되면 알려 드립니다. 하루 5,000크레딧까지 씁니다.')
+  await expect(scope.getByTestId('scope-row-external')).toContainText('관리자가 검토하고 있습니다. 승인되면 알려 드립니다. 하루에 최대 5,000크레딧을 사용합니다.')
   await expect(scope.getByTestId('scope-row-internal')).toContainText('열림')
   // The badge still names what is open, not what was asked.
   await expect(page.getByTestId('publication-badge')).toHaveText('우리 조직')
-  await expect(page.getByTestId('publication-url-warning')).toContainText('조직 밖 사람에게 이 주소를 보내지 마세요')
-  await expect(page.getByRole('button', { name: '구성원에게 복사' })).toBeVisible()
+  await expect(page.getByTestId('publication-url-warning')).toContainText('승인 전에는 조직 밖의 사람이 이 주소를 열 수 없습니다')
+  await expect(page.getByRole('button', { name: '구성원용 주소 복사' })).toBeVisible()
   await shot(page, 'dashboard-requested', viewport(testInfo))
   expect(writes.find((w) => w.path === `/publications/${PUB}/scope`)?.body).toEqual({ visibility: 'external', creditsPerDay: 5000 })
   await scope.getByTestId('scope-cancel').click()
@@ -445,8 +445,8 @@ test('narrowing the scope applies at once and closes what it cannot carry', asyn
   const { writes } = await botRoutes(page, { pub: { visibility: 'link', limits: { ...limits, creditsPerDay: 3000 } } })
   await page.goto(`/customize/publications/${PUB}`)
   await expect(page.getByTestId('publication-badge')).toHaveText('링크를 아는 사람', { timeout: 15_000 })
-  await page.getByTestId('scope-row-internal').getByRole('button', { name: '여기까지만 열기' }).click()
-  await page.getByRole('dialog', { name: '공유 범위를 줄입니다' }).getByRole('button', { name: '줄이기' }).click()
+  await page.getByTestId('scope-row-internal').getByRole('button', { name: '이 범위로 줄이기' }).click()
+  await page.getByRole('dialog', { name: '공유 범위를 줄일까요?' }).getByRole('button', { name: '줄이기' }).click()
   await expect.poll(() => writes.find((w) => w.path === `/publications/${PUB}/scope`)?.body).toEqual({ visibility: 'internal' })
   expect(state.unexpected).toEqual([])
 })
@@ -457,7 +457,7 @@ test('old links to 통계, 버전 and API land on the tab that holds them', asyn
   await page.goto(`/customize/publications/${PUB}?tab=stats`)
   await expect(page.getByTestId('publication-topics')).toContainText('휴학', { timeout: 15_000 })
   await page.goto(`/customize/publications/${PUB}?tab=versions`)
-  await expect(page.getByTestId('publication-versions')).toContainText('2판', { timeout: 15_000 })
+  await expect(page.getByTestId('publication-versions')).toContainText('버전 2', { timeout: 15_000 })
   await page.goto(`/customize/publications/${PUB}?tab=api`)
   await expect(page.getByTestId('publication-api')).toBeVisible({ timeout: 15_000 })
   expect(state.unexpected).toEqual([])
@@ -477,7 +477,7 @@ test('the owner blocks the visitor of a sent conversation and unblocks them in s
   const blocked = page.getByTestId('publication-blocked')
   await expect(blocked).toContainText('방문자 VIS1AB')
   await shot(page, 'dashboard-blocked', viewport(testInfo))
-  await blocked.getByRole('button', { name: '차단 풀기' }).click()
+  await blocked.getByRole('button', { name: '차단 해제' }).click()
   await expect(blocked).toContainText('차단한 방문자가 없습니다')
   expect(writes.map((w) => `${w.method} ${w.path}`)).toEqual(expect.arrayContaining([
     `POST /publications/${PUB}/conversations/${SID}/block`, `DELETE /publications/${PUB}/visitors/vis1/block`,
@@ -509,12 +509,12 @@ test('a visitor without an account opens a link, reads the notice and asks', asy
   const { writes } = await botRoutes(page, { anonymous: true })
   await page.goto(`/b/${SLUG}`)
   const notice = page.getByTestId('bot-notice')
-  await expect(notice).toContainText('대화는 만든 사람의 계정으로 처리되고 30일 뒤 삭제됩니다. 개인정보는 입력하지 마세요.', { timeout: 15_000 })
+  await expect(notice).toContainText('대화는 만든 사람의 계정으로 처리되고 30일 뒤 삭제됩니다. 개인정보를 입력하지 마세요.', { timeout: 15_000 })
   // The greeting and the suggested questions are there before anything is ticked.
   await expect(page.getByTestId('bot-prompts')).toBeVisible()
   await notice.getByRole('button', { name: '자세히' }).click()
-  await expect(page.getByTestId('bot-notice-detail')).toContainText('로그인하지 않으면 이 브라우저에서만 대화를 이어 볼 수 있습니다')
-  await expect(page.getByTestId('bot-notice-detail')).toContainText('30일이 지나면 삭제됩니다')
+  await expect(page.getByTestId('bot-notice-detail')).toContainText('로그인하지 않으면 이 브라우저에서만 대화를 이어갈 수 있습니다')
+  await expect(page.getByTestId('bot-notice-detail')).toContainText('30일이 지나면 대화가 삭제됩니다')
   // No app around it, no way back into the app, no name of the person behind it.
   await expect(page.getByRole('link', { name: '챗봇 목록으로' })).toHaveCount(0)
   await expect(page.getByText('만든 사람:')).toHaveCount(0)
@@ -537,8 +537,8 @@ test('an address that does not open without an account offers to sign in', async
   await page.route(`**/api/b/members-only-1/conversations`, (route) => route.fulfill({ status: 404, json: { detail: 'bot_not_found' } }))
   await page.goto('/b/members-only-1')
   // Not open and unknown read the same: nothing says an approval is waiting.
-  await expect(page.getByRole('heading', { name: '지금은 열려 있지 않습니다' })).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText('이 챗봇은 아직 공개되지 않았습니다. 링크를 보낸 사람에게 문의하세요.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '지금은 사용할 수 없습니다' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('아직 공유되지 않은 챗봇입니다. 링크를 보낸 사람에게 문의하세요.')).toBeVisible()
   await expect(page.getByText('승인')).toHaveCount(0)
   await page.getByRole('button', { name: '로그인' }).click()
   await expect(page.getByLabel('이메일')).toBeVisible()
@@ -550,9 +550,9 @@ test('a visitor with a link that is not open yet is told so, whatever the reason
   await page.route(`**/api/b/pending-link-1`, (route) => route.fulfill({ status: 404, json: { detail: 'bot_not_found' } }))
   await page.route(`**/api/b/pending-link-1/conversations`, (route) => route.fulfill({ status: 404, json: { detail: 'bot_not_found' } }))
   await page.goto('/b/pending-link-1')
-  await expect(page.getByRole('heading', { name: '지금은 열려 있지 않습니다' })).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText('이 챗봇은 아직 공개되지 않았습니다. 링크를 보낸 사람에게 문의하세요.')).toBeVisible()
-  await expect(page.getByRole('link', { name: '공개 챗봇 목록' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '지금은 사용할 수 없습니다' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('아직 공유되지 않은 챗봇입니다. 링크를 보낸 사람에게 문의하세요.')).toBeVisible()
+  await expect(page.getByRole('link', { name: '챗봇 목록' })).toBeVisible()
   await shot(page, 'bot-not-open', viewport(testInfo))
   expect(state.unexpected).toEqual([])
 })
@@ -564,10 +564,10 @@ test('the maker opening their own bot sees a preview strip and why it is not ope
   const strip = page.getByTestId('bot-preview')
   await expect(strip).toContainText('미리보기', { timeout: 15_000 })
   await expect(strip).toContainText('방문자에게 보이는 화면입니다.')
-  await expect(page.getByTestId('bot-preview-reason')).toContainText('「링크를 아는 사람」 범위가 승인 대기 중입니다. 승인되기 전에는 우리 조직 구성원만 열 수 있습니다.')
+  await expect(page.getByTestId('bot-preview-reason')).toContainText('「링크를 아는 사람」 공유가 승인 대기 중입니다. 승인되기 전에는 우리 조직 구성원만 열 수 있습니다.')
   // Nothing claims the maker's questions are left out of the visitors' numbers.
   await expect(strip).not.toContainText('통계')
-  await expect(strip.getByRole('link', { name: '관리 화면으로' })).toHaveAttribute('href', `/customize/publications/${PUB}`)
+  await expect(strip.getByRole('link', { name: '관리 화면으로 이동' })).toHaveAttribute('href', `/customize/publications/${PUB}`)
   await expect(page.getByText('학칙을 찾아 근거 조항과 함께 답합니다.')).toBeVisible()
   await shot(page, 'bot-preview', viewport(testInfo))
   expect(state.unexpected).toEqual([])
@@ -586,7 +586,7 @@ test('a blocked visitor is told and cannot ask', async ({ page }, testInfo) => {
   await noAccount(page, testInfo)
   await botRoutes(page, { anonymous: true, blocked: true })
   await page.goto(`/b/${SLUG}`)
-  await expect(page.getByTestId('bot-blocked')).toContainText('이 챗봇을 쓸 수 없습니다.', { timeout: 15_000 })
+  await expect(page.getByTestId('bot-blocked')).toContainText('이 챗봇을 사용할 수 없습니다.', { timeout: 15_000 })
   await expect(page.getByTestId('bot-notice')).toHaveCount(0)
   await expect(page.getByLabel('질문 입력')).toHaveCount(0)
   await expect(page.getByTestId('bot-paused')).toHaveCount(0)
@@ -596,7 +596,7 @@ test('anyone finds the bots opened to everyone on the public list', async ({ pag
   const state = await noAccount(page, testInfo)
   await botRoutes(page, { anonymous: true })
   await page.goto('/b')
-  await expect(page.getByRole('heading', { level: 1, name: '공개 챗봇' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: '공유 챗봇' })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('public-bot-list')).toContainText('학사 안내')
   await expect(page.getByTestId('public-bot-list')).not.toContainText('김담당')
   await shot(page, 'public-list', viewport(testInfo))
@@ -617,11 +617,11 @@ test('an administrator reviews a request and refuses it with a reason', async ({
   await expect(page.getByTestId('admin-review-knowledge')).toContainText('휴대전화 번호 1')
   await expect(page.getByTestId('admin-review-request')).toContainText('하루 최대 3,000크레딧')
   // What the publisher wrote about this version, beside the before/after.
-  await expect(page.getByTestId('admin-review-note')).toHaveText('바꾼 점 메모: 2026학년도 학칙')
+  await expect(page.getByTestId('admin-review-note')).toHaveText('변경 내용 메모: 2026학년도 학칙')
   // Tools by their screen names, what changed against the version answering now, the material.
   await expect(page.getByTestId('admin-review-agent')).toContainText('계산기, 자료 찾기')
   await expect(page.getByTestId('admin-review-changes')).toContainText('근거 조항과 함께')
-  await page.getByText('내용 보기 (개인정보는 가림)').click()
+  await page.getByText('내용 보기 (개인정보 가림)').click()
   await expect(page.getByTestId('admin-review-preview')).toContainText('제12조(휴학)')
   await shot(page, 'admin-review', viewport(testInfo))
   await page.getByTestId('admin-review-request').getByRole('button', { name: '반려' }).click()
@@ -674,7 +674,7 @@ test('with no material the dialog warns and 자료 추가 leads to the agent’s
   await page.getByRole('button', { name: '공유하기' }).filter({ visible: true }).first().click()
   const dialog = page.getByRole('dialog', { name: '누구와 공유할까요?' })
   const warning = dialog.getByTestId('publish-no-knowledge')
-  await expect(warning).toContainText('자료 없이도 공유할 수 있지만, 지시문에 있는 내용만 답합니다')
+  await expect(warning).toContainText('자료 없이도 공유할 수 있지만, 지침에 있는 내용으로만 답변합니다')
   await warning.getByRole('button', { name: '자료 추가' }).click()
   await expect(dialog).toHaveCount(0)
   const group = page.getByTestId('agent-knowledge-group')
@@ -687,9 +687,9 @@ test('a member reads the notice, asks, rates and sends the conversation to the m
   const { writes } = await botRoutes(page)
   await page.goto(`/b/${SLUG}`)
   const notice = page.getByTestId('bot-notice')
-  await expect(notice).toContainText('대화는 만든 사람의 계정으로 처리되고 30일 뒤 삭제됩니다. 개인정보는 입력하지 마세요.')
+  await expect(notice).toContainText('대화는 만든 사람의 계정으로 처리되고 30일 뒤 삭제됩니다. 개인정보를 입력하지 마세요.')
   await notice.getByRole('button', { name: '자세히' }).click()
-  await expect(page.getByTestId('bot-notice-detail')).toContainText('입력 내용은 이 챗봇을 만든 사람 계정으로 처리·기록됩니다(개선을 위해 개인정보를 가린 통계로만 보입니다).')
+  await expect(page.getByTestId('bot-notice-detail')).toContainText('입력 내용은 이 챗봇을 만든 사람의 계정으로 처리되고 기록됩니다. 만든 사람에게는 챗봇 개선을 위해 개인정보를 가린 통계만 표시됩니다.')
   // The greeting and the questions to try are shown first; they wait for the tick.
   await expect(page.getByText('학칙을 찾아 근거 조항과 함께 답합니다.')).toBeVisible()
   await expect(page.getByTestId('bot-prompts').getByRole('button').first()).toBeDisabled()
@@ -704,7 +704,7 @@ test('a member reads the notice, asks, rates and sends the conversation to the m
   await expect(page.getByText('휴학은 학기 개시일 전까지 신청합니다')).toBeVisible()
   await expect(page.getByText('학칙.pdf · 제12조(휴학) · 3쪽 · 시행 2025. 3. 1.')).toBeVisible()
   await expect(page.getByTestId('bot-steps')).toContainText('자료 찾기')
-  await page.getByRole('button', { name: '아쉬워요' }).click()
+  await page.getByRole('button', { name: '도움이 안 됨' }).click()
   await expect(page.getByTestId('bot-offer-share')).toBeVisible()
   await shot(page, 'bot-answer', viewport(testInfo))
   await page.getByTestId('bot-offer-share').getByRole('button', { name: '보내기' }).click()
@@ -758,7 +758,7 @@ test('a question refused at the daily cap goes back in the box and leaves no 새
   const box = page.getByLabel('질문 입력')
   await box.fill('휴학은 언제까지 신청하나요?')
   await page.getByRole('button', { name: '보내기', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('오늘 이 챗봇이 쓸 수 있는 양을 다 썼습니다')
+  await expect(page.getByRole('alert')).toContainText('이 챗봇의 오늘 크레딧 한도에 도달했습니다')
   await expect(box).toHaveValue('휴학은 언제까지 신청하나요?')
   // The refused conversation is gone: the next try starts a new one rather than reusing it.
   await page.getByRole('button', { name: '보내기', exact: true }).click()
@@ -803,13 +803,13 @@ test('moving to another conversation while the bot answers keeps each reply in i
   await agree(page)
   await page.getByLabel('질문 입력').fill('휴학은 언제까지 신청하나요?')
   await page.getByRole('button', { name: '보내기', exact: true }).click()
-  await expect(page.getByText('답을 쓰는 중…')).toBeVisible()
+  await expect(page.getByText('답변 작성 중…')).toBeVisible()
 
   const list = page.getByRole('navigation', { name: '내 대화' })
   await list.getByRole('button', { name: '등록금 문의' }).click()
   await expect(page.getByText('등록금은 학기 시작 2주 전까지 냅니다.')).toBeVisible()
   // This conversation is not the one being answered: it takes a question, not 중단.
-  await expect(page.getByRole('button', { name: '중단' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '중지' })).toHaveCount(0)
 
   release()
   // The late answer stays out of the conversation on screen…
@@ -893,7 +893,7 @@ test('a paused bot says so and takes no question', async ({ page }, testInfo) =>
   await hubFixture(page, testInfo)
   await botRoutes(page, { paused: true })
   await page.goto(`/b/${SLUG}`)
-  await expect(page.getByTestId('bot-paused')).toContainText('지금은 이 챗봇을 쓸 수 없습니다.')
+  await expect(page.getByTestId('bot-paused')).toContainText('지금은 이 챗봇을 사용할 수 없습니다.')
   // Nothing to agree to or type into while it cannot answer: the notice alone.
   await expect(page.getByTestId('bot-notice')).toHaveCount(0)
   await expect(page.getByLabel('질문 입력')).toHaveCount(0)
@@ -920,14 +920,14 @@ test('the dashboard shows statistics, sent conversations and versions, and rolls
   await page.getByRole('tab', { name: '설정' }).click()
   // 버전 is part of 설정.
   await expect(page.getByRole('tab', { name: '버전' })).toHaveCount(0)
-  await expect(page.getByTestId('publication-versions')).toContainText('2판')
-  await page.getByRole('button', { name: '이 판으로 되돌리기' }).click()
-  await expect(page.getByTestId('publication-versions').getByText('지금 판')).toHaveCount(1)
+  await expect(page.getByTestId('publication-versions')).toContainText('버전 2')
+  await page.getByRole('button', { name: '이 버전으로 되돌리기' }).click()
+  await expect(page.getByTestId('publication-versions').getByText('현재 버전')).toHaveCount(1)
   await shot(page, 'dashboard-versions', viewport(testInfo))
   await page.getByRole('switch', { name: '대화 열람' }).click()
-  await expect(page.getByText('복사를 허용하면 구성원이 지시문까지 내 에이전트로 가져갈 수 있습니다.')).toBeVisible()
+  await expect(page.getByText('복사를 허용하면 구성원이 지침을 포함해 내 에이전트로 가져갈 수 있습니다.')).toBeVisible()
   await page.getByRole('switch', { name: '복사 허용' }).click()
-  await expect(page.getByText('저장하면 방문자가 다음 질문 전에 바뀐 안내를 다시 확인합니다.')).toBeVisible()
+  await expect(page.getByText('저장하면 방문자는 다음 질문 전에 변경된 안내를 다시 확인하게 됩니다.')).toBeVisible()
   await shot(page, 'dashboard-settings', viewport(testInfo))
   await Promise.all([
     page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith(`/publications/${PUB}`)),
@@ -978,22 +978,22 @@ test('members find published agents among the shared agents, open one and copy i
   await card.getByRole('button', { name: '학사 안내 추가' }).click()
   await expect(card.getByLabel('학사 안내 추가됨')).toBeVisible()
   expect(writes.some((w) => w.method === 'POST' && w.path === `/bots/${SLUG}/copy`)).toBe(true)
-  // A locked bot offers 바로 쓰기 only: no 추가 button, a lock that says why.
+  // A locked bot offers 지금 사용 only: no 추가 button, a lock that says why.
   const locked = group.locator('[data-item="bot:rules-4q"]')
   await expect(locked.getByRole('button', { name: '규정 도우미 추가' })).toHaveCount(0)
-  const lock = locked.getByRole('button', { name: '규정 도우미 복사 잠김' })
-  await expect(lock).toHaveAttribute('title', '만든 사람이 복사를 허용하지 않아 바로 쓰기만 할 수 있습니다')
+  const lock = locked.getByRole('button', { name: '규정 도우미 복사할 수 없음' })
+  await expect(lock).toHaveAttribute('title', '만든 사람이 복사를 허용하지 않아 바로 사용만 할 수 있습니다.')
   // The reason opens from the keyboard too, not only on hover.
   await lock.focus()
   await page.keyboard.press('Enter')
   await expect(lock).toHaveAttribute('aria-expanded', 'true')
-  await expect(locked.getByRole('note')).toHaveText('만든 사람이 복사를 허용하지 않아 바로 쓰기만 할 수 있습니다')
+  await expect(locked.getByRole('note')).toHaveText('만든 사람이 복사를 허용하지 않아 바로 사용만 할 수 있습니다.')
   await page.keyboard.press('Escape')
   await expect(locked.getByRole('note')).toHaveCount(0)
   await expect(page).toHaveURL(/\/customize\?tab=agents&view=explore$/)
-  await expect(locked.getByRole('button', { name: '규정 도우미 바로 쓰기' })).toBeVisible()
+  await expect(locked.getByRole('button', { name: '규정 도우미 바로 사용' })).toBeVisible()
 
-  await card.getByRole('button', { name: '학사 안내 바로 쓰기' }).click()
+  await card.getByRole('button', { name: '학사 안내 바로 사용' }).click()
   await expect(page).toHaveURL(new RegExp(`/b/${SLUG}$`))
   // Back from the bot page: the shared agents, not a chatbot list.
   await expect(page.getByRole('link', { name: '공유된 에이전트로' })).toHaveAttribute('href', '/customize?tab=agents&view=explore')
@@ -1048,7 +1048,7 @@ test('the publishing screens read in English', async ({ page }, testInfo) => {
   await expect(page.getByRole('heading', { name: 'Shared agents' })).toBeVisible({ timeout: 15_000 })
   // The sidebar and shell are checked by their own gates; the group's own words and the bot's card here.
   const group = page.getByTestId('shared-agents')
-  await expect(group.locator(`[data-item="bot:${SLUG}"]`)).toContainText('By: Jane')
+  await expect(group.locator(`[data-item="bot:${SLUG}"]`)).toContainText('Created by: Jane')
   expect(untranslated(await group.locator(`[data-item="bot:${SLUG}"]`).innerText())).toEqual([])
 
   await page.goto(`/customize/publications/${PUB}`)
@@ -1080,7 +1080,7 @@ test('the screens without an account and the review read in English', async ({ p
   await expect(page.getByTestId('bot-notice')).toBeVisible({ timeout: 15_000 })
   expect(await korean(page, data)).toEqual([])
   await page.goto('/b')
-  await expect(page.getByRole('heading', { level: 1, name: 'Published chatbots' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Shared chatbots' })).toBeVisible({ timeout: 15_000 })
   expect(await korean(page, data)).toEqual([])
 })
 
@@ -1107,9 +1107,9 @@ test('the owner asks for the API channel and makes a key shown once', async ({ p
   await expect(channels).toBeVisible({ timeout: 15_000 })
   // Framing needs the bot listed for everyone; a link bot is not shown it, and one line says what unlocks it.
   await expect(channels.getByTestId('channel-embed')).toHaveCount(0)
-  await expect(page.getByTestId('integrations-unlock')).toContainText('다른 사이트에 넣기는 「누구나」로 열린 뒤에 나타납니다.')
+  await expect(page.getByTestId('integrations-unlock')).toContainText('「누구나」에게 공유하면 챗봇을 다른 사이트에 추가할 수 있습니다.')
   await page.getByRole('tab', { name: '개요' }).click()
-  await expect(page.getByTestId('publication-admin-reads')).toContainText('관리자가 열람함')
+  await expect(page.getByTestId('publication-admin-reads')).toContainText('관리자 열람: ')
   await expect(page.getByTestId('publication-admin-reads')).toContainText('신고 확인')
   await page.getByRole('tab', { name: '연동' }).click()
   // The card is drawn again when the publication's reads land, which can drop a click made
@@ -1121,7 +1121,7 @@ test('the owner asks for the API channel and makes a key shown once', async ({ p
   }).toPass({ timeout: 15_000 })
   await shot(page, 'channels-ask', viewport(testInfo))
   await channels.getByTestId('channels-save').click()
-  await expect(page.getByTestId('publication-other-request')).toContainText('채널 요청을 관리자가 확인하고 있습니다')
+  await expect(page.getByTestId('publication-other-request')).toContainText('관리자가 채널 요청을 검토하고 있습니다')
   await expect(page.getByTestId('channel-api')).toContainText('승인 대기')
   expect(writes.find((w) => w.path === `/publications/${PUB}/channels`)?.body).toEqual({ embed: { on: false, origins: [] }, api: true, mcp: false })
 
@@ -1130,7 +1130,7 @@ test('the owner asks for the API channel and makes a key shown once', async ({ p
   await api.getByLabel('키 이름').fill('학과 홈페이지 서버')
   await api.getByTestId('key-create').click()
   await expect(page.getByTestId('new-key')).toContainText('kcb_AbCdEfGh')
-  await expect(page.getByTestId('new-key')).toContainText('지금 한 번만 보입니다')
+  await expect(page.getByTestId('new-key')).toContainText('지금 한 번만 표시됩니다')
   await expect(page.getByTestId('api-curl')).toContainText(`"model": "${SLUG}"`)
   await expect(page.getByTestId('api-curl')).toContainText('kcb_AbCdEfGh')
   await expect(page.getByTestId('api-python')).toContainText('/api/bots/v1')
@@ -1244,10 +1244,10 @@ test('an administrator reads conversations only after giving a reason', async ({
   const list = page.getByTestId('admin-conversation-list')
   const pages = page.getByRole('navigation', { name: '대화 페이지' })
   // the old one is the 26th: page 2 of 15, page 3 of 10 (a narrow screen)
-  await pages.getByRole('button', { name: page.viewportSize()!.width < 640 ? '3쪽' : '2쪽' }).click()
+  await pages.getByRole('button', { name: page.viewportSize()!.width < 640 ? '3페이지' : '2페이지' }).click()
   await expect(list).toContainText('지난해 주차 문의')
   await card.getByLabel('종료일').fill('2025-03-31')
-  await card.getByRole('button', { name: '날짜로 찾기' }).click()
+  await card.getByRole('button', { name: '날짜로 검색' }).click()
   await expect(list.getByRole('button')).toHaveCount(1)
   await expect(list).toContainText('지난해 주차 문의')
   expect(asked.length).toBe(4)

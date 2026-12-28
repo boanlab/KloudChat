@@ -13,7 +13,7 @@ set -u
 # shellcheck source=scripts/lib/env.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/env.sh"
 
-API=${API:-http://localhost:8100/api}
+API=${API:-http://localhost:5173/api}
 ADMIN_EMAIL=${ADMIN_EMAIL:-admin@example.com}
 ADMIN_PASS=${ADMIN_PASS:-KloudChat-Admin-1234}
 CONCURRENCY=${CONCURRENCY:-20}

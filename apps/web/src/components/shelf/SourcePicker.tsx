@@ -26,7 +26,7 @@ export function SourcePicker({
   return (
     <div className="space-y-2" data-testid="source-picker">
       <div className="flex flex-wrap items-center gap-1.5">
-        <p className="text-base font-medium">{t('쓸 자료')}</p>
+        <p className="text-base font-medium">{t('사용할 자료')}</p>
         <span className="text-sm text-muted">
           {t('{n}/{total}개 선택').replace('{n}', String(picked.size)).replace('{total}', String(readable.length))}
         </span>

@@ -118,7 +118,7 @@ test('walkthrough: every tab and control, with screenshots', async ({ page }, te
       buttons.map((b) => (b.getAttribute('aria-label') || b.textContent || '').trim()).filter(Boolean))
     for (const label of labels) {
       // Mode and view switches change what the loop is walking; they have flows of their own.
-      if (TABS.includes(label) || /닫기|Close|패널|확대|넓게|좁게|문서만|^편집$|웹뷰|페이지뷰/.test(label)) continue
+      if (TABS.includes(label) || /닫기|Close|패널|확대|넓게|좁게|문서만|^편집$|웹 보기|페이지 보기/.test(label)) continue
       const button = ribbon.getByRole('button', { name: label, exact: true }).first()
       if (!(await button.isVisible().catch(() => false))) continue
       await button.click({ timeout: 3000 }).catch((e) => notes.push(`click failed ${name}/${label}: ${String(e).slice(0, 80)}`))
@@ -165,15 +165,15 @@ test('flows: views round-trip and every panel belongs to its tab', async ({ page
   const shot = async (name: string) => { n += 1; await page.screenshot({ path: `${shots}/${String(n).padStart(2, '0')}-${name}.png` }) }
 
   // Web → page → web, three times over different routes.
-  await homeButton(page, '페이지뷰').click()
+  await homeButton(page, '페이지 보기').click()
   await check('page view shows pages', async () => { await expect(pagedView(page)).toBeVisible({ timeout: 30_000 }); return true })
-  await homeButton(page, '웹뷰').click()
+  await homeButton(page, '웹 보기').click()
   await check('web view returns after page view', async () => { await expect(webView(page)).toBeVisible({ timeout: 5000 }); return true })
   await shot('back-to-web-1')
   // The buttons fade back in; poll until they settle instead of guessing how long that takes.
   await check('view buttons are enabled and opaque after returning', async () => {
     await expect.poll(async () => {
-      const states = await panel(page).locator('header').getByRole('button', { name: /^(웹뷰|페이지뷰)$/ }).evaluateAll((buttons) =>
+      const states = await panel(page).locator('header').getByRole('button', { name: /^(웹 보기|페이지 보기)$/ }).evaluateAll((buttons) =>
         buttons.map((b) => ({ disabled: (b as HTMLButtonElement).disabled, opacity: Number(getComputedStyle(b).opacity) })))
       return states.length === 2 && states.every((x) => !x.disabled && x.opacity > 0.95)
     }, { timeout: 5_000 }).toBe(true)
@@ -187,11 +187,11 @@ test('flows: views round-trip and every panel belongs to its tab', async ({ page
   await editMode(page, false)
   await page.waitForTimeout(500)
   await check('leaving 편집 restores the web view it came from', async () => { await expect(webView(page)).toBeVisible({ timeout: 5000 }); return true })
-  await homeButton(page, '페이지뷰').click()
+  await homeButton(page, '페이지 보기').click()
   await page.waitForTimeout(500)
   await editMode(page)
   await page.waitForTimeout(500)
-  await homeButton(page, '웹뷰').click()
+  await homeButton(page, '웹 보기').click()
   await check('web view returns from the page editor', async () => { await expect(webView(page)).toBeVisible({ timeout: 5000 }); return true })
   await check('the web view ends editing', async () => (await panel(page).getByRole('tablist').count()) === 0)
   await shot('back-to-web-2')
@@ -200,7 +200,7 @@ test('flows: views round-trip and every panel belongs to its tab', async ({ page
   await tab(page, '레이아웃').click()
   await homeButton(page, '페이지 설정').click()
   await page.waitForTimeout(500)
-  await homeButton(page, '웹뷰').click()
+  await homeButton(page, '웹 보기').click()
   await check('web view returns after page settings', async () => { await expect(webView(page)).toBeVisible({ timeout: 5000 }); return true })
   await shot('back-to-web-3')
 
@@ -270,12 +270,12 @@ test('flows: views round-trip and every panel belongs to its tab', async ({ page
   await check('accent menu closes on tab change', async () => (await openLayers(page)) === 0)
   await page.keyboard.press('Escape')
 
-  // The 그림 넣기 menu opens inside the panel.
+  // The 이미지 추가 menu opens inside the panel.
   await editMode(page)
   await tab(page, '삽입').click()
-  await panel(page).locator('header').getByRole('button', { name: /그림 넣기/ }).click()
+  await panel(page).locator('header').getByRole('button', { name: /이미지 추가/ }).click()
   const menu = page.locator('[role="menu"]:visible').first()
-  await check('그림 넣기 menu sits inside the panel', async () => {
+  await check('이미지 추가 menu sits inside the panel', async () => {
     const box = await menu.boundingBox(); const area = await panel(page).boundingBox()
     return Boolean(box && area && box.x >= area.x - 1)
   })
@@ -297,12 +297,12 @@ test('errors: every failure says so in place, aligned, and can be left', async (
   const shot = async (name: string) => { n += 1; await page.screenshot({ path: `${shots}/${String(n).padStart(2, '0')}-${name}.png` }) }
 
   // Pagination failure.
-  await homeButton(page, '페이지뷰').click()
+  await homeButton(page, '페이지 보기').click()
   const failCard = panel(page).getByText(/페이지를 나누지 못했습니다/)
   await check('pagination failure is shown', async () => { await expect(failCard).toBeVisible({ timeout: 15_000 }); return true })
   await shot('pagination-failed')
   await check('pagination failure offers the web view', async () => {
-    await panel(page).getByRole('button', { name: /웹뷰/ }).last().click(); await expect(webView(page)).toBeVisible({ timeout: 5000 }); return true
+    await panel(page).getByRole('button', { name: /웹 보기/ }).last().click(); await expect(webView(page)).toBeVisible({ timeout: 5000 }); return true
   })
   // Save failure: change the accent while writes fail.
   await editMode(page)
@@ -328,7 +328,7 @@ test('errors: every failure says so in place, aligned, and can be left', async (
   await shot('export-failed')
   await check('export failure is shown, not an earlier message', async () => {
     const text = await panel(page).locator('[role="alert"]').first().textContent()
-    return Boolean(text && !text.includes('색을 바꾸지'))
+    return Boolean(text && !text.includes('색을 변경하지'))
   })
   await check('error banner can be dismissed', async () => {
     await panel(page).locator('[role="alert"]').getByRole('button', { name: '닫기' }).click()
@@ -348,7 +348,7 @@ test('flows: a report with a template opens in page view and still returns to we
   const shots = testInfo.outputPath('templated')
   await check('opens in page view', async () => { await expect(pagedView(page)).toBeVisible({ timeout: 30_000 }); return true })
   for (let round = 1; round <= 3; round += 1) {
-    await homeButton(page, '웹뷰').click()
+    await homeButton(page, '웹 보기').click()
     await page.waitForTimeout(1500)
     await page.screenshot({ path: `${shots}/round-${round}-web.png` })
     await check(`round ${round}: web view shown and stays`, async () => {
@@ -356,11 +356,11 @@ test('flows: a report with a template opens in page view and still returns to we
       await page.waitForTimeout(1500)
       return webView(page).isVisible()
     })
-    await homeButton(page, '페이지뷰').click()
+    await homeButton(page, '페이지 보기').click()
     await check(`round ${round}: page view shown`, async () => { await expect(pagedView(page)).toBeVisible({ timeout: 30_000 }); return true })
   }
   // Panel size changes must not reset the view.
-  await homeButton(page, '웹뷰').click()
+  await homeButton(page, '웹 보기').click()
   const resize = panel(page).getByRole('button', { name: /문서만 보기|넓게|좁게|패널/ }).first()
   if (await resize.isVisible().catch(() => false)) {
     await resize.click(); await page.waitForTimeout(800)
@@ -378,9 +378,9 @@ test('flows: the source editor gives way to the views', async ({ page }, testInf
   await homeButton(page, '더보기').click()
   await page.locator('[role="menu"]:visible').getByRole('menuitem', { name: /원문 편집/ }).click()
   await expect(panel(page).locator('textarea').first()).toBeVisible()
-  await homeButton(page, '페이지뷰').click()
+  await homeButton(page, '페이지 보기').click()
   await check('page view replaces the source editor', async () => { await expect(pagedView(page)).toBeVisible({ timeout: 30_000 }); return true })
-  await homeButton(page, '웹뷰').click()
+  await homeButton(page, '웹 보기').click()
   await check('web view after source editor', async () => { await expect(webView(page)).toBeVisible({ timeout: 5000 }); return true })
   await page.screenshot({ path: testInfo.outputPath('source-after.png') })
   console.log('SOURCE FAILURES\n' + failures.join('\n'))
@@ -394,7 +394,7 @@ test('errors: every section action that fails says so', async ({ page }, testInf
   const shots = testInfo.outputPath('section-errors')
   const first = audit.data.sections[0].heading as string
   const menuButton = panel(page).getByRole('button', { name: `${first} 절 편집` })
-  const items = ['앞에 절 추가', '뒤에 절 추가', '아래로 옮기기', '이 절 삭제', '이 절만 다시 쓰기', '검토']
+  const items = ['앞에 절 추가', '뒤에 절 추가', '아래로 옮기기', '이 절 삭제', '이 절만 다시 작성', '검토']
   let n = 0
   for (const item of items) {
     await menuButton.click()
@@ -403,8 +403,8 @@ test('errors: every section action that fails says so', async ({ page }, testInf
     await entry.click()
     await page.waitForTimeout(600)
     // A rewrite asks for a note first; send it.
-    const send = page.getByRole('button', { name: /다시 쓰기|보내기|확인/ }).filter({ hasNot: page.locator('[role="menu"]') }).last()
-    if (item === '이 절만 다시 쓰기' && (await send.isVisible().catch(() => false))) { await send.click(); await page.waitForTimeout(600) }
+    const send = page.getByRole('button', { name: /다시 작성|보내기|확인/ }).filter({ hasNot: page.locator('[role="menu"]') }).last()
+    if (item === '이 절만 다시 작성' && (await send.isVisible().catch(() => false))) { await send.click(); await page.waitForTimeout(600) }
     // A delete asks first; confirm it.
     const confirm = page.getByRole('dialog').getByRole('button', { name: /지우기|삭제/ }).last()
     if (await confirm.isVisible().catch(() => false)) { await confirm.click(); await page.waitForTimeout(600) }

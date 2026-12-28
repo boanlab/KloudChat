@@ -1,4 +1,4 @@
-"""What the person copies carries no check noise (round 11, CHAT-02·03, DOCS-20): their own values
+"""What the person copies carries no check noise: their own values
 in another notation are grounded, the checks' own talk and the narration between tool calls go,
 and a slide's notes say nothing of how they were written."""
 

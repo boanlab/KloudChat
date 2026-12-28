@@ -112,7 +112,7 @@ def own_checks(rows) -> Bundle | None:
     if not items:
         return None
     return Bundle(ref=MINE, name="내 검사 스킬",
-                  description="직접 만든 스킬 중 쓰기 전·후에 서버가 돌리는 검사입니다.",
+                  description="직접 만든 스킬 중 작성 전이나 후에 자동으로 실행되는 검사입니다.",
                   items=tuple(items), shipped=False, owner_id=rows[0].owner_id if rows else "",
                   visibility="private", review="approved", order=50)
 

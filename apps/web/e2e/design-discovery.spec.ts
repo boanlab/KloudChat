@@ -12,17 +12,17 @@ test('슬라이드 생성 전에는 사용 방식만 고르고, 인상은 묻지
   const approve = page.getByRole('button', { name: '이대로 생성' })
   await expect(approve).toBeVisible({ timeout: 300_000 })
   // The look is not asked here; the deck's ribbon changes it after.
-  await expect(page.getByText('어떤 인상으로 만들까요?')).toHaveCount(0)
+  await expect(page.getByText('어떤 인상을 주고 싶으신가요?')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /강한 인상/ })).toHaveCount(0)
 
-  await page.getByRole('button', { name: /자료만 전달/ }).click()
-  await expect(page.getByRole('button', { name: /자료만 전달/ })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: /배포용/ }).click()
+  await expect(page.getByRole('button', { name: /배포용/ })).toHaveAttribute('aria-pressed', 'true')
 
   const sent = page.waitForRequest((request) => {
     const body = request.postData() ?? ''
     return request.method() === 'POST' && body.includes('"density":"reading"')
   })
-  await page.getByRole('button', { name: '고친 대로 생성' }).click()
+  await page.getByRole('button', { name: '수정한 대로 생성' }).click()
   await sent
   await page.getByLabel('중지').click().catch(() => undefined)
 })

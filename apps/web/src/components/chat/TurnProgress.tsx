@@ -18,7 +18,7 @@ function clock(seconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-/** Turn status and elapsed time (「답을 쓰는 중… 0:06」), with the agent's name when one runs it. */
+/** Turn status and elapsed time (「답변 작성 중… 0:06」), with the agent's name when one runs it. */
 export function TurnProgress({
   sessionId,
   startedAt,

@@ -9,17 +9,17 @@ const MODES: { value: 'open' | 'approval' | 'closed'; label: string; note: strin
   {
     value: 'approval',
     label: '승인 후 사용',
-    note: '가입하면 대기 상태가 되고, 관리자가 승인하며 월 크레딧을 정합니다.',
+    note: '가입하면 승인 대기 상태가 됩니다. 관리자가 승인하면서 월 크레딧을 설정합니다.',
   },
   {
     value: 'open',
     label: '바로 사용',
-    note: '가입 즉시 기본 월 크레딧으로 사용할 수 있습니다.',
+    note: '가입하면 바로 기본 월 크레딧으로 사용할 수 있습니다.',
   },
   {
     value: 'closed',
     label: '받지 않음',
-    note: '가입 화면이 요청을 거절합니다. 계정은 관리자만 만듭니다.',
+    note: '가입 신청을 받지 않습니다. 관리자만 계정을 만들 수 있습니다.',
   },
 ]
 
@@ -112,8 +112,8 @@ export function SignupSection({
                 <span className="ml-2 text-sm text-muted">{t(row.note)}</span>
               </span>
               {stored.mode === row.value && stored.modeSource === 'environment' && (
-                <Badge title={t('SIGNUP_MODE 환경변수의 값입니다. 여기서 고르면 그 값을 덮어씁니다.')}>
-                  {t('환경변수')}
+                <Badge title={t('SIGNUP_MODE 환경 변수의 값입니다. 여기서 선택한 값이 우선 적용됩니다.')}>
+                  {t('환경 변수')}
                 </Badge>
               )}
             </label>
@@ -124,7 +124,7 @@ export function SignupSection({
       <Field
         label={t('가입 가능한 이메일 도메인')}
         hint={t(
-          '쉼표로 구분합니다. 비우면 어떤 주소로도 가입할 수 있습니다. 하위 도메인은 따로 적어야 합니다.',
+          '쉼표로 구분하세요. 비워 두면 모든 이메일 주소로 가입할 수 있습니다. 하위 도메인은 따로 입력해야 합니다.',
         )}
       >
         <Input
@@ -133,7 +133,7 @@ export function SignupSection({
             markDirty(true)
             setDomains(e.target.value)
           }}
-          placeholder="dankook.ac.kr, kloud.zone"
+          placeholder="example.ac.kr, example.org"
           className="font-mono text-base"
         />
       </Field>
@@ -150,16 +150,16 @@ export function SignupSection({
             className="mt-1 size-4 accent-[var(--accent)]"
           />
           <span className="min-w-0 flex-1">
-            <span className="text-base font-medium">{t('가입한 주소로 확인 메일을 보냅니다')}</span>
+            <span className="text-base font-medium">{t('가입한 이메일로 확인 메일 보내기')}</span>
             <span className="ml-2 text-sm text-muted">
-              {t('메일의 링크를 누른 뒤에야 가입한 것으로 칩니다. 승인 방식이면 그 뒤에 승인을 기다립니다.')}
+              {t('메일의 링크를 눌러야 가입이 완료됩니다. 승인 방식에서는 그다음 관리자 승인을 기다립니다.')}
             </span>
           </span>
         </label>
         {verify && !settings.smtp.passwordResetEnabled && (
           <p className="mt-2 flex items-start gap-1.5 text-sm text-warn">
             <TriangleAlert size={14} className="mt-0.5 shrink-0" />
-            {t('메일 탭에 발송 서버가 설정되지 않아, 켜 두어도 확인 메일은 나가지 않고 인증 없이 가입됩니다.')}
+            {t('메일 탭에 발송 서버가 설정되지 않았습니다. 이 설정을 켜도 확인 메일이 발송되지 않으며 인증 없이 가입됩니다.')}
           </p>
         )}
       </Field>
@@ -167,7 +167,7 @@ export function SignupSection({
       {settings.modelRoles && (
         <Field
           label={t('새 계정의 월 크레딧')}
-          hint={t('새 계정의 월 크레딧(약 {usd}달러)입니다. 승인할 때 바꿀 수 있습니다.').replace(
+          hint={t('새 계정에 매월 지급되는 크레딧(약 {usd}달러)입니다. 가입을 승인할 때 변경할 수 있습니다.').replace(
             '{usd}',
             (Number(credits.trim() || 0) / (settings.credits.perUsd || 1)).toLocaleString(undefined, {
               maximumFractionDigits: 2,
@@ -199,13 +199,13 @@ export function SignupSection({
       <div className="flex items-center gap-2">
         <Button
           disabled={busy || !changed || (settings.modelRoles !== undefined && !creditsValid)}
-          title={!changed ? t('바뀐 내용이 없습니다') : busy ? t('저장 중…') : undefined}
+          title={!changed ? t('변경된 내용이 없습니다') : busy ? t('저장 중…') : undefined}
           onClick={() => void save()}
         >
           {t('저장')}
         </Button>
         <span className="text-sm text-muted">
-          {t('바로 적용됩니다. 이미 가입한 계정에는 영향이 없습니다.')}
+          {t('바로 적용됩니다. 기존 계정에는 영향을 주지 않습니다.')}
         </span>
       </div>
     </div>

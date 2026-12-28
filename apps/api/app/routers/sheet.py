@@ -1,6 +1,4 @@
-"""Sheet artifacts: create one (blank, or from an uploaded `.xlsx`), read the editor's model of
-a version, change cells, download the workbook. The base routes are the office-document set
-(`office_docs`); the cell routes are this surface's own."""
+"""Sheet artifacts: the `office_docs` routes plus the grid model, cell edits and download."""
 
 from __future__ import annotations
 
@@ -29,12 +27,12 @@ router = router_for(Routes(
     mime=lambda fmt: sheet_doc.XLSX_MIME,
 ))
 
-#: one save or one edits file: a column format or a large paste is tens of thousands of cell ops
+#: per save or edits file; a column format or large paste is tens of thousands of ops
 MAX_OPS = 50_000
 
 
 class CellChanges(Wire):
-    #: the version the editor read; another save since then is a 409
+    #: version the editor read; 409 when stale
     expected_version: int
     #: `sheet_patch.apply` ops: `{sheet, r, c, v?, f?, s?}`, `width`, `merge`, `unmerge`
     ops: list[dict[str, Any]] = Field(max_length=MAX_OPS)
@@ -69,8 +67,7 @@ async def sheet_model_of(artifact_id: str, user: CurrentUser, db: DbSession):
 async def change_cells(
     artifact_id: str, payload: CellChanges, user: CurrentUser, db: DbSession
 ):
-    """Applies the changed cells to the stored workbook as the next version; 409 when another
-    save landed since `expectedVersion`."""
+    """Changed cells saved as the next version; 409 when stale against `expectedVersion`."""
     artifact = await _sheet(db, user, artifact_id)
     if payload.expected_version != artifact.version:
         raise _conflict()
@@ -98,15 +95,14 @@ async def change_cells(
 
 
 class EditsFile(Wire):
-    #: the version the editor read; the edits go onto that one, saved or not
+    #: version the edits apply to
     base_version: int
     ops: list[dict[str, Any]] = Field(max_length=MAX_OPS)
 
 
 @router.post("/artifacts/{artifact_id}/xlsx/edits-file")
 async def edits_file(artifact_id: str, payload: EditsFile, user: CurrentUser, db: DbSession):
-    """The workbook of `baseVersion` with the edits applied, for download. Nothing is saved: this
-    is how a person keeps their edits when their save lost to a newer version."""
+    """`baseVersion` with the edits applied, for download; nothing saved."""
     artifact = await _sheet(db, user, artifact_id)
     try:
         sheet_edit.ui_formula_ok(payload.ops)

@@ -276,7 +276,7 @@ def check(
                 Finding(
                     "P0",
                     "hanja",
-                    f"한국어 문장에 중국어 한자가 섞였습니다 — “{stray}”.",
+                    f"한국어 문장에 한자가 섞여 있습니다: “{stray}”",
                     where,
                 )
             )
@@ -288,7 +288,7 @@ def check(
                 Finding(
                     "P0",
                     "placeholder",
-                    f"채우지 않은 자리가 남았습니다 — “{found.group(0).strip()}”.",
+                    f"채우지 않은 빈칸이 있습니다: “{found.group(0).strip()}”",
                     where,
                 )
             )
@@ -297,8 +297,8 @@ def check(
                 Finding(
                     "P0",
                     "envelope",
-                    "답이 내용이 아니라 그것을 담을 껍데기로 왔습니다 — "
-                    "이 블록은 다시 써야 합니다.",
+                    "내용이 올바른 형식으로 작성되지 않았습니다. "
+                    "이 부분을 다시 작성하세요.",
                     where,
                 )
             )
@@ -307,8 +307,8 @@ def check(
                 Finding(
                     "P0",
                     "plan",
-                    "쓸 내용 대신 작성 계획이나 지시문이 들어갔습니다 — "
-                    f"“{found.group(0).strip()}”.",
+                    "본문 대신 작성 계획이나 지시문이 들어 있습니다: "
+                    f"“{found.group(0).strip()}”",
                     where,
                 )
             )
@@ -317,8 +317,8 @@ def check(
                 Finding(
                     "P0",
                     "markup",
-                    f"마크다운이 렌더되지 않고 그대로 남았습니다 — “{found.group(0).strip()}”. "
-                    "이 자리는 HTML 입니다.",
+                    f"마크다운 기호가 그대로 표시됩니다: “{found.group(0).strip()}”. "
+                    "HTML 형식으로 수정하세요.",
                     where,
                 )
             )
@@ -327,8 +327,8 @@ def check(
                 Finding(
                     "P0",
                     "invented-metric",
-                    f"출처 없이 쓰기 어려운 수치입니다 — “{found.group(0).strip()}”. "
-                    "근거를 밝히거나 숫자를 빼세요.",
+                    f"출처가 필요한 수치입니다: “{found.group(0).strip()}”. "
+                    "근거를 밝히거나 수치를 삭제하세요.",
                     where,
                 )
             )
@@ -337,7 +337,7 @@ def check(
                 Finding(
                     "P1",
                     "filler",
-                    f"채움말이 있습니다 — “{found.group(0).strip()}”. "
+                    f"의미 없는 상투적 표현이 있습니다: “{found.group(0).strip()}”. "
                     "확인할 수 있는 사실로 바꾸세요.",
                     where,
                 )
@@ -359,7 +359,7 @@ def check(
                     Finding(
                         "P1",
                         "repeat",
-                        f"“{seen[key]}”에서 한 말이 그대로 되풀이됩니다.",
+                        f"“{seen[key]}”의 내용이 그대로 반복됩니다.",
                         where,
                     )
                 )
@@ -372,13 +372,13 @@ def check(
                     Finding(
                         "P1",
                         "crowded",
-                        f"한 장에 {len(part.lines)}줄입니다. 화면은 읽는 글이 아닙니다.",
+                        f"한 장에 {len(part.lines)}줄이 있습니다. 화면에서 읽기 어려우니 줄이세요.",
                         where,
                     )
                 )
             elif any(len(line) > max_bullet_chars for line in part.lines):
                 findings.append(
-                    Finding("P1", "long-line", "한 줄이 화면에서 두 행을 넘깁니다.", where)
+                    Finding("P1", "long-line", "한 항목이 화면에서 두 줄을 넘습니다.", where)
                 )
 
     order = {"P0": 0, "P1": 1}

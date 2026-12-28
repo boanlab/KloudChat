@@ -4,40 +4,39 @@ title: Usage and conversation history
 
 # Usage and conversation history
 
-Check your credit usage and tidy up past conversations.
+Check your credit usage and clean up past conversations.
 
 ## Usage
 
-Check it in the account menu → **Usage**.
+Go to **Usage** in the account menu.
 
 ![Usage screen](/img/guide/usage.png)
 
-- It provides the remaining credits and the allowance for this month, a period selector, and a daily trend of credits or answer counts.
-- It shows usage separately **by model**, **by screen** (Chat, Reports, Slides, Images, API keys, and so on), and **by API key**. Requests sent with an API key are added to this month's credits and to each breakdown within a few minutes, and share the same monthly limit.
-- Voice transcription is shown separately in seconds and material indexing in chunks.
+- See your remaining credits and allowance for this month, choose a period, and view the daily trend of credits or responses.
+- Usage is broken down **by model**, **by feature** (Chat, Report, Slides, Image, API keys and so on) and **by API key**. Requests sent with an API key are added to this month's credits and to each breakdown within a few minutes, and count toward the same monthly limit.
+- Audio transcription is shown separately in seconds, and source indexing in chunks.
 
 ## Credits
 
-A credit is the unit that expresses model usage, and the basis differs by type.
+Credits are the unit of model usage. How they're calculated depends on the type.
 
 | Type | Billing unit |
 |---|---|
 | Text | Per 1,000 tokens. Input and output are counted separately. |
 | Image | Per image |
 | Audio | Per call |
-| Video | Per second × the combination of resolution and sound. Charged only when the generation completes. |
 
-Models marked **Free** do not consume credits. Most of them are models the organization runs itself, but models that an external service offers free of charge are marked the same way. In that case the request is sent outside the organization. Check the data boundary label in the model list as well.
+Models marked **Free** don't use credits. Most of them are internal models, but models that an external service offers free of charge are also marked **Free**. Requests to those models are sent outside your organization, so check the model list for the **External provider** label as well.
 
-Credits are reset to the allowance on the first day of each month and do not carry over. When they are used up, you cannot send new requests until the next refill, but artifacts already created are kept. A request whose generation was stopped is recorded as an estimate.
+Credits reset to the allowance on the 1st of each month and don't carry over. If you use them all, you can't send new requests until the next refill, but artifacts you've already created are kept. If you stop a request, its usage is recorded as an estimate.
 
 ## Conversation history
 
-Check it in the account menu → **Conversation history**.
+Go to **History** in the account menu.
 
 ![Conversation history screen](/img/guide/history.png)
 
-- View all conversations by date and search them by title and message text.
-- You can use **Select all** on the listed items and then **Delete selected**, or run **Delete all conversations**. A confirmation dialog is shown before it runs.
-- Deleting a conversation also deletes the artifacts created in that conversation and its share links. Projects and memory are kept.
-- Where the administrator has set a retention period, the body of a conversation past that period is deleted automatically. Sign-in history and usage totals are kept.
+- Browse all your conversations by date and search them by title and content.
+- Choose **Select all** for the listed conversations and then **Delete selected**, or use **Delete all conversations**. You're asked to confirm first.
+- Deleting a conversation also deletes the artifacts and share links created in it. Projects and memory are kept.
+- If the administrator has set a retention period, conversation text past that period is deleted automatically. The access log and usage totals are kept.

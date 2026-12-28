@@ -33,9 +33,9 @@ export function useBlankDocument(projectId?: string | null) {
     // the HWP editor's files download meanwhile: the panel's editor finds them in the cache
     if (kind === 'hwp') void warmStudio()
     try {
-      setStage(t('대화를 만드는 중…'))
+      setStage(t('새 대화 만드는 중…'))
       const id = await ensureSession(await newSession('chat', projectId ? { projectId } : undefined))
-      setStage(t('빈 문서를 만드는 중…'))
+      setStage(t('빈 문서 만드는 중…'))
       // A project's own start keeps the document in it; the server reads the project's theme.
       const row = await artifactsApi.createDocument(kind, {
         sessionId: id,

@@ -1,7 +1,5 @@
-/** 「빈 문서로 시작」 and then leaving without doing anything drops the document and its empty conversation.
- *  The server decides what counts as untouched (`discard-if-blank`); this only asks when the screen is left
- *  inside the app. A reload, a closed tab or a phone sent to the background cannot be told apart in the
- *  browser, so none of them asks: the server's sweep takes what is left. */
+/** An untouched 「빈 문서로 시작」 document, left inside the app, goes with its empty conversation.
+ *  The server decides what is untouched (`discard-if-blank`); reloads and closed tabs are left to its sweep. */
 import { artifactsApi } from '@/lib/api'
 import { trackBlank } from '@/lib/blankPending'
 import { officeDirty } from '@/lib/officeGuard'

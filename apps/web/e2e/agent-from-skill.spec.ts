@@ -19,7 +19,7 @@ test('an own skill becomes an agent with the name checked and saved', async ({ p
   await page.goto(`/customize/skills/${skill.id}`)
   await page.getByTestId('item-detail-header').getByRole('button', { name: '이 스킬로 에이전트 만들기' }).click()
   await expect(page).toHaveURL(new RegExp(`/customize/agents/new\\?from=skill:${skill.id}`))
-  await expect(page.getByTestId('skill-draft-notice')).toHaveText('「주간 현황 보고」 스킬로 채워 두었습니다. 이름을 확인하고 저장하세요.')
+  await expect(page.getByTestId('skill-draft-notice')).toHaveText('「주간 현황 보고」 스킬의 내용을 입력해 두었습니다. 이름을 확인하고 저장하세요.')
   const form = page.getByTestId('agent-form')
   await expect(form.getByRole('textbox', { name: '이름' })).toHaveValue('주간 현황 보고')
 
@@ -77,9 +77,9 @@ test('each skill is applied always or when needed, and an empty chosen list says
   await form.getByRole('textbox', { name: '이름' }).fill('주간 정리')
   await openSkills(page)
   const list = page.getByTestId('agent-skill-list')
-  await list.getByRole('button', { name: '직접 고르기' }).click()
+  await list.getByRole('button', { name: '직접 설정' }).click()
   await expect(list.getByTestId('skill-mode-hint')).toHaveText(
-    '스킬을 하나도 두지 않으면 입력창에서 골라도 쓰지 않습니다.',
+    '목록에 스킬이 없으면 입력창에서 선택해도 사용하지 않습니다.',
   )
 
   for (const name of ['데이터 분석', '주간 현황 보고']) {
@@ -88,7 +88,7 @@ test('each skill is applied always or when needed, and an empty chosen list says
       .getByRole('button', { name: '추가', exact: true }).click()
     await page.keyboard.press('Escape')
   }
-  await expect(list.getByTestId('skill-mode-hint')).toHaveText('이 목록의 스킬만 씁니다. 입력창에서도 이 스킬만 고를 수 있습니다.')
+  await expect(list.getByTestId('skill-mode-hint')).toHaveText('이 목록의 스킬만 사용하며, 입력창에서도 이 스킬만 선택할 수 있습니다.')
   const analysis = list.getByTestId('agent-skill-row').filter({ hasText: '데이터 분석' })
 
   // added to a chosen list: needed-when first
@@ -96,7 +96,7 @@ test('each skill is applied always or when needed, and an empty chosen list says
   await analysis.getByRole('radio', { name: '항상 적용' }).click()
   await expect(analysis.getByRole('radio', { name: '항상 적용' })).toHaveAttribute('aria-checked', 'true')
   await expect(list.getByTestId('pinned-total')).toHaveText('항상 적용 1/6개 · 약 320 / 8,000 토큰')
-  await analysis.getByText('본문 미리 보기').click()
+  await analysis.getByText('내용 미리 보기').click()
   await expect(analysis.getByTestId('skill-body-preview').getByRole('listitem').first()).toContainText('자료를 읽는다')
 
   await form.getByRole('button', { name: '만들기' }).click()

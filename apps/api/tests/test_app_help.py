@@ -118,14 +118,14 @@ def _agents_page(lang: str) -> dict[str, str]:
 
 def test_the_guide_says_export_is_its_own_tick_not_part_of_finish():
     """Ticking 마무리하기 does not add export: in the form
-    「다 쓰면 파일로 내보내기」 is a checkbox of its own, off in every base process."""
+    「작성 후 파일로 내보내기」 is a checkbox of its own, off in every base process."""
     ko, en = _agents_page("ko"), _agents_page("en")
-    assert "**다 쓰면 파일로 내보내기** 체크 상자가 따로" in ko["묶음"]
+    assert "**작성 후 파일로 내보내기** 체크 상자가 따로" in ko["묶음"]
     assert "마무리하기가 체크된 채 내보내기는 꺼져" in ko["묶음"]
-    assert "a separate **Export a file when done** checkbox" in en["Bundles"]
+    assert "a separate **Export to a file after writing** checkbox" in en["Bundles"]
     # What a question about getting a file back reads holds that line.
     asked = "회의록을 워드 파일로 받고 싶은데 여기서 할 수 있어?"
-    assert "다 쓰면 파일로 내보내기" in app_help.block(asked)
+    assert "작성 후 파일로 내보내기" in app_help.block(asked)
 
 
 def test_the_guide_puts_document_format_where_the_form_shows_it():

@@ -29,14 +29,14 @@ test('중단은 그 자리에서 보이고, 다시 열어도 같은 말을 한�
   ])
   // In place, without a reload: the mark and the retry.
   const notice = assistant.getByRole('status')
-  await expect(notice).toContainText('여기서 멈췄습니다', { timeout: 5_000 })
+  await expect(notice).toContainText('여기서 중단했습니다', { timeout: 5_000 })
   await expect(notice.getByRole('button', { name: '다시 시도' })).toBeVisible()
 
   // The server settles the turn; reopened, usage is a figure, not 0 in · 0 out.
   await page.waitForTimeout(3_000)
   await page.reload()
   const reopened = page.locator('.group').filter({ hasNot: page.locator('form') }).last()
-  await expect(reopened.getByRole('status')).toContainText('여기서 멈췄습니다', { timeout: 20_000 })
+  await expect(reopened.getByRole('status')).toContainText('여기서 중단했습니다', { timeout: 20_000 })
   await expect(reopened.getByText(/≈ .+ in · .+ out/)).toBeVisible({ timeout: 20_000 })
   await expect(reopened.getByText(/\b0 in · 0 out\b/)).toHaveCount(0)
 })

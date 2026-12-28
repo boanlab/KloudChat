@@ -43,18 +43,18 @@ const shipped = {
       { name: 'verify', label: '검증', kind: 'check', checks: ['lead-dates'] },
     ],
   },
-  summary: { material: '비교할 대안의 자료를 읽습니다', check: '비교표의 빈칸과 점수가 계산과 맞는지 확인합니다' },
+  summary: { material: '비교할 대안의 자료를 읽습니다', check: '비교표에 빈칸이 없고 점수가 계산과 일치하는지 확인합니다' },
   checkNames: { 'gap-check': '빠진 정보 묻기', 'grounding-check': '근거 대조', 'lead-dates': '날짜 확인' },
 }
 
 const catalogue = {
   maxSteps: 12,
-  skills: [{ ref: 'date-calc', name: '날짜 계산', description: '', summary: '상대 날짜를 기준일로 풀고 기간을 셉니다.' },
-    { ref: 'quote-calc', name: '견적 계산', description: '', summary: '견적 항목을 원 단위로 합치고 부가세·합계를 계산합니다.' }],
+  skills: [{ ref: 'date-calc', name: '날짜 계산', description: '', summary: '상대 날짜를 기준일에 맞춰 실제 날짜로 바꾸고 기간을 계산합니다.' },
+    { ref: 'quote-calc', name: '견적 계산', description: '', summary: '견적 항목의 금액을 원 단위로 합산하고 부가세와 합계를 계산합니다.' }],
   checks: [{ ref: 'grounding-check', name: '근거 대조', description: '다 쓴 문서·답의 수치·날짜가 자료에 있는지 대조합니다.', needs: ['document', 'answer'] },
     { ref: 'copy-check', name: '카피 점검', description: '광고·홍보 문구를 점검합니다.', needs: ['answer'] }],
-  human: [{ ref: 'gaps', name: '확인 질문', description: '쓰기 전에 자료에 없는 필수 정보를 한 번에 묻습니다.' },
-    { ref: 'outline', name: '개요 확인', description: '뒤 에이전트가 잡은 개요를 확인받고 씁니다.' }],
+  human: [{ ref: 'gaps', name: '확인 질문', description: '작성하기 전에 자료에 없는 필수 정보를 한 번에 질문합니다.' },
+    { ref: 'outline', name: '개요 확인', description: '다음 에이전트가 만든 개요를 확인받은 뒤 작성을 시작합니다.' }],
   exportFormats: ['docx', 'pdf', 'hwpx', 'md'],
   reviewModels: [{ id: 'fixture/base', label: 'Fixture' }, { id: 'fixture/judge', label: 'Fixture Judge' }],
 }
@@ -272,7 +272,7 @@ test('직접 구성: start from the agent itself, keep the contracts, save it wi
   await steps.nth(4).getByRole('button', { name: '설정' }).click()
   const review = steps.nth(4).getByTestId('step-settings')
   await review.getByRole('combobox').selectOption('fixture/judge')
-  await review.getByRole('switch', { name: '지적한 곳을 한 번 고치기' }).click()
+  await review.getByRole('switch', { name: '지적 사항 한 번 자동 수정' }).click()
   await addStep(page, '내보내기', '내보내기')
   await expect(steps).toHaveCount(6)
   await shot('edited')
@@ -288,7 +288,7 @@ test('직접 구성: start from the agent itself, keep the contracts, save it wi
   // A composed run keeps showing its stages.
   await page.goto(`/s/${composedSession}`)
   await expect(page.getByText('4개 섹션으로 보고서를 작성했습니다.')).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('button', { name: /보고서를 썼습니다/ }).first().click()
+  await page.getByRole('button', { name: /보고서를 작성했습니다/ }).first().click()
   await expect(page.getByTestId('stage-list').first()).toBeVisible()
   await shot('composed-run')
   expect(state.problems).toEqual([])
@@ -319,7 +319,7 @@ test('admin: 진행 과정 검토 approves or rejects what asks to be shared', a
   await dialog.getByRole('textbox').fill('검토 모델 비용이 커서 기본 모델로 바꿔 주세요.')
   await shot('reject-reason')
   await dialog.getByRole('button', { name: '반려' }).click()
-  await expect(page.getByText('검토를 기다리는 진행 과정이 없습니다')).toBeVisible()
+  await expect(page.getByText('검토 대기 중인 진행 과정이 없습니다')).toBeVisible()
   expect(state.calls).toContain('POST /admin/user-pipelines/p9/reject')
   expect(state.problems).toEqual([])
 })

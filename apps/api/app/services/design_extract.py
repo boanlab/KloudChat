@@ -9,7 +9,7 @@ import re
 import httpx
 
 from app.core.config import settings
-from app.services import design, settings_store, thinking, usage_fields
+from app.services import design, saturation, settings_store, thinking, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ JSON 객체로만 답하라.
 
 async def _complete(model: str, prompt: str, api_key: str) -> tuple[str, dict[str, int]]:
     base, _ = await settings_store.litellm_config()
-    async with httpx.AsyncClient(
+    async with saturation.client(
         base_url=base.rstrip("/"),
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=httpx.Timeout(settings.chat_timeout_sec, connect=10.0),
@@ -103,7 +103,7 @@ async def extract(*, source: str, model: str, api_key: str) -> tuple[dict, dict[
     data = _object(reply)
     if not data:
         log.warning("design extraction unparseable: %s", reply[:300])
-        raise ExtractError("문서에서 테마를 읽어내지 못했습니다. 잠시 뒤 다시 시도하세요.")
+        raise ExtractError("문서에서 테마를 가져오지 못했습니다. 잠시 뒤 다시 시도하세요.")
 
     draft = {
         "name": str(data.get("name") or "").strip()[:60],
@@ -114,7 +114,7 @@ async def extract(*, source: str, model: str, api_key: str) -> tuple[dict, dict[
         "craft": design.craft_keys(data.get("craft")),
     }
     if not draft["name"]:
-        raise ExtractError("문서에서 테마를 읽어내지 못했습니다. 잠시 뒤 다시 시도하세요.")
+        raise ExtractError("문서에서 테마를 가져오지 못했습니다. 잠시 뒤 다시 시도하세요.")
     return draft, usage
 
 

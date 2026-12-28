@@ -20,14 +20,14 @@ export type StudioKind =
 
 /** Studio outputs by kind: name and one-line description (Korean source strings). */
 export const STUDIO_KINDS: Record<StudioKind, { name: string; about: string }> = {
-  study_guide: { name: '학습 가이드', about: '핵심 개념, 복습 문제와 답을 한 문서로' },
-  faq: { name: 'FAQ', about: '자료에서 답할 수 있는 질문과 답' },
-  briefing: { name: '브리핑 문서', about: '바쁜 사람을 위한 요점·근거·시사점' },
-  timeline: { name: '타임라인', about: '자료에 날짜가 있는 사건을 시간순으로' },
-  glossary: { name: '용어집', about: '자료에 나오는 용어와 뜻' },
-  mindmap: { name: '마인드맵', about: '주제의 구조를 한 장의 도식으로' },
-  quiz: { name: '퀴즈', about: '객관식·단답형, 해설과 출처 포함' },
-  flashcards: { name: '플래시카드', about: '앞면·뒷면 카드로 외우기' },
+  study_guide: { name: '학습 가이드', about: '핵심 개념과 복습 문제·답안을 한 문서로 정리' },
+  faq: { name: 'FAQ', about: '자료로 답할 수 있는 질문과 답변' },
+  briefing: { name: '브리핑 문서', about: '바쁜 사람을 위한 핵심 요점·근거·시사점' },
+  timeline: { name: '타임라인', about: '자료 속 날짜가 있는 사건을 시간순으로 정리' },
+  glossary: { name: '용어집', about: '자료에 나오는 용어와 뜻 정리' },
+  mindmap: { name: '마인드맵', about: '주제의 구조를 도식 한 장으로 정리' },
+  quiz: { name: '퀴즈', about: '객관식·단답형 문제, 해설과 출처 포함' },
+  flashcards: { name: '플래시카드', about: '앞뒤로 넘기며 외우는 카드' },
 }
 
 export const DOCUMENT_KINDS: StudioKind[] = ['study_guide', 'faq', 'briefing', 'timeline', 'glossary', 'mindmap']

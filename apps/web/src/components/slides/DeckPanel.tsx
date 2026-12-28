@@ -224,7 +224,7 @@ const PATTERN_GROUPS: { label: string; renders: Pattern['render'][] }[] = [
   { label: '한 문장', renders: ['text'] },
 ]
 
-/** Every layout the picker offers, grouped: the base layouts first, then the patterns. */
+/** Picker layouts: base layouts, then patterns. */
 const LAYOUT_GROUPS: { label: string; layouts: { id: Slide['layout']; label: string }[] }[] = [
   { label: '기본', layouts: BASE_LAYOUTS },
   ...PATTERN_GROUPS.map((group) => ({
@@ -235,17 +235,17 @@ const LAYOUT_GROUPS: { label: string; layouts: { id: Slide['layout']; label: str
 
 /** The looks in the order the picker shows them, with what each one does to a slide. */
 const LOOK_CHOICES: { id: VisualStyle; label: string; why: string }[] = [
-  { id: 'editorial', label: '편집형', why: '흰 바탕, 위쪽 색 띠, 선과 넓은 여백' },
-  { id: 'minimal', label: '미니멀', why: '옅은 색과 절제된 제목, 모서리의 동그라미' },
-  { id: 'poster', label: '포스터형', why: '강한 색면 표지와 큰 번호' },
-  { id: 'split', label: '분할형', why: '왼쪽 색면과 큰 번호, 회색 선' },
-  { id: 'dark', label: '다크', why: '어두운 바탕에 빛나는 강조색' },
-  { id: 'slate', label: '강철', why: '차가운 회색 바탕, 분할 표지, 얇은 선' },
-  { id: 'warm', label: '따뜻한', why: '크림색 종이 바탕과 둥근 상자' },
-  { id: 'pastel', label: '파스텔', why: '연한 보랏빛 바탕과 둥근 모서리' },
-  { id: 'forest', label: '숲', why: '초록빛 바탕과 색면 표지, 왼쪽 세로 띠' },
-  { id: 'paper', label: '학술', why: '종이 바탕에 테두리 선, 넓은 행간' },
-  { id: 'mono', label: '흑백', why: '검정 선과 큰 제목, 강조색 없음' },
+  { id: 'editorial', label: '편집형', why: '흰 배경, 상단 색상 띠, 선과 넓은 여백' },
+  { id: 'minimal', label: '미니멀', why: '옅은 색, 절제된 제목, 모서리의 원 장식' },
+  { id: 'poster', label: '포스터형', why: '강렬한 색상 표지와 큰 번호' },
+  { id: 'split', label: '분할형', why: '왼쪽 색상 면, 큰 번호, 회색 선' },
+  { id: 'dark', label: '다크', why: '어두운 배경에 밝게 빛나는 강조색' },
+  { id: 'slate', label: '강철', why: '차가운 회색 배경, 분할 표지, 얇은 선' },
+  { id: 'warm', label: '따뜻한', why: '크림색 종이 배경과 둥근 상자' },
+  { id: 'pastel', label: '파스텔', why: '연보라색 배경과 둥근 모서리' },
+  { id: 'forest', label: '숲', why: '초록빛 배경, 색상 표지, 왼쪽 세로 띠' },
+  { id: 'paper', label: '학술', why: '종이 질감 배경, 테두리 선, 넓은 줄 간격' },
+  { id: 'mono', label: '흑백', why: '검은색 선과 큰 제목, 강조색 없음' },
 ]
 
 /** A thumbnail of a look: its cover on the left, a body slide on the right. */
@@ -487,9 +487,8 @@ export function SlideView({
   const px = (n: number) => `${n * scale}px`
   // Type size only, never under 12pt; `deck_export` applies the same factor and floor.
   const type = (n: number) => `${Math.max(n * (slide.textScale ?? 1), units(FLOOR_PT)) * scale}px`
-  // A size from the shared table, in points.
   const pt = (points: number) => type(units(points))
-  // The title keeps its own size: 26pt; a long one wraps to a second line.
+  // Title size fixed regardless of `textScale`; a long one wraps.
   const titleSize = `${units(titlePt(slide.title ?? '')) * scale}px`
   // Tint percentages match `deck_export._mix`.
   const tint = look.tint ? `color-mix(in srgb, ${accent} ${look.tint}%, ${look.bg})` : '#f2f2f2'
@@ -513,8 +512,7 @@ export function SlideView({
   const pairs = (paired ? (slide[paired] ?? []) : []).filter(
     ([left, right]) => left?.trim() && right?.trim(),
   )
-  // How a card row fills its cards, as `deck_export._card_style`: 'marked' (number, larger
-  // words) at three lines or fewer, 'large' while larger words still fit the 100-unit card.
+  // Card fill as `deck_export._card_style`: 'marked' at ≤3 lines, 'large' while larger words fit.
   const cardSpan = (400 - 2 * PAD_X - 8 * (pairs.length - 1)) / Math.max(pairs.length, 1) - 14
   const cardScale = slide.textScale ?? 1
   const cardText = units(TYPE.cardTextShort) * cardScale
@@ -721,7 +719,7 @@ export function SlideView({
       style={{
         background: look.bg,
         color: look.ink,
-        // Title at 24; the body box ends at `BODY_BOTTOM`, above the foot rule.
+        // Body box ends at `BODY_BOTTOM`, above the foot rule.
         paddingTop: px(24),
         paddingLeft: px(look.ornament === 'gutter' ? 40 : PAD_X),
         paddingRight: px(PAD_X),
@@ -1177,7 +1175,7 @@ export function SlideView({
               )}
               {pending && !slide.image && (
                 <p style={{ fontSize: type(12), color: '#aaa', marginTop: px(6) }}>
-                  {writing ? t('쓰는 중…') : t('내용이 비었습니다 — 텍스트 수정으로 채워 주세요.')}
+                  {writing ? t('작성 중…') : t('내용이 없습니다. 「텍스트 수정」으로 입력하세요.')}
                 </p>
               )}
             </div>
@@ -1201,7 +1199,7 @@ export function SlideView({
                     {slide.image?.renderer === 'pptx' && slide.image.src ? (
                       <img
                         src={slide.image.src}
-                        alt={slide.image.caption || slide.diagram?.caption || t('그림')}
+                        alt={slide.image.caption || slide.diagram?.caption || t('이미지')}
                         className="max-h-full min-h-0 w-full object-contain"
                       />
                     ) : (
@@ -1211,7 +1209,7 @@ export function SlideView({
                 ) : slide.image?.src ? (
                   <img
                     src={slide.image.src}
-                    alt={slide.image.caption || t('그림')}
+                    alt={slide.image.caption || t('이미지')}
                     className={cn(
                       'min-h-0 w-full',
                       slide.image.fit === 'cover' ? 'flex-1 object-cover' : 'max-h-full object-contain',
@@ -1411,7 +1409,7 @@ function SlidePicture({ deck, slide, open, onClose }: { deck: DeckArtifact; slid
       await loadArtifacts()
       onClose()
     } catch (err) {
-      setError(errorMessage(err, t('그림을 넣지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      setError(errorMessage(err, t('이미지를 추가하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setBusy(false)
     }
@@ -1421,15 +1419,15 @@ function SlidePicture({ deck, slide, open, onClose }: { deck: DeckArtifact; slid
     <Modal
       open={open}
       onClose={onClose}
-      title={t('{name}에 그림 넣기').replace('{name}', slide.title || t('이 장'))}
-      description={t('새로 만들거나 이미 만든 이미지를 고릅니다.')}
+      title={t('이미지 추가: {name}').replace('{name}', slide.title || t('이 장'))}
+      description={t('새 이미지를 만들거나 기존 이미지를 선택하세요.')}
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>
             {t('취소')}
           </Button>
           <Button variant="primary" onClick={() => void insert()} disabled={busy || !picked}>
-            {busy ? t('넣는 중…') : t('넣기')}
+            {busy ? t('추가하는 중…') : t('삽입')}
           </Button>
         </>
       }
@@ -1455,7 +1453,7 @@ function SlidePicture({ deck, slide, open, onClose }: { deck: DeckArtifact; slid
       />
       {slide.diagram && (
         <p className="mt-2 text-sm text-muted">
-          {t('이미지로 바꾸면 이 장의 자동 도식은 사라집니다.')}
+          {t('이미지로 바꾸면 이 장의 자동 도식이 제거됩니다.')}
         </p>
       )}
       {error && <p className="mt-2 text-base text-danger">{error}</p>}
@@ -1503,7 +1501,7 @@ function SlideDataEditor({ slide, onChange }: { slide: Slide; onChange: (next: S
   const pairs = paired ? slide[paired] ?? [] : patternPairs ? slide.items ?? [] : slide.metrics ?? []
   const pairLabels = pattern
     ? pattern.shape === 'metrics' ? ['수치', '설명']
-      : pattern.params.marker === 'qa' ? ['질문', '답']
+      : pattern.params.marker === 'qa' ? ['질문', '답변']
       : pattern.params.marker === 'term' ? ['용어', '정의']
       : pattern.params.marker === 'ref' ? ['저자', '출처']
       : pattern.render === 'vflow' || pattern.params.style === 'phase' ? ['시점', '내용']
@@ -1550,8 +1548,8 @@ function SlideDataEditor({ slide, onChange }: { slide: Slide; onChange: (next: S
             <Button size="sm" disabled={rows.length <= 1} onClick={() => write(rows.filter((_, r) => r !== rowIndex))}>
               {t('삭제')}
             </Button>
-            <Button aria-label={t('{n}행 위로').replace('{n}', String(rowIndex + 1))} size="sm" disabled={rowIndex === 0} onClick={() => { const next = [...rows]; [next[rowIndex - 1], next[rowIndex]] = [next[rowIndex], next[rowIndex - 1]]; write(next) }}><ArrowUp size={13} /></Button>
-            <Button aria-label={t('{n}행 아래로').replace('{n}', String(rowIndex + 1))} size="sm" disabled={rowIndex === rows.length - 1} onClick={() => { const next = [...rows]; [next[rowIndex], next[rowIndex + 1]] = [next[rowIndex + 1], next[rowIndex]]; write(next) }}><ArrowDown size={13} /></Button>
+            <Button aria-label={t('{n}행 위로 옮기기').replace('{n}', String(rowIndex + 1))} size="sm" disabled={rowIndex === 0} onClick={() => { const next = [...rows]; [next[rowIndex - 1], next[rowIndex]] = [next[rowIndex], next[rowIndex - 1]]; write(next) }}><ArrowUp size={13} /></Button>
+            <Button aria-label={t('{n}행 아래로 옮기기').replace('{n}', String(rowIndex + 1))} size="sm" disabled={rowIndex === rows.length - 1} onClick={() => { const next = [...rows]; [next[rowIndex], next[rowIndex + 1]] = [next[rowIndex + 1], next[rowIndex]]; write(next) }}><ArrowDown size={13} /></Button>
           </div>
         ))}
         <Button
@@ -1611,7 +1609,7 @@ function SlideDataEditor({ slide, onChange }: { slide: Slide; onChange: (next: S
             </div>
           ))}
         </div>
-        <p className="text-2xs text-faint">{t('한 줄에 한 항목씩 씁니다.')}</p>
+        <p className="text-2xs text-faint">{t('한 줄에 한 항목씩 입력하세요.')}</p>
       </div>
     )
   }
@@ -1640,8 +1638,8 @@ function SlideDataEditor({ slide, onChange }: { slide: Slide; onChange: (next: S
             {t('삭제')}
           </Button>
           <div className="flex gap-1">
-            <Button aria-label={t('{n}번째 항목 위로').replace('{n}', String(index + 1))} size="sm" disabled={index === 0} onClick={() => { const next = [...pairs] as [string, string][]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; writePairs(next) }}><ArrowUp size={13} /></Button>
-            <Button aria-label={t('{n}번째 항목 아래로').replace('{n}', String(index + 1))} size="sm" disabled={index === pairs.length - 1} onClick={() => { const next = [...pairs] as [string, string][]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; writePairs(next) }}><ArrowDown size={13} /></Button>
+            <Button aria-label={t('{n}번째 항목 위로 옮기기').replace('{n}', String(index + 1))} size="sm" disabled={index === 0} onClick={() => { const next = [...pairs] as [string, string][]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; writePairs(next) }}><ArrowUp size={13} /></Button>
+            <Button aria-label={t('{n}번째 항목 아래로 옮기기').replace('{n}', String(index + 1))} size="sm" disabled={index === pairs.length - 1} onClick={() => { const next = [...pairs] as [string, string][]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; writePairs(next) }}><ArrowDown size={13} /></Button>
           </div>
         </div>
       ))}
@@ -1742,8 +1740,8 @@ export function PresentStage({
             timerStart.current = Date.now()
             setElapsed(0)
           }}
-          aria-label={t('발표 시간 다시 시작')}
-          title={t('누르면 발표 시간을 0으로 되돌립니다')}
+          aria-label={t('발표 시간 초기화')}
+          title={t('누르면 발표 시간이 0으로 초기화됩니다')}
           className="rounded-control px-2 py-1 font-mono text-sm tabular-nums transition-colors hover:bg-white/10"
         >
           {clock}
@@ -1822,7 +1820,7 @@ export function PresentStage({
         >
           <ChevronLeft size={18} />
         </button>
-        <span className="text-sm phone:hidden">{t('← →로 넘기고 Esc로 끝냅니다')}</span>
+        <span className="text-sm phone:hidden">{t('← →로 이동하고 Esc로 종료합니다')}</span>
         <button
           onClick={() => onIndex(Math.min(index + 1, count - 1))}
           disabled={index >= count - 1}
@@ -1940,13 +1938,13 @@ function SlideThumbnail({ deck, slide, index, writing }: { deck: DeckArtifact; s
 /** Unsaved-edits prompt text for deck-specific reasons (server step, download); shared reasons live in `DocumentAsk`. */
 const DECK_ASK: Record<'op' | 'export', { description: string; discard: string; save: string }> = {
   op: {
-    description: '이 작업은 저장된 덱을 고칩니다. 지금 편집을 저장할까요, 버릴까요?',
-    discard: '버리고 계속',
+    description: '이 작업을 실행하면 저장된 슬라이드가 변경됩니다. 편집 중인 내용을 먼저 저장할까요?',
+    discard: '저장하지 않고 계속',
     save: '저장하고 계속',
   },
   export: {
-    description: '내려받는 파일은 저장된 판으로 만듭니다. 지금 편집을 먼저 저장할까요?',
-    discard: '저장된 판 내려받기',
+    description: '마지막으로 저장된 버전을 내려받습니다. 편집 중인 내용을 먼저 저장할까요?',
+    discard: '저장된 버전 내려받기',
     save: '저장하고 내려받기',
   },
 }
@@ -1970,10 +1968,8 @@ function designWith(current: DeckArtifact['design'], patch: Partial<NonNullable<
   }
 }
 
-/** A new slide id, unique within the deck. */
 const newSlideId = () => `sl${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-/** The width of an element, as it changes. */
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const [width, setWidth] = useState(800)
@@ -1987,10 +1983,7 @@ function useWidth<T extends HTMLElement>() {
   return { ref, width }
 }
 
-/**
- * Web slides panel beside the chat, sharing the document header and `components/pptx/chrome`
- * with `PptxPanel`. Hand edits stay in the browser until 저장 (`useDeckDocument`); read-only on a phone.
- */
+/** Web slides panel; hand edits stay in the browser until 저장 (`useDeckDocument`); read-only on a phone. */
 export function DeckPanel({
   deck,
   onClose,
@@ -2043,8 +2036,7 @@ export function DeckPanel({
   const [fitLimitReached, setFitLimitReached] = useState(false)
   const [opError, setOpError] = useState<string | null>(null)
   const [zoom, setZoom] = useState<'fit' | number>('fit')
-  /** Slides whose text the `.pptx` cannot fit even at the type floor (the server lays them
-   *  out as the export does), checked a moment after the slides last changed. */
+  /** Slides the `.pptx` cannot fit even at the type floor (server layout, debounced). */
   const [exportOverflow, setExportOverflow] = useState<Set<string>>(new Set())
   useEffect(() => {
     if (writing || !slides.length) return undefined
@@ -2207,7 +2199,7 @@ export function DeckPanel({
   }
   const deleteSlide = (at: number) => {
     if (slides.length <= 1) {
-      setOpError(t('마지막 한 장은 삭제할 수 없습니다. 덱은 파일함 › 작업 문서에서 삭제합니다.'))
+      setOpError(t('마지막 남은 장은 삭제할 수 없습니다. 슬라이드 문서를 삭제하려면 파일함 › 작업 문서로 이동하세요.'))
       return
     }
     doc.edit((now) => ({ ...now, slides: now.slides.filter((_, i) => i !== at) }))
@@ -2250,7 +2242,7 @@ export function DeckPanel({
     if (!slide) return
     const parts = splitStructuredSlide(slide, t('(계속)'))
     if (!parts) {
-      setOpError(t('자동으로 나눌 항목을 찾지 못했습니다. 문장을 줄이거나 새 장을 추가해 주세요.'))
+      setOpError(t('자동으로 나눌 수 있는 항목이 없습니다. 문장을 줄이거나 새 장을 추가하세요.'))
       return
     }
     doc.edit((now) => ({
@@ -2261,11 +2253,11 @@ export function DeckPanel({
   const loadLocalPicture = (file?: File) => {
     if (!file) return
     if (!/^image\/(?:png|jpeg|gif|webp)$/.test(file.type)) {
-      setOpError(t('PNG, JPG, GIF, WebP 그림만 넣을 수 있습니다.'))
+      setOpError(t('PNG, JPG, GIF, WebP 이미지만 추가할 수 있습니다.'))
       return
     }
     if (file.size > 5 * 1024 * 1024) {
-      setOpError(t('그림 파일은 5MB 이하여야 합니다.'))
+      setOpError(t('이미지 파일은 5MB 이하여야 합니다.'))
       return
     }
     const reader = new FileReader()
@@ -2345,7 +2337,7 @@ export function DeckPanel({
   // Rewrites the slide a finding names; a deck-wide finding has nowhere to go.
   const fixFinding = async (finding: LintFinding) => {
     const target = slideFor(deck.slides, finding.where)
-    if (!target) throw new Error(t('어느 장을 고쳐야 하는지 알 수 없습니다.'))
+    if (!target) throw new Error(t('수정할 장을 찾지 못했습니다.'))
     landRow(await artifactsApi.rewriteSlide(
       deck.id,
       target.id,
@@ -2358,7 +2350,7 @@ export function DeckPanel({
     for (const [where, group] of byWhere(findings)) {
       const target = where ? slideFor(deck.slides, where) : undefined
       if (!target) {
-        failed.push(where || t('덱 전체'))
+        failed.push(where || t('전체 슬라이드'))
         continue
       }
       try {
@@ -2376,7 +2368,7 @@ export function DeckPanel({
       }
     }
     if (failed.length > 0) {
-      throw new Error(t('고치지 못한 장이 있습니다: {list}').replace('{list}', failed.join(', ')))
+      throw new Error(t('수정하지 못한 장이 있습니다: {list}').replace('{list}', failed.join(', ')))
     }
   }
   const regenerateSlide = () => serverStep(async () => {
@@ -2385,10 +2377,10 @@ export function DeckPanel({
     setOpError(null)
     try {
       const row = await artifactsApi.rewriteSlide(deck.id, slide.id, '')
-      if (!(row.data as { slides?: Slide[] } | null)?.slides) throw new Error(t('다시 쓰지 못했습니다.'))
+      if (!(row.data as { slides?: Slide[] } | null)?.slides) throw new Error(t('다시 작성하지 못했습니다.'))
       landRow(row)
     } catch (err) {
-      setOpError(mediaFailure(err, t('다시 쓰지 못했습니다.'), t))
+      setOpError(mediaFailure(err, t('다시 작성하지 못했습니다.'), t))
     } finally {
       setRewritingSlide(false)
     }
@@ -2421,10 +2413,18 @@ export function DeckPanel({
         expectedVersion: latest.version,
       })
       deck.reviewComments = comments
-      // hand edits made from the version before still apply on this one
-      doc.adopt(latest.version, row.version)
+      const behind = latest.version !== deck.version
+      if (behind && !dirty) {
+        // another tab saved slides: shown, not hidden behind the new version number
+        await doc.load()
+        setReviewComments(comments)
+        return
+      }
+      // hand edits made from the version before still apply on this one, unless its slides moved on
+      if (!behind) doc.adopt(latest.version, row.version)
       deck.version = row.version
       useStore.getState().noteArtifactVersion(deck.id, row.version)
+      if (behind) doc.setNotice('behind')
       setReviewComments(comments)
     } catch (err) {
       setOpError(errorMessage(err, t('검토 메모를 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
@@ -2479,7 +2479,7 @@ export function DeckPanel({
     await takeArtifact(deck, format)
   }
 
-  /** The slide show; afterwards the keys go back to the thumbnails, which step with them. */
+  /** Slide show; keys return to the thumbnails afterwards. */
   const present = () => {
     root.ref.current?.querySelector<HTMLElement>('.kc-rail-list')?.focus({ preventScroll: true })
     setPresenting(true)
@@ -2602,10 +2602,10 @@ export function DeckPanel({
           size="sm"
           onClick={() => go(overflowRisks.find((candidate) => candidate > index) ?? overflowRisks[0])}
           title={t('잘림 위험: {list}번 장').replace('{list}', overflowRisks.map((i) => i + 1).join(', '))}
-          aria-label={t('잘림 위험 장으로 이동')}
+          aria-label={t('잘릴 수 있는 장으로 이동')}
         >
           <TriangleAlert size={13} className="text-warn" />
-          {t('잘림 위험 {n}장').replace('{n}', String(overflowRisks.length))}
+          {t.n('잘림 위험 {n}장', overflowRisks.length)}
         </Button>
       )}
       <LintFindings
@@ -2648,29 +2648,29 @@ export function DeckPanel({
     <>
       <label className="kc-item">
         <ImagePlus size={14} />
-        {t('그림 올리기')}
-        <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label={t('로컬 그림 올리기')}
+        {t('이미지 올리기')}
+        <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label={t('내 컴퓨터에서 이미지 올리기')}
           className="sr-only" onChange={(event) => { loadLocalPicture(event.target.files?.[0]); event.target.value = ''; close() }} />
       </label>
       <button type="button" className="kc-item" onClick={() => { close(); openPicture() }}>
         <ImageIcon size={14} />
-        {slide?.diagram ? t('그림 모델로 바꾸기') : slide?.image ? t('그림 바꾸기') : t('그림 넣기')}
+        {slide?.diagram ? t('도식을 이미지로 바꾸기') : slide?.image ? t('이미지 바꾸기') : t('이미지 추가')}
       </button>
       {slide?.image && (
         <>
-          <div className="kc-mlabel">{t('선택한 그림')}</div>
+          <div className="kc-mlabel">{t('선택한 이미지')}</div>
           <button type="button" className={'kc-item' + ((slide.image.fit ?? 'contain') === 'contain' ? ' on' : '')}
-            aria-label={t('그림 전체 표시')} onClick={() => { setImage({ fit: 'contain' }); close() }}>
-            <Grid2x2 size={14} />{t('그림 전체 표시')}
+            aria-label={t('이미지 전체 표시')} onClick={() => { setImage({ fit: 'contain' }); close() }}>
+            <Grid2x2 size={14} />{t('이미지 전체 표시')}
           </button>
           <button type="button" className={'kc-item' + (slide.image.fit === 'cover' ? ' on' : '')}
-            aria-label={t('그림 영역 채우기')} onClick={() => { setImage({ fit: 'cover' }); close() }}>
-            <Maximize size={14} />{t('그림 영역 채우기')}
+            aria-label={t('이미지로 영역 채우기')} onClick={() => { setImage({ fit: 'cover' }); close() }}>
+            <Maximize size={14} />{t('이미지로 영역 채우기')}
           </button>
           <div className="kc-row">
             {(['small', 'medium', 'large'] as const).map((size) => (
               <button key={size} type="button" className={'kc-btn' + ((slide.image?.size ?? 'medium') === size ? ' on' : '')}
-                aria-label={t('그림 크기') + ' ' + t(size === 'small' ? '작게' : size === 'medium' ? '보통' : '크게')}
+                aria-label={t('이미지 크기') + ' ' + t(size === 'small' ? '작게' : size === 'medium' ? '보통' : '크게')}
                 onClick={() => setImage({ size })}>
                 {t(size === 'small' ? '작게' : size === 'medium' ? '보통' : '크게')}
               </button>
@@ -2678,16 +2678,16 @@ export function DeckPanel({
           </div>
           <div className="kc-row">
             <button type="button" className={'kc-btn' + (slide.image.position === 'left' ? ' on' : '')}
-              aria-label={t('그림 왼쪽')} title={t('그림 왼쪽')} onClick={() => setImage({ position: 'left' })}>
+              aria-label={t('이미지 왼쪽')} title={t('이미지 왼쪽')} onClick={() => setImage({ position: 'left' })}>
               <PanelLeft size={15} />
             </button>
             <button type="button" className={'kc-btn' + ((slide.image.position ?? 'right') === 'right' ? ' on' : '')}
-              aria-label={t('그림 오른쪽')} title={t('그림 오른쪽')} onClick={() => setImage({ position: 'right' })}>
+              aria-label={t('이미지 오른쪽')} title={t('이미지 오른쪽')} onClick={() => setImage({ position: 'right' })}>
               <PanelRight size={15} />
             </button>
           </div>
           <button type="button" className="kc-item danger" onClick={() => { removeImage(); close() }}>
-            <Trash2 size={14} />{t('그림 제거')}
+            <Trash2 size={14} />{t('이미지 제거')}
           </button>
         </>
       )}
@@ -2705,7 +2705,7 @@ export function DeckPanel({
         </button>
       ))}
       <div className="kc-mlabel">{t('강조색')}</div>
-      <div className="kc-swatches" role="group" aria-label={t('강조색 고르기')}>
+      <div className="kc-swatches" role="group" aria-label={t('강조색 선택')}>
         {ACCENTS.map(([colour, label]) => (
           <button key={colour} type="button" className="kc-sw" title={t(label)} aria-label={t(label)}
             aria-pressed={accent.toLowerCase() === colour}
@@ -2714,10 +2714,10 @@ export function DeckPanel({
         ))}
       </div>
       <label className="kc-item">
-        <input type="color" value={accent} aria-label={tColour('직접 고르기')}
+        <input type="color" value={accent} aria-label={tColour('직접 설정')}
           onChange={(event) => { setDesign({ accent: event.target.value }); setBulkAccent(event.target.value) }}
           className="size-4 cursor-pointer border-0 bg-transparent p-0" />
-        {tColour('직접 고르기')}
+        {tColour('직접 설정')}
       </label>
       {slide && (
         <>
@@ -2746,8 +2746,6 @@ export function DeckPanel({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden" data-deck-panel={deck.id}>
-      {/* The header every document panel has (`DocumentHeader`): title, version, 저장 안 됨,
-          저장, 내려받기, 공유, 더보기, width and close. */}
       <DocumentHeader
         icon={<Presentation size={15} className="shrink-0 text-accent" />}
         title={deck.title}
@@ -2767,17 +2765,17 @@ export function DeckPanel({
             checksHeading={t('내보내기 전 확인 {n}건').replace('{n}', String(exportWarningCount))}
             checks={[
               ...(overflowRisks.length > 0 ? [{
-                label: t('잘림 위험 {n}장 확인').replace('{n}', String(overflowRisks.length)),
+                label: t.n('잘림 위험 {n}장 확인', overflowRisks.length),
                 icon: <TriangleAlert size={14} />,
                 onClick: () => go(overflowRisks[0]),
               }] : []),
               ...(weakSlides.length > 0 ? [{
-                label: t('근거 확인 필요 {n}장').replace('{n}', String(weakSlides.length)),
+                label: t.n('근거 확인 필요 {n}장', weakSlides.length),
                 icon: <ShieldQuestion size={14} />,
                 onClick: () => go(weakSlides[0]),
               }] : []),
               ...(unresolvedReviews.length > 0 ? [{
-                label: t('미해결 검토 메모 {n}개').replace('{n}', String(unresolvedReviews.length)),
+                label: t.n('미해결 검토 메모 {n}개', unresolvedReviews.length),
                 icon: <MessageSquare size={14} />,
                 onClick: () => {
                   const target = slides.findIndex((candidate) => candidate.id === unresolvedReviews[0].slideId)
@@ -2950,22 +2948,22 @@ export function DeckPanel({
             <div className="kc-main">
               {canEdit && bulkMode && (
                 <div className="kc-strip" role="group" aria-label={t('여러 장 서식')}>
-                  <span className="font-semibold">{t('{n}장 선택').replace('{n}', String(bulkSelected.size))}</span>
+                  <span className="font-semibold">{t('{n}장 선택됨').replace('{n}', String(bulkSelected.size))}</span>
                   <Button size="sm" onClick={() => setBulkSelected(new Set(bulkSelected.size === slides.length ? [] : slides.map((candidate) => candidate.id)))}>
                     {bulkSelected.size === slides.length ? t('모두 해제') : t('모두 선택')}
                   </Button>
-                  <label className="relative grid size-8 cursor-pointer place-items-center rounded-control" title={t('일괄 강조색')}>
+                  <label className="relative grid size-8 cursor-pointer place-items-center rounded-control" title={t('선택한 장의 강조색')}>
                     <Palette size={15} />
-                    <input type="color" aria-label={t('일괄 강조색')} value={bulkAccent} onChange={(event) => setBulkAccent(event.target.value)} className="absolute inset-0 opacity-0" />
+                    <input type="color" aria-label={t('선택한 장의 강조색')} value={bulkAccent} onChange={(event) => setBulkAccent(event.target.value)} className="absolute inset-0 opacity-0" />
                     <span className="absolute bottom-1 h-0.5 w-4" style={{ background: bulkAccent }} />
                   </label>
-                  <Button size="sm" disabled={!bulkSelected.size} onClick={() => applyBulkSlides('accent')}>{t('선택 장에 색 적용')}</Button>
-                  <select aria-label={t('일괄 글자 크기')} value={bulkScale} onChange={(event) => setBulkScale(event.target.value)} className="h-8 rounded-control border border-line bg-panel px-1 text-xs">
+                  <Button size="sm" disabled={!bulkSelected.size} onClick={() => applyBulkSlides('accent')}>{t('선택한 장에 색 적용')}</Button>
+                  <select aria-label={t('선택한 장의 글자 크기')} value={bulkScale} onChange={(event) => setBulkScale(event.target.value)} className="h-8 rounded-control border border-line bg-panel px-1 text-xs">
                     <option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option><option value="1.1">110%</option><option value="1.2">120%</option>
                   </select>
                   <Button size="sm" disabled={!bulkSelected.size} onClick={() => applyBulkSlides('scale')}>{t('크기 적용')}</Button>
                   <Button size="sm" disabled={!bulkSelected.size} onClick={() => applyBulkSlides('reset')}>{t('장별 서식 초기화')}</Button>
-                  <Button size="sm" onClick={() => setDesign({ accent: bulkAccent })}>{t('덱 기본색으로 저장')}</Button>
+                  <Button size="sm" onClick={() => setDesign({ accent: bulkAccent })}>{t('기본 강조색으로 저장')}</Button>
                   <Button size="sm" onClick={() => { setBulkMode(false); setBulkSelected(new Set()) }}><X size={13} />{t('끝내기')}</Button>
                 </div>
               )}
@@ -2973,13 +2971,13 @@ export function DeckPanel({
                 <div className="kc-strip" role="status" data-testid="deck-held">
                   <TriangleAlert size={14} className="shrink-0 text-warn" />
                   <span className="min-w-0 flex-1">
-                    {t('이 레이아웃에 보이지 않는 내용을 삭제하지 않고 보관했습니다: {what}').replace('{what}', [
+                    {t('이 레이아웃에 표시되지 않는 내용을 따로 보관했습니다: {what}').replace('{what}', [
                       held.lines > 0 ? t.n('문장 {n}개', held.lines) : '',
                       held.chart ? t('차트') : '',
                     ].filter(Boolean).join(', '))}
                   </span>
                   <Button size="sm" onClick={moveHeldToNewSlide}>
-                    <ListPlus size={13} />{t('다음 장으로 옮기기')}
+                    <ListPlus size={13} />{t('새 장으로 옮기기')}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => editSlide((current) => ({ ...current, held: undefined }))}>
                     {t('보관한 내용 삭제')}
@@ -2991,10 +2989,10 @@ export function DeckPanel({
                   <TriangleAlert size={14} className="shrink-0 text-warn" />
                   <span className="min-w-0 flex-1">
                     {fitLimitReached
-                      ? t('한 장에 넣기 어렵습니다.')
+                      ? t('한 장에 모두 담기 어렵습니다.')
                       : !overflowing && exportOverflow.has(slide.id)
-                        ? t('PowerPoint로 내보내면 이 장의 글이 칸을 넘칩니다.')
-                        : t('글이 장 밖으로 넘칩니다.')}
+                        ? t('PowerPoint로 내보내면 이 장의 글이 텍스트 상자를 벗어납니다.')
+                        : t('내용이 장 영역을 벗어났습니다.')}
                   </span>
                   {overflowing && !fitLimitReached && (
                     <Button size="sm" disabled={autoFitting} aria-label={t('잘린 내용 자동 맞춤')}
@@ -3038,7 +3036,7 @@ export function DeckPanel({
                     ) : (
                       <div className="grid size-full place-items-center bg-white text-base text-[#6b6b6b]">
                         {/* Literal colour: slides ignore the theme. #6b6b6b on white is 5.3:1. */}
-                        {t('구성을 잡는 중…')}
+                        {t('구성 작성 중…')}
                       </div>
                     )}
                   </div>
@@ -3051,9 +3049,9 @@ export function DeckPanel({
                   )}
                   {showCaption && slide.image && (
                     <label className="block text-xs text-muted">
-                      {t('그림 설명')}
+                      {t('이미지 설명')}
                       <Input
-                        aria-label={t('그림 설명')}
+                        aria-label={t('이미지 설명')}
                         value={slide.image.caption ?? ''}
                         onChange={(event) => setImage({ caption: event.target.value })}
                       />
@@ -3095,8 +3093,8 @@ export function DeckPanel({
               {reviewTools}
             </div>
             <div className="border-b border-line p-3">
-              <p className="mb-2 text-xs text-faint">{t('{n}번 장에 메모').replace('{n}', String(index + 1))}</p>
-              <Textarea rows={3} value={reviewDraft} onChange={(event) => setReviewDraft(event.target.value)} aria-label={t('메모 내용')} placeholder={t('수정할 점이나 확인할 내용을 적으세요')} />
+              <p className="mb-2 text-xs text-faint">{t('{n}번 장에 메모 추가').replace('{n}', String(index + 1))}</p>
+              <Textarea rows={3} value={reviewDraft} onChange={(event) => setReviewDraft(event.target.value)} aria-label={t('메모 내용')} placeholder={t('수정하거나 확인할 내용을 입력하세요')} />
               <Button size="sm" className="mt-2 w-full" disabled={!reviewDraft.trim() || reviewSaving} onClick={addReviewComment}>
                 {reviewSaving ? <Loader2 size={13} className="animate-spin" /> : <MessageSquare size={13} />}
                 {t('메모 추가')}
@@ -3114,7 +3112,7 @@ export function DeckPanel({
                     <p className="mt-1 whitespace-pre-wrap text-sm text-fg">{comment.body}</p>
                     <div className="mt-2 flex items-center gap-3">
                       <button className="text-xs text-muted hover:text-fg" disabled={reviewSaving} onClick={() => toggleReviewComment(comment.id)}>
-                        {comment.status === 'open' ? t('해결로 표시') : t('다시 열기')}
+                        {comment.status === 'open' ? t('해결됨으로 표시') : t('다시 열기')}
                       </button>
                       <button aria-label={t('메모 삭제')} className="ml-auto text-xs text-faint hover:text-danger" disabled={reviewSaving} onClick={() => deleteReviewComment(comment.id)}>
                         {t('삭제')}
@@ -3146,7 +3144,7 @@ export function DeckPanel({
       <Modal
         open={doc.asking?.reason === 'op' || doc.asking?.reason === 'export'}
         onClose={() => void doc.answer('cancel')}
-        title={t('저장하지 않은 편집이 있습니다')}
+        title={t('저장하지 않은 편집 내용이 있습니다')}
         description={t(deckAsk.description)}
         width="max-w-md"
         footer={
@@ -3164,6 +3162,23 @@ export function DeckPanel({
 }
 
 /** A chart's kind, unit, categories and series, edited in the panel under the slide. */
+/** A comma list typed freely: the text stays as typed while it is parsed, so a comma, a minus or a
+ *  decimal point is not eaten half way. */
+function ListInput({ value, onText, ...rest }: { value: string; onText: (text: string) => void; 'aria-label': string }) {
+  const [typed, setTyped] = useState<string | null>(null)
+  return (
+    <Input
+      {...rest}
+      value={typed ?? value}
+      onChange={(event) => {
+        setTyped(event.target.value)
+        onText(event.target.value)
+      }}
+      onBlur={() => setTyped(null)}
+    />
+  )
+}
+
 function ChartDataEditor({ slide, onChange }: { slide: Slide; onChange: (next: Slide) => void }) {
   const t = useT()
   const chart = slide.chart
@@ -3197,11 +3212,11 @@ function ChartDataEditor({ slide, onChange }: { slide: Slide; onChange: (next: S
       </div>
       <label className="block text-xs text-muted">
         {t('가로축 항목')}
-        <Input
+        <ListInput
           aria-label={t('가로축 항목')}
           value={chart.categories.join(', ')}
-          onChange={(event) => {
-            const categories = event.target.value.split(',').map((value) => value.trim()).filter(Boolean)
+          onText={(text) => {
+            const categories = text.split(',').map((value) => value.trim()).filter(Boolean)
             write({
               ...chart,
               categories,
@@ -3209,7 +3224,7 @@ function ChartDataEditor({ slide, onChange }: { slide: Slide; onChange: (next: S
             })
           }}
         />
-        <span className="mt-1 block text-2xs text-faint">{t('쉼표로 나눠 입력하세요')}</span>
+        <span className="mt-1 block text-2xs text-faint">{t('쉼표로 구분해 입력하세요')}</span>
       </label>
       {chart.series.map((series, seriesIndex) => (
         <div key={seriesIndex} className="grid gap-2 sm:grid-cols-[minmax(7rem,0.4fr)_1fr_auto]">
@@ -3218,11 +3233,11 @@ function ChartDataEditor({ slide, onChange }: { slide: Slide; onChange: (next: S
             value={series.name}
             onChange={(event) => write({ ...chart, series: chart.series.map((row, i) => i === seriesIndex ? { ...row, name: event.target.value } : row) })}
           />
-          <Input
+          <ListInput
             aria-label={t('{n}번째 계열 값').replace('{n}', String(seriesIndex + 1))}
             value={series.values.join(', ')}
-            onChange={(event) => {
-              const values = event.target.value.split(',').map((value) => Number(value.trim())).filter(Number.isFinite)
+            onText={(text) => {
+              const values = text.split(',').map((value) => value.trim()).filter(Boolean).map(Number).filter(Number.isFinite)
               write({ ...chart, series: chart.series.map((row, i) => i === seriesIndex ? { ...row, values } : row) })
             }}
           />

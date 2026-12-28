@@ -1,7 +1,6 @@
-"""Form files (양식) saved as a project's or agent's 기본 양식 파일, and the 디자인 지침 reader.
+"""Saved form files (양식) and the 디자인 지침 reader.
 
-A saved form is a `role=form` copy of the file, kept out of the file box and never read as source
-material. Slots are set with the project's or agent's `formFiles`.
+A saved form is a `role=form` copy, kept out of the file box and never read as source material.
 """
 
 from __future__ import annotations
@@ -28,9 +27,9 @@ class BriefIn(Wire):
 
 
 class BriefOut(Wire):
-    #: the style parameters the writers will use (`StyleSpec.wire`)
+    #: `StyleSpec.wire` without tone
     spec: dict
-    #: tone sentences, which go to the prompt instead
+    #: tone sentences, sent to the prompt
     tone: list[str]
 
 
@@ -41,8 +40,7 @@ def _refuse(row: StoredFile) -> None:
 
 @router.post("/forms", response_model=FileOut, status_code=status.HTTP_201_CREATED)
 async def upload_form(user: CurrentUser, db: DbSession, file: UploadFile = File(...)):
-    """A new saved form from an upload; refused unless it is a readable PowerPoint, Word or
-    HWPX file (a `.hwp` is told to come back as HWPX)."""
+    """Saved form from an upload; readable PowerPoint, Word or HWPX only."""
     from app.routers.workspace import upload_bytes
 
     data = await upload_bytes(file)
@@ -67,7 +65,7 @@ async def upload_form(user: CurrentUser, db: DbSession, file: UploadFile = File(
 
 @router.post("/forms/from-file", response_model=FileOut, status_code=status.HTTP_201_CREATED)
 async def form_from_file(payload: FromFileIn, user: CurrentUser, db: DbSession):
-    """A saved form copied from one of the person's files (file box or project knowledge)."""
+    """Saved form copied from one of the person's files."""
     source = await db.get(StoredFile, payload.file_id)
     if source is None or source.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")
@@ -85,6 +83,6 @@ async def form_from_file(payload: FromFileIn, user: CurrentUser, db: DbSession):
 
 @router.post("/design-brief/read", response_model=BriefOut)
 async def read_brief(payload: BriefIn, user: CurrentUser):
-    """What a 디자인 지침 sets, as the writers will read it (the 「읽은 값」 chips)."""
+    """Parsed 디자인 지침 (the 「읽은 값」 chips)."""
     spec = style_spec.parse(payload.text)
     return BriefOut(spec={k: v for k, v in spec.wire().items() if k != "tone"}, tone=spec.tone)

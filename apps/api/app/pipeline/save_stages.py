@@ -12,7 +12,7 @@ from app.pipeline import marks as doc_marks
 from app.pipeline import registry
 from app.pipeline.bundle import Bundle
 from app.pipeline.stage import Base, Context
-from app.services import captions, doc_stages, office_finish, output_language
+from app.services import captions, doc_stages, office_finish, output_language, saturation
 
 log = logging.getLogger("app.routers.sessions")
 
@@ -63,10 +63,10 @@ def last_pass(bundle: Bundle, sections: list[dict], template: Any,
 
 
 def removed_said(removed: list[str]) -> str:
-    """「7장의 흐름도를 뺐습니다.」 for the pictures, charts and tables an edit took off."""
+    """「7장의 흐름도를 제거했습니다.」 for the pictures, charts and tables an edit took off."""
     from app.services import revise
 
-    return f"{', '.join(removed)}{revise._particle(removed[-1], '을', '를')} 뺐습니다."
+    return f"{', '.join(removed)}{revise._particle(removed[-1], '을', '를')} 제거했습니다."
 
 
 def _numbers(numbers: list[int]) -> str:
@@ -81,9 +81,10 @@ def _numbers(numbers: list[int]) -> str:
 
 
 #: an edit's reply words in English, for an ask typed in English
-_EN_THINGS = {"차트": "chart", "그림": "picture", "도식": "diagram", "글머리표": "bullet list",
-              "번호 목록": "numbered list", "표": "table", "지표": "metrics",
-              "큰 숫자": "big number", "연표": "timeline", "단계": "steps", "카드": "cards"}
+_EN_THINGS = {"차트": "chart", "이미지": "image", "그림": "image", "도식": "diagram",
+              "글머리표": "bullet list", "번호 목록": "numbered list", "표": "table",
+              "지표": "metrics", "큰 숫자": "big number", "연표": "timeline", "단계": "steps",
+              "카드": "cards"}
 
 
 def _en_item(item: str) -> str:
@@ -107,7 +108,7 @@ def _en_item(item: str) -> str:
     if m := re.fullmatch(r"(\d{1,3})장 항목 (합치기|나누기)", item):
         return f"{'joining' if m.group(2) == '합치기' else 'splitting'} the items on slide " \
             f"{m.group(1)}"
-    if m := re.fullmatch(r"(\d{1,3})장 (그림|차트) 빼기", item):
+    if m := re.fullmatch(r"(\d{1,3})장 (이미지|그림|차트) (?:제거|빼기)", item):
         return f"removing the {_EN_THINGS[m.group(2)]} on slide {m.group(1)}"
     return item
 
@@ -118,65 +119,64 @@ def _english_reply(document: Any, summary: int, touched: list[int], is_deck: boo
     if document.removed:
         said.append("Removed " + ", ".join(map(_en_item, document.removed)) + ".")
     if summary:
-        said.append(f"Put a {summary}-line summary at the top.")
+        said.append(f"Added a {summary}-line summary at the top.")
     if touched:
         numbers = _numbers(sorted(i + 1 for i in touched)).replace("·", ", ").replace("~", "–")
         said.append(f"Revised {unit}{'s' if len(touched) > 1 else ''} {numbers}.")
     elif not document.removed and not summary and not document.unmet and document.changed:
         said.append(f"Changed {document.changed} place{'s' if document.changed > 1 else ''}.")
     if document.missed:
-        said.append(f"{'However, ' if said else ''}"
-                    f"{', '.join(map(_en_item, document.missed))} could not be found in the "
-                    "document. Please ask again.")
+        said.append(f"{'However, couldn' if said else 'Couldn'}'t find this in the document: "
+                    f"{', '.join(map(_en_item, document.missed))}. Ask again.")
     if document.failed:
-        said.append(f"{', '.join(document.failed)} kept as before: the rewrite did not pass the "
-                    "checks.")
+        said.append("Left unchanged because the rewrite didn't pass the checks: "
+                    f"{', '.join(document.failed)}.")
     if document.unmet:
-        said.append(f"{'However, ' if said else ''}{', '.join(map(_en_item, document.unmet))} "
-                    "did not show in the result. Please ask again.")
+        said.append(f"{'However, some' if said else 'Some'} of your request "
+                    f"wasn't applied: {', '.join(map(_en_item, document.unmet))}. Ask again.")
     for part, asked, got in getattr(document, "counted", []):
         said.append(f"Section {part} has {got} sentence{'s' if got != 1 else ''}, not the "
-                    f"{asked} asked.")
+                    f"{asked} you asked for.")
     if already := getattr(document, "already", []):
         said.append(already_said(already, english=True))
     if unlisted := getattr(document, "unlisted", []):
         said.append(unlisted_said(unlisted, english=True))
     for added in getattr(document, "added", []):
         at, _, values = added.partition(" ")
-        said.append(f"Section {at[:-1]} now states {values}, which the section and the "
-                    "material did not; please check.")
+        said.append(f"Section {at[:-1]} now states {values}, which wasn't in the section "
+                    "or the sources. Check it.")
     for lost in document.dropped:
         at, _, values = lost.partition(" ")
         where = f"{'slide' if at.endswith('장') else 'section'} {at[:-1]}"
-        said.append(f"On {where}, {values} dropped out of the rewrite; ask again to put them "
-                    "back if they belong there.")
+        said.append(f"{values} was left out when {where} was rewritten. If you still need it, "
+                    "ask to add it back.")
     return " ".join(said)
 
 
 def already_said(already: list[tuple[int, int]], *, english: bool = False) -> str:
-    """「2절은 이미 2문장이어서 그대로 두었습니다.」 for parts that had the count asked."""
+    """「2절은 이미 2문장이어서 변경하지 않았습니다.」 for parts that had the count asked."""
     if english:
         return " ".join(f"Section {part} already has {asked} sentence{'s' if asked != 1 else ''}"
-                        ", so it was kept as it was." for part, asked in already)
-    return " ".join(f"{part}절은 이미 {asked}문장이어서 그대로 두었습니다."
+                        ", so it was left unchanged." for part, asked in already)
+    return " ".join(f"{part}절은 이미 {asked}문장이어서 변경하지 않았습니다."
                     for part, asked in already)
 
 
 def unlisted_said(unlisted: list[tuple[int, int, str]], *, english: bool = False) -> str:
-    """「5장에는 합치거나 나눌 항목 목록이 없어 그대로 두었습니다.」 / 「6장은 항목 목록 없이
+    """「5장에는 합치거나 나눌 항목 목록이 없어 변경하지 않았습니다.」 / 「6장은 항목 목록 없이
     흐름도만 있어 …」 / 「7장은 이미 항목이 2개여서 …」 for slides asked to join or split items
     kept as they were."""
     if english:
         return " ".join(
-            f"Slide {n} shows only a figure, no list of items to join or split, so it was kept "
-            "as it was." if not held and drawn else
-            f"Slide {n} has no list of items to join or split, so it was kept as it was."
+            f"Slide {n} shows only a figure, no list of items to join or split, so it was left "
+            "unchanged." if not held and drawn else
+            f"Slide {n} has no list of items to join or split, so it was left unchanged."
             if not held else f"Slide {n} already has {held} item{'s' if held != 1 else ''}, "
-            "so it was kept as it was." for n, held, drawn in unlisted)
-    return " ".join(f"{n}장은 항목 목록 없이 {drawn}만 있어 그대로 두었습니다."
+            "so it was left unchanged." for n, held, drawn in unlisted)
+    return " ".join(f"{n}장은 항목 목록 없이 {drawn}만 있어 변경하지 않았습니다."
                     if not held and drawn else
-                    f"{n}장에는 합치거나 나눌 항목 목록이 없어 그대로 두었습니다." if not held
-                    else f"{n}장은 이미 항목이 {held}개여서 그대로 두었습니다."
+                    f"{n}장에는 합치거나 나눌 항목 목록이 없어 변경하지 않았습니다." if not held
+                    else f"{n}장은 이미 항목이 {held}개여서 변경하지 않았습니다."
                     for n, held, drawn in unlisted)
 
 
@@ -198,24 +198,23 @@ def revision_reply(document: Any, plan: Any, *, is_deck: bool, english: bool = F
     if removed:
         said.append(removed_said(removed))
     if summary:
-        said.append(f"맨 앞에 {summary}줄 요약을 넣었습니다.")
+        said.append(f"맨 앞에 {summary}줄 요약을 추가했습니다.")
     if touched:
-        said.append(_numbers(sorted(i + 1 for i in touched)) + f"{unit}을 고쳤습니다.")
+        said.append(_numbers(sorted(i + 1 for i in touched)) + f"{unit}을 수정했습니다.")
     elif not removed and not summary and not document.unmet and document.changed:
         # by hand (a term or an order): the count is what changed
-        said.append(f"{document.changed}곳을 고쳤습니다.")
+        said.append(f"{document.changed}곳을 수정했습니다.")
     if missed:
         said.append(f"{'다만 ' if said else ''}요청한 {', '.join(missed)}"
                     f"{revise._particle(missed[-1], '은', '는')} 문서에서 찾지 못했습니다. "
-                    "다시 요청해 주세요.")
+                    "다시 요청하세요.")
     if failed := document.failed:
-        said.append(f"{', '.join(failed)}은 고친 글이 검사를 통과하지 못해 이전 내용을 그대로 "
-                    "두었습니다.")
+        said.append("수정한 내용이 검사를 통과하지 못해 이전 내용을 유지했습니다: "
+                    f"{', '.join(failed)}.")
     if unmet := document.unmet:
         # an asked change the new slides do not show is said, not passed off
-        said.append(f"다만 요청한 {', '.join(unmet)}는 반영되지 않았습니다. 다시 요청해 주세요."
-                    if said else f"요청한 {', '.join(unmet)}는 반영하지 못했습니다. "
-                    "다시 요청해 주세요.")
+        said.append(f"{'다만 ' if said else ''}다음 요청은 반영하지 못했습니다: "
+                    f"{', '.join(unmet)}. 다시 요청하세요.")
     for part, asked, got in getattr(document, "counted", []):
         said.append(f"{part}절은 요청한 {asked}문장이 아니라 {got}문장입니다.")
     if already := getattr(document, "already", []):
@@ -225,7 +224,7 @@ def revision_reply(document: Any, plan: Any, *, is_deck: bool, english: bool = F
     for added in getattr(document, "added", []):
         at, _, values = added.partition(" ")
         said.append(f"{at}에 원래 없던 {values}{revise._particle(values, '이', '가')} "
-                    "들어갔습니다. 확인해 주세요.")
+                    "추가되었습니다. 확인하세요.")
     for lost in document.dropped:
         # figures the slide showed that its rewrite left out: said, not passed over; a mark
         # left off a figure still there said in its own clause
@@ -235,7 +234,7 @@ def revision_reply(document: Any, plan: Any, *, is_deck: bool, english: bool = F
         plain = ", ".join(x for x in items if not x.endswith("」 표시"))
         gone = (f"{plain}{revise._particle(plain, '이', '가')} 빠졌고, {marks}도" if plain and marks
                 else f"{plain or marks}{revise._particle(plain or marks, '이', '가')}")
-        said.append(f"{at}에서 {gone} 빠졌습니다. 필요하면 다시 넣어 달라고 해 주세요.")
+        said.append(f"{at}에서 {gone} 빠졌습니다. 필요하면 다시 추가하도록 요청하세요.")
     return " ".join(said)
 
 
@@ -313,7 +312,10 @@ class ReportSave(Base):
         bundle.document.sections = sections
         written = [s for s in sections if (s.get("content") or "").strip()]
         doc_stages.whole_turn(usage)
-        credits = (
+        # a twin that answered a saturated helper call, at the twin's own price
+        twin_bill = await saturation.charges(usage, host.charge_for_tokens) if written else []
+        twin_credits = sum(paid for _, paid in twin_bill)
+        credits = twin_credits + (
             0
             if not written
             else host.charge_for_tokens(model, usage["inputTokens"], usage["outputTokens"])
@@ -428,11 +430,14 @@ class ReportSave(Base):
                     host.settle(
                         db,
                         user,
-                        credits,
+                        credits - twin_credits,
                         reason="report.generate",
                         session_id=session_id,
                         model=model["id"],
                     )
+                    for row, paid in twin_bill:
+                        host.settle(db, user, paid, reason="report.generate",
+                                    session_id=session_id, model=row["id"])
                     host.record_searches(
                         db,
                         user,
@@ -487,8 +492,7 @@ class ReviseLoad(Base):
             ).all()
             asked = [m for m in turns if m.role is Role.user and (m.content or "").strip()]
             loaded["request"] = str(asked[0].content if asked else session.title or "")
-            # conversation-wide rules and the running memory's pinned items (every revision keeps to
-            # them);
+            # conversation-wide rules and pinned memory items (every revision keeps to them);
             # latest turns for questions about the conversation (`answer_about`)
             loaded["history"] = [
                 {"role": m.role.value, "content": str(m.content or "")[:1500]}
@@ -517,7 +521,6 @@ class ReviseLoad(Base):
                 ).all()
                 budget = host.file_budget(turn["model"])
                 # newest first: a later correction wins the budget; same-name files replace older
-                # ones
                 taken: dict[str, str] = {}
                 for stored in sorted(files, key=lambda f: file_ids.index(f.id), reverse=True):
                     if not stored.text or budget <= 0 or stored.name in taken:
@@ -562,7 +565,10 @@ class ReviseSave(Base):
         bundle.document.sections = parts
         aligned_step = bundle.findings.aligned
         data = dict(bundle.document.data)
-        credits = host.charge_for_tokens(model, usage["inputTokens"], usage["outputTokens"])
+        twin_bill = await saturation.charges(usage, host.charge_for_tokens)
+        twin_credits = sum(paid for _, paid in twin_bill)
+        credits = twin_credits + host.charge_for_tokens(
+            model, usage["inputTokens"], usage["outputTokens"])
         saved: dict[str, Any] = {"artifactId": None, "credits": credits, "messageId": None,
                                  "reply": "", "handed": None}
 
@@ -602,8 +608,8 @@ class ReviseSave(Base):
                 if note := rerun_note(turn):
                     reply = f"{note} {reply}"
                 if kept:
-                    reply = (f"{reply} {', '.join(kept)}은 요청하지 않은 곳인데 다시 쓰면서 수치가 "
-                             "빠져 원래대로 두었습니다.").strip()
+                    reply = (f"{reply} 요청하지 않은 부분에서 수치가 빠져 원래 내용을 "
+                             f"유지했습니다: {', '.join(kept)}.").strip()
                 if stored.said:
                     # drafted: where the edit went first, then what it changed
                     reply = (f"{stored.said} {reply}" if stored.drafted
@@ -632,12 +638,15 @@ class ReviseSave(Base):
                 host.settle(
                     db,
                     user,
-                    credits,
+                    credits - twin_credits,
                     reason="document.revise",
                     session_id=session_id,
                     model=model["id"],
                     surface=session.kind.value,
                 )
+                for row, paid in twin_bill:
+                    host.settle(db, user, paid, reason="document.revise", session_id=session_id,
+                                model=row["id"], surface=session.kind.value)
                 session.updated_at = utcnow()
                 db.add(session)
                 await db.commit()
@@ -699,13 +708,10 @@ class Stored:
 async def store_revision(db: Any, session: Any, base: dict, *, kind: Any, title: str,
                          data: dict, summary: str, parts: str, derive: Any,
                          user_id: str) -> Stored:
-    """Save a revision onto the version it read (`base`: `artifactId`, `version`), never over a
-    concurrent save.
+    """Save a revision onto the version it read (`base`), never over a concurrent save.
 
-    Changed parts are merged onto the newer version when untouched there
-    (`artifact_versions.merge`);
-    otherwise the revision is kept as a draft beside the document. Without a pinned version it goes
-    through `_store_document`.
+    Changed parts merge onto a newer version when untouched there (`artifact_versions.merge`),
+    else the revision is kept as a draft; without a pinned version, `_store_document`.
     """
     from app.models.user import utcnow
     from app.models.workspace import Artifact
@@ -737,20 +743,21 @@ async def store_revision(db: Any, session: Any, base: dict, *, kind: Any, title:
     if merged is not None:
         body, merged_title = merged
         body = derive(body)
-        if await artifact_versions.advance(db, artifact, newer, f"{summary} · v{newer}에 합침"):
+        if await artifact_versions.advance(db, artifact, newer, f"{summary} · v{newer}에 병합"):
             host.follow_document_title(session, merged_title)
             artifact.data, artifact.title, artifact.updated_at = body, merged_title, utcnow()
             db.add(artifact)
             return Stored(artifact.id, body, said=(
-                f"고치는 사이 저장된 v{newer}의 다른 곳은 그대로 두고, 고친 곳만 그 위에 합쳐 "
-                f"v{newer + 1}로 저장했습니다."))
+                f"수정하는 동안 저장된 v{newer}의 다른 내용은 유지하고, "
+                f"수정한 부분만 병합해 v{newer + 1}로 저장했습니다."))
         await db.refresh(artifact)
         newer = artifact.version
     kept = await artifact_versions.draft(db, artifact, title=title, data=data)
     return Stored(kept.id, data, drafted=True, said=(
-        f"고치는 사이 「{artifact.title}」이 v{newer}로 저장되었고 같은 곳이 바뀌어 있어, 그 판을 "
-        f"덮어쓰지 않았습니다. 이번 수정은 「{kept.title}」으로 따로 남겼으니 열어서 비교해 보고 "
-        "필요한 곳을 옮기거나, 지금 판에서 다시 요청해 주세요."))
+        f"수정하는 동안 「{artifact.title}」 문서의 같은 부분이 변경되어 v{newer}로 "
+        "저장되었습니다. 그 버전을 덮어쓰지 않고, "
+        f"이번 수정은 「{kept.title}」 문서로 따로 저장했습니다. "
+        "두 문서를 비교해 필요한 부분을 옮기거나, 현재 버전에서 다시 요청하세요."))
 
 
 for _stage in (ReportSave(), ReviseLoad(), ReviseSave()):
@@ -758,14 +765,14 @@ for _stage in (ReportSave(), ReviseLoad(), ReviseSave()):
 
 
 def section_count_note(request: str, written: int) -> str:
-    """「요청하신 5개 절과 달리 6개 절입니다.」 when the count asked is not the count written."""
+    """「요청하신 5개 절과 달리 6개 절입니다.」 when the counts differ."""
     from app.services import report as report_service
 
     wanted = report_service.requested_sections(request)
     if not wanted or wanted == written:
         return ""
-    return (f"요청하신 {wanted}개 절과 달리 {written}개 절입니다. 합치거나 나눌 절을 말씀해 "
-            "주시면 맞추겠습니다.")
+    return (f"요청하신 {wanted}개 절과 달리 {written}개 절입니다. 합치거나 나눌 절을 알려 "
+            "주시면 조정하겠습니다.")
 
 
 #: the document kind a title ends in: 「11월 2주차 주간 업무 보고서」 → 보고서
@@ -802,16 +809,16 @@ def _written_note(count: int, title_block: dict | None, *, english: bool = False
         said = f"Wrote the {named} in {count} section{'s' if count != 1 else ''}."
         if office is not None:
             name = "HWP" if office is ArtifactKind.hwp else "Word"
-            said = (f"{said[:-1]} as a {name} file. Edit it in the editor beside the chat, or "
-                    "say what to change.")
+            said = (f"{said[:-1]} as a {name} file. Edit it in the editor next to the chat, or "
+                    "describe what to change.")
         return said
     if office is not None:
         from app.services.revise import _particle
 
         name = "한글 문서" if office is ArtifactKind.hwp else "Word 문서"
         genre = genre or "보고서"
-        return (f"{count}개 섹션의 {genre}{_particle(genre, '을', '를')} {name}로 "
-                "작성했습니다. 옆 편집기에서 바로 고치거나, 고칠 곳을 말해 주세요.")
+        return (f"{count}개 절로 구성된 {genre}{_particle(genre, '을', '를')} {name}로 "
+                "작성했습니다. 옆 편집기에서 직접 수정하거나, 수정할 내용을 입력하세요.")
     if not genre or genre == "보고서":
         return f"{count}개 섹션으로 보고서를 작성했습니다."
     return f"{count}개 절로 {genre} 작성을 마쳤습니다."

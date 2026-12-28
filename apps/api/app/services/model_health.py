@@ -1,8 +1,8 @@
 """Recent failures of slow self-hosted writers, so a turn does not wait on a doomed attempt.
 
 A writer that failed a turn (gateway refusal, unreachable, broken stream, no output within its
-patience) is left out of Super Agent picks: briefly when the gateway only said busy
-(`strict_local_unavailable`), longer when it looked down (a multi-node model goes when any node
+patience) is left out of Super Agent picks: briefly when KloudLLM only said busy
+(429 `local_saturated`), longer when it looked down (a multi-node model goes when any node
 does). Per process; a restart forgets.
 """
 
@@ -19,8 +19,9 @@ _until: dict[str, float] = {}
 
 
 def busy_refusal(error: str) -> bool:
-    """Whether a stream error is the gateway's concurrency gate, not a fault."""
-    return error.startswith("upstream_503") or "strict_local_unavailable" in error
+    """Whether a stream error is KloudLLM's concurrency gate (429 `local_saturated`), not a
+    fault."""
+    return "local_saturated" in error
 
 
 def mark_failed(model_id: str, error: str = "") -> float:

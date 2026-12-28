@@ -1,9 +1,9 @@
 import type { Slide } from '@/types'
 
-/** Slide patterns beyond the base layouts; mirrors `slide_patterns.wire()` (order and fields, test-enforced) — keep a plain literal, change both. Drawn by `PatternView` per `render`. */
+/** Slide patterns; mirrors `slide_patterns.wire()` (order and fields, test-enforced) — keep a plain literal, change both. */
 
-export type PatternShape = 'pairs' | 'columns' | 'metrics' | 'chart' | 'text'
-export type PatternRender =
+type PatternShape = 'pairs' | 'columns' | 'metrics' | 'chart' | 'text'
+type PatternRender =
   | 'grid'
   | 'list'
   | 'flow'
@@ -116,10 +116,10 @@ export const PATTERNS: Pattern[] = [
   { name: 'hypothesis', label: '가설', shape: 'text', render: 'text', params: { mode: 'hypothesis' }, count: [1, 1] },
 ]
 
-export const PATTERN_BY_NAME: Record<string, Pattern> = Object.fromEntries(PATTERNS.map((p) => [p.name, p]))
+const PATTERN_BY_NAME: Record<string, Pattern> = Object.fromEntries(PATTERNS.map((p) => [p.name, p]))
 
 /** Whether a slide layout is one of the patterns. */
-export function isPattern(layout: string | undefined | null): layout is PatternName {
+function isPattern(layout: string | undefined | null): layout is PatternName {
   return Boolean(layout && Object.prototype.hasOwnProperty.call(PATTERN_BY_NAME, layout))
 }
 

@@ -85,16 +85,16 @@ class Outcome:
         if self.found:
             parts.append(claims.summary(self.found))
         if self.over:
-            parts.append("한도 넘은 문구 " + ", ".join(
+            parts.append("글자 수 초과 문구 " + ", ".join(
                 f"「{r['text'][:20]}」 {r['count']}/{r['limit']}" for r in self.over[:6]))
         if self.rewritten:
-            parts.append("고쳐 쓰기 1회")
+            parts.append("재작성 1회")
         if self.left:
-            parts.append(f"고쳐 쓴 뒤 남은 것 {len(self.left)}개 → 확인 표시: "
+            parts.append(f"재작성 후 남은 항목 {len(self.left)}개 → 확인 필요 표시: "
                          + ", ".join(f"「{f['text'][:20]}」" for f in self.left[:6]))
         still = [r for r in self.rows if r.get("hard") and (r["over"] or r["under"])]
         if still:
-            parts.append(f"아직 한도 밖 {len(still)}개")
+            parts.append(f"글자 수가 맞지 않는 문구 {len(still)}개")
         return " · ".join(parts)
 
 
@@ -344,7 +344,7 @@ async def run(answer: str, *, request: str, material: str, complete: Complete, m
         marked = post_checks.mark(text, row["quote"])
         if marked != text:
             text = marked
-            why = f"{row.get('why') or ''} (코드로 확인할 값이 없어 표시만)"
+            why = f"{row.get('why') or ''} (코드로 확인할 값이 없어 표시만 함)"
             outcome.found.append({"kind": "claim", "text": row["quote"], "action": "mark",
                                   "why": why})
     outcome.rows = [r for r in length.measured(_items(reply, text, rows), rows)
@@ -438,13 +438,14 @@ def lift_marks(text: str, *, answer: bool = False) -> str:
         shown = ", ".join(f"“{p}”" for p in listed[:_LISTED])
         more = f" and {len(listed) - _LISTED} more" if len(listed) > _LISTED else ""
         lead = "Needs checking" if answer else "Check before sending"
-        return f"{body}\n\n{lead}: {shown}{more} — the material does not confirm these."
+        return f"{body}\n\n{lead}: {shown}{more} — your material doesn't confirm these."
     shown = ", ".join(f"「{p}」" for p in listed[:_LISTED])
     more = f" 외 {len(listed) - _LISTED}곳" if len(listed) > _LISTED else ""
     if answer:
-        return (f"{body}\n\n확인 필요: {shown}{more} — 주신 자료나 검색 결과로 확인하지 못한 "
-                "내용이니 쓰기 전에 확인하세요.")
-    return (f"{body}\n\n보내기 전 확인: {shown}{more} — 자료로 확인되지 않은 표현이니 보내기 전에 "
+        return (f"{body}\n\n확인 필요: {shown}{more} — 제공된 자료나 검색 결과로 확인하지 못한 "
+                "내용입니다. 사용하기 전에 확인하세요.")
+    return (f"{body}\n\n보내기 전 확인: {shown}{more} — 자료에서 확인되지 않은 표현입니다. 보내기 "
+            "전에 "
             "확인하세요.")
 
 

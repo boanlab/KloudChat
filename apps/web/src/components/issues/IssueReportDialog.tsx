@@ -87,11 +87,11 @@ function IssueForm() {
     setError(null)
     if (!file) return
     if (!SCREENSHOT_TYPES.includes(file.type)) {
-      setError(t('스크린샷은 PNG, JPEG, GIF, WebP 그림만 올릴 수 있습니다.'))
+      setError(t('스크린샷은 PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다.'))
       return
     }
     if (file.size > MAX_SCREENSHOT_BYTES) {
-      setError(t('스크린샷은 5MB 이하로 올려 주세요.'))
+      setError(t('스크린샷은 5MB 이하만 올릴 수 있습니다.'))
       return
     }
     setShot(file)
@@ -122,8 +122,8 @@ function IssueForm() {
       const code = errorCode(err)
       setError(
         t(CREATE_ERROR[code] ?? (err instanceof ApiError && err.status === 413
-          ? '스크린샷은 5MB 이하로 올려 주세요.'
-          : '보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.')),
+          ? '스크린샷은 5MB 이하만 올릴 수 있습니다.'
+          : '보내지 못했습니다. 잠시 뒤 다시 시도하세요.')),
       )
     } finally {
       setBusy(false)
@@ -169,7 +169,7 @@ function IssueForm() {
       open
       onClose={close}
       title={t('문의·신고')}
-      description={t('오류를 알리거나, 필요한 기능을 요청하거나, 궁금한 점을 묻습니다.')}
+      description={t('오류를 신고하거나, 기능을 요청하거나, 궁금한 점을 문의하세요.')}
       width="max-w-xl"
       footer={
         <>
@@ -211,29 +211,29 @@ function IssueForm() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={kind === 'feature'
-            ? t('어떤 기능이 있으면 좋을지, 어디에 쓰려는지 적어 주세요.')
+            ? t('필요한 기능과 사용하려는 상황을 입력하세요.')
             : kind === 'other'
-              ? t('궁금한 점이나 알리고 싶은 내용을 적어 주세요.')
-              : t('무엇을 했을 때 어떤 결과가 나왔는지, 무엇을 기대했는지 적어 주세요.')}
+              ? t('궁금한 점이나 전달할 내용을 입력하세요.')
+              : t('어떤 작업을 했고 어떤 문제가 발생했는지, 기대한 동작은 무엇인지 입력하세요.')}
         />
         <span className="block text-right text-xs tabular-nums text-faint">{text.length}/{MAX_BODY}</span>
       </label>
 
       {(target.messageId || target.artifactId) && (
         <div className="space-y-1.5">
-          <p className="text-base font-medium">{t('함께 볼 곳')}</p>
+          <p className="text-base font-medium">{t('관련 항목')}</p>
           <div className="flex flex-wrap gap-1.5">
             {target.messageId && pinMessage && info && (
               <PinChip
                 label={t('답변')}
-                text={target.messageSnippet || t('고른 답변')}
+                text={target.messageSnippet || t('선택한 답변')}
                 onRemove={() => setPinMessage(false)}
               />
             )}
             {target.artifactId && pinArtifact && (
               <PinChip
                 label={t('아티팩트')}
-                text={target.artifactTitle || t('고른 아티팩트')}
+                text={target.artifactTitle || t('선택한 아티팩트')}
                 onRemove={() => setPinArtifact(false)}
               />
             )}
@@ -248,7 +248,7 @@ function IssueForm() {
           type="file"
           accept={SCREENSHOT_TYPES.join(',')}
           className="sr-only"
-          aria-label={t('스크린샷 고르기')}
+          aria-label={t('스크린샷 선택')}
           onChange={(e) => {
             pickShot(e.target.files?.[0])
             e.target.value = ''
@@ -259,14 +259,14 @@ function IssueForm() {
             <canvas ref={preview} width={160} height={112} role="img" aria-label={t('스크린샷 미리보기')}
               className="h-14 w-20 shrink-0 rounded-control" />
             <span className="min-w-0 flex-1 truncate text-sm">{shot.name} · {fileSize(shot.size)}</span>
-            <Button variant="ghost" size="icon" aria-label={t('스크린샷 빼기')} onClick={() => setShot(null)}>
+            <Button variant="ghost" size="icon" aria-label={t('스크린샷 제거')} onClick={() => setShot(null)}>
               <X size={14} />
             </Button>
           </div>
         ) : (
           <Button size="sm" onClick={() => fileInput.current?.click()}>
             <ImagePlus size={14} />
-            {t('그림 올리기')}
+            {t('이미지 올리기')}
           </Button>
         )}
         <p className="text-xs text-faint">{t('PNG, JPEG, GIF, WebP · 5MB 이하')}</p>
@@ -274,7 +274,7 @@ function IssueForm() {
 
       {sessionId && info && (
         <div className="space-y-2 rounded-card border border-line p-3">
-          <p className="text-base font-medium">{t('세션 첨부')}</p>
+          <p className="text-base font-medium">{t('대화 첨부')}</p>
           <p className="text-sm text-muted">
             {sessionKind && kindMeta[sessionKind] ? `${t(kindMeta[sessionKind].label)} · ` : ''}
             <span className="font-medium text-fg">{info.title || t('제목 없는 대화')}</span>
@@ -292,18 +292,18 @@ function IssueForm() {
                 if (!e.target.checked) setConfirmInternal(false)
               }}
             />
-            <span>{t('이 세션을 관리자에게 공유합니다')}</span>
+            <span>{t('이 대화를 관리자에게 공유합니다')}</span>
           </label>
           <p className="text-sm text-faint">
             {share
-              ? t('대화·아티팩트·단계 기록·파일을 지금 상태로 복사해 보냅니다.')
-              : t('체크하지 않으면 모델·단계 상태 같은 기록만 보냅니다.')}
+              ? t('대화·아티팩트·단계 기록·파일의 현재 사본을 보냅니다.')
+              : t('선택하지 않으면 모델과 단계 상태 같은 기록만 보냅니다.')}
           </p>
           {strict && (
             <div role="alert" className="space-y-2 rounded-control border border-warn/40 bg-warn/10 p-2.5 text-sm">
               <p className="flex items-start gap-1.5 text-warn">
                 <ShieldAlert size={14} className="mt-0.5 shrink-0" />
-                <span>{t('이 대화는 내부 자료 보호 경로(strict-local)로 처리되었습니다. 공유하면 내부 자료가 담긴 대화 내용이 관리자에게 복사됩니다.')}</span>
+                <span>{t('이 대화는 내부 모델로만 처리되었습니다. 공유하면 내부 자료가 포함된 대화 내용이 관리자에게 전달됩니다.')}</span>
               </p>
               <label className="flex items-start gap-2 text-fg">
                 <input
@@ -312,7 +312,7 @@ function IssueForm() {
                   checked={confirmInternal}
                   onChange={(e) => setConfirmInternal(e.target.checked)}
                 />
-                <span>{t('내부 자료가 포함된 것을 알고 공유합니다')}</span>
+                <span>{t('내부 자료가 포함되어 있음을 확인했으며 공유에 동의합니다')}</span>
               </label>
             </div>
           )}
@@ -326,7 +326,7 @@ function IssueForm() {
         </summary>
         <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-muted">
           <li>{t('앱 빌드, 브라우저, 화면 크기, 언어')}</li>
-          {info && <li>{t('대화 종류, 사용한 모델, 에이전트·진행 과정, 단계 상태와 실패 사유, 아티팩트 판 번호')}</li>}
+          {info && <li>{t('대화 종류, 사용한 모델, 에이전트와 진행 과정, 단계 상태와 실패 사유, 아티팩트 버전 번호')}</li>}
         </ul>
       </details>
 
@@ -342,7 +342,7 @@ function PinChip({ label, text, onRemove }: { label: string; text: string; onRem
       <Pin size={12} className="shrink-0" />
       <span className="shrink-0 font-medium">{label}</span>
       <span className="min-w-0 truncate text-fg">{text}</span>
-      <button type="button" onClick={onRemove} aria-label={t('{name} 빼기').replace('{name}', label)} className="shrink-0 rounded-control p-0.5 hover:bg-elevated">
+      <button type="button" onClick={onRemove} aria-label={t('{name} 제거').replace('{name}', label)} className="shrink-0 rounded-control p-0.5 hover:bg-elevated">
         <X size={12} />
       </button>
     </span>

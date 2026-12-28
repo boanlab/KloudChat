@@ -97,7 +97,7 @@ export function KeyboardShortcuts() {
           e.preventDefault()
           const code = blocks[blocks.length - 1]
           if (!code) {
-            setToast(t('마지막 답변에 코드 블록이 없습니다'))
+            setToast(t('마지막 답변에 코드 블록이 없습니다.'))
             return
           }
           void copyText(code).then((ok) => setToast(ok ? t('마지막 코드 블록을 복사했습니다.') : t('복사하지 못했습니다. 다시 시도하세요.')))

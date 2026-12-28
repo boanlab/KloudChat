@@ -173,7 +173,7 @@ test('unsaved hand edits are saved before the agent turn when the person says so
 
   await page.getByRole('textbox', { name: '프롬프트 입력' }).first().fill('부서명은 경영기획본부입니다')
   await page.keyboard.press('Enter')
-  const ask = page.getByRole('dialog', { name: '저장하지 않은 편집이 있습니다' })
+  const ask = page.getByRole('dialog', { name: '저장하지 않은 편집 내용이 있습니다' })
   await expect(ask).toBeVisible()
   expect(state.sent).toHaveLength(0)
   await ask.getByRole('button', { name: '저장하고 보내기' }).click()
@@ -201,7 +201,7 @@ test('home opens a blank PowerPoint deck from the slides surface\'s PowerPoint p
   test.skip((page.viewportSize()?.width ?? 0) <= 640, 'desktop width')
   const state = await fixture(page, { fromHome: true, file: blank })
   await expect(page.getByRole('button', { name: 'PowerPoint', exact: true })).toHaveCount(0)
-  await page.getByRole('group', { name: '만들 것' }).getByRole('button', { name: '슬라이드' }).click()
+  await page.getByRole('group', { name: '만들 항목' }).getByRole('button', { name: '슬라이드' }).click()
   await expect(page.getByRole('button', { name: /^형식/ })).toContainText('PowerPoint')
   await page.getByRole('button', { name: /^형식/ }).click()
   await page.getByRole('menuitemcheckbox', { name: 'PowerPoint', exact: true }).click()
@@ -226,7 +226,7 @@ test('home opens a blank PowerPoint deck from the slides surface\'s PowerPoint p
 
 async function startBlankFromHome(page: Page, options: Partial<OfficeOptions> = {}) {
   const state = await fixture(page, { fromHome: true, file: blank, ...options })
-  await page.getByRole('group', { name: '만들 것' }).getByRole('button', { name: '슬라이드' }).click()
+  await page.getByRole('group', { name: '만들 항목' }).getByRole('button', { name: '슬라이드' }).click()
   await page.getByRole('button', { name: /^형식/ }).click()
   await page.getByRole('menuitemcheckbox', { name: 'PowerPoint', exact: true }).click()
   await page.getByRole('button', { name: '빈 문서로 시작' }).click()

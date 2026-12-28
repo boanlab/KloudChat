@@ -6,9 +6,28 @@ of `prompt_tokens`. `cachedInputTokens` is kept only when non-zero."""
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from typing import Any
 
 CACHED = "cachedInputTokens"
+
+
+#: helper calls of the running request, `(model id, spent)`, for whoever bills them
+_TALLY: ContextVar[list[tuple[str, dict[str, int]]] | None] = ContextVar("helper_tally",
+                                                                        default=None)
+
+
+def open_tally() -> list[tuple[str, dict[str, int]]]:
+    """Starts noting helper calls (`note`)."""
+    tally: list[tuple[str, dict[str, int]]] = []
+    _TALLY.set(tally)
+    return tally
+
+
+def note(model: str, spent: dict[str, int]) -> None:
+    """One helper call's tokens, kept when a tally is open."""
+    if (tally := _TALLY.get()) is not None:
+        tally.append((model, dict(spent)))
 
 
 def _int(value: Any) -> int:

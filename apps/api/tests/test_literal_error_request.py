@@ -84,6 +84,6 @@ async def test_literal_failure_reaches_tool_answer_from_the_public_request(
     answer = next(row for row in added if isinstance(row, Message))
     assert {"type": "tool_result_answer", **ORIGIN} in events
     assert answer.model is None and answer.routing["answerOrigin"] == "tool_result"
-    assert "0으로 나누는 계산은 정의되지" in answer.content
+    assert "0으로는 나눌 수 없어" in answer.content
     assert answer.usage == {"inputTokens": 0, "outputTokens": 0, "credits": 0}
     assert answer.artifact_ids is None and answer.failure is None

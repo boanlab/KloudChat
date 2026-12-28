@@ -57,7 +57,7 @@ async def test_a_recording_too_long_says_so_before_the_call(monkeypatch) -> None
     monkeypatch.setattr(file_service.transcribe, "available", available)
     monkeypatch.setattr(file_service.transcribe, "transcribe", transcribe)
 
-    with pytest.raises(RuntimeError, match="나눠 올려"):
+    with pytest.raises(RuntimeError, match="나눠 올리세요"):
         await file_service.text_of(
             "긴회의.wav", "audio/wav", b"\x00" * (file_service.transcribe.MAX_BYTES + 1)
         )
@@ -76,9 +76,9 @@ async def test_with_no_backend_the_message_says_what_to_do(monkeypatch) -> None:
     assert "관리자" in str(raised.value)
 
 
-class _Tools:
-    def __init__(self, stt: str) -> None:
-        self.stt = stt
+async def _kloudllm() -> tuple[str, str]:
+    """KloudLLM's LiteLLM with KloudChat's key: where the internal Whisper is served."""
+    return "http://kloudllm.local/litellm", "sk-app"
 
 
 @pytest.mark.anyio
@@ -86,13 +86,10 @@ async def test_a_local_whisper_that_cannot_answer_is_reported_not_rerouted(monke
     """A Whisper failure surfaces as is; there is no other place to send the audio."""
     from app.services import transcribe as t
 
-    async def tools_config():
-        return _Tools("http://whisper.local")
-
     async def local(*_args, **_kwargs) -> str:
         raise t.TranscribeError("받아쓰지 못했습니다. 잠시 뒤 다시 시도하세요.")
 
-    monkeypatch.setattr(t.settings_store, "tools_config", tools_config)
+    monkeypatch.setattr(t.settings_store, "litellm_config", _kloudllm)
     monkeypatch.setattr(t, "_transcribe_locally", local)
 
     with pytest.raises(t.TranscribeError, match="받아쓰지 못했습니다"):
@@ -103,13 +100,10 @@ async def test_a_local_whisper_that_cannot_answer_is_reported_not_rerouted(monke
 async def test_a_local_whisper_that_answers_is_the_one_used(monkeypatch):
     from app.services import transcribe as t
 
-    async def tools_config():
-        return _Tools("http://whisper.local")
-
     async def local(*_args, **_kwargs) -> str:
         return "로컬이 받아썼습니다."
 
-    monkeypatch.setattr(t.settings_store, "tools_config", tools_config)
+    monkeypatch.setattr(t.settings_store, "litellm_config", _kloudllm)
     monkeypatch.setattr(t, "_transcribe_locally", local)
 
     assert await t.transcribe(b"\x00" * 64, "회의.wav") == "로컬이 받아썼습니다."

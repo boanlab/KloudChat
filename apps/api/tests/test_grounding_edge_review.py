@@ -135,7 +135,7 @@ async def test_current_fact_terminal_result_is_nonempty_and_masked_without_a_mod
             ToolContext(user_id="synthetic", session_id="synthetic"),
             freshness_request="Current product price",
             preset_call=("read_value", {}),
-            sanitize_tool_output=lambda text: (
+            sanitize_tool_output=lambda text, _tool="": (
                 text.replace("SYNTHETIC_PRIVATE_VALUE", "[MASKED]"),
                 text.count("SYNTHETIC_PRIVATE_VALUE"),
             ),

@@ -18,8 +18,8 @@ export function TopBar({ left, right }: { left?: ReactNode; right?: ReactNode })
         variant="ghost"
         size="icon"
         onClick={cycleSidebar}
-        aria-label={t('사이드바 토글')}
-        title={t('사이드바를 접거나 폅니다')}
+        aria-label={t('사이드바 열기·닫기')}
+        title={t('사이드바 접기/펼치기')}
       >
         <PanelLeft size={16} />
       </Button>

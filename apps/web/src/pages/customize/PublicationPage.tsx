@@ -41,6 +41,7 @@ import {
 } from '@/lib/publishing'
 import { useServerPages } from '@/lib/useServerPages'
 import { useResource } from '@/lib/useResource'
+import { useMarkUnsaved } from '@/lib/unsaved'
 import { useT } from '@/lib/useT'
 import { cn, formatDate } from '@/lib/utils'
 
@@ -83,6 +84,7 @@ export function PublicationPage() {
   const tab: Tab = TABS.includes(raw as Tab) ? (raw as Tab) : (FOLDED[raw] ?? 'overview')
   const [pub, setPub] = useState<Publication | null>(null)
   const [missing, setMissing] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -94,8 +96,11 @@ export function PublicationPage() {
       setPub(await publicationsApi.get(publicationId))
       // Opening = seeing what changed: badge follows.
       void refreshBadge()
-    } catch {
-      setMissing(true)
+      setFailed(false)
+    } catch (err) {
+      // only a refusal says it is gone; the network or the server failing offers 다시 시도
+      if (err instanceof ApiError && (err.status === 404 || err.status === 403)) setMissing(true)
+      else setFailed(true)
     }
   }, [publicationId, refreshBadge])
   useEffect(() => {
@@ -104,17 +109,19 @@ export function PublicationPage() {
 
   // Double click before re-render would publish twice.
   const running = useRef(false)
-  const run = async (work: () => Promise<Publication | void>) => {
-    if (running.current) return
+  const run = async (work: () => Promise<Publication | void>): Promise<boolean> => {
+    if (running.current) return false
     running.current = true
     setBusy(true)
     setError(null)
     try {
       const next = await work()
       if (next) setPub(next)
+      return true
     } catch (err) {
       const code = err instanceof ApiError ? err.detail : ''
       setError(SCOPE_ERROR[code] ? t(SCOPE_ERROR[code]) : errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      return false
     } finally {
       running.current = false
       setBusy(false)
@@ -126,7 +133,7 @@ export function PublicationPage() {
       <>
         <HubTopBar tab="agents" tabLabel="에이전트" title="" />
         <PageBody>
-          <EmptyState icon={<PauseCircle size={18} />} title={t('이 챗봇을 찾을 수 없습니다')} description={t('삭제되었거나 볼 수 없는 챗봇입니다.')} />
+          <EmptyState icon={<PauseCircle size={18} />} title={t('이 챗봇을 찾을 수 없습니다')} description={t('삭제되었거나 볼 권한이 없는 챗봇입니다.')} />
         </PageBody>
       </>
     )
@@ -136,7 +143,13 @@ export function PublicationPage() {
       <>
         <HubTopBar tab="agents" tabLabel="에이전트" title="" />
         <PageBody>
-          <LoadingState />
+          {failed ? (
+            <EmptyState
+              icon={<PauseCircle size={18} />}
+              title={t('챗봇을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')}
+              action={<Button onClick={() => void load()}>{t('다시 시도')}</Button>}
+            />
+          ) : <LoadingState />}
         </PageBody>
       </>
     )
@@ -201,7 +214,7 @@ export function PublicationPage() {
         )}
         {paused && (
           <p role="status" className="mt-4 rounded-control border border-warn/30 bg-warn/5 px-3 py-2 text-base text-warn" data-testid="publication-paused">
-            {t('일시 중지되어 방문자가 질문할 수 없습니다.')} {t(PAUSE_LABEL[pub.pauseReason] ?? '')}
+            {t('일시 중지된 상태입니다. 방문자가 질문할 수 없습니다.')} {t(PAUSE_LABEL[pub.pauseReason] ?? '')}
             {pub.pauseReason === 'admin' && pub.reviewNote && ` ${t('사유: {reason}').replace('{reason}', pub.reviewNote)}`}
           </p>
         )}
@@ -255,42 +268,42 @@ export function PublicationPage() {
                   <code className="min-w-0 flex-1 truncate text-sm" data-testid="publication-url">{botUrl(pub.slug)}</code>
                   <Button size="sm" variant="ghost" onClick={async () => setCopied(await copyText(botUrl(pub.slug)))}>
                     <Copy size={13} />
-                    {copied ? t('복사됨') : onlyMembers || waiting ? t('구성원에게 복사') : t('복사')}
+                    {copied ? t('복사됨') : onlyMembers || waiting ? t('구성원용 주소 복사') : t('복사')}
                   </Button>
                 </div>
                 {waiting && (
                   <p className="text-sm text-warn" data-testid="publication-url-warning">
-                    {t('승인 전에는 조직 밖 사람에게 이 주소를 보내지 마세요. 열리지 않습니다.')}
+                    {t('승인 전에는 조직 밖의 사람이 이 주소를 열 수 없습니다. 승인된 뒤에 보내세요.')}
                   </p>
                 )}
               </Card>
               <StatsTab id={pub.id} />
               <div className="grid gap-4 sm:grid-cols-2">
                 <Card className="space-y-1 p-4">
-                  <p className="text-sm text-faint">{t('지금 판')}</p>
+                  <p className="text-sm text-faint">{t('현재 버전')}</p>
                   <p className="text-base">
-                    {active ? t('{n}판').replace('{n}', String(active.number)) : '—'}
+                    {active ? t('버전 {n}').replace('{n}', String(active.number)) : '—'}
                     {active && <span className="text-faint"> · {day(active.createdAt)}</span>}
                   </p>
-                  {active && <p className="text-sm text-muted">{t('답하는 모델: {model}').replace('{model}', active.model)}</p>}
+                  {active && <p className="text-sm text-muted">{t('답변 모델: {model}').replace('{model}', active.model)}</p>}
                 </Card>
                 <Card className="space-y-1 p-4">
-                  <p className="text-sm text-faint">{t('만든 사람이 보는 것')}</p>
+                  <p className="text-sm text-faint">{t('내가 볼 수 있는 정보')}</p>
                   <p className="text-base">
                     {pub.conversationView === 'on'
-                      ? t('대화 열람: 방문자가 동의한 뒤의 대화')
+                      ? t('대화 열람: 방문자가 동의한 이후의 대화')
                       : t('통계와 방문자가 보낸 대화만')}
                   </p>
-                  <p className="text-sm text-muted">{t.n('대화는 마지막 질문 뒤 {n}일이 지나면 삭제됩니다.', pub.retentionDays)}</p>
+                  <p className="text-sm text-muted">{t.n('마지막 질문 후 {n}일이 지나면 대화가 삭제됩니다.', pub.retentionDays)}</p>
                 </Card>
               </div>
               <Card className="space-y-1 p-4">
-                <p className="text-sm text-faint">{t('방문자에게 보이는 것')}</p>
+                <p className="text-sm text-faint">{t('방문자에게 표시되는 정보')}</p>
                 <p className="text-base">
-                  {t('답을 만드는 과정')}: {t(SHOW_PROCESS_LABEL[pub.showProcess])} · {t('출처 목록')}: {pub.showSources ? t('보임') : t('숨김')} · {t('복사')}: {pub.allowCopy ? t('허용') : t('잠금')}
+                  {t('답변 생성 과정')}: {t(SHOW_PROCESS_LABEL[pub.showProcess])} · {t('출처 목록')}: {pub.showSources ? t('보임') : t('숨김')} · {t('복사')}: {pub.allowCopy ? t('허용') : t('허용 안 함')}
                 </p>
                 <p className="text-sm text-muted">
-                  {t('공유한 판의 지시와 자료로만 답하고 내 메모리는 쓰지 않습니다. 사용량은 내 크레딧으로 셉니다.')}
+                  {t('공유한 버전의 지침과 자료로만 답변하며 내 메모리는 사용하지 않습니다. 사용량은 내 크레딧에서 차감됩니다.')}
                 </p>
               </Card>
               <AdminReadsCard pub={pub} />
@@ -299,10 +312,14 @@ export function PublicationPage() {
           {tab === 'conversations' && <ConversationsTab pub={pub} />}
           {tab === 'settings' && (
             <SettingsTab
-              key={pub.updatedAt}
+              key={pub.id}
               pub={pub}
               busy={busy}
-              onSave={(draft) => run(() => publicationsApi.update(pub.id, toSettings(draft)))}
+              onSave={(draft) => run(() => publicationsApi.update(pub.id, toSettings({
+                ...draft,
+                // saved on its own, under 한도 저장
+                limits: { ...draft.limits, creditsPerDay: pub.limits.creditsPerDay },
+              })))}
               onSaveCredits={(credits) => run(() => publicationsApi.setScope(pub.id, pub.visibility, credits))}
               onNew={(note) => run(() => publicationsApi.newVersion(pub.id, note))}
               onActivate={(versionId) => run(() => publicationsApi.activate(pub.id, versionId))}
@@ -319,7 +336,7 @@ export function PublicationPage() {
           void publicationsApi.remove(pub.id).then(() => navigate(pub.agentId ? `/customize/agents/${pub.agentId}` : '/customize?tab=agents'), (err) => setError(errorMessage(err, t('삭제하지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
         }
         title={t('이 챗봇 삭제')}
-        description={t('챗봇과 그 대화·통계·판이 모두 삭제됩니다. 에이전트는 그대로 남습니다.')}
+        description={t('챗봇과 모든 대화, 통계, 버전이 삭제됩니다. 에이전트는 유지됩니다.')}
       />
     </>
   )
@@ -335,8 +352,8 @@ function IntegrationsTab({ pub, onChange }: { pub: Publication; onChange: (next:
       {available.length < CHANNELS.length && (
         <p role="status" className="rounded-control border border-line bg-elevated px-3 py-2 text-base text-muted" data-testid="integrations-unlock">
           {available.length === 0
-            ? t('연동(다른 사이트에 넣기, API, MCP)은 「링크를 아는 사람」이나 「누구나」로 열린 뒤에 나타납니다.')
-            : t('다른 사이트에 넣기는 「누구나」로 열린 뒤에 나타납니다.')}
+            ? t('다른 사이트에 추가, API, MCP 연동은 「링크를 아는 사람」이나 「누구나」에게 공유하면 사용할 수 있습니다.')
+            : t('「누구나」에게 공유하면 챗봇을 다른 사이트에 추가할 수 있습니다.')}
         </p>
       )}
       {available.length > 0 && <ChannelsCard key={`channels-${pub.updatedAt}`} pub={pub} onChange={onChange} channels={available} />}
@@ -373,14 +390,14 @@ function StatsTab({ id }: { id: string }) {
     ['질문', stats.totals.turns],
     ['대화', stats.totals.conversations],
     ['방문자', stats.totals.visitorsAll],
-    ['답하지 못한 질문', stats.totals.unanswered],
+    ['답변하지 못한 질문', stats.totals.unanswered],
     ['👍', stats.totals.up],
     ['👎', stats.totals.down],
   ]
   return (
     <div className="space-y-5" data-testid="publication-stats">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">{t('개별 대화는 보이지 않고, 아래 통계만 보입니다. 질문 문장은 개인정보를 가려서 보여 줍니다.')}</p>
+        <p className="text-sm text-muted">{t('개별 대화는 볼 수 없으며 아래 통계만 표시됩니다. 질문에 포함된 개인정보는 가려집니다.')}</p>
         {period}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -392,8 +409,8 @@ function StatsTab({ id }: { id: string }) {
         ))}
       </div>
       <Card className="p-4">
-        <p className="mb-3 text-base font-medium">{t('날짜별 질문')}</p>
-        <div className="flex h-28 items-end gap-0.5" role="img" aria-label={t('날짜별 질문')}>
+        <p className="mb-3 text-base font-medium">{t('일별 질문 수')}</p>
+        <div className="flex h-28 items-end gap-0.5" role="img" aria-label={t('일별 질문 수')}>
           {stats.daily.map((d) => (
             <div key={d.date} className="flex-1 rounded-t-sm bg-accent/70" style={{ height: `${(d.turns / max) * 100}%`, minHeight: d.turns ? 2 : 0 }} title={`${d.date} · ${d.turns}`} />
           ))}
@@ -415,7 +432,7 @@ function StatsTab({ id }: { id: string }) {
           )}
         </Card>
         <Card className="p-4">
-          <p className="mb-2 text-base font-medium">{t('답하지 못한 질문')}</p>
+          <p className="mb-2 text-base font-medium">{t('답변하지 못한 질문')}</p>
           {stats.unanswered.length === 0 ? (
             <p className="text-sm text-faint">{t('아직 없습니다.')}</p>
           ) : (
@@ -427,7 +444,7 @@ function StatsTab({ id }: { id: string }) {
               ))}
             </ul>
           )}
-          <p className="mt-3 text-xs text-faint">{t('자료에 없는 질문이 자주 나오면 자료를 보태고 새 판으로 공개하세요.')}</p>
+          <p className="mt-3 text-xs text-faint">{t('자료에 없는 질문이 반복되면 자료를 추가한 뒤 새 버전으로 공유하세요.')}</p>
         </Card>
       </div>
     </div>
@@ -452,14 +469,14 @@ function ConversationsTab({ pub }: { pub: Publication }) {
     <div className="space-y-4">
       <p className="text-sm text-muted">
         {pub.conversationView === 'on'
-          ? t('방문자가 보낸 대화와, 대화 열람에 동의한 뒤의 대화입니다. 개인정보는 가려서 보입니다.')
-          : t('방문자가 「만든 사람에게 보내기」로 보낸 대화만 보입니다. 개인정보는 가려서 보입니다.')}
+          ? t('방문자가 보낸 대화와 대화 열람에 동의한 이후의 대화가 표시됩니다. 개인정보는 가려집니다.')
+          : t('방문자가 「만든 사람에게 보내기」로 보낸 대화만 표시됩니다. 개인정보는 가려집니다.')}
       </p>
       {rows.length > 0 && (
         <p className="text-sm text-faint">{t.n('대화 {n}개', list.total)}</p>
       )}
       {rows.length === 0 ? (
-        <EmptyState icon={<Upload size={18} />} title={t('보낸 대화가 없습니다')} />
+        <EmptyState icon={<Upload size={18} />} title={t('받은 대화가 없습니다')} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
           <div className="min-w-0">
@@ -476,7 +493,7 @@ function ConversationsTab({ pub }: { pub: Publication }) {
                 >
                   <span className="block truncate">{row.title || t('제목 없음')}</span>
                   <span className="block text-xs text-faint">
-                    {row.sharedAt ? t('보낸 날 {date}').replace('{date}', day(row.sharedAt)) : t('대화 열람')} · {t.n('질문 {n}개', row.turns ?? 0)}
+                    {row.sharedAt ? t('{date} 보냄').replace('{date}', day(row.sharedAt)) : t('대화 열람')} · {t.n('질문 {n}개', row.turns ?? 0)}
                   </span>
                 </button>
               </li>
@@ -508,7 +525,7 @@ function ConversationsTab({ pub }: { pub: Publication }) {
                 ))}
               </div>
             ) : (
-              <p className="text-base text-faint">{t('왼쪽에서 대화를 고르세요.')}</p>
+              <p className="text-base text-faint">{t('왼쪽에서 대화를 선택하세요.')}</p>
             )}
           </Card>
         </div>
@@ -543,7 +560,7 @@ function VisitorBar({ visitor, onBlock }: { visitor: BotVisitor; onBlock: () => 
         onConfirm={() => void onBlock().finally(() => setAsking(false))}
         title={t('이 방문자 차단')}
         confirmLabel={t('이 방문자 차단')}
-        description={t('이 방문자는 더 이상 이 챗봇에 질문할 수 없습니다. 설정에서 언제든 풀 수 있습니다.')}
+        description={t('이 방문자는 더 이상 챗봇에 질문할 수 없습니다. 설정에서 언제든 차단을 해제할 수 있습니다.')}
       />
     </div>
   )
@@ -560,7 +577,7 @@ function BlockedVisitors({ pub }: { pub: Publication }) {
     <Card className="space-y-2 p-4" data-testid="publication-blocked">
       <p className="text-base font-medium">{t('차단한 방문자')}</p>
       {rows === null ? null : rows.length === 0 ? (
-        <p className="text-sm text-faint">{t('차단한 방문자가 없습니다. 방문자 대화에서 방문자를 차단할 수 있습니다.')}</p>
+        <p className="text-sm text-faint">{t('차단한 방문자가 없습니다. 방문자 대화에서 차단할 수 있습니다.')}</p>
       ) : (
         <ul className="divide-y divide-line">
           {rows.map((v) => (
@@ -572,7 +589,7 @@ function BlockedVisitors({ pub }: { pub: Publication }) {
                 variant="ghost"
                 onClick={() => void publicationsApi.unblock(pub.id, v.id).then(() => setRows(rows.filter((x) => x.id !== v.id)))}
               >
-                {t('차단 풀기')}
+                {t('차단 해제')}
               </Button>
             </li>
           ))}
@@ -590,8 +607,8 @@ function VersionsTab({
 }: {
   pub: Publication
   busy: boolean
-  onNew: (note: string) => Promise<void>
-  onActivate: (versionId: string) => Promise<void>
+  onNew: (note: string) => Promise<unknown>
+  onActivate: (versionId: string) => Promise<unknown>
 }) {
   const t = useT()
   const [note, setNote] = useState('')
@@ -599,20 +616,20 @@ function VersionsTab({
   return (
     <div className="space-y-4">
       <Card className="space-y-3 p-4">
-        <p className="text-base font-medium">{t('지금 에이전트로 새 판 공개')}</p>
-        <p className="text-sm text-muted">{t('지금 지시·자료·검사로 새 판을 엽니다. 이전 판으로 되돌릴 수 있습니다.')}</p>
+        <p className="text-base font-medium">{t('현재 에이전트로 새 버전 공유')}</p>
+        <p className="text-sm text-muted">{t('현재 지침, 자료, 검사 설정으로 새 버전을 만듭니다. 언제든 이전 버전으로 되돌릴 수 있습니다.')}</p>
         {outside && (
-          <p className="text-sm text-warn">{t('로그인하지 않은 사람에게도 열린 챗봇이라 새 판은 관리자가 확인한 뒤 답합니다. 그동안 승인된 판이 답합니다.')}</p>
+          <p className="text-sm text-warn">{t('로그인하지 않은 사람도 사용할 수 있는 챗봇입니다. 새 버전은 관리자 승인 후 적용되며, 그전까지는 기존 승인 버전이 답변합니다.')}</p>
         )}
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-0 flex-1 max-sm:basis-32">
-            <Field label={t('바꾼 점 메모')}>
+            <Field label={t('변경 내용 메모')}>
               <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={t('예: 2026학년도 학칙으로 교체')} />
             </Field>
           </div>
           <Button variant="primary" disabled={busy} onClick={() => void onNew(note).then(() => setNote(''))}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-            {t('새 판 공개')}
+            {t('새 버전 공유')}
           </Button>
         </div>
       </Card>
@@ -621,8 +638,8 @@ function VersionsTab({
           <div key={v.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
             <div className="min-w-0 flex-1 max-sm:basis-32">
               <p className="flex items-center gap-2 text-base font-medium">
-                {t('{n}판').replace('{n}', String(v.number))}
-                {v.active && <Badge tone="success">{t('지금 판')}</Badge>}
+                {t('버전 {n}').replace('{n}', String(v.number))}
+                {v.active && <Badge tone="success">{t('현재 버전')}</Badge>}
                 {v.pending && <Badge tone="accent">{t('승인 대기')}</Badge>}
                 {outside && v.approvedAt && !v.pending && <Badge>{t('승인됨')}</Badge>}
               </p>
@@ -634,7 +651,7 @@ function VersionsTab({
             {!v.active && !v.pending && (
               <Button size="sm" disabled={busy} onClick={() => void onActivate(v.id)}>
                 <RotateCcw size={13} />
-                {t('이 판으로 되돌리기')}
+                {t('이 버전으로 되돌리기')}
               </Button>
             )}
           </div>
@@ -655,22 +672,25 @@ function SettingsTab({
 }: {
   pub: Publication
   busy: boolean
-  onSave: (draft: SettingsDraft) => Promise<void>
-  onSaveCredits: (credits: number) => Promise<void>
-  onNew: (note: string) => Promise<void>
-  onActivate: (versionId: string) => Promise<void>
+  onSave: (draft: SettingsDraft) => Promise<boolean>
+  onSaveCredits: (credits: number) => Promise<unknown>
+  onNew: (note: string) => Promise<unknown>
+  onActivate: (versionId: string) => Promise<unknown>
   onDelete: () => void
 }) {
   const t = useT()
-  const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(pub))
+  // Null until edited: another action on the page (한도, 일시 중지, 새 버전) keeps the edits.
+  const [edited, setEdited] = useState<SettingsDraft | null>(null)
+  const draft = edited ?? draftOf(pub)
+  useMarkUnsaved(`publication-settings:${pub.id}`, edited !== null)
   const [credits, setCredits] = useState(String(pub.limits.creditsPerDay ?? DEFAULT_CREDITS_PER_DAY))
   const cap = creditsCap(credits)
   const viewChanged = draft.conversationView !== pub.conversationView || draft.retentionDays !== pub.retentionDays
   return (
     <div className="max-w-2xl space-y-6">
-      <PublicationSettingsForm draft={draft} defaults={pub.defaults} onChange={setDraft} viewChanged={viewChanged} />
+      <PublicationSettingsForm draft={draft} defaults={pub.defaults} onChange={setEdited} viewChanged={viewChanged} />
       <div className="flex justify-end">
-        <Button variant="primary" disabled={busy} onClick={() => void onSave(draft)}>
+        <Button variant="primary" disabled={busy} onClick={() => void onSave(draft).then((ok) => ok && setEdited(null))}>
           {t('저장')}
         </Button>
       </div>
@@ -692,7 +712,7 @@ function SettingsTab({
       <Card className="flex flex-wrap items-center gap-3 border-danger/30 p-4">
         <div className="min-w-0 flex-1 max-sm:basis-32">
           <p className="text-base font-medium">{t('이 챗봇 삭제')}</p>
-          <p className="text-sm text-muted">{t('챗봇과 그 대화·통계·판이 모두 삭제됩니다. 에이전트는 그대로 남습니다.')}</p>
+          <p className="text-sm text-muted">{t('챗봇과 모든 대화, 통계, 버전이 삭제됩니다. 에이전트는 유지됩니다.')}</p>
         </div>
         <Button variant="danger" onClick={onDelete}>
           <Trash2 size={14} />

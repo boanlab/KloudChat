@@ -115,7 +115,7 @@ async def test_a_named_slide_is_edited_and_no_reading_rewrites_the_deck_unasked(
     # the planner's outline reading of an ask for no new structure: edited in place
     plan, asked = await _plan(monkeypatch, "결론을 더 설득력 있게 고쳐줘", outline)
     assert asked and not plan.restructures and plan.scope == "whole"
-    # a structure asked: re-planned as before
+    # a structure asked: re-planned
     plan, _ = await _plan(monkeypatch, "20장으로 늘려줘", outline)
     assert plan.restructures
 

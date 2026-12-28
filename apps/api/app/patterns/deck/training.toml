@@ -50,6 +50,6 @@ layouts = ["takeaways", "checklist"]
 id = "learners"
 label = "대상"
 question = "누가 듣는 교육인가요? (부서·경력)"
-why = "용어 풀이와 예시를 그 사람들에 맞춥니다."
+why = "용어 설명과 예시를 교육 대상에 맞춥니다."
 placeholder = "[교육 대상]"
 detector = { type = "regex", pattern = '''(?:신입|대상|부서|팀|직원|사원|학생|입사|경력)''' }

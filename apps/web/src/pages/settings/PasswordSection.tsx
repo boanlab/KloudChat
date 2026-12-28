@@ -67,10 +67,10 @@ export function PasswordSection() {
       setDone(true)
     } catch (err) {
       if (err instanceof ApiError && err.detail === 'wrong_current_password') {
-        setProblem({ key: 'current', message: t('현재 비밀번호가 맞지 않습니다.') })
+        setProblem({ key: 'current', message: t('현재 비밀번호가 올바르지 않습니다.') })
         refs.current.current?.focus()
       } else {
-        setFailed(errorMessage(err, t('변경에 실패했습니다. 잠시 뒤 다시 시도하세요.')))
+        setFailed(errorMessage(err, t('비밀번호를 변경하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
       }
     } finally {
       setBusy(false)
@@ -128,7 +128,7 @@ export function PasswordSection() {
             {busy ? t('변경 중…') : t('비밀번호 변경')}
           </Button>
           <span role="status" className="text-sm text-success">
-            {done ? t('변경했습니다. 다른 기기의 로그인은 모두 해제되었습니다.') : ''}
+            {done ? t('비밀번호를 변경했습니다. 다른 모든 기기에서 로그아웃되었습니다.') : ''}
           </span>
           {failed && (
             <span role="alert" className="text-sm text-danger">

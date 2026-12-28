@@ -71,11 +71,10 @@ import { useStore } from '@/store/useStore'
 import { useT, useTIn } from '@/lib/useT'
 import { randomId } from '@/lib/cryptoFallback'
 
-/** Picker order. */
 const DOC_LOOKS: { id: 'editorial' | 'poster' | 'minimal'; label: string; why: string }[] = [
-  { id: 'editorial', label: '편집형', why: '제목 밑줄과 번호 붙은 절, 선명한 절 구분' },
-  { id: 'poster', label: '매거진형', why: '색면 표지 띠와 강조색 절 제목' },
-  { id: 'minimal', label: '미니멀', why: '먹색 제목과 회색 절 제목, 넓은 여백' },
+  { id: 'editorial', label: '편집형', why: '밑줄 있는 제목, 번호 붙은 절, 뚜렷한 절 구분' },
+  { id: 'poster', label: '매거진형', why: '색상 띠 표지와 강조색 절 제목' },
+  { id: 'minimal', label: '미니멀', why: '먹색 제목, 회색 절 제목, 넓은 여백' },
 ]
 
 /** Same nine accents as the slide picker. */
@@ -112,7 +111,7 @@ function DocLookSwatch({ look, accent, size = 1 }: { look: string; accent: strin
 }
 
 /** Server appends a Markdown image line. */
-function AddSectionImage({ report }: { report: ReportArtifact }) {
+function AddSectionImage({ report, settle }: { report: ReportArtifact; settle: () => Promise<boolean> }) {
   const t = useT()
   const [target, setTarget] = useState<string | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
@@ -131,6 +130,7 @@ function AddSectionImage({ report }: { report: ReportArtifact }) {
     setBusy(true)
     setError(null)
     try {
+      if (!(await settle())) return
       await artifactsApi.addSectionImage(report.id, target, picked, caption.trim())
       await refreshArtifact(report.id)
       await loadArtifacts()
@@ -138,7 +138,7 @@ function AddSectionImage({ report }: { report: ReportArtifact }) {
       setPicked(null)
       setCaption('')
     } catch (err) {
-      setError(errorMessage(err, t('그림을 넣지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      setError(errorMessage(err, t('이미지를 추가하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setBusy(false)
     }
@@ -148,13 +148,13 @@ function AddSectionImage({ report }: { report: ReportArtifact }) {
     <>
       <Dropdown
         trigger={() => (
-          <Button size="sm" aria-label={t('그림 넣기')} title={t('그림 넣기')}>
+          <Button size="sm" aria-label={t('이미지 추가')} title={t('이미지 추가')}>
             <ImagePlus size={14} />
-            {t('그림 넣기')}
+            {t('이미지 추가')}
           </Button>
         )}
       >
-        <MenuLabel>{t('어느 절에 넣을까요?')}</MenuLabel>
+        <MenuLabel>{t('어느 절에 삽입할까요?')}</MenuLabel>
         {sections.map((section, index) => (
           <MenuItem
             key={section.id}
@@ -174,15 +174,15 @@ function AddSectionImage({ report }: { report: ReportArtifact }) {
       <Modal
         open={target !== null}
         onClose={() => setTarget(null)}
-        title={t('{name}에 그림 넣기').replace('{name}', chosen?.heading || t('이 절'))}
-        description={t('새로 만들거나 이미 만든 이미지를 고릅니다.')}
+        title={t('이미지 추가: {name}').replace('{name}', chosen?.heading || t('이 절'))}
+        description={t('새 이미지를 만들거나 기존 이미지를 선택하세요.')}
         footer={
           <>
             <Button onClick={() => setTarget(null)} disabled={busy}>
               {t('취소')}
             </Button>
             <Button variant="primary" onClick={() => void insert()} disabled={busy || !picked}>
-              {busy ? t('넣는 중…') : t('넣기')}
+              {busy ? t('추가하는 중…') : t('삽입')}
             </Button>
           </>
         }
@@ -345,7 +345,7 @@ function SourceList({
           <span>{t('프로젝트 자료 {n}건 사용').replace('{n}', String(research.projectSelected ?? 0))}</span>
           {(research.projectExcluded ?? 0) > 0 && (
             <span className="text-danger">
-              {t('분량 때문에 제외 {n}건').replace('{n}', String(research.projectExcluded))}
+              {t('분량 초과로 {n}건 제외').replace('{n}', String(research.projectExcluded))}
             </span>
           )}
         </div>
@@ -370,17 +370,17 @@ function SourceList({
           {attachedNames.length > 0 ? (
             <>
               <p className="text-base text-muted">
-                {t('첨부한 자료로 썼습니다: {names}').replace('{names}', attachedNames.join(', '))}
+                {t('첨부한 자료로 작성했습니다: {names}').replace('{names}', attachedNames.join(', '))}
               </p>
               <p className="mt-1 text-sm text-faint">
-                {t('웹 검색으로 붙은 출처는 없습니다.')}
+                {t('웹 검색으로 추가된 출처가 없습니다.')}
               </p>
             </>
           ) : (
             <>
               <p className="text-base text-muted">{t('참고한 자료가 없습니다.')}</p>
               <p className="mt-1 text-sm text-faint">
-                {t('웹 검색을 켜고 다시 쓰면 출처가 여기에 붙습니다.')}
+                {t('웹 검색을 켜고 다시 작성하면 출처가 여기에 표시됩니다.')}
               </p>
             </>
           )}
@@ -426,7 +426,7 @@ function SourceList({
         </span>
         {unknownNumbers.length > 0 && (
           <span className="ml-2">
-            {t('목록에 없는 인용 {numbers}').replace(
+            {t('목록에 없는 인용: {numbers}').replace(
               '{numbers}',
               unknownNumbers.map((number) => `[${number}]`).join(', '),
             )}
@@ -598,7 +598,6 @@ export function ReportPanel({
   const [citationError, setCitationError] = useState<string | null>(null)
   const [addingSource, setAddingSource] = useState(false)
   const [sourceDraft, setSourceDraft] = useState({ title: '', url: '', author: '', publisher: '', year: '' })
-  // Attached files: the material when there is no web source.
   const attachedKey = useStore((s) => {
     const session = s.sessions.find((row) => row.id === report.sessionId)
     const names = (session?.messages ?? [])
@@ -654,7 +653,7 @@ export function ReportPanel({
     numericEvidenceGaps(report.sections).reduce((sum, gap) => sum + gap.excerpts.length, 0)
 
   const chooseCitationStyle = async (style: ReportArtifact['citationStyle']) => {
-    if (style === report.citationStyle) return
+    if (style === report.citationStyle || !(await savePageEdits())) return
     setCitationSaving(true)
     setCitationError(null)
     try {
@@ -667,13 +666,14 @@ export function ReportPanel({
       report.version = row.version
       useStore.getState().noteArtifactVersion(report.id, row.version)
     } catch (err) {
-      setCitationError(errorMessage(err, t('인용 형식을 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      quickEditFailed(err, t('인용 형식을 변경하지 못했습니다. 잠시 뒤 다시 시도하세요.'), setCitationError)
     } finally {
       setCitationSaving(false)
     }
   }
 
   const saveSources = async (sources: Source[], summary: string) => {
+    if (!(await savePageEdits())) return false
     setCitationSaving(true)
     setCitationError(null)
     try {
@@ -687,7 +687,7 @@ export function ReportPanel({
       useStore.getState().noteArtifactVersion(report.id, row.version)
       return true
     } catch (err) {
-      setCitationError(errorMessage(err, t('참고 자료를 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      quickEditFailed(err, t('참고 자료를 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.'), setCitationError)
       return false
     } finally {
       setCitationSaving(false)
@@ -721,6 +721,7 @@ export function ReportPanel({
     setChecking(sectionId)
     setCheckError(null)
     try {
+      if (!(await savePageEdits())) return
       const row = await artifactsApi.factcheckSection(report.id, sectionId)
       const data = (row.data ?? {}) as { sections?: ReportSection[] }
       if (data.sections) report.sections = data.sections
@@ -738,11 +739,12 @@ export function ReportPanel({
     section: ReportSection,
     claim: NonNullable<ReportSection['factCheck']>['claims'][number],
   ) => {
+    if (!(await savePageEdits())) return
     const why =
       claim.verdict === 'unsupported'
-        ? t('검색으로 뒷받침되지 않았습니다')
+        ? t('검색 결과로 확인되지 않았습니다')
         : t('확인하지 못했습니다')
-    await send(
+    await useStore.getState().sendOrSay(
       report.sessionId ?? '',
       'report',
       t('"{heading}" 절의 이 대목을 고쳐 주세요. {why}: "{claim}" — {note}')
@@ -755,12 +757,13 @@ export function ReportPanel({
 
   // Document-wide findings go to the conversation.
   const fixFinding = async (finding: LintFinding) => {
+    if (!(await savePageEdits())) return
     const section = sectionFor(report.sections, finding.where)
     if (!section) {
       await send(
         report.sessionId ?? '',
         'report',
-        t('보고서 전체에서 이 문제를 고쳐 주세요: {message}').replace(
+        t('보고서 전체에서 이 문제를 수정해 주세요: {message}').replace(
           '{message}',
           finding.message,
         ),
@@ -781,6 +784,7 @@ export function ReportPanel({
 
   // Sequential: rewrites share a version.
   const fixAllFindings = async (findings: LintFinding[]) => {
+    if (!(await savePageEdits())) return
     const groups = byWhere(findings)
     const loose = groups.get('') ?? []
     const failed: string[] = []
@@ -816,14 +820,14 @@ export function ReportPanel({
         'report',
         fixNote(
           loose,
-          t('보고서 전체에서 이 문제를 고쳐 주세요: {message}'),
+          t('보고서 전체에서 이 문제를 수정해 주세요: {message}'),
           t('보고서 전체에서 이 문제들을 고쳐 주세요:\n{list}'),
         ),
       )
     }
     if (failed.length > 0) {
       throw new Error(
-        t('고치지 못한 절이 있습니다: {list}').replace('{list}', failed.join(', ')),
+        t('수정하지 못한 절이 있습니다: {list}').replace('{list}', failed.join(', ')),
       )
     }
   }
@@ -832,6 +836,7 @@ export function ReportPanel({
     setRewriteBusy(true)
     setRewriteError(null)
     try {
+      if (!(await savePageEdits())) return
       const note = rewriteQuote
         ? t('이 부분을 고쳐 주세요: “{quote}”\n{note}')
             .replace('{quote}', rewriteQuote)
@@ -845,7 +850,7 @@ export function ReportPanel({
       useStore.getState().noteArtifactVersion(report.id, row.version)
       setRewriting(null)
     } catch (err) {
-      setRewriteError(mediaFailure(err, t('다시 쓰지 못했습니다.'), t))
+      setRewriteError(mediaFailure(err, t('다시 작성하지 못했습니다.'), t))
     } finally {
       setRewriteBusy(false)
     }
@@ -885,23 +890,28 @@ export function ReportPanel({
     if (shownAccent) setDocumentAccent(shownAccent)
   }, [shownAccent])
 
-  // One PATCH of the whole document, conflict-checked first.
+  /** A change saved at once was refused: a newer version is offered, not overwritten. */
+  const quickEditFailed = (err: unknown, fallback: string, say: (text: string) => void = setSaveError) => {
+    if (err instanceof ApiError && err.status === 409) setNotice('conflict')
+    else say(errorMessage(err, fallback))
+  }
+
+  // One PATCH of the whole document, refused when another version was saved meanwhile.
   const restructureSections = async (next: ReportSection[], summary: string) => {
     setRestructuring(true)
     setSaveError(null)
     try {
-      const latest = await artifactsApi.get(report.id).catch(() => null)
       const row = await artifactsApi.update(report.id, {
         data: documentBody({ ...report, sections: next }),
         summary,
-        expectedVersion: latest?.version ?? report.version,
+        expectedVersion: report.version,
       })
       report.sections = next
       report.version = row.version
       useStore.getState().noteArtifactVersion(report.id, row.version)
       setTick((n) => n + 1)
     } catch (err) {
-      setSaveError(errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      quickEditFailed(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
     } finally {
       setRestructuring(false)
     }
@@ -911,6 +921,7 @@ export function ReportPanel({
   const marks = useDocMarks(report, writing)
   // Blank filled in place, saved as an edit.
   const fillPlaceholder = async (sectionId: string, text: string, nth: number, value: string) => {
+    if (!(await savePageEdits())) return false
     const at = report.sections.findIndex((s) => s.id === sectionId)
     if (at < 0) return false
     const content = fillBlank(report.sections[at].content, text, nth, value)
@@ -918,12 +929,11 @@ export function ReportPanel({
     setRestructuring(true)
     setSaveError(null)
     try {
-      const latest = await artifactsApi.get(report.id).catch(() => null)
       const next = report.sections.map((s, i) => (i === at ? { ...s, content } : s))
       const row = await artifactsApi.update(report.id, {
         data: documentBody({ ...report, sections: next }),
-        summary: t('빈칸 채움: {text}').replace('{text}', text),
-        expectedVersion: latest?.version ?? report.version,
+        summary: t('빈칸 입력: {text}').replace('{text}', text),
+        expectedVersion: report.version,
       })
       report.sections = next
       report.version = row.version
@@ -931,14 +941,23 @@ export function ReportPanel({
       setTick((n) => n + 1)
       return true
     } catch (err) {
-      setSaveError(errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      quickEditFailed(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
       return false
     } finally {
       setRestructuring(false)
     }
   }
 
+  // Section changes start from the saved document: unsaved page edits are saved first, and the
+  // section is found again by id.
+  const indexOf = (id: string | undefined) => report.sections.findIndex((s) => s.id === id)
+
   const addSection = (at: number) => {
+    const after = report.sections[at - 1]?.id
+    return afterSaving(() => insertSection(after === undefined ? 0 : indexOf(after) + 1))
+  }
+
+  const insertSection = (at: number) => {
     const blank: ReportSection = {
       id: `s${Date.now().toString(36)}`,
       heading: t('새 절'),
@@ -950,16 +969,27 @@ export function ReportPanel({
     return restructureSections(next, t('{n}번째에 절 추가').replace('{n}', String(at + 1)))
   }
 
-  const moveSection = (at: number, by: -1 | 1) => {
-    const to = at + by
-    if (to < 0 || to >= report.sections.length) return Promise.resolve()
-    const next = [...report.sections]
-    ;[next[at], next[to]] = [next[to], next[at]]
-    return restructureSections(next, t('{n}번째 절 옮김').replace('{n}', String(at + 1)))
+  const moveSection = (index: number, by: -1 | 1) => {
+    const id = report.sections[index]?.id
+    return afterSaving(() => moveSectionAt(indexOf(id), by))
   }
 
-  const duplicateSection = (at: number) => {
+  const moveSectionAt = (at: number, by: -1 | 1) => {
+    const to = at + by
+    if (at < 0 || to < 0 || to >= report.sections.length) return Promise.resolve()
+    const next = [...report.sections]
+    ;[next[at], next[to]] = [next[to], next[at]]
+    return restructureSections(next, t('{n}번째 절 이동').replace('{n}', String(at + 1)))
+  }
+
+  const duplicateSection = (index: number) => {
+    const id = report.sections[index]?.id
+    return afterSaving(() => duplicateSectionAt(indexOf(id)))
+  }
+
+  const duplicateSectionAt = (at: number) => {
     const source = report.sections[at]
+    if (!source) return Promise.resolve()
     const copy: ReportSection = {
       ...source,
       id: `s${Date.now().toString(36)}`,
@@ -975,13 +1005,19 @@ export function ReportPanel({
     return restructureSections(next, t('{n}번째 절 복제').replace('{n}', String(at + 1)))
   }
 
-  const removeSection = (at: number) => {
+  const removeSection = (index: number) => {
+    const id = report.sections[index]?.id
+    return afterSaving(() => removeSectionAt(indexOf(id)))
+  }
+
+  const removeSectionAt = (at: number) => {
+    if (at < 0) return Promise.resolve()
     if (report.sections.length <= 1) {
-      setSaveError(t('마지막 한 절은 삭제할 수 없습니다. 보고서는 파일함 › 작업 문서에서 삭제합니다.'))
+      setSaveError(t('마지막 남은 절은 삭제할 수 없습니다. 보고서를 삭제하려면 파일함 › 작업 문서로 이동하세요.'))
       return Promise.resolve()
     }
     const next = report.sections.filter((_, i) => i !== at)
-    return restructureSections(next, t('{n}번째 절 지움').replace('{n}', String(at + 1)))
+    return restructureSections(next, t('{n}번째 절 삭제').replace('{n}', String(at + 1)))
   }
 
   const chooseVisualStyle = async (next: NonNullable<ReportArtifact['design']>['visualStyle']) => {
@@ -989,7 +1025,6 @@ export function ReportPanel({
     setTemplateSaving(true)
     setSaveError(null)
     try {
-      const latest = await artifactsApi.get(report.id)
       const current = report.design
       const design = {
         accent: current?.accent ?? '#1e3a8a', ink: current?.ink ?? '#1a1a1a',
@@ -998,7 +1033,7 @@ export function ReportPanel({
         ...(current?.logo ? { logo: current.logo } : {}), visualStyle: next,
       }
       const row = await artifactsApi.update(report.id, {
-        data: documentBody({ ...report, design }), summary: t('문서 모양 변경'), expectedVersion: latest.version,
+        data: documentBody({ ...report, design }), summary: t('문서 모양 변경'), expectedVersion: report.version,
       })
       report.design = design
       report.version = row.version
@@ -1007,18 +1042,34 @@ export function ReportPanel({
       setView('page')
       setTick((value) => value + 1)
     } catch (err) {
-      setSaveError(errorMessage(err, t('모양을 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      quickEditFailed(err, t('문서 모양을 변경하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
     } finally {
       setTemplateSaving(false)
     }
   }
 
+  // The colour input reports every shade it is dragged over: shown at once, saved when it rests.
+  const accentTimer = useRef<number | undefined>(undefined)
+  const accentHeld = useRef<string | null>(null)
+  // another report in the panel: a shade still resting belongs to the one before
+  useEffect(() => () => {
+    window.clearTimeout(accentTimer.current)
+    accentHeld.current = null
+  }, [report.id])
+  const dragAccent = (accent: string) => {
+    setDocumentAccent(accent)
+    window.clearTimeout(accentTimer.current)
+    accentHeld.current = accent
+    accentTimer.current = window.setTimeout(() => {
+      accentHeld.current = null
+      void saveAccentRef.current(accent)
+    }, 500)
+  }
   const chooseDocumentAccent = async (accent: string) => {
-    if (accent === documentAccent) return
+    if (accent === (report.design?.accent ?? '#1e3a8a')) return
     setTemplateSaving(true)
     setSaveError(null)
     try {
-      const latest = await artifactsApi.get(report.id)
       const current = report.design
       const design = {
         accent, ink: current?.ink ?? '#1a1a1a', muted: current?.muted ?? '#666666',
@@ -1026,7 +1077,7 @@ export function ReportPanel({
         ...(current?.footer ? { footer: current.footer } : {}),
         ...(current?.logo ? { logo: current.logo } : {}),
       }
-      const row = await artifactsApi.update(report.id, { data: documentBody({ ...report, design }), summary: t('문서 색 변경'), expectedVersion: latest.version })
+      const row = await artifactsApi.update(report.id, { data: documentBody({ ...report, design }), summary: t('문서 색 변경'), expectedVersion: report.version })
       report.design = design
       report.version = row.version
       useStore.getState().noteArtifactVersion(report.id, row.version)
@@ -1034,7 +1085,7 @@ export function ReportPanel({
       setView('page')
       setTick((value) => value + 1)
     } catch (err) {
-      setSaveError(errorMessage(err, t('색을 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      quickEditFailed(err, t('색을 변경하지 못했습니다. 잠시 뒤 다시 시도하세요.'))
     } finally {
       setTemplateSaving(false)
     }
@@ -1057,12 +1108,13 @@ export function ReportPanel({
     onDirtyChange?.(hasUnsavedEdit)
     return () => onDirtyChange?.(false)
   }, [hasUnsavedEdit, onDirtyChange])
-  // A tab close or reload asks while edits are unsaved (the shared guard, as in the office panels).
+  // Unload prompt while edits are unsaved.
   const dirtyRef = useRef(false)
   dirtyRef.current = hasUnsavedEdit
   useMarkUnsaved(`report:${report.id}`, hasUnsavedEdit, () => dirtyRef.current)
   const afterSaving = async (act: () => void | Promise<void>) => {
-    if (pageEdits || pageTitle || pageSettingsEdits || reviewCommentEdits || titleBlockEdits) await savePageEdits()
+    // a refused save says why and stops here: the stored version is not what is on screen
+    if (!(await savePageEdits())) return
     await act()
   }
 
@@ -1077,10 +1129,10 @@ export function ReportPanel({
     setTitleBlockEdits(null)
   }
 
-  // Before an agent turn (`Composer`) or leaving the document (`leaveOffice`): the shared
-  // question over unsaved hand edits, as the office panels ask it.
+  // Before an agent turn (`Composer`) or leaving (`leaveOffice`): unsaved hand edits saved or dropped.
   const [asking, setAsking] = useState<{ resolve: (go: boolean) => void; reason: AskReason } | null>(null)
   const saveRef = useRef<() => Promise<boolean>>(async () => true)
+  const saveAccentRef = useRef<(accent: string) => Promise<void>>(async () => undefined)
   useEffect(() => {
     return guardEdits(report.sessionId, report.id, {
       dirty: () => dirtyRef.current,
@@ -1101,13 +1153,16 @@ export function ReportPanel({
   /** Closing asks first over unsaved edits (저장 / 버리기 / 취소). */
   const close = async () => {
     if (dirtyRef.current && !(await leaveOffice())) return
+    if (accentHeld.current) {
+      window.clearTimeout(accentTimer.current)
+      await saveAccentRef.current(accentHeld.current)
+    }
     onClose?.()
   }
 
   // The agent works on the saved document: the editor is locked meanwhile.
   const agentWorking = useStore((st) => !!report.sessionId && !!st.running[report.sessionId])
-  // A newer version under unsaved edits: the editor keeps the one it started from until the
-  // person saves (a conflict) or loads the newer one.
+  // Newer version under unsaved edits: the editor keeps its base until a save (conflict) or a load.
   const [held, setHeld] = useState<ReportArtifact | null>(null)
   const [notice, setNotice] = useState<DocumentNoticeKind | null>(null)
   const shownBase = useRef(report)
@@ -1123,10 +1178,25 @@ export function ReportPanel({
     } else shownBase.current = report
   }, [report])
   const editing = held ?? report
+  /** What the page editor starts from: the document with the unsaved edits it was left with. Read
+   *  when the editor is drawn (its key, the pane or the view changes), not on every keystroke. */
+  const editorSeed = useMemo<ReportArtifact>(() => ({
+    ...editing,
+    title: pageTitle ?? editing.title,
+    sections: pageEdits ?? editing.sections,
+    ...(pageSettingsEdits ? { pageSettings: pageSettingsEdits } : {}),
+    ...(reviewCommentEdits ? { reviewComments: reviewCommentEdits } : {}),
+    ...(titleBlockEdits ? { titleBlock: titleBlockEdits } : {}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [editing.id, editing.version, editorReset, pane, view])
   const loadLatest = async () => {
     const fresh = await useStore.getState().refreshArtifact(report.id)
+    if (!fresh) {
+      setSaveError(t('최신 내용을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))
+      return
+    }
     dirtyRef.current = false
-    shownBase.current = (fresh as ReportArtifact | null) ?? report
+    shownBase.current = fresh as ReportArtifact
     setHeld(null)
     setNotice(null)
     dropEdits()
@@ -1149,8 +1219,7 @@ export function ReportPanel({
       const base = held ?? report
       const sections = pageEdits ?? base.sections
       const title = pageTitle ?? base.title
-      // Conditional on the version the editor started from: a newer one (the agent's, another
-      // tab's) is a conflict, never overwritten.
+      // Conditional on the editor's base version: a newer one is a conflict, never overwritten.
       const row = await artifactsApi.update(report.id, {
         data: documentBody({
           ...base, title, sections,
@@ -1188,6 +1257,7 @@ export function ReportPanel({
     }
   }
   saveRef.current = savePageEdits
+  saveAccentRef.current = (accent) => afterSaving(() => chooseDocumentAccent(accent))
 
 
   const done = report.sections.filter((s) => s.status === 'done').length
@@ -1242,6 +1312,10 @@ export function ReportPanel({
 
   /** Drops local drafts after a restore; editors still hold the old text. */
   const restoredVersion = () => {
+    dirtyRef.current = false
+    setHeld(null)
+    setNotice(null)
+    shownBase.current = (useStore.getState().artifacts.find((a) => a.id === report.id) as ReportArtifact | undefined) ?? report
     setSourceMode(false)
     setEditorReset((n) => n + 1)
     setPageEdits(null)
@@ -1252,7 +1326,7 @@ export function ReportPanel({
     setSaveError(null)
   }
   const reviewLabel = evidenceWarningCount > 0
-    ? t('검토 · 확인 {count}').replace('{count}', String(evidenceWarningCount))
+    ? t('검토 · 확인 필요 {count}').replace('{count}', String(evidenceWarningCount))
     : t('검토')
   /** 「편집」: page editor under the editing ribbon. */
   const enterEditMode = (tab: typeof ribbon = 'home') => {
@@ -1344,7 +1418,7 @@ export function ReportPanel({
         open={addingSource}
         onClose={() => setAddingSource(false)}
         title={t('참고 자료 추가')}
-        description={t('실제로 확인한 원문의 정보를 적으세요. 본문에 번호를 붙이면 위치가 연결됩니다.')}
+        description={t('실제로 확인한 원문의 정보를 입력하세요. 본문에 출처 번호를 표시하면 해당 위치와 연결됩니다.')}
         footer={
           <>
             <Button onClick={() => setAddingSource(false)} disabled={citationSaving}>{t('취소')}</Button>
@@ -1420,7 +1494,7 @@ export function ReportPanel({
         <div className="border-b border-line px-3 py-2.5">
           <p className="text-xs font-semibold tracking-wide text-faint uppercase">{t('목차')}</p>
           <p className="mt-1 text-xs text-muted">
-            {t('{done}/{total} 섹션 · {words} 단어').replace('{done}', String(done)).replace('{total}', String(report.sections.length)).replace('{words}', formatTokens(report.wordCount))}
+            {t('절 {done}/{total}개 · 단어 {words}개').replace('{done}', String(done)).replace('{total}', String(report.sections.length)).replace('{words}', formatTokens(report.wordCount))}
           </p>
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-elevated">
             <div
@@ -1480,7 +1554,7 @@ export function ReportPanel({
               onError={setExportError}
               checksHeading={t('내보내기 전 근거 확인 {count}건').replace('{count}', String(evidenceWarningCount))}
               checks={evidenceWarningCount > 0 ? [{
-                label: t('먼저 근거 확인'),
+                label: t('근거 먼저 확인'),
                 icon: <TriangleAlert size={14} />,
                 onClick: () => setPane('sources'),
               }] : []}
@@ -1507,25 +1581,25 @@ export function ReportPanel({
                 <div role="group" aria-label={t('보기 방식')} className="flex shrink-0 items-center rounded-control border border-line p-0.5">
                   <button
                     type="button"
-                    aria-label={t('웹뷰')}
+                    aria-label={t('웹 보기')}
                     aria-pressed={view !== 'page'}
-                    title={t('편집하기 좋은 한 줄 문서로 봅니다')}
+                    title={t('편집하기 쉽도록 하나로 이어진 문서로 표시합니다')}
                     onClick={showWeb}
                     className={cn('flex h-7 items-center gap-1 rounded-sm px-2 text-xs font-medium', view !== 'page' ? 'bg-elevated text-fg' : 'text-muted hover:text-fg')}
                   >
                     <Globe2 size={13} />
-                    <span className="sr-only">{t('웹뷰')}</span>
+                    <span className="sr-only">{t('웹 보기')}</span>
                   </button>
                   <button
                     type="button"
-                    aria-label={t('페이지뷰')}
+                    aria-label={t('페이지 보기')}
                     aria-pressed={view === 'page'}
-                    title={t('A4 문서로 봅니다')}
+                    title={t('A4 문서로 봅니다.')}
                     onClick={showPage}
                     className={cn('flex h-7 items-center gap-1 rounded-sm px-2 text-xs font-medium', view === 'page' ? 'bg-elevated text-fg' : 'text-muted hover:text-fg')}
                   >
                     <FileType2 size={13} />
-                    <span className="sr-only">{t('페이지뷰')}</span>
+                    <span className="sr-only">{t('페이지 보기')}</span>
                   </button>
                 </div>
               )}
@@ -1549,7 +1623,7 @@ export function ReportPanel({
                   variant={editMode ? 'primary' : 'ghost'}
                   aria-pressed={editMode}
                   aria-label={t('편집')}
-                  title={editMode ? t('편집 도구를 닫고 읽기로 돌아갑니다') : t('보면서 바로 고칩니다')}
+                  title={editMode ? t('편집을 마치고 읽기 화면으로 돌아갑니다') : t('문서에서 바로 편집합니다')}
                   disabled={writing}
                   onClick={() => (editMode ? leaveEditMode() : enterEditMode())}
                 >
@@ -1564,8 +1638,8 @@ export function ReportPanel({
               {head.narrow && (
                 <>
                   <MenuLabel>{t('보기 방식')}</MenuLabel>
-                  <MenuItem icon={<Globe2 size={14} />} checked={view !== 'page'} onClick={showWeb}>{t('웹뷰')}</MenuItem>
-                  <MenuItem icon={<FileType2 size={14} />} checked={view === 'page'} onClick={showPage}>{t('페이지뷰')}</MenuItem>
+                  <MenuItem icon={<Globe2 size={14} />} checked={view !== 'page'} onClick={showWeb}>{t('웹 보기')}</MenuItem>
+                  <MenuItem icon={<FileType2 size={14} />} checked={view === 'page'} onClick={showPage}>{t('페이지 보기')}</MenuItem>
                   <MenuSeparator />
                 </>
               )}
@@ -1611,12 +1685,12 @@ export function ReportPanel({
           {ribbon !== 'layout' && view === 'page' && documentLayout === 'edit' && (
             <div ref={setToolbarSlot} className="flex flex-wrap items-stretch divide-x divide-line/80" />
           )}
-          {ribbon === 'insert' && <RibbonGroup label={t('만든 그림')}><AddSectionImage report={report} /></RibbonGroup>}
+          {ribbon === 'insert' && <RibbonGroup label={t('만든 이미지')}><AddSectionImage report={report} settle={savePageEdits} /></RibbonGroup>}
           {ribbon === 'layout' && (
             <RibbonGroup label={t('모양')}>
             <Dropdown
               trigger={() => (
-                <Button size="sm" disabled={templateSaving} aria-label={t('문서 모양 고르기')} title={t(DOC_LOOKS.find((c) => c.id === visualStyle)?.why ?? '')}>
+                <Button size="sm" disabled={templateSaving} aria-label={t('문서 모양 선택')} title={t(DOC_LOOKS.find((c) => c.id === visualStyle)?.why ?? '')}>
                   <DocLookSwatch look={visualStyle} accent={documentAccent} />
                   <RibbonCaption>{t('모양')}</RibbonCaption>
                   {t(DOC_LOOKS.find((c) => c.id === visualStyle)?.label ?? visualStyle)}
@@ -1624,7 +1698,7 @@ export function ReportPanel({
                 </Button>
               )}
             >
-              <MenuLabel>{t('같은 내용, 다른 인상')}</MenuLabel>
+              <MenuLabel>{t('문서 스타일')}</MenuLabel>
               {DOC_LOOKS.map(({ id, label, why }) => (
                 <MenuItem
                   key={id}
@@ -1642,21 +1716,21 @@ export function ReportPanel({
             <RibbonGroup label={t('강조색')}>
             <Dropdown
               trigger={() => (
-                <Button size="sm" disabled={templateSaving} aria-label={t('강조색 고르기')} title={t('제목, 절 번호, 표 머리 선, 핵심 수치에 쓰는 색')}>
+                <Button size="sm" disabled={templateSaving} aria-label={t('강조색 선택')} title={t('제목, 절 번호, 표 머리글 선, 핵심 수치에 사용하는 색')}>
                   <span className="block size-3.5 rounded-full ring-1 ring-black/10" style={{ backgroundColor: documentAccent }} />
                   <RibbonCaption>{t('강조색')}</RibbonCaption>
-                  {t(DOC_ACCENTS.find(([colour]) => colour.toLowerCase() === documentAccent.toLowerCase())?.[1] ?? '직접 고른 색')}
+                  {t(DOC_ACCENTS.find(([colour]) => colour.toLowerCase() === documentAccent.toLowerCase())?.[1] ?? '사용자 지정 색')}
                   <ChevronDown size={13} className="text-muted" />
                 </Button>
               )}
             >
-              <MenuLabel>{t('제목, 절 번호, 표 머리 선, 핵심 수치에 쓰는 색')}</MenuLabel>
+              <MenuLabel>{t('제목, 절 번호, 표 머리글 선, 핵심 수치에 사용하는 색')}</MenuLabel>
               {DOC_ACCENTS.map(([colour, label]) => (
                 <MenuItem key={colour} icon={<span className="block size-3.5 rounded-full ring-1 ring-black/10" style={{ backgroundColor: colour }} />} checked={documentAccent.toLowerCase() === colour} onClick={() => void chooseDocumentAccent(colour)}>{t(label)}</MenuItem>
               ))}
               <label className="mt-1 flex cursor-pointer items-center gap-2 border-t border-line px-3 py-2 text-sm text-fg hover:bg-elevated">
-                <input type="color" value={documentAccent} onChange={(event) => void chooseDocumentAccent(event.target.value)} className="size-4 cursor-pointer border-0 bg-transparent p-0" aria-label={tColour('직접 고르기')} />
-                {tColour('직접 고르기')}
+                <input type="color" value={documentAccent} onChange={(event) => dragAccent(event.target.value)} className="size-4 cursor-pointer border-0 bg-transparent p-0" aria-label={tColour('직접 설정')} />
+                {tColour('직접 설정')}
               </label>
             </Dropdown></RibbonGroup>
           )}
@@ -1691,7 +1765,7 @@ export function ReportPanel({
             variant={pane === 'sources' ? 'primary' : 'secondary'}
             aria-label={
               evidenceWarningCount > 0
-                ? t('출처 {sources} · 확인 {count}')
+                ? t('출처 {sources} · 확인 필요 {count}')
                     .replace('{sources}', String(report.sources.length))
                     .replace('{count}', String(evidenceWarningCount))
                 : t('출처 {sources}').replace('{sources}', String(report.sources.length))
@@ -1702,7 +1776,7 @@ export function ReportPanel({
             {t('출처')} {report.sources.length}
             {evidenceWarningCount > 0 && (
               <span className="text-danger">
-                · {t('확인 {count}').replace('{count}', String(evidenceWarningCount))}
+                · {t('확인 필요 {count}').replace('{count}', String(evidenceWarningCount))}
               </span>
             )}
           </Button></RibbonGroup>}
@@ -1748,7 +1822,7 @@ export function ReportPanel({
             >
               <Button size="sm" variant="ghost" onClick={rewritePicked}>
                 <Sparkles size={13} className="text-accent" />
-                {t('이 부분 고치기')}
+                {t('이 부분 수정')}
               </Button>
               <Button
                 size="sm"
@@ -1807,10 +1881,10 @@ export function ReportPanel({
             <div className="relative min-h-0 min-w-0 flex-1">
               <DocumentEditor
                 key={`${editing.id}-${editing.version}-${editorReset}`}
-                report={editing}
+                report={editorSeed}
                 templateId={templateId}
                 tokens={report.design ?? null}
-                editable={!writing && !agentWorking && !readOnly}
+                editable={!writing && !agentWorking && !readOnly && !pageSaving}
                 layoutMode={documentLayout}
                 settingsOpen={pageSettingsOpen}
                 onLayoutMode={(next) => (next === 'edit' && !editMode ? enterEditMode() : setDocumentLayout(next))}
@@ -1865,8 +1939,7 @@ export function ReportPanel({
                     {webNumbers[sectionIndex].label && `${webNumbers[sectionIndex].label} `}{s.heading}
                   </h2>
                   {!editMode && !readOnly && (
-                    // Opens rightward; the button sits at the column's left edge. A phone reads
-                    // only: section changes are asked of the agent there.
+                    // Opens rightward from the column's left edge; on a phone section changes go to the agent.
                     <Dropdown
                       align="left"
                       trigger={() => (
@@ -1908,7 +1981,7 @@ export function ReportPanel({
                       </MenuItem>
                       {s.status === 'done' && (
                         <>
-                          <MenuLabel>{t('이 절에 대해')}</MenuLabel>
+                          <MenuLabel>{t('이 절 정보')}</MenuLabel>
                           <MenuItem
                             icon={<RefreshCw size={13} />}
                             onClick={() => {
@@ -1917,7 +1990,7 @@ export function ReportPanel({
                               setRewriteQuote('')
                             }}
                           >
-                            {t('이 절만 다시 쓰기')}
+                            {t('이 절만 다시 작성')}
                           </MenuItem>
                           <MenuItem
                             icon={<ShieldQuestion size={13} />}
@@ -1941,7 +2014,7 @@ export function ReportPanel({
                   <div className="mb-3 space-y-2 rounded-card border border-line bg-elevated p-3">
                     {rewriteQuote && (
                       <div
-                        aria-label={t('고칠 대목')}
+                        aria-label={t('수정할 부분')}
                         className="flex items-start gap-2 rounded-control border border-accent/25 bg-accent-soft/60 px-2.5 py-1.5"
                       >
                         <Quote size={12} className="mt-0.5 shrink-0 text-accent" />
@@ -1966,10 +2039,10 @@ export function ReportPanel({
                       onChange={(e) => setRewriteNote(e.target.value)}
                       placeholder={
                         rewriteQuote
-                          ? t('이 대목을 어떻게 바꿀지 적으세요. 예: 근거를 붙여서 두 문장으로.')
-                          : t('무엇을 바꿀지 적으세요. 비워 두면 처음부터 다시 씁니다.')
+                          ? t('이 부분을 어떻게 수정할지 입력하세요. 예: 근거를 붙여 두 문장으로')
+                          : t('수정할 내용을 입력하세요. 비워 두면 처음부터 다시 작성합니다.')
                       }
-                      aria-label={t('다시 쓰기 지시')}
+                      aria-label={t('다시 작성 지침')}
                     />
                     <div className="flex items-center gap-2">
                       <Button
@@ -1979,7 +2052,7 @@ export function ReportPanel({
                         onClick={() => void rewriteSection(s.id)}
                       >
                         {rewriteBusy && <Loader2 size={13} className="animate-spin" />}
-                        {t('다시 쓰기')}
+                        {t('다시 작성')}
                       </Button>
                       <Button size="sm" onClick={() => setRewriting(null)} disabled={rewriteBusy}>
                         {t('취소')}
@@ -2043,7 +2116,7 @@ export function ReportPanel({
         open={removingSection !== null}
         onClose={() => setRemovingSection(null)}
         title={t('이 절 삭제')}
-        description={t('「{name}」 절과 그 내용이 보고서에서 빠집니다. 이전 내용은 버전 기록에서 되돌릴 수 있습니다.').replace(
+        description={t('보고서에서 이 절과 내용을 삭제합니다: {name}. 삭제하기 전 내용은 버전 기록에서 복원할 수 있습니다.').replace(
           '{name}',
           (removingSection !== null && report.sections[removingSection]?.heading) || t('제목 없음'),
         )}

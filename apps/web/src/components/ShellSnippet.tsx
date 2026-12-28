@@ -16,7 +16,7 @@ export function Snippet({ text }: { text: string }) {
         variant="ghost"
         size="icon"
         aria-label={t('복사')}
-        title={t('명령을 클립보드로 복사합니다')}
+        title={t('명령을 클립보드에 복사합니다')}
         className="absolute top-1.5 right-1.5 opacity-60 transition-opacity hover:opacity-100 focus:opacity-100"
         onClick={async () => {
           if (!(await copyText(text))) return

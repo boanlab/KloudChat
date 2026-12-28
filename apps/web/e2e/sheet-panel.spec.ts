@@ -144,8 +144,8 @@ test('a save that lost to a newer version says so, as the other editors do', asy
   await edit(page, '늦은 편집')
   await header(page).getByRole('button', { name: '저장' }).click()
   const notice = panel(page).getByRole('status')
-  await expect(notice).toContainText('그사이 다른 판이 저장되어 저장하지 않았습니다.')
-  await expect(notice.getByRole('button', { name: '최신 판 불러오기' })).toBeVisible()
+  await expect(notice).toContainText('그사이 다른 버전이 저장되어 편집 내용을 저장하지 않았습니다.')
+  await expect(notice.getByRole('button', { name: '최신 버전 불러오기' })).toBeVisible()
 })
 
 test.describe('on a phone', () => {

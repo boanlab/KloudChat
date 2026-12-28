@@ -59,7 +59,7 @@ function BundleEditor({
     <Modal
       open
       onClose={onClose}
-      title={bundle ? t('묶음 고치기') : t('새 묶음')}
+      title={bundle ? t('묶음 수정') : t('새 묶음')}
       width="max-w-2xl"
       footer={
         <>
@@ -72,7 +72,7 @@ function BundleEditor({
     >
       <div className="space-y-4" data-testid="bundle-editor">
         <Field label={t('묶음 이름')}>
-          <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={t('예: 두 번 검토하고 PDF로')} />
+          <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={t('예: 두 번 검토 후 PDF로 내보내기')} />
         </Field>
         <Field label={t('설명')}>
           <Textarea rows={2} maxLength={400} value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -80,7 +80,7 @@ function BundleEditor({
         <div className="space-y-1.5">
           <p className="text-base font-medium">{t('할 일')}</p>
           <p className="text-sm text-faint">
-            {t('「이 에이전트」를 넣으면 그 앞뒤 순서를 정할 수 있습니다.')}
+            {t('「이 에이전트」를 추가하면 앞뒤에 실행할 순서를 정할 수 있습니다.')}
           </p>
           <StepList steps={steps} onChange={setSteps} selfName={t('이 에이전트')} />
         </div>
@@ -110,15 +110,15 @@ export function BundlesPage() {
       const out = await bundlesApi.share(b.id!, visibility)
       setNotice(
         visibility === 'private'
-          ? t('나만 쓰도록 바꿨습니다.')
+          ? t('나만 사용하도록 변경했습니다.')
           : out.review === 'pending'
             ? t('관리자에게 공유 승인을 요청했습니다.')
-            : t('모두에게 공개했습니다.'),
+            : t('우리 조직과 공유했습니다.'),
       )
       reloadProcessCatalogue()
       void reload()
     } catch (err) {
-      setNotice(errorMessage(err, t('공유 설정을 바꾸지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+      setNotice(errorMessage(err, t('공유 설정을 변경하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     }
   }
 
@@ -130,7 +130,7 @@ export function BundlesPage() {
           <Badge>{t('기본 제공')}</Badge>
         ) : own ? (
           <Badge tone={b.visibility === 'org' ? 'success' : REVIEW_TONE[b.review]}>
-            {b.visibility === 'org' ? t('모두에게 공개') : b.review ? t(REVIEW_LABEL[b.review]) : t('나만 쓰기')}
+            {b.visibility === 'org' ? t('우리 조직') : b.review ? t(REVIEW_LABEL[b.review]) : t('나만 사용')}
           </Badge>
         ) : null}
       </div>
@@ -141,17 +141,17 @@ export function BundlesPage() {
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => setEditing(b)}>
             <Pencil size={13} />
-            {t('고치기')}
+            {t('수정')}
           </Button>
           {b.visibility === 'org' || b.review === 'pending' ? (
             <Button size="sm" onClick={() => void share(b, 'private')}>
               <Lock size={13} />
-              {t('나만 쓰기')}
+              {t('나만 사용')}
             </Button>
           ) : (
             <Button size="sm" onClick={() => void share(b, 'org')}>
               <Globe size={13} />
-              {t('모두에게 공개')}
+              {t('우리 조직과 공유')}
             </Button>
           )}
           <Button size="sm" variant="danger" onClick={() => setRemoving(b)}>
@@ -173,7 +173,7 @@ export function BundlesPage() {
             <div>
               <h1 className="text-2xl font-semibold tracking-tight">{t('묶음')}</h1>
               <p className="text-base text-muted">
-                {t('에이전트 설정의 「추가로 할 일」에서 고르는 묶음입니다.')}
+                {t('에이전트 설정의 「추가로 할 일」에서 선택할 수 있는 묶음입니다.')}
               </p>
             </div>
             <Button variant="primary" onClick={() => setEditing('new')}>
@@ -195,7 +195,7 @@ export function BundlesPage() {
                   <EmptyState
                     icon={<Layers size={18} />}
                     title={t('아직 내 묶음이 없습니다')}
-                    description={t('직접 구성한 순서를 「이 순서를 묶음으로 저장」하거나, 여기서 만들어 보세요.')}
+                    description={t('에이전트에서 구성한 순서를 「이 순서를 묶음으로 저장」으로 저장하거나 여기서 만드세요.')}
                   />
                 ) : (
                   <div className="grid gap-3 lg:grid-cols-2">{lists.mine.map((b) => card(b, true))}</div>
@@ -240,7 +240,7 @@ export function BundlesPage() {
           setRemoving(null)
         }}
         title={t('{name} 삭제').replace('{name}', removing?.name ?? '')}
-        description={t('이 묶음을 체크해 둔 에이전트는 다음에 저장할 때 이 묶음 없이 저장됩니다.')}
+        description={t('이 묶음을 선택한 에이전트를 다음에 저장하면 묶음이 제외됩니다.')}
       />
     </>
   )

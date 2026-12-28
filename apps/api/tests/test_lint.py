@@ -231,7 +231,7 @@ def test_the_wire_shape_is_flat_strings():
         {
             "severity": "P0",
             "rule": "placeholder",
-            "message": "채우지 않은 자리가 남았습니다 — “여기에 내용을 입력”.",
+            "message": "채우지 않은 빈칸이 있습니다: “여기에 내용을 입력”",
             "where": "배경",
         }
     ]

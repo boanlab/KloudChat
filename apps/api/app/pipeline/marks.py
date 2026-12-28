@@ -50,7 +50,7 @@ def for_sections(bundle: Any, sections: list[dict]) -> list[dict[str, Any]]:
                 pending.remove(hit)
                 spans.append({"kind": "ungrounded-replaced", "start": m.start(), "end": m.end(),
                               "text": blank, "original": hit[1][:200],
-                              "reason": "자료에서 찾지 못한 값을 빈칸으로 바꿈", "stage": hit[2],
+                              "reason": "자료에서 찾지 못한 값을 빈칸으로 변경", "stage": hit[2],
                               "code": "ungrounded_value"})
             else:
                 spans.append({"kind": "placeholder", "start": m.start(), "end": m.end(),

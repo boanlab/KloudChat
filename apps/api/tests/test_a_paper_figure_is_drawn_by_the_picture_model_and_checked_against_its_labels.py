@@ -94,7 +94,7 @@ def test_only_a_figure_chip_on_an_outside_drawing_model_goes_this_way() -> None:
         "dataBoundary": "external",
     }
     inside = {
-        "id": "strict-local/flux2-klein-4b",
+        "id": "local/flux2-klein-4b",
         "kinds": ["image"],
         "dataBoundary": "self_hosted",
         "strictLocal": True,

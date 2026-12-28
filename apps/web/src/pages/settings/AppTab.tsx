@@ -9,15 +9,15 @@ export function AppTab() {
   const t = useT()
   const app = useInstall()
   const line = app.standalone
-    ? t('앱으로 설치해 쓰고 있습니다.')
+    ? t('설치된 앱을 사용하고 있습니다.')
     : app.canPrompt
-      ? t('설치하면 브라우저 탭 없이 따로 열립니다.')
+      ? t('앱으로 설치하면 브라우저 탭 없이 별도 창에서 열립니다.')
       : app.ios
-        ? t('Safari 공유 메뉴의 「홈 화면에 추가」로 설치합니다.')
+        ? t('Safari 공유 메뉴에서 「홈 화면에 추가」를 선택해 설치하세요.')
         : app.macSafari
-          ? t('Safari 파일 메뉴의 「Dock에 추가」로 설치합니다.')
+          ? t('Safari 파일 메뉴에서 「Dock에 추가」를 선택해 설치하세요.')
           : app.chromium
-            ? t('이미 설치했다면 주소창의 「앱에서 열기」로 열 수 있습니다. 설치하지 않았다면 브라우저 메뉴의 「앱 설치」를 쓰세요.')
+            ? t('이미 설치했다면 주소창의 「앱에서 열기」를 선택하세요. 설치하지 않았다면 브라우저 메뉴의 「앱 설치」를 선택하세요.')
             : t('이 브라우저에서는 앱으로 설치할 수 없습니다.')
   return (
     <section className="space-y-3" aria-labelledby="app-install">

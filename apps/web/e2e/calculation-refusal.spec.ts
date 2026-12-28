@@ -4,7 +4,7 @@ import { shellRead } from './shell-mocks'
 const sessionId = 'calculation-refusal'
 const now = '2026-09-12T00:00:00.000Z'
 const prompt = '판매가 24,000원에서 15% 할인한 가격을 계산해 줘.'
-const notice = '현재 모델이나 에이전트에서 허용된 계산 도구를 사용할 수 없습니다. 도구를 지원하는 모델로 바꾸거나 계산기를 허용한 에이전트로 다시 시도하세요.'
+const notice = '현재 모델이나 에이전트에서는 계산 도구를 사용할 수 없습니다. 도구를 지원하는 모델이나 계산기가 허용된 에이전트로 변경한 뒤 다시 시도하세요.'
 
 /** All API requests stay in this fixture; no account, backend or model is used. */
 async function mockCalculationRefusal(page: Page) {

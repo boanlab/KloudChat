@@ -16,7 +16,7 @@ function latestRun(messages: Message[]) {
   return null
 }
 
-/** 「작업 단계」 on the 검토 tab: this version's run stages with evidence and 「이 단계부터 다시」. */
+/** 「작업 단계」 on the 검토 tab: this version's run stages with evidence and 「이 단계부터 다시 실행」. */
 export function RunStagesButton({ sessionId }: { sessionId: string | null }) {
   const t = useT()
   const [open, setOpen] = useState(false)
@@ -37,14 +37,14 @@ export function RunStagesButton({ sessionId }: { sessionId: string | null }) {
         title={t('작업 단계')}
         description={[
           run.flow ? t(FLOW_LABEL[run.flow] ?? run.flow) : '',
-          run.fromStage ? t('「{stage}」부터 다시 만든 판').replace('{stage}', run.stages.find((s) => s.name === run.fromStage)?.label ?? run.fromStage) : '',
+          run.fromStage ? t('「{stage}」 단계부터 다시 만든 버전').replace('{stage}', run.stages.find((s) => s.name === run.fromStage)?.label ?? run.fromStage) : '',
         ].filter(Boolean).join(' · ') || undefined}
         width="max-w-xl"
       >
         <div className="max-h-[60vh] overflow-y-auto">
           <StageList sessionId={sessionId} run={run} live={busy} rerunnable />
         </div>
-        {busy && <p className="mt-2 text-sm text-muted">{t('다시 만드는 중입니다. 끝나면 새 판이 열립니다.')}</p>}
+        {busy && <p className="mt-2 text-sm text-muted">{t('다시 만드는 중입니다. 완료되면 새 버전이 열립니다.')}</p>}
       </Modal>
     </>
   )

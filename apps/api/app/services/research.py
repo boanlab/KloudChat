@@ -17,6 +17,7 @@ from app.services import (
     credibility,
     korean_papers,
     query_terms,
+    saturation,
     settings_store,
     thinking,
     usage_fields,
@@ -272,11 +273,8 @@ def _parse_scholar_plan(text: str) -> tuple[list[object], list[str]]:
 
 
 def scholar_queries(text: str, request: str) -> tuple[list[str], list[str]]:
-    """Planner reply → `(queries, entities)` kept on the request's subject.
-
-    Every query names one of the request's entities when it has any (Hangul spellings
-    mapped to Latin); invented topics are dropped and entity queries fill the gap.
-    """
+    """Planner reply → `(queries, entities)` on the request's subject: each query names one of
+    its entities (Hangul mapped to Latin); invented topics dropped, entity queries fill the gap."""
     from app.services.context import lead_instruction
 
     proposed, planned = _parse_scholar_plan(text)
@@ -331,7 +329,7 @@ async def _planned(
         return fallback, spent, known
     base, _ = await settings_store.litellm_config()
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(60.0, connect=10.0),
@@ -357,13 +355,13 @@ async def _planned(
             )
             response.raise_for_status()
             payload = response.json()
-    except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
+            text = (payload["choices"][0]["message"]["content"] or "").strip()
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
         log.info("research query planning failed: %s", exc)
         return fallback, spent, known
 
     raw = payload.get("usage") or {}
     spent = usage_fields.spent(raw)
-    text = (payload["choices"][0]["message"]["content"] or "").strip()
     if by_entity:
         queries, entities = scholar_queries(text, request)
         log.info("literature queries %s (entities %s)",
@@ -449,7 +447,7 @@ async def _on_subject(
 
     base, _ = await settings_store.litellm_config()
     try:
-        async with httpx.AsyncClient(
+        async with saturation.client(
             base_url=base.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=httpx.Timeout(60.0, connect=10.0),
@@ -691,7 +689,7 @@ JSON 배열 하나만 답하라."""
 async def _ask(prompt: str, model: str, api_key: str, max_tokens: int) -> tuple[str, dict]:
     spent = {"inputTokens": 0, "outputTokens": 0}
     base, _ = await settings_store.litellm_config()
-    async with httpx.AsyncClient(
+    async with saturation.client(
         base_url=base.rstrip("/"),
         headers={"Authorization": f"Bearer {api_key}"},
         timeout=httpx.Timeout(90.0, connect=10.0),
@@ -998,6 +996,9 @@ def _title_terms(text: str) -> set[str]:
 
 async def verify_titles(titles: list[str]) -> dict[str, bool]:
     """Title found in search (70% word overlap); unsearchable titles omitted."""
+    if ALLOWED.get() is not None:
+        # a strict-local turn sends the queries the person allowed and nothing else
+        return {}
     backends = await settings_store.tools_config()
     if not backends.search or not titles:
         return {}

@@ -37,7 +37,7 @@ async def _routed_turn(
 ):
     user = User(email="selection@example.test", name="Learner", password_hash="hash")
     model = {
-        **_external_model("strict-local/synthetic" if strict else "synthetic/external"),
+        **_external_model("local/synthetic" if strict else "synthetic/external"),
         "supportsTools": True,
         "contextWindow": 64_000,
         "dataBoundary": "self_hosted" if strict else "external",

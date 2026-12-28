@@ -33,7 +33,7 @@ from app.services.tools.base import SearchEvidence, ToolContext, ToolResult
 from app.services.workspace_context import ContextBlock
 
 STRICT = {
-    "id": "strict-local/writer", "label": "writer", "dataBoundary": "self_hosted",
+    "id": "local/writer", "label": "writer", "dataBoundary": "self_hosted",
     "strictLocal": True, "kinds": ["chat", "report", "slides"], "creditCost": 0,
     "supportsTools": True,
 }
@@ -69,7 +69,7 @@ def test_queries_are_masked_cut_and_withheld_for_secrets_and_excerpts() -> None:
     assert len(vetted[4].text) == search_consent.MAX_CHARS
     assert len(vetted) == search_consent.MAX_QUERIES
     wire = vetted[2].wire()
-    assert wire["reason"].startswith("비밀 값")
+    assert wire["reason"].startswith("민감한 정보")
 
 
 def test_a_blocked_category_is_withheld_with_its_reason() -> None:
@@ -295,9 +295,9 @@ async def test_material_only_is_said_under_the_answer(monkeypatch) -> None:
 
     db, events = await _turn(monkeypatch, consent, run_turn)
     answer = next(row for row in db.added if isinstance(row, Message))
-    assert answer.content.endswith("_외부 검색 없이 자료만으로 답했습니다._")
+    assert answer.content.endswith("_외부 검색 없이 자료만으로 답변했습니다._")
     assert answer.routing["searchConsent"]["status"] == "declined"
-    assert any(e.get("text", "").strip() == "_외부 검색 없이 자료만으로 답했습니다._"
+    assert any(e.get("text", "").strip() == "_외부 검색 없이 자료만으로 답변했습니다._"
                for e in events if e.get("type") == "delta")
     # sent back as history, the note is the server's, not the model's
     stripped = sessions.server_notes.strip(answer.content)

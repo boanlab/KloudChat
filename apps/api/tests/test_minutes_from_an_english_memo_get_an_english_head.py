@@ -8,7 +8,7 @@ from pathlib import Path
 
 from app.services import doc_formats, meeting_memo, placeholders, report_checks
 
-#: the round-16 H2 memo, its own room added
+#: an English memo with its room added
 MEMO = ("Oct 19 Product Design weekly sync. Location: Room 3A. Attendees: Maya Chen (lead), "
         "Arjun Patel, Lena Fischer, Tom Okafor. Absent: Sofia Reyes (sick). 1) Onboarding "
         "redesign: we moved the launch to Nov 11. Arjun will finish the event tracking spec by "
@@ -236,7 +236,7 @@ def test_a_due_written_in_english_words_is_read_as_its_day():
 
 
 def test_a_caption_split_at_its_number_is_no_sentence_said_twice():
-    # audit-x2 H2/A: 「**Table 1. Decisions Made**」 lost 「Decisions Made**」
+    # 「**Table 1. Decisions Made**」 lost 「Decisions Made**」
     from app.services import meeting_memo
 
     sections = [{"heading": "Decisions Made", "content": (

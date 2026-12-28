@@ -7,7 +7,7 @@ import datetime as dt
 
 from app.services import report_checks, weekdays
 
-#: the round-12 agent memo (one paragraph, typed as the request)
+#: an agent memo (one paragraph, typed as the request)
 MEMO = ("10/14 교육혁신팀 주간회의. 참석 김지훈(팀장), 이수연, 박민호, 최다은. 불참 정우성(출장). "
         "안건1 2학기 튜터링 모집: 이수연이 포스터 시안을 다음 주 금요일까지 준비하기로 함, "
         "모집 기간은 11/3~11/14로 확정. 안건2 예산: 박민호가 간식비 80만원을 요청했으나 팀장이 "

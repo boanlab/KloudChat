@@ -26,7 +26,7 @@ are no maintained backport branches yet. Run `:latest` or a recent tag.
 
 In scope, and treated as vulnerabilities:
 
-- Anything that discloses the LiteLLM master key, another user's virtual key,
+- Anything that discloses the KloudLLM app key, another user's virtual key,
   or a user API key.
 - Cross-tenant access: reading or writing another account's sessions,
   artifacts, projects, files, or usage.
@@ -41,17 +41,18 @@ In scope, and treated as vulnerabilities:
   channel (link, embed, API, MCP) an administrator has not approved, or can be
   framed by a site outside their embed list.
 - Turns, pictures or document edits carrying internal material, or detected
-  personal data, reaching a model outside `strict-local/` (an external model,
-  or a `local/` one that may fall back to an external twin) against the
-  governance policy.
+  personal data, leaving the organisation's own models (an external model,
+  or the OpenRouter twin of a `local/` model) against the governance policy
+  or a conversation's 내부 전용 (internal only) setting.
 - Server-side request forgery through connector, gateway, or fetch URLs.
 - Path traversal or unauthorised reads against the file store.
 - Stored XSS in rendered Markdown, artifacts, or branding assets.
 
 Out of scope:
 
-- Findings in [`KloudChat-LLM`][backend] — report them there. Model
-  routing, web search, code execution and speech-to-text are that project's.
+- Findings in [`KloudLLM`][backend] — report them there. Model serving,
+  routing and speech are that project's. The tools profile (web search, code
+  execution, retrieval) lives in this repository and is in scope.
 - Anything that requires administrator credentials to exploit. An
   administrator can already configure the gateway, upload branding, and read
   organisation-wide usage; that is the role, not a flaw.
@@ -74,8 +75,9 @@ Several protections are the operator's, not the application's:
   intended path to it, and that route authenticates with per-user API keys.
 - **Set `KCHAT_CORS_ORIGINS`** to the exact origins that serve the app.
 - **Treat `.env` as a credential file.** It holds `KCHAT_JWT_SECRET`,
-  `KCHAT_SECRET_KEY`, `KCHAT_TOOLS_GATEWAY_KEY` and, if you bootstrap it there,
-  the LiteLLM master key. Rotating `KCHAT_JWT_SECRET`
+  `KCHAT_SECRET_KEY`, `TOOLS_GATEWAY_KEY` and, if you
+  bootstrap it there, the KloudLLM app key. KloudLLM's master key belongs to
+  its operator and never goes in KloudChat's `.env`. Rotating `KCHAT_JWT_SECRET`
   invalidates every issued access token, which is the intended effect after a
   suspected compromise.
 
@@ -94,4 +96,4 @@ than to the default dependency.
 Distinguishing them would confirm to a stranger that a link was once valid,
 which is information about somebody else's account.
 
-[backend]: https://github.com/boanlab/KloudChat-LLM
+[backend]: https://github.com/boanlab/KloudLLM

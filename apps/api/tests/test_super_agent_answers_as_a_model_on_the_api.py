@@ -9,7 +9,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from test_super_agent_turns import CATALOGUE, DEEPSEEK, FLASH, STRICT_FLASH, _model
+from test_super_agent_turns import CATALOGUE, DEEPSEEK, FLASH, STRICT_27B, _model
 
 from app.models.governance import Governance
 from app.models.user import User, UserStatus
@@ -28,11 +28,13 @@ class _World:
         self.enabled = True
         self.models = list(CATALOGUE)
         self.policy = Governance(external_data_guard=True)
-        self.user = User(id="u1", email="a@example.com", name="A", status=UserStatus.active)
+        self.user = User(id="u1", email="a@example.com", name="A", status=UserStatus.active,
+                         monthly_credits=100_000)
         self.calls: list[dict] = []
         self.key_lookups = 0
         self.fail: set[str] = set()
         self.stream_usage = True
+        self.saturated: set[str] = set()
 
 
 @pytest.fixture
@@ -67,6 +69,11 @@ def world(monkeypatch):
         if body["model"].startswith("kloudchat/"):
             # the gateway serves no such model: only the app answers to these ids
             return reply(400, {"error": {"message": "invalid model", "code": "400"}})
+        if body["model"] in w.saturated:
+            return httpx.Response(
+                429, headers={"X-KloudLLM-Error": "local_saturated",
+                              "content-type": "application/json"},
+                stream=httpx.ByteStream(b'{"error": {"type": "local_saturated"}}'))
         if body["model"] in w.fail:
             return reply(503, {"error": {"message": "busy"}})
         if body.get("stream"):
@@ -169,8 +176,24 @@ def test_a_missing_or_unknown_key_gets_the_gateways_own_refusal(world) -> None:
 
 def test_a_suspended_owner_is_not_answered_by_the_app(world) -> None:
     world.user.status = UserStatus.suspended
-    assert _ask(world, "안녕하세요!").status_code == 400
-    assert [c["body"]["model"] for c in world.calls] == [SUPER]
+    assert _ask(world, "안녕하세요!").status_code == 403
+    assert world.calls == []
+    # nor through the plain proxy, with an ordinary model
+    out = world.client.post("/llm/v1/chat/completions", headers={"x-api-key": KEY},
+                            json={"model": "local/qwen3.8-flash", "messages": []})
+    assert out.status_code == 403 and world.calls == []
+
+
+def test_an_account_without_credits_gets_free_models_only(world, monkeypatch) -> None:
+    async def free_only(secret, model_id):
+        return str(model_id).startswith("local/")
+
+    monkeypatch.setattr(super_api, "affordable", free_only)
+    out = world.client.post("/llm/v1/chat/completions",
+                            headers={"Authorization": f"Bearer {KEY}"},
+                            json={"model": "outside/paid", "messages": []})
+    assert out.status_code == 429 and out.json()["error"]["code"] == "insufficient_quota"
+    assert world.calls == []
 
 
 def test_switched_off_the_ids_do_not_exist(world) -> None:
@@ -216,6 +239,7 @@ def test_an_easy_chat_runs_on_the_flash_row(world) -> None:
         "model": FLASH["id"],
         "row": "simple",
         "effort": "none",
+        # a twinned `local/` pick may hand over when saturated: not strict-local
         "strictLocal": False,
         "fallback": False,
     }
@@ -234,7 +258,7 @@ def test_a_hard_chat_goes_to_the_escalation_model_with_reasoning(world) -> None:
 
 
 def test_a_request_with_tools_moves_to_a_model_that_takes_them(world) -> None:
-    world.models = [NO_TOOLS_FLASH, LOCAL_27B, STRICT_FLASH, DEEPSEEK]
+    world.models = [NO_TOOLS_FLASH, LOCAL_27B, DEEPSEEK]
     tools = [{"type": "function", "function": {"name": "f", "parameters": {}}}]
     out = _ask(world, "안녕하세요!", tools=tools)
     route = out.json()["kloudchat"]["route"]
@@ -263,12 +287,12 @@ def test_the_strict_variant_never_leaves(world) -> None:
         world, "우리 DB를 MySQL에서 PostgreSQL로 옮길지 판단 기준과 위험을 정리해 줘", model=STRICT
     )
     route = out.json()["kloudchat"]["route"]
-    assert route["strictLocal"] is True and route["model"].startswith("strict-local/")
+    assert route["strictLocal"] is True and route["model"].startswith("local/")
     assert world.calls[-1]["body"]["disable_fallbacks"] is True
 
 
 def test_the_strict_variant_without_an_internal_model_is_unavailable(world) -> None:
-    world.models = [FLASH, DEEPSEEK]
+    world.models = [DEEPSEEK]
     out = _ask(world, "안녕하세요!", model=STRICT)
     assert out.status_code == 503 and out.json()["error"]["code"] == "strict_local_unavailable"
     assert world.calls == []
@@ -277,11 +301,11 @@ def test_the_strict_variant_without_an_internal_model_is_unavailable(world) -> N
 def test_personal_data_moves_the_ordinary_variant_inside(world) -> None:
     out = _ask(world, "고객 연락처 010-2345-6789 로 사과 문자 초안 하나")
     route = out.json()["kloudchat"]["route"]
-    assert route["strictLocal"] is True and route["model"].startswith("strict-local/")
+    assert route["strictLocal"] is True and route["model"].startswith("local/")
 
 
 def test_personal_data_without_an_internal_model_is_masked_on_the_way_out(world) -> None:
-    world.models = [FLASH, DEEPSEEK]
+    world.models = [DEEPSEEK]
     out = _ask(world, "고객 연락처 010-2345-6789 로 사과 문자 초안 하나")
     assert out.status_code == 200
     sent = world.calls[-1]["body"]["messages"][0]["content"]
@@ -296,7 +320,7 @@ def test_the_strict_variant_reads_personal_data_unmasked_under_org_wide_masking(
 
 
 def test_org_wide_masking_still_masks_a_pick_that_may_leave(world) -> None:
-    world.models = [FLASH, DEEPSEEK]
+    world.models = [DEEPSEEK]
     world.policy = Governance(pii_masking=True, external_data_guard=True)
     out = _ask(world, "고객 연락처 010-2345-6789 로 사과 문자 초안 하나")
     assert out.status_code == 200
@@ -360,4 +384,26 @@ def test_an_ordinary_model_goes_through_unchanged(world) -> None:
     )
     assert out.status_code == 200
     assert "kloudchat" not in out.json() and "X-KloudChat-Route" not in out.headers
-    assert world.key_lookups == 0
+    assert world.key_lookups == 1
+
+
+def test_a_saturated_pick_hands_over_to_its_twin_and_says_so(world) -> None:
+    world.saturated = {FLASH["id"]}
+    out = _ask(world, "안녕하세요!")
+    route = out.json()["kloudchat"]["route"]
+    assert out.status_code == 200
+    assert [c["body"]["model"] for c in world.calls] == [FLASH["id"], FLASH["openrouterTwin"]]
+    assert "disable_fallbacks" not in world.calls[0]["body"]
+    assert route["model"] == FLASH["openrouterTwin"] and route["twinOf"] == FLASH["id"]
+    assert route["fallback"] is True and route["strictLocal"] is False
+
+
+def test_the_strict_variant_and_personal_data_never_hand_over(world) -> None:
+    world.saturated = {FLASH["id"], STRICT_27B["id"]}
+    for text, model in (("안녕하세요!", STRICT),
+                        ("고객 연락처 010-2345-6789 로 사과 문자 초안 하나", SUPER)):
+        world.calls.clear()
+        out = _ask(world, text, model=model)
+        assert out.status_code == 429
+        assert all(c["body"]["model"].startswith("local/") for c in world.calls)
+        assert all(c["body"]["disable_fallbacks"] is True for c in world.calls)

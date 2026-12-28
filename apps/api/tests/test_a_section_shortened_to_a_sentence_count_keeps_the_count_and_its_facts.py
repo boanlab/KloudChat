@@ -14,7 +14,7 @@ BEFORE = ("대성유통 협상은 견적서 발송(10/16 목)을 완료했으며
           "허용 한도인 4% 사이의 폭이 남아 있습니다. 경쟁사 A사의 동일 품목 4% 낮은 단가 제시는 "
           "확정되지 않은 정보입니다.\n\n한솔마트 클레임은 2건을 모두 처리해 반환금 420만원 정산을 "
           "마쳤습니다.")
-#: one sentence, the negotiation facts gone (reverify-m)
+#: one sentence, the negotiation facts gone
 ONE = ("2026년 10월 3주차에는 대성유통 협상, 한솔마트 클레임 처리, CRM 데이터 정리가 함께 "
        "진행됩니다.")
 TWO = ("대성유통은 10/16 견적서를 보냈고 5% 인하 요구와 4% 한도 사이의 폭, A사의 4% 낮은 단가 "
@@ -87,7 +87,7 @@ async def test_a_one_sentence_rewrite_is_sent_back_with_the_reason(monkeypatch):
     assert "A사" in notes[1]
     assert doc.sections[1]["content"].startswith("대성유통은 10/16")
     assert doc.counted == [] and doc.dropped == []
-    assert save_stages.revision_reply(doc, None, is_deck=False) == "2절을 고쳤습니다."
+    assert save_stages.revision_reply(doc, None, is_deck=False) == "2절을 수정했습니다."
 
 
 @pytest.mark.asyncio
@@ -95,15 +95,15 @@ async def test_what_still_misses_after_the_second_try_is_said(monkeypatch):
     doc, _ = await _rewrite(monkeypatch, [ONE, ONE])
     assert doc.counted == [(2, 2, 1)]
     assert save_stages.revision_reply(doc, None, is_deck=False) == (
-        "2절을 고쳤습니다. 2절은 요청한 2문장이 아니라 1문장입니다. "
-        "2절에 원래 없던 3주차가 들어갔습니다. 확인해 주세요. "
+        "2절을 수정했습니다. 2절은 요청한 2문장이 아니라 1문장입니다. "
+        "2절에 원래 없던 3주차가 추가되었습니다. 확인하세요. "
         "2절에서 10/16, 5%, 4%, 2건, 420만, A사(확정 아님)가 빠졌습니다. "
-        "필요하면 다시 넣어 달라고 해 주세요.")
+        "필요하면 다시 추가하도록 요청하세요.")
     assert save_stages.revision_reply(doc, None, is_deck=False, english=True) == (
-        "Revised section 2. Section 2 has 1 sentence, not the 2 asked. Section 2 now states "
-        "3주차, which the section and the material did not; please check. On section 2, 10/16, 5%, "
-        "4%, 2건, 420만, A사(확정 아님) dropped out of the rewrite; ask again to put them back "
-        "if they belong there.")
+        "Revised section 2. Section 2 has 1 sentence, not the 2 you asked for. Section 2 "
+        "now states 3주차, which wasn't in the section or the sources. Check it. 10/16, 5%, 4%, "
+        "2건, 420만, A사(확정 아님) was left out when section 2 was rewritten. If you still need "
+        "it, ask to add it back.")
 
 
 @pytest.mark.asyncio
@@ -120,7 +120,7 @@ TABLED = ("목요일에는 대성유통에게 견적서를 발송했으며, 경�
           "| 목 | 대성유통 견적서 발송, 경쟁사 A사 4% 낮음 |")
 CUT = ("대성유통 견적서를 보냈습니다(표 1).\n\n**표 1. 일별 업무 추진 현황**\n\n| 일정 | 내용 |\n"
        "|---|---|\n| 목 | 대성유통 견적서 발송, 경쟁사 A사 4% 낮음 |")
-#: the retry that wrote the reason into the section and a date from nowhere (reverify-o)
+#: the retry that wrote the reason into the section and a date from nowhere
 ECHOED = "2절을 두 문장만 유지해야 합니다.\n\n10월 13일 기준 " + TWO
 
 
@@ -159,10 +159,10 @@ async def test_an_echoed_ask_and_an_invented_date_are_sent_back_then_said(monkey
     assert not doc.sections[1]["content"].startswith("2절을")
     assert doc.counted == [] and doc.added == ["2절 13일"]
     assert save_stages.revision_reply(doc, None, is_deck=False) == (
-        "2절을 고쳤습니다. 2절에 원래 없던 13일이 들어갔습니다. 확인해 주세요.")
+        "2절을 수정했습니다. 2절에 원래 없던 13일이 추가되었습니다. 확인하세요.")
 
 
-#: one sentence and the table (reverify-p): one sentence, not three
+#: one sentence and the table: one sentence, not three
 WITH_TABLE = ("3분기 팀 매출은 41.2억원으로 목표 40억 대비 103%를 달성해, 전분기 38.5억 대비 7% "
               "성장했습니다(표 2).\n\n**표 2. 진행 사항**\n\n| 일정 | 내용 |\n| --- | --- |\n"
               "| 월 | 대성유통 1차 미팅 (5% 인하 요구) |\n\n- 남은 일: CRM 병합")
@@ -182,7 +182,7 @@ def test_only_prose_sentences_are_counted(linear_scan):
 
 
 def test_a_section_written_as_a_list_only_counts_its_top_level_rows():
-    """audit-g H6s: two 개조식 rows asked as 「두 문장」 were said to be 0문장."""
+    """Two 개조식 rows asked as 「두 문장」 were said to be 0문장."""
     rows = ("- 업무 만족도가 3.4점에서 4.1점으로 상승하는 등 성과가 확인됨.\n"
             "- 다만 개인 기기 접속 시도 3건이 차단된 점은 개선 과제로 남음\n"
             "  - VPN 라이선스 추가 검토\n\n**표 3. 문제점**\n\n"
@@ -205,7 +205,7 @@ def test_figures_are_real_figures_and_money_is_compared_as_money(linear_scan):
     linear_scan(run, 12_500)
 
 
-#: reverify-u t1e 2절: prose, a table and a picture the writer is not shown
+#: 2절: prose, a table and a picture the writer is not shown
 PICTURE = "![그림 2. 단가 인하 옵션 대비](data:image/png;base64,iVBORw0KGgo=)"
 OPTIONS = ("**표 2. 진행 중 이슈 및 요청 사항**\n\n| 안 | 금액 |\n|----|------|\n"
            "| 5% 인하 (요구 수용) | 미정 |\n| 4% 인하 (최대 허용) | 미정 |")
@@ -265,7 +265,7 @@ async def test_a_section_with_a_table_and_a_picture_shortens_to_the_count_asked(
     assert len(notes) == 1 and revise.sentence_count(content) == 2
     # numbered anew with the document; the picture is the one the part had
     assert "영남 출고 지연" in content and "단가 인하 옵션 대비](data:image/png;base64," in content
-    assert save_stages.revision_reply(bundle.document, None, is_deck=False) == "2절을 고쳤습니다."
+    assert save_stages.revision_reply(bundle.document, None, is_deck=False) == "2절을 수정했습니다."
 
 
 @pytest.mark.asyncio
@@ -342,7 +342,7 @@ def test_a_count_still_off_is_met_by_joining_or_splitting_clauses(linear_scan):
 
 
 def test_a_day_the_shortening_took_out_is_named_with_the_figures(linear_scan):
-    """reverify-v t1: 「병합 완료 목표 일자는 다음 주 수요일」 went with the shortening, unnamed."""
+    """「병합 완료 목표 일자는 다음 주 수요일」 went with the shortening, unnamed."""
     before = ("CRM 중복 거래처 37건 병합을 60%까지 진행했습니다. 병합 완료 목표 일자는 다음 주 "
               "수요일입니다. 금요일에는 물류팀과 점검합니다.")
     after = "CRM 중복 거래처 37건 병합을 60%까지 진행했고, 금요일에 물류팀과 점검합니다."
@@ -360,7 +360,7 @@ def test_a_day_the_shortening_took_out_is_named_with_the_figures(linear_scan):
     linear_scan(run, 12_500)
 
 
-#: reverify-w t1: the claims said done, gone from the two-sentence rewrite
+#: the claims said done, gone from the two-sentence rewrite
 DONE = ("기존 거래처 한솔마트의 재고 클레임 2건은 반품 420만원 건으로, 이번 주 처리를 "
         "완료했습니다. 경쟁사 A사 단가는 파악했으나 확정된 값은 아닙니다. CRM 병합은 수요일까지 "
         "마무리할 예정입니다.")

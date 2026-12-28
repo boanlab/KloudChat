@@ -324,7 +324,7 @@ async def test_a_knowledge_shelf_does_not_travel_and_the_copy_says_so():
 
     assert not out.has_knowledge
     assert shelf.user_id == "admin-1"
-    assert "지식 문서는 원본 소유자의 것이라 함께 오지 않습니다" in out.description
+    assert "지식 문서는 원본 소유자의 것이므로 복사되지 않습니다" in out.description
 
 
 @pytest.mark.asyncio

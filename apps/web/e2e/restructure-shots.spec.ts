@@ -57,8 +57,8 @@ test('screens', async ({ page }, testInfo) => {
 
   await page.goto('/new/report')
   await expect(page.getByRole('button', { name: '도구', exact: true })).toBeVisible({ timeout: 15_000 })
-  await openTool(page, '템플릿 고르기')
-  await expect(page.getByRole('dialog', { name: '템플릿 고르기' })).toBeVisible({ timeout: 15_000 })
+  await openTool(page, '템플릿 선택')
+  await expect(page.getByRole('dialog', { name: '템플릿 선택' })).toBeVisible({ timeout: 15_000 })
   await shot('composer-templates', false)
 
   await page.goto('/customize/agents/new?from=session:c0000000000000000000000000000000')

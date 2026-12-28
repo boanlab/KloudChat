@@ -1,4 +1,4 @@
-"""Published bots (공개 챗봇): owner's account, strict-local, own material, rate-limited."""
+"""Published bots (공개 챗봇): owner's account, own `local/` model, own material, rate-limited."""
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ from app.models.publishing import (
 from app.models.user import AuditEvent, CreditLedger, User, UserStatus, utcnow
 from app.models.workspace import Agent, StoredFile, Visibility
 from app.services import governance, settings_store, skill_specs
+from app.services.credits import refill_if_due
 
 log = logging.getLogger(__name__)
 
@@ -359,21 +360,22 @@ async def holding(events: AsyncIterator[str], turn: PublishedTurn) -> AsyncItera
         await turn.release()
 
 
-def strict_chat_models(catalogue: list[dict], owner: User) -> list[dict]:
+def local_chat_models(catalogue: list[dict], owner: User) -> list[dict]:
+    """The owner's `local/` chat models as the catalogue lists them: a hybrid row stays hybrid,
+    since whether a bot turn may hand over to the twin is that turn's privacy decision."""
     allowed = set(owner.allowed_models or [])
     return [
         m for m in catalogue
-        if m.get("dataBoundary") == "self_hosted" and m.get("strictLocal") is True
+        if m.get("dataBoundary") in ("self_hosted", "hybrid")
         and "chat" in (m.get("kinds") or [])
-        # Privacy-only entry: strict-local route, hidden from picker.
         and (not allowed or m.get("id") in allowed)
     ]
 
 
 def pick_model(agent: Agent, catalogue: list[dict], owner: User, safe_ids: list[str],
                *, needs_tools: bool) -> dict | None:
-    """Strict-local model: agent's or twin, default's twin, first privacy-safe; else None."""
-    usable = [m for m in strict_chat_models(catalogue, owner)
+    """Own `local/` model: the agent's, the chat default, first privacy-safe; else None."""
+    usable = [m for m in local_chat_models(catalogue, owner)
               if not needs_tools or m.get("supportsTools")]
     by_id = {m["id"]: m for m in usable}
 
@@ -382,8 +384,6 @@ def pick_model(agent: Agent, catalogue: list[dict], owner: User, safe_ids: list[
             return None
         if model_id in by_id:
             return by_id[model_id]
-        if model_id.startswith("local/"):
-            return by_id.get("strict-local/" + model_id.split("/", 1)[1])
         return None
 
     for candidate in (agent.model, settings_store.cached_model_roles().chat):
@@ -472,7 +472,9 @@ async def preflight(db: AsyncSession, owner: User, agent: Agent, catalogue: list
     return {
         "ok": not problems,
         "problems": problems,
-        "model": {"id": model["id"], "label": model.get("label") or model["id"]}
+        "model": {"id": model["id"], "label": model.get("label") or model["id"],
+                  "dataBoundary": model.get("dataBoundary"),
+                  "strictLocal": model.get("strictLocal") is True}
         if model else None,
         "tools": tools,
         "checks": (await built_from(db, agent))[1],
@@ -965,6 +967,9 @@ async def check_owners(db: AsyncSession) -> int:
         [PublicationStatus.approved.value, PublicationStatus.paused.value])))).all()
     for pub in rows:
         owner = await db.get(User, pub.owner_id)
+        # a new month starts for the bot too, whether or not its owner signs in
+        if owner is not None and owner.status is UserStatus.active:
+            refill_if_due(db, owner)
         reason = owner_blocks(owner)
         if pub.status == PublicationStatus.approved.value and reason:
             pause(db, pub, reason)

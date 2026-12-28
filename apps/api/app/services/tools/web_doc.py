@@ -1,6 +1,5 @@
-"""Web report and web deck tools: read the document open beside the chat and edit it in place with
-targeted ops (`services/web_doc_edit.py`); a whole rewrite is the writer's. No network:
-strict-local safe."""
+"""Web report and web deck tools: read the open document and edit it in place with targeted ops
+(`services/web_doc_edit.py`). No network."""
 
 from __future__ import annotations
 
@@ -55,9 +54,11 @@ _REPORT_EDIT = (
     "heading}; insert_section {after:'s3' or 's0', heading, text, level?}; delete_section "
     "{section}; move_section {section, after} (after:'s0' to the front); tables by their "
     "number in the section: set_cell {section, table, row, col, text} (row 0 is the head), "
-    "insert_table_row {section, table, after}, delete_table_row {section, table, row}, "
-    "insert_table_column {section, table, after, text: head}, delete_table_column {section, "
-    "table, col}, insert_table {section, rows} (added at the section's end); set_title "
+    "insert_table_row {section, table, after, cells:[…]}, delete_table_row {section, table, "
+    "row}, insert_table_column {section, table, after, cells:[head, …]}, "
+    "delete_table_column {section, table, col}, insert_table {section, rows} (added at the "
+    "section's end); a new row or column is filled by its own cells, it has no number until "
+    "the next read; set_title "
     "{title}; set_head {fields: {'작성일': '…', '작성자': '…'}} for the head's fields; "
     "set_theme {accent:'#1F3A68', font: gothic|serif}. Write facts only from the person and "
     "the document; anything unknown stays a bracket blank like 「[담당자]」. Never delete text "
@@ -74,8 +75,9 @@ _DECK_EDIT = (
     "changes only them); set_list {slide, field: bullets | steps | cards | bands | timeline "
     "| tiles | metrics, items} (bullets: ['…'], others: [['이름', '내용']]); set_table "
     "{slide, rows: [['구분','값'], ['…','…']]} shows the slide as a real table (「표로 바꿔」); "
-    "set_cell {slide, row, col, text}; insert_table_row {slide, after}; delete_table_row "
-    "{slide, row}; insert_table_column {slide, after, text}; delete_table_column {slide, "
+    "set_cell {slide, row, col, text}; insert_table_row {slide, after, cells:[…]}; "
+    "delete_table_row {slide, row}; insert_table_column {slide, after, cells:[head, …]} (a "
+    "new row or column has no number until the next read); delete_table_column {slide, "
     "col}; insert_slide {after, title, bullets? or rows?, notes?}; delete_slide {slide}; "
     "move_slide {slide, after} (after:'s0' to the front); duplicate_slide {slide}; set_title "
     "{title}; set_theme {visual_style: " + " | ".join(web_doc_edit.VISUAL_STYLES) + ", "
@@ -148,7 +150,7 @@ def tools_for(prefix: str, deck: bool) -> tuple[Tool, Tool]:
             await db.commit()
             await db.refresh(artifact)
         seen.update(id=artifact.id, version=artifact.version)
-        # the reply is held to what was saved (`office_claims`), as for the office files
+        # what the reply is checked against (`office_claims`)
         seen.setdefault("saved", []).append(
             {"version": artifact.version, "changes": list(result.changes)})
         lines = "\n".join(f"- {line}" for line in result.changes)
@@ -171,7 +173,7 @@ def tools_for(prefix: str, deck: bool) -> tuple[Tool, Tool]:
             "the numbers belong to this version. Answer questions about the document from it."
         ),
         parameters={"type": "object", "properties": {}, "additionalProperties": False},
-        run=read, label="문서 확인하는 중", title="문서 확인", wants_context=True,
+        run=read, label="문서 확인 중", title="문서 확인", wants_context=True,
     )
     item = {
         "type": "object",
@@ -204,7 +206,7 @@ def tools_for(prefix: str, deck: bool) -> tuple[Tool, Tool]:
                            "summary": {"type": "string", "description": "한 줄 요약"}},
             "required": ["ops"],
         },
-        run=edit, label="문서 고치는 중", title="문서 편집", read_only=False,
+        run=edit, label="문서 수정 중", title="문서 편집", read_only=False,
         wants_context=True,
     )
     return read_tool, edit_tool
@@ -213,5 +215,4 @@ def tools_for(prefix: str, deck: bool) -> tuple[Tool, Tool]:
 REPORT_TOOLS = tools_for("report", deck=False)
 DECK_TOOLS = tools_for("deck", deck=True)
 report_read, report_edit = (t.run for t in REPORT_TOOLS)
-deck_read, deck_edit = (t.run for t in DECK_TOOLS)
 NAMES = frozenset(t.name for t in (*REPORT_TOOLS, *DECK_TOOLS))

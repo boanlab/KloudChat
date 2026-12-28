@@ -100,8 +100,8 @@ test('웹 검색은 strict-local 모델에서 바로 검색하지 않고 먼저 
   await page.getByRole('menuitemradio', { name: /Local Strict/ }).click()
 
   // The row says what the turn will do: no search tool inside the boundary, a card before
-  // any query leaves (the admin's default, 「매번 묻기」).
-  await expect(page.getByText('웹 검색: 보내기 전에 묻기 (strict-local)')).toBeVisible()
+  // any query leaves (the admin's default, 「매번 확인」).
+  await expect(page.getByText('웹 검색: 전송 전 확인')).toBeVisible()
 
   const composer = page.getByLabel('프롬프트 입력')
   await composer.fill('오늘 환율')
@@ -147,7 +147,7 @@ test('작성 도구 옆의 MCP 서버 스위치는 계정 전체 설정이라고
   await page.goto('/new/chat')
   await openTool(page, /^MCP 서버/)
   await expect(
-    page.getByText('계정 전체 설정입니다. 여기서 끄면 모든 대화에서 꺼집니다.'),
+    page.getByText('계정 전체에 적용되는 설정입니다. 여기서 끄면 모든 대화에서 꺼집니다.'),
   ).toBeVisible()
 })
 

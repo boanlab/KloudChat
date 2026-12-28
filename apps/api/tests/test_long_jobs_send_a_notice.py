@@ -1,5 +1,5 @@
 """Long jobs end with a push notice from the replica that ran them: chat turns that wrote an
-office document for a while or ran deep research, video clips, studio output, read media
+office document for a while or ran deep research, studio output, read media
 files. A stopped turn or a quick fix sends nothing."""
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ from app.core import db as core_db
 from app.models.chat import ChatSession, Message
 from app.models.shelf import StudioItem
 from app.models.user import User
-from app.models.workspace import Artifact, ArtifactKind, Job, JobStatus, StoredFile
-from app.routers import jobs, sessions
+from app.models.workspace import Artifact, ArtifactKind, StoredFile
+from app.routers import sessions
 from app.services import push, studio
 
 
@@ -35,19 +35,17 @@ async def heard(monkeypatch):
     async with engine.begin() as conn:
         await conn.run_sync(metadata.create_all, tables=[
             metadata.tables[m.__tablename__] for m in (
-                User, ChatSession, Message, Artifact, Job)])
+                User, ChatSession, Message, Artifact)])
 
     def local():
         return AsyncSession(engine, expire_on_commit=False)
 
     monkeypatch.setattr(core_db, "SessionLocal", local)
-    monkeypatch.setattr(jobs, "SessionLocal", local)
     async with local() as db:
         db.add(User(id="me", email="me@example.test", name="나", password_hash="x"))
         db.add(ChatSession(id="s1", user_id="me", title="분기 보고"))
         db.add(Artifact(id="p1", user_id="me", kind=ArtifactKind.pptx, title="발표",
                         session_id="s1"))
-        db.add(Job(id="j1", user_id="me", session_id="s1", status=JobStatus.running))
         await db.commit()
     got: list[tuple[str, push.Notice]] = []
     monkeypatch.setattr(push, "notify", lambda user_id, notice: got.append((user_id, notice)))
@@ -79,13 +77,7 @@ async def test_deep_research_finishing_or_failing_is_news(heard):
     await sessions._push_answer("s1", force_tool="kloud__quick_research", office_made=[],
                                 office_target=False, failed="upstream_500", elapsed=90)
     assert [(n.event, n.title) for _, n in heard] == [
-        ("job_done", "심층 조사가 끝났습니다"), ("job_failed", "심층 조사를 끝내지 못했습니다")]
-
-
-async def test_a_failed_video_clip_is_news_once(heard):
-    await jobs._finish("j1", status=JobStatus.failed, error="x")
-    await jobs._finish("j1", status=JobStatus.failed, error="x")
-    assert [(n.event, n.title) for _, n in heard] == [("job_failed", "영상을 만들지 못했습니다")]
+        ("job_done", "심층 조사가 끝났습니다"), ("job_failed", "심층 조사를 완료하지 못했습니다")]
 
 
 def test_studio_output_and_read_media_are_internal(heard):
@@ -94,6 +86,6 @@ def test_studio_output_and_read_media_are_internal(heard):
     push.notify_file_read(StoredFile(id="f1", user_id="me", name="회의.m4a", size=1, mime="a",
                                      storage_key="k", project_id="pr"), ok=False)
     (_, made), (_, read) = heard
-    assert made.title == "스튜디오 결과물이 완성됐습니다" and made.internal
+    assert made.title == "스튜디오 작업이 완료됐습니다" and made.internal
     assert made.url == "/s/s9?artifact=a9"
     assert read.event == "job_failed" and read.internal and read.url == "/projects/pr"

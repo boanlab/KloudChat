@@ -128,7 +128,7 @@ function PagedDocument({ html, css, settings, onSettings, settingsOpen, settings
       })
       .catch(() => {
         if (!live) return
-        setFailure(t('페이지를 나누지 못했습니다. 편집 화면에서 내용을 확인해 주세요.'))
+        setFailure(t('페이지를 나누지 못했습니다. 편집 화면에서 내용을 확인하세요.'))
         setBusy(false)
       })
       .finally(() => {
@@ -166,7 +166,7 @@ function PagedDocument({ html, css, settings, onSettings, settingsOpen, settings
         {!busy && !failure && (
           <div className="flex items-center gap-0.5 rounded-control border border-line bg-panel p-0.5 shadow-sm" role="group" aria-label={t('확대/축소')}>
             <button type="button" aria-label={t('축소')} title={t('축소')} disabled={pageScale <= 0.5} onClick={() => step(-1)} className="grid size-8 place-items-center rounded-control text-muted hover:bg-elevated hover:text-fg disabled:opacity-40"><ZoomOut size={15} /></button>
-            <button type="button" aria-label={t('폭에 맞춤')} title={t('폭에 맞춤')} onClick={() => setZoom((current) => (current === 'fit' ? 1 : 'fit'))} className={cn('h-8 min-w-14 rounded-control px-2 text-xs tabular-nums hover:bg-elevated', zoom === 'fit' ? 'text-muted' : 'text-fg')}>{Math.round(pageScale * 100)}%</button>
+            <button type="button" aria-label={t('너비에 맞춤')} title={t('너비에 맞춤')} onClick={() => setZoom((current) => (current === 'fit' ? 1 : 'fit'))} className={cn('h-8 min-w-14 rounded-control px-2 text-xs tabular-nums hover:bg-elevated', zoom === 'fit' ? 'text-muted' : 'text-fg')}>{Math.round(pageScale * 100)}%</button>
             <button type="button" aria-label={t('확대')} title={t('확대')} disabled={pageScale >= 2} onClick={() => step(1)} className="grid size-8 place-items-center rounded-control text-muted hover:bg-elevated hover:text-fg disabled:opacity-40"><ZoomIn size={15} /></button>
           </div>
         )}
@@ -176,8 +176,8 @@ function PagedDocument({ html, css, settings, onSettings, settingsOpen, settings
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <label className="text-xs text-muted">{t('머리말')}<input aria-label={t('머리말')} value={settings.header} onChange={(event) => onSettings({ ...settings, header: event.target.value })} className="mt-1 h-9 w-full rounded-control border border-line px-2 text-sm" /></label>
               <label className="text-xs text-muted">{t('꼬리말')}<input aria-label={t('꼬리말')} value={settings.footer} onChange={(event) => onSettings({ ...settings, footer: event.target.value })} className="mt-1 h-9 w-full rounded-control border border-line px-2 text-sm" /></label>
-              <label className="text-xs text-muted">{t('쪽 번호')}<select aria-label={t('쪽 번호')} value={settings.pageNumbers} onChange={(event) => onSettings({ ...settings, pageNumbers: event.target.value as PageSettings['pageNumbers'] })} className="mt-1 h-9 w-full rounded-control border border-line px-2 text-sm"><option value="page-total">{t('현재 / 전체')}</option><option value="page">{t('현재 쪽')}</option><option value="none">{t('표시 안 함')}</option></select></label>
-              <label className="flex items-end gap-2 pb-2 text-xs text-muted"><input type="checkbox" checked={settings.firstPageHeader} onChange={(event) => onSettings({ ...settings, firstPageHeader: event.target.checked })} />{t('첫 쪽에도 머리말 표시')}</label>
+              <label className="text-xs text-muted">{t('페이지 번호')}<select aria-label={t('페이지 번호')} value={settings.pageNumbers} onChange={(event) => onSettings({ ...settings, pageNumbers: event.target.value as PageSettings['pageNumbers'] })} className="mt-1 h-9 w-full rounded-control border border-line px-2 text-sm"><option value="page-total">{t('현재 / 전체')}</option><option value="page">{t('현재 페이지')}</option><option value="none">{t('표시 안 함')}</option></select></label>
+              <label className="flex items-end gap-2 pb-2 text-xs text-muted"><input type="checkbox" checked={settings.firstPageHeader} onChange={(event) => onSettings({ ...settings, firstPageHeader: event.target.checked })} />{t('첫 페이지에도 머리말 표시')}</label>
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               {(['top', 'right', 'bottom', 'left'] as const).map((side) => <label key={side} className="text-xs text-muted">{t({ top: '위 여백', right: '오른쪽 여백', bottom: '아래 여백', left: '왼쪽 여백' }[side])}<input type="number" min={10} max={35} aria-label={t({ top: '위 여백', right: '오른쪽 여백', bottom: '아래 여백', left: '왼쪽 여백' }[side])} value={settings.margins[side]} onChange={(event) => onSettings({ ...settings, margins: { ...settings.margins, [side]: Math.min(35, Math.max(10, Number(event.target.value) || 10)) } })} className="ml-1 h-8 w-16 rounded-control border border-line px-2 text-sm" /> mm</label>)}
@@ -189,8 +189,8 @@ function PagedDocument({ html, css, settings, onSettings, settingsOpen, settings
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <label className="text-xs text-muted">{t('머리말')}<input aria-label={t('머리말')} value={settings.header} onChange={(event) => onSettings({ ...settings, header: event.target.value })} className="mt-1 h-9 w-full rounded-control border border-line px-2 text-sm" /></label>
               <label className="text-xs text-muted">{t('꼬리말')}<input aria-label={t('꼬리말')} value={settings.footer} onChange={(event) => onSettings({ ...settings, footer: event.target.value })} className="mt-1 h-9 w-full rounded-control border border-line px-2 text-sm" /></label>
-              <label className="text-xs text-muted">{t('쪽 번호')}<select aria-label={t('쪽 번호')} value={settings.pageNumbers} onChange={(event) => onSettings({ ...settings, pageNumbers: event.target.value as PageSettings['pageNumbers'] })} className="mt-1 h-9 w-full rounded-control border border-line px-2 text-sm"><option value="page-total">{t('현재 / 전체')}</option><option value="page">{t('현재 쪽')}</option><option value="none">{t('표시 안 함')}</option></select></label>
-              <label className="flex items-end gap-2 pb-2 text-xs text-muted"><input type="checkbox" checked={settings.firstPageHeader} onChange={(event) => onSettings({ ...settings, firstPageHeader: event.target.checked })} />{t('첫 쪽에도 머리말 표시')}</label>
+              <label className="text-xs text-muted">{t('페이지 번호')}<select aria-label={t('페이지 번호')} value={settings.pageNumbers} onChange={(event) => onSettings({ ...settings, pageNumbers: event.target.value as PageSettings['pageNumbers'] })} className="mt-1 h-9 w-full rounded-control border border-line px-2 text-sm"><option value="page-total">{t('현재 / 전체')}</option><option value="page">{t('현재 페이지')}</option><option value="none">{t('표시 안 함')}</option></select></label>
+              <label className="flex items-end gap-2 pb-2 text-xs text-muted"><input type="checkbox" checked={settings.firstPageHeader} onChange={(event) => onSettings({ ...settings, firstPageHeader: event.target.checked })} />{t('첫 페이지에도 머리말 표시')}</label>
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               {(['top', 'right', 'bottom', 'left'] as const).map((side) => <label key={side} className="text-xs text-muted">{t({ top: '위 여백', right: '오른쪽 여백', bottom: '아래 여백', left: '왼쪽 여백' }[side])}<input type="number" min={10} max={35} aria-label={t({ top: '위 여백', right: '오른쪽 여백', bottom: '아래 여백', left: '왼쪽 여백' }[side])} value={settings.margins[side]} onChange={(event) => onSettings({ ...settings, margins: { ...settings.margins, [side]: Math.min(35, Math.max(10, Number(event.target.value) || 10)) } })} className="ml-1 h-8 w-16 rounded-control border border-line px-2 text-sm" /> mm</label>)}
@@ -202,7 +202,7 @@ function PagedDocument({ html, css, settings, onSettings, settingsOpen, settings
       {busy && <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted"><Loader2 size={16} className="animate-spin" />{t('페이지를 나누는 중…')}</div>}
       {failure && (
         <div role="alert" className="mx-auto max-w-lg rounded-card border border-danger/30 bg-panel p-5 shadow-sm">
-          <p className="font-semibold text-danger">{t('페이지뷰를 만들지 못했습니다')}</p>
+          <p className="font-semibold text-danger">{t('페이지 보기를 표시하지 못했습니다')}</p>
           <p className="mt-1 text-sm text-muted">{failure} {t('문서 내용은 그대로 보존되어 있습니다.')}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" onClick={() => setAttempt((value) => value + 1)} className="inline-flex h-9 items-center gap-1.5 rounded-control bg-accent px-3 text-sm font-medium text-white hover:opacity-90">
@@ -212,7 +212,7 @@ function PagedDocument({ html, css, settings, onSettings, settingsOpen, settings
               <FilePenLine size={14} />{t('내용 편집')}
             </button>
             <button type="button" onClick={onWebView} className="inline-flex h-9 items-center gap-1.5 rounded-control border border-line px-3 text-sm hover:bg-elevated">
-              <Globe2 size={14} />{t('웹뷰로 보기')}
+              <Globe2 size={14} />{t('웹 보기 열기')}
             </button>
           </div>
         </div>
@@ -274,7 +274,6 @@ export function DocumentEditor({
   ) => void
   /** Ribbon portal slot for the editor's groups; in place when absent, hidden when `null`. */
   toolbarSlot?: HTMLElement | null
-  /** Which ribbon tab the slot shows. */
   ribbonTab?: EditorRibbonTab
   /** Page-settings portal slot; above the page when absent. */
   settingsSlot?: HTMLElement | null
@@ -334,7 +333,7 @@ export function DocumentEditor({
       .style(templateId, tokens)
       .then((row) => live && setStyle(row))
       // Stored untranslated; `t` is new per render.
-      .catch((err) => live && setError(errorMessage(err, '문서 모양을 불러오지 못했습니다.')))
+      .catch((err) => live && setError(errorMessage(err, '문서 모양을 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     return () => {
       live = false
     }
@@ -456,7 +455,6 @@ export function DocumentEditor({
     titleBlock?.lists === 'gaejo',
   )
 
-  /** The section a document position falls in. */
   const sectionAt = (pos: number): string | null => {
     if (!editor) return null
     let found: string | null = null
@@ -729,7 +727,7 @@ export function DocumentEditor({
           <aside aria-label={t('검토 메모')} className="w-72 shrink-0 overflow-auto border-l border-line bg-panel p-3 max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-20 max-sm:w-[calc(100%-2rem)] max-sm:max-w-72 max-sm:shadow-overlay">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold">{t('검토 메모')}</h3>
-              <span className="text-xs text-faint">{t('{n}개 미해결').replace('{n}', String(openComments))}</span>
+              <span className="text-xs text-faint">{t('미해결 {n}개').replace('{n}', String(openComments))}</span>
             </div>
             {commentQuote && (
               <div className="mb-3 rounded-card border border-accent/30 bg-accent-soft p-2">
@@ -749,11 +747,11 @@ export function DocumentEditor({
                     <p className="mt-1 whitespace-pre-wrap text-sm text-muted">{comment.body}</p>
                   </button>
                   <button type="button" onClick={() => commitComments(comments.map((row) => row.id === comment.id ? { ...row, status: row.status === 'open' ? 'resolved' : 'open' } : row))} className="mt-2 text-xs font-medium text-accent hover:underline">
-                    {comment.status === 'open' ? t('해결로 표시') : t('다시 열기')}
+                    {comment.status === 'open' ? t('해결됨으로 표시') : t('다시 열기')}
                   </button>
                 </article>
               ))}
-              {!comments.length && !commentQuote && <p className="py-8 text-center text-xs text-faint">{t('선택한 문장에 메모를 남겨 보세요.')}</p>}
+              {!comments.length && !commentQuote && <p className="py-8 text-center text-xs text-faint">{t('문장을 선택해 메모를 남기세요.')}</p>}
             </div>
           </aside>
         )}

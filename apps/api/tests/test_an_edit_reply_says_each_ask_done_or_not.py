@@ -97,7 +97,7 @@ async def test_a_removal_only_edit_needs_no_model_and_says_what_was_not_there(mo
     assert doc.by_hand and doc.changed == 1
     assert doc.removed == ["2절의 표 2"] and doc.missed == ["표 5"]
     assert save_stages.revision_reply(doc, bundle.plan.revision, is_deck=False) == (
-        "2절의 표 2를 뺐습니다. 다만 요청한 표 5는 문서에서 찾지 못했습니다. 다시 요청해 주세요.")
+        "2절의 표 2를 제거했습니다. 다만 요청한 표 5는 문서에서 찾지 못했습니다. 다시 요청하세요.")
     # nothing there at all: told so, nothing saved as changed
     bundle = _report_bundle("그림 3은 지워 줘")
     events = []
@@ -105,27 +105,29 @@ async def test_a_removal_only_edit_needs_no_model_and_says_what_was_not_there(mo
         async for event in revise_stages.Route().run(bundle, Context()):
             events.append(event)
     text = "".join(e.get("text", "") for e in events if e["type"] == "delta")
-    assert text == "요청한 그림 3은 문서에서 찾지 못해 바꾼 것이 없습니다."
+    assert text == "요청한 그림 3은 문서에서 찾지 못해 변경한 내용이 없습니다."
 
 
 def test_the_reply_names_each_ask_and_the_parts_it_rewrote():
     doc = Document(removed=["2절의 표 2", "3절의 그림 1"], touched=[0], changed=4)
     plan = revise.Plan(scope="parts", targets=[0], summary=3)
     assert save_stages.revision_reply(doc, plan, is_deck=False) == (
-        "2절의 표 2, 3절의 그림 1을 뺐습니다. 맨 앞에 3줄 요약을 넣었습니다. 1절을 고쳤습니다.")
+        "2절의 표 2, 3절의 그림 1을 제거했습니다. 맨 앞에 3줄 요약을 추가했습니다. "
+        "1절을 수정했습니다.")
     # a summary that did not come is not said as put in
     doc = Document(touched=[0, 2], changed=2, missed=["3줄 요약"])
     assert save_stages.revision_reply(doc, plan, is_deck=False) == (
-        "1·3절을 고쳤습니다. 다만 요청한 3줄 요약은 문서에서 찾지 못했습니다. 다시 요청해 주세요.")
+        "1·3절을 수정했습니다. 다만 요청한 3줄 요약은 문서에서 찾지 못했습니다. 다시 요청하세요.")
     doc = Document(touched=[0, 3, 6, 7, 8], changed=5)
-    assert save_stages.revision_reply(doc, None, is_deck=False) == "1·4·7~9절을 고쳤습니다."
+    assert save_stages.revision_reply(doc, None, is_deck=False) == "1·4·7~9절을 수정했습니다."
     # a term swapped by hand: the count of places
     assert save_stages.revision_reply(Document(changed=5), None,
-                                      is_deck=False) == "5곳을 고쳤습니다."
+                                      is_deck=False) == "5곳을 수정했습니다."
     # a slide asked as a table but still drawn as tiles is not counted as done
     doc = Document(touched=[2, 4], changed=2, unmet=["3장 표로 바꾸기"])
     assert save_stages.revision_reply(doc, None, is_deck=True) == (
-        "5장을 고쳤습니다. 다만 요청한 3장 표로 바꾸기는 반영되지 않았습니다. 다시 요청해 주세요.")
+        "5장을 수정했습니다. 다만 다음 요청은 반영하지 못했습니다: "
+        "3장 표로 바꾸기. 다시 요청하세요.")
 
 
 CHARTED = [
@@ -166,9 +168,10 @@ async def test_a_picture_asked_away_from_a_deck_of_charts_is_asked_back_not_rewr
         async for event in revise_stages.Route().run(bundle, Context()):
             events.append(event)
     text = "".join(e.get("text", "") for e in events if e["type"] == "delta")
-    assert text == ("슬라이드에 뺄 그림이 없어 바꾼 것이 없습니다. 차트는 4장 「매출 및 영업이익 "
-                    "추이」, 5장 「지역별 매출 구성」에 있습니다. 차트를 빼려면 "
-                    "「4장 차트 빼줘」처럼 알려 주세요.")
+    assert text == ("슬라이드에 제거할 이미지가 없어 변경한 내용이 없습니다. "
+                    "차트는 4장 「매출 및 영업이익 추이」, 5장 「지역별 매출 구성」에 "
+                    "있습니다. 차트를 제거하려면 "
+                    "「4장 차트 빼줘」처럼 입력하세요.")
     assert bundle.document.sections == CHARTED
     assert not [e for e in events if e["type"] == "slide"]
 
@@ -195,7 +198,7 @@ async def test_a_chart_asked_away_goes_by_hand_and_its_notes_stop_pointing_at_it
     assert bundle.document.sections[4] == CHARTED[4]
     assert bundle.document.unmet == []
     assert save_stages.revision_reply(bundle.document, bundle.plan.revision, is_deck=True) == (
-        "4장의 차트를 뺐습니다.")
+        "4장의 차트를 제거했습니다.")
 
 
 def test_notes_do_not_say_a_slide_lacks_what_it_shows():

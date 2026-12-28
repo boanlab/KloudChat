@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import re
 
 import pytest
 
@@ -15,7 +16,6 @@ from app.routers import sessions
         "_run_turn",
         "_run_report",
         "_run_deck",
-        "_run_page",
         "_revise_document",
         "_hand_over_document",
     ],
@@ -27,8 +27,7 @@ def test_every_streamed_turn_is_detached(runner: str) -> None:
     assert where > 0, f"{runner} 가 이 라우트에서 호출되지 않습니다"
     before = source[:where].rstrip()
     # A report or deck is first made stoppable, inside the survivor.
-    stoppable = "_stoppable(\n                session.id,\n                stopping,"
-    before = before.removesuffix(stoppable)
+    before = re.sub(r"_stoppable\(\s*session\.id,\s*stopping,$", "", before)
     # The wrapper opens immediately above the runner it is wrapping.
     assert before.rstrip().endswith("_survive_disconnect("), f"{runner} 가 연결이 끊기면 사라집니다"
 

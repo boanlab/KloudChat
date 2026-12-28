@@ -311,7 +311,7 @@ class Witness:
             return _clip(shown[-1]["label"], 120)
         changes = record.evidence.get("changes") or []
         if changes:
-            return f"고침 {len(changes)}곳"
+            return f"{len(changes)}곳 수정"
         return ""
 
 

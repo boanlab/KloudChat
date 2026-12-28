@@ -34,6 +34,9 @@ jobs:
   changes:
     name: Image · detect changes
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     outputs:
       matrix: ${{ steps.pick.outputs.matrix }}
       any: ${{ steps.pick.outputs.any }}
@@ -48,15 +51,24 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           AFTER: ${{ github.sha }}
         run: |
           set -euo pipefail
 
+          # tools/<dir> images (docker-compose.tools.yml), published as kloudchat-<dir>
+          TOOL_IMAGES=(search-shim crawl4ai-shim code-interpreter deep-research index-shim ocr-shim)
+          tool_entries() {
+            for image in "$@"; do
+              printf ',{"name":"%s","context":"tools/%s","image":"kloudchat-%s"}' "$image" "$image" "$image"
+            done
+          }
+
           build_all() {
             echo "$1"
             {
-              echo 'matrix={"include":[{"name":"api","context":"apps/api","image":"kloudchat-api"},{"name":"print","context":"apps/print","image":"kloudchat-print"},{"name":"web","context":"apps/web","image":"kloudchat-web"},{"name":"media","context":"apps/media","image":"kloudchat-media"}]}'
+              echo "matrix={\"include\":[{\"name\":\"api\",\"context\":\"apps/api\",\"image\":\"kloudchat-api\"},{\"name\":\"print\",\"context\":\"apps/print\",\"image\":\"kloudchat-print\"},{\"name\":\"web\",\"context\":\"apps/web\",\"image\":\"kloudchat-web\"},{\"name\":\"media\",\"context\":\"apps/media\",\"image\":\"kloudchat-media\"}$(tool_entries "${TOOL_IMAGES[@]}")]}"
               echo 'any=true'
             } >> "$GITHUB_OUTPUT"
           }
@@ -68,37 +80,48 @@ jobs:
             build_all "$EVENT — publishing all"; exit 0
           fi
 
-          # No usable base: new branch, first commit, or force push.
-          if [ -z "${BEFORE:-}" ] \
-             || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+          # Everything since the last release run of main that passed: a push whose run failed, or
+          # was superseded in the queue, leaves its images to the next one.
+          BEFORE=$(gh api "repos/$REPO/actions/workflows/release.yml/runs?branch=main&event=push&status=success&per_page=1" \
+            -q '.workflow_runs[0].head_sha // empty' || true)
+          # No usable base: no such run yet, or a force push.
+          if [ -z "$BEFORE" ] \
              || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
             build_all "no diff base — publishing all"; exit 0
           fi
 
+          # here-strings below: `echo | grep -q` fails under pipefail on a long list
           changed=$(git diff --name-only "$BEFORE" "$AFTER")
           echo "Changed files:"; echo "$changed" | sed 's/^/  /'
 
           # A change to this workflow rebuilds everything.
-          if echo "$changed" | grep -qx '.github/workflows/release.yml'; then
+          if grep -qx '.github/workflows/release.yml' <<<"$changed"; then
             build_all "release.yml changed — publishing all"; exit 0
           fi
 
           entries=""
-          if echo "$changed" | grep -q '^apps/api/'; then
+          if grep -q '^apps/api/' <<<"$changed"; then
             entries='{"name":"api","context":"apps/api","image":"kloudchat-api"}'
           fi
-          if echo "$changed" | grep -q '^apps/print/'; then
+          if grep -q '^apps/print/' <<<"$changed"; then
             [ -n "$entries" ] && entries="$entries,"
             entries="$entries{\"name\":\"print\",\"context\":\"apps/print\",\"image\":\"kloudchat-print\"}"
           fi
-          if echo "$changed" | grep -q '^apps/web/'; then
+          if grep -q '^apps/web/' <<<"$changed"; then
             [ -n "$entries" ] && entries="$entries,"
             entries="$entries{\"name\":\"web\",\"context\":\"apps/web\",\"image\":\"kloudchat-web\"}"
           fi
-          if echo "$changed" | grep -q '^apps/media/'; then
+          if grep -q '^apps/media/' <<<"$changed"; then
             [ -n "$entries" ] && entries="$entries,"
             entries="$entries{\"name\":\"media\",\"context\":\"apps/media\",\"image\":\"kloudchat-media\"}"
           fi
+
+          for image in "${TOOL_IMAGES[@]}"; do
+            if grep -q "^tools/$image/" <<<"$changed"; then
+              entries="$entries$(tool_entries "$image")"
+            fi
+          done
+          entries="${entries#,}"
 
           if [ -z "$entries" ]; then
             echo "No image sources changed — nothing to publish."
@@ -151,7 +174,7 @@ jobs:
               *) echo "::error::no CI run for $SHA on a push to main"; exit 1 ;;
             esac
           fi
-          # At most an hour; a CI run is about six minutes.
+          # At most an hour
           for _ in $(seq 1 120); do
             read -r id status conclusion <<< "$run"
             if [ "$status" = completed ]; then

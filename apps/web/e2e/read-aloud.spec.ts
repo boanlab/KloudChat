@@ -27,7 +27,7 @@ const model = (id: string, kinds: string[], extra: Record<string, unknown> = {})
   supportsTools: false, description: '', ...extra,
 })
 
-const qwen = model('strict-local/qwen3-tts', ['av'], {
+const qwen = model('local/qwen3-tts', ['av'], {
   modality: 'audio', dataBoundary: 'self_hosted', strictLocal: true, speechEndpoint: true,
   voices: ['sohee', 'vivian'], creditCost: 0, creditPerCall: 0,
 })
@@ -61,8 +61,7 @@ async function stub(page: Page, { withVoice, seconds = 0.3 }: { withVoice: boole
     if (route.request().method() !== 'GET') return route.fallback()
     return route.fulfill({ json: {
       litellmAvailable: true, defaultChatModel: 'fixture/model',
-      defaults: { chat: 'fixture/model' }, defaultModelByKind: {},
-      defaultAvModelByMode: withVoice ? { audio: qwen.id } : {},
+      defaults: { chat: 'fixture/model' }, defaultModelByKind: withVoice ? { av: qwen.id } : {},
       models: [model('fixture/model', ['chat', 'report', 'slides']), ...(withVoice ? [qwen] : [])],
       autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] },
     } })
@@ -75,7 +74,7 @@ async function stub(page: Page, { withVoice, seconds = 0.3 }: { withVoice: boole
 }
 
 test('답변의 「읽어 주기」를 누르면 블록 단위로 읽고, 다시 누르면 멈춘다', async ({ page }, testInfo) => {
-  // Each clip lasts long enough to press 멈춤 while the first one plays.
+  // Each clip lasts long enough to press 읽기 중지 while the first one plays.
   const { speaks } = await stub(page, { withVoice: true, seconds: 20 })
   const { unexpected } = await composerFixture(page, testInfo, { reply })
   await page.goto(`/s/${chatId}`)
@@ -84,8 +83,8 @@ test('답변의 「읽어 주기」를 누르면 블록 단위로 읽고, 다시
   await expect(read).toHaveCount(1)
   await read.click()
 
-  // The button turns into 멈춤 and the first block is asked for, with the words to put into speech.
-  const stop = page.getByRole('button', { name: '멈춤', exact: true })
+  // The button turns into 읽기 중지 and the first block is asked for, with the words to put into speech.
+  const stop = page.getByRole('button', { name: '읽기 중지', exact: true })
   await expect(stop).toBeVisible()
   await expect.poll(() => speaks.length).toBeGreaterThan(1)
   expect(speaks[0]).toMatchObject({ voice: 'sohee', spoken: true, source: '네, 세 가지로 정리해 드릴게요.' })
@@ -165,7 +164,7 @@ test('보고서의 「읽어 주기」는 제목과 각 절을 차례로 읽고,
     })
     if (method === 'GET' && path === '/models') return json({
       litellmAvailable: true, defaultChatModel: 'fixture/model', defaults: { chat: 'fixture/model' },
-      defaultModelByKind: {}, defaultAvModelByMode: { audio: qwen.id },
+      defaultModelByKind: { av: qwen.id },
       models: [model('fixture/model', ['chat', 'report', 'slides']), qwen],
       autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] },
     })
@@ -192,7 +191,7 @@ test('보고서의 「읽어 주기」는 제목과 각 절을 차례로 읽고,
   await expect(panel.getByText('이번 점검은 클라우드 보안을 다룹니다.')).toBeVisible({ timeout: 20_000 })
 
   await panel.getByRole('button', { name: '읽어 주기', exact: true }).click()
-  await expect(panel.getByRole('button', { name: '멈춤', exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: '읽기 중지', exact: true })).toBeVisible()
   // The title first, then the sections in order, each under its heading.
   await expect.poll(() => speaks.length).toBeGreaterThan(2)
   expect(speaks.slice(0, 3).map((s) => s.source ?? s.text)).toEqual([
@@ -202,7 +201,7 @@ test('보고서의 「읽어 주기」는 제목과 각 절을 차례로 읽고,
   ])
   await expect(panel.getByTestId('read-aloud-status')).toContainText('1/3')
 
-  await panel.getByRole('button', { name: '멈춤', exact: true }).click()
+  await panel.getByRole('button', { name: '읽기 중지', exact: true }).click()
   await expect(panel.getByRole('button', { name: '읽어 주기', exact: true })).toBeVisible()
   expect(unexpected).toEqual([])
 })
