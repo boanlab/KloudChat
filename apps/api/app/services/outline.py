@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import string
 from collections import Counter
 from collections.abc import Sequence
 from itertools import groupby
@@ -130,10 +131,25 @@ def requested_count(request: str, units: tuple[str, ...], *, maximum: int) -> in
     return value
 
 
-#: model/product token before a count (「A100 1장」, 「RTX 4090 2장」)
-_PRODUCT = re.compile(
-    r"(?<![A-Za-z0-9])(?:[A-Za-z][A-Za-z0-9-]*\d[A-Za-z0-9]*|[A-Za-z]{2,}[ -]?\d+[A-Za-z0-9]*)$"
-)
+_LETTERS = string.ascii_letters
+_ALNUM = _LETTERS + string.digits
+
+
+def _ends_with_product(text: str) -> bool:
+    """A model/product token right before a count (「A100 1장」, 「RTX 4090 2장」)."""
+    token = text[len(text.rstrip(_ALNUM + "-")):]
+    *_, last = parts = token.split("-")
+    if not any(char in string.digits for char in last):
+        return False
+    if any(part and part[0] in _LETTERS for part in parts):
+        return True
+    # 「RTX 4090」: a bare number after a word of two letters or more
+    before = text[: len(text) - len(token)]
+    if len(parts) > 1 or not before.endswith(" "):
+        return False
+    before = before[:-1]
+    word = before[len(before.rstrip(_ALNUM)):]
+    return len(word) >= 2 and word.isalpha()
 
 
 def _count_in(request: str, units: tuple[str, ...], *, maximum: int) -> int | None:
@@ -170,7 +186,7 @@ def _count_found(request: str, units: tuple[str, ...], *, maximum: int
         if prefix.split()[-1:] in _FIGURE_WORDS:
             # 「표 한 장」 counts a table
             continue
-        if _PRODUCT.search(request[max(0, match.start() - 16) : match.start()].rstrip()):
+        if _ends_with_product(request[max(0, match.start() - 16) : match.start()].rstrip()):
             # 「A100 1장」 counts hardware
             continue
         after = request[match.end() : match.end() + 8]

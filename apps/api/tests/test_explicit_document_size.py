@@ -87,6 +87,31 @@ def test_count_context_preserves_whitespace_and_conflicting_totals(prompt, expec
     assert deck.requested_slides(prompt) == expected
 
 
+@pytest.mark.parametrize(
+    ("before", "expected"),
+    [
+        ("A100", True),
+        ("GPU는 RTX 4090", True),
+        ("RTX-4090", True),
+        ("H100-SXM5", True),
+        ("3B-v2", True),
+        ("서버A100", True),
+        ("", False),
+        ("발표 자료", False),
+        ("PPT", False),
+        ("2026", False),
+        ("A 100", False),
+        ("3B 100", False),
+        ("RTX 40-90", False),
+        ("A100-", False),
+    ],
+)
+def test_a_product_name_before_a_count_is_recognised(before, expected):
+    from app.services.outline import _ends_with_product
+
+    assert _ends_with_product(before) is expected
+
+
 def _outline(service, count, *, agenda=False):
     if service is report:
         return {
