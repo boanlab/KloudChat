@@ -42,14 +42,13 @@ _callers: dict[str, tuple[float, str, bool]] = {}
 _MAX_CALLERS = 4096
 
 
-class ApiRouteError(Exception):
-    """A refusal the caller gets as an OpenAI-shaped error."""
+@dataclass(frozen=True, slots=True)
+class Refusal:
+    """Why nothing may answer a request, in words written for the caller."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
-        super().__init__(code)
-        self.status = status
-        self.code = code
-        self.message = message
+    status: int
+    code: str
+    message: str
 
 
 @dataclass(slots=True)
@@ -337,32 +336,32 @@ async def resolve(
     *,
     secret: str,
     skip: frozenset[str] = frozenset(),
-) -> Resolved:
-    """Route one chat request; raises `ApiRouteError` where nothing may answer it."""
+) -> Resolved | Refusal:
+    """Route one chat request; a `Refusal` where nothing may answer it."""
     messages = [m for m in (payload.get("messages") or []) if isinstance(m, dict)]
     last_user = next(
         (i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None
     )
     if last_user is None:
-        raise ApiRouteError(400, "invalid_request", "messages need a user message.")
+        return Refusal(400, "invalid_request", "messages need a user message.")
     try:
         policy = await governance.current_for_egress()
     except governance.GovernanceUnavailable:
-        raise ApiRouteError(
+        return Refusal(
             503, "governance_unavailable", "The data policy could not be read."
-        ) from None
+        )
     texts = [_text(m.get("content")) for m in messages]
     content = texts[last_user]
     if policy.intent_filter and (
         hit := governance.blocked_by("\n".join(texts), policy.blocked_categories)
     ):
         await _blocked(user, hit)
-        raise ApiRouteError(422, f"blocked_category:{hit}", "This request is blocked by policy.")
+        return Refusal(422, f"blocked_category:{hit}", "This request is blocked by policy.")
 
     usable, catalogue = await _catalogue_for(user)
     default = model_service.pick_default(usable, catalogue, "chat")
     if default is None:
-        raise ApiRouteError(503, "no_models_available", "No model is available.")
+        return Refusal(503, "no_models_available", "No model is available.")
     rules = super_agent.normalise_rules(policy.super_agent_rules)
     allowed = set(user.allowed_models or [])
     tools = bool(payload.get("tools") or payload.get("functions"))
@@ -437,14 +436,14 @@ async def resolve(
         # personal data and no strict-local model here: privacy masking carries the turn
         chosen, how = pick(False)
     if chosen is None and strict:
-        raise ApiRouteError(
+        return Refusal(
             503, "strict_local_unavailable", "No strict-local model can answer this request."
         )
     if chosen is None:
-        raise ApiRouteError(503, "no_models_available", "No model can answer this request.")
+        return Refusal(503, "no_models_available", "No model can answer this request.")
     chosen_strict = super_agent.strict_model(chosen)
     if strict_variant and not chosen_strict:
-        raise ApiRouteError(
+        return Refusal(
             503, "strict_local_unavailable", "No strict-local model can answer this request."
         )
     # a strict-local model reads the words as given; masking is for what leaves
@@ -488,7 +487,7 @@ __all__ = [
     "MODE_OF",
     "STRICT_ID",
     "SUPER_ID",
-    "ApiRouteError",
+    "Refusal",
     "Resolved",
     "affordable",
     "apply",
