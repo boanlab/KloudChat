@@ -11,8 +11,8 @@ Endpoints:
                      When SearXNG is busy or failing, an answer up to
                      STALE_TTL_S old is served instead; without one, 503/502.
                      SearXNG's own 4xx (a bad parameter) passes through as is.
-  GET  /health
-  anything else      forwarded to SearXNG unchanged, outside the cap.
+  GET  /health       this service
+  GET  /healthz, /   SearXNG's health, outside the cap
 
 The engines behind SearXNG ban a datacentre address on burst; the requests
 leaving this host are kept few and even. Search terms are logged at DEBUG only.
@@ -57,14 +57,11 @@ SAFESEARCH = os.environ.get("SAFESEARCH", "2")
 # Bare language to region; market/country engines need the region for Korean results
 _LANGUAGE_REGION = {"ko": "ko-KR"}
 
-# Hop-by-hop and framing headers; httpx has already decoded the body.
-_DROP_HEADERS = {"connection", "keep-alive", "transfer-encoding", "content-encoding",
-                 "content-length", "server", "date"}
 # Result-article marker in SearXNG's HTML
 _HTML_RESULT = b'class="result result-'
 
 search_client: httpx.AsyncClient | None = None
-proxy_client: httpx.AsyncClient | None = None
+probe_client: httpx.AsyncClient | None = None
 gate = Gate(MAX_CONCURRENT_SEARCHES)
 cache = ResultCache(CACHE_TTL_S, STALE_TTL_S, CACHE_MAX_ENTRIES)
 coalescer = Coalescer()
@@ -72,18 +69,18 @@ coalescer = Coalescer()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global search_client, proxy_client
-    # Search pool sized to the gate; passthrough on its own pool
+    global search_client, probe_client
+    # Search pool sized to the gate; the health check on its own
     search_client = httpx.AsyncClient(
         base_url=SEARXNG_URL,
         timeout=httpx.Timeout(UPSTREAM_TIMEOUT_S, connect=CONNECT_TIMEOUT_S,
                               pool=QUEUE_TIMEOUT_MS / 1000.0),
         limits=httpx.Limits(max_connections=MAX_CONCURRENT_SEARCHES),
     )
-    proxy_client = httpx.AsyncClient(
+    probe_client = httpx.AsyncClient(
         base_url=SEARXNG_URL,
         timeout=httpx.Timeout(UPSTREAM_TIMEOUT_S, connect=CONNECT_TIMEOUT_S),
-        limits=httpx.Limits(max_connections=16),
+        limits=httpx.Limits(max_connections=4),
     )
     LOG.info("search-shim in front of %s (limit %d, cache %ds/%ds)",
              SEARXNG_URL, MAX_CONCURRENT_SEARCHES, CACHE_TTL_S, STALE_TTL_S)
@@ -91,7 +88,7 @@ async def lifespan(_app: FastAPI):
         yield
     finally:
         await search_client.aclose()
-        await proxy_client.aclose()
+        await probe_client.aclose()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -166,7 +163,7 @@ async def _fetch(params: dict[str, str]) -> Answer:
         r = await search_client.get("/search", params=params)
     except httpx.HTTPError as e:
         LOG.warning("search failed: %r", e)
-        raise UpstreamError(502, f"searxng error: {e}") from e
+        raise UpstreamError(502, "searxng unreachable") from e
     finally:
         gate.release()
     if r.status_code >= 500:
@@ -203,16 +200,14 @@ async def search(req: Request) -> Response:
     return await _search(await _search_params(req))
 
 
-@app.api_route("/{path:path}", methods=["GET", "POST", "HEAD"])
-async def passthrough(req: Request, path: str) -> Response:
-    """Everything else: SearXNG's own answer, as is."""
-    headers = {k: v for k, v in req.headers.items()
-               if k.lower() not in ("host", "content-length")}
+@app.get("/")  # deep research turns search on only when the root answers 200
+@app.get("/healthz")
+async def healthz() -> Response:
+    """SearXNG's own health; no other path or parameter is forwarded."""
     try:
-        r = await proxy_client.request(req.method, "/" + path,
-                                       params=req.query_params.multi_items(),
-                                       content=await req.body(), headers=headers)
+        r = await probe_client.get("/healthz")
     except httpx.HTTPError as e:
-        return JSONResponse({"error": f"searxng error: {e}"}, status_code=502)
-    out = {k: v for k, v in r.headers.items() if k.lower() not in _DROP_HEADERS}
-    return Response(r.content, status_code=r.status_code, headers=out)
+        LOG.warning("searxng health check failed: %r", e)
+        return JSONResponse({"error": "searxng unreachable"}, status_code=502)
+    return Response(r.content, status_code=r.status_code,
+                    media_type=r.headers.get("content-type", "text/plain"))

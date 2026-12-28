@@ -342,10 +342,15 @@ async def _guard_context(page, context=None, **_: Any):
     await target.route("**/*", guard)
 
 
+def _line(value: object) -> str:
+    """One log line: a page's or caller's text cannot start another."""
+    return str(value).replace("\r", " ").replace("\n", " ")
+
+
 def _site(url: str) -> str:
     """The host alone, for a log line."""
     try:
-        return urlsplit(url).hostname or "?"
+        return _line(urlsplit(url).hostname or "?")
     except ValueError:
         return "?"
 
@@ -364,7 +369,11 @@ def _build_metadata(result: Any, url: str) -> dict[str, Any]:
 
 
 class BadRequest(ValueError):
-    """A request the shim cannot read; answered with 400."""
+    """A request the shim cannot read; answered with 400 and `reason`."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 def _options(payload: Any) -> tuple[list[str], int, int]:
@@ -380,8 +389,8 @@ def _options(payload: Any) -> tuple[list[str], int, int]:
     try:
         timeout_ms, wait_for_ms = page_times(
             payload, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)
-    except ValueError as e:
-        raise BadRequest(str(e)) from None
+    except ValueError:
+        raise BadRequest("timeout and waitFor must be numbers") from None
     return formats, timeout_ms, wait_for_ms
 
 
@@ -392,7 +401,7 @@ async def _scrape(payload: Any) -> dict[str, Any]:
         return {"success": False, "error": "url is required"}
     refused = await asyncio.to_thread(_refusal, url)
     if refused:
-        LOG.warning("scrape refused for %s: %s", _site(url), refused)
+        LOG.warning("scrape refused for %s: %s", _site(url), _line(refused))
         return {"success": False, "error": refused}
 
     only_main = bool(payload.get("onlyMainContent", True))
@@ -412,11 +421,11 @@ async def _scrape(payload: Any) -> dict[str, Any]:
 
     cache_key = PageCache.key(url, formats, only_main)
     if (hit := cache.get(cache_key)) is not None:
-        LOG.debug("scrape %s served from cache", url)
+        LOG.debug("scrape %s served from cache", _line(url))
         return hit
 
     LOG.debug("scrape %s (formats=%s, timeout=%dms, main=%s)",
-              url, formats, timeout_ms, only_main)
+              _line(url), _line(formats), timeout_ms, only_main)
 
     if not await gate.acquire(QUEUE_TIMEOUT_MS / 1000.0):
         LOG.warning("scrape refused, browser busy (%d rendering, %d waiting): %s",
@@ -441,8 +450,8 @@ async def _scrape(payload: Any) -> dict[str, Any]:
                 except Exception as e:
                     error = str(e)
                     if not _browser_gone(error):
-                        LOG.warning("scrape error on %s: %r", _site(url), e)
-                        return {"success": False, "error": f"crawl4ai error: {e}"}
+                        LOG.warning("scrape error on %s: %s", _site(url), _line(repr(e)))
+                        return {"success": False, "error": "the page could not be rendered"}
                 else:
                     error = str(getattr(result, "error_message", "") or "")
                     if getattr(result, "success", False) or not _browser_gone(error):
@@ -451,7 +460,7 @@ async def _scrape(payload: Any) -> dict[str, Any]:
                         break
             dead_in_a_row += 1
             LOG.warning("browser unusable on %s (%d in a row): %s",
-                        _site(url), dead_in_a_row, error.splitlines()[0][:200] if error else "")
+                        _site(url), dead_in_a_row, _line(error)[:200])
             if attempt == 1 and await _restart_browser(seen):
                 continue
             return {"success": False, "error": "browser unavailable, restarting"}
@@ -463,14 +472,14 @@ async def _scrape(payload: Any) -> dict[str, Any]:
         # ERR_BLOCKED_BY_CLIENT: the route guard aborted the navigation
         if "ERR_BLOCKED_BY_CLIENT" in err:
             err = netguard.INTERNAL
-        LOG.warning("scrape failed on %s: %s", _site(url), err)
+        LOG.warning("scrape failed on %s: %s", _site(url), _line(err))
         return {"success": False, "error": err}
     final_url = getattr(result, "redirected_url", None) or url
     if final_url != url:
         refused = await asyncio.to_thread(_refusal, final_url)
         if refused:
             LOG.warning("scrape refused after redirect %s -> %s: %s",
-                        _site(url), _site(final_url), refused)
+                        _site(url), _site(final_url), _line(refused))
             return {"success": False, "error": refused}
 
     data: dict[str, Any] = {}
@@ -503,13 +512,13 @@ async def _handle(req: Request) -> JSONResponse:
                             status_code=401)
     try:
         payload = await req.json()
-    except Exception as e:
-        return JSONResponse({"success": False, "error": f"invalid json: {e}"},
+    except ValueError:  # JSON and text decoding errors
+        return JSONResponse({"success": False, "error": "invalid json"},
                             status_code=400)
     try:
         return JSONResponse(await _scrape(payload))
     except BadRequest as e:
-        return JSONResponse({"success": False, "error": str(e)}, status_code=400)
+        return JSONResponse({"success": False, "error": e.reason}, status_code=400)
 
 
 @app.post("/v2/scrape")
