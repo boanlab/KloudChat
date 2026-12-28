@@ -1,5 +1,5 @@
 # Playwright base: Chromium and its system dependencies
-FROM mcr.microsoft.com/playwright/python:v1.65.2-noble
+FROM mcr.microsoft.com/playwright/python:v1.66.1-noble
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
