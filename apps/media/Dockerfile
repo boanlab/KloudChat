@@ -4,7 +4,7 @@
 # separate program; no KloudChat code links or bundles it. Its licence texts ship with the
 # package under /usr/share/doc/ffmpeg* in this image (see NOTICE). The service holds no
 # secrets, joins only an internal network and reads uploads through a read-only mount.
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
