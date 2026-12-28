@@ -103,7 +103,7 @@ EN_MARK = "needs checking"
 def reads_english(text: str) -> bool:
     """Whether `text` is written in a Latin-script language, not Korean: its own words, with
     links, code and the checks' own marks set aside."""
-    body = re.sub(r"```[\s\S]*?(?:```|\Z)|`[^`\n]*`|\]\([^)\s]*\)|https?://\S+", " ", text or "")
+    body = re.sub(r"```[\s\S]*?(?:```|\Z)|`[^`\n]*`|\]\([^)\s\]]*\)|https?://\S+", " ", text or "")
     body = _KO_MARK.sub(" ", body)
     latin = len(_LATIN.findall(body))
     return latin >= 40 and len(_HANGUL.findall(body)) * 10 < latin

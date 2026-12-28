@@ -175,3 +175,13 @@ def test_a_pasted_control_character_is_saved_as_a_line_break() -> None:
     made = sheet_patch.apply(_workbook(), [{"sheet": "실적", "r": 1, "c": 0,
                                             "v": "가\x0b나\x01"}])
     assert load_workbook(io.BytesIO(made))["실적"]["A2"].value == "가\n나"
+
+
+def test_repeated_link_openings_are_read_in_linear_time() -> None:
+    import time
+
+    from app.services.output_language import reads_english
+
+    started = time.monotonic()
+    assert reads_english("](" * 200_000 + " plain words of an English answer" * 4)
+    assert time.monotonic() - started < 2
