@@ -17,14 +17,12 @@ An artifact is something created in a conversation. The **Artifacts** screen in 
 
 ## Editors by format
 
-Web reports and web slides open in the [artifact editor](editor) (with a ribbon). HWP, Word, PowerPoint and Excel artifacts open in their own editors: the HWP editor, the Word editor with its ribbon, the PowerPoint editor and the sheet editor. For details, see [HWP documents](hwp), [Word documents](docx), [PowerPoint documents](pptx) and [Sheets](sheet).
+Reports and slides are HWP, Word and PowerPoint files. Web reports and web slides are converted to an HWP or PowerPoint file when you open them. HWP, Word, PowerPoint and Excel artifacts open in their own editors: the HWP editor, the Word editor with its ribbon, the PowerPoint editor and the sheet editor. For details, see [HWP documents](hwp), [Word documents](docx), [PowerPoint documents](pptx) and [Sheets](sheet).
 
 ## Export formats
 
 | Type | Formats |
 |---|---|
-| Web report | PDF, Word document (DOCX), Hangul document (HWPX), the Markdown source, print |
-| Web slides | PowerPoint (PPTX), PDF (for presenting), text (with notes) |
 | Web page (HTML) | Word document, PDF, Hangul document, original HTML, text. A page laid out as slides: PowerPoint, PDF, original HTML, text |
 | Code file | The original file |
 | Chart | Image (PNG), vector (SVG), data (CSV) |

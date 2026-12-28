@@ -31,7 +31,7 @@ Describe the design in the **Design brief** of a project or agent, for example: 
 
 ## Appearance {#look}
 
-When a report or slides are finished, you can change the style, accent color and font under **Appearance** in the panel. The changes apply only to that document. [Editing documents](../write/editor.md)
+To change the design of a finished report or slides, use the file editor next to the conversation. The changes apply only to that document. [HWP](../write/hwp.md) · [Word](../write/docx.md) · [PowerPoint](../write/pptx.md)
 
 ## Your templates {#templates-i-made}
 

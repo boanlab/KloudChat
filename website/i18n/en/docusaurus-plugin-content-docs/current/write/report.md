@@ -32,11 +32,13 @@ Sections are written in order. If a section fails, it's marked as failed and the
 
 Reports are written as official documents, with evidence and without exaggerated wording. Figures appear in the related sentences and tables, and aren't collected in a separate list at the end. Set the design for a whole project in its [design brief](../personal/projects.md#design-brief).
 
+![A finished report](/img/guide/report.png)
+
 ## Step 3: Revise {#step-3-revising}
 
 You can revise a report in two ways.
 
-- **Revise by request**: Enter a request in the composer, such as "Cut section 2 in half" or "Add one more section". [Revising by request](revise)
+- **Revise by request**: Enter a request in the composer, such as "Cut section 2 in half" or "Add one more section", and only the parts that need it are changed in the file. [HWP documents](hwp#writing-and-editing-by-chat) · [Word documents](docx#writing-and-editing-by-chat)
 - **Edit directly**: Edit the report in the [HWP](hwp) or [Word](docx) editor next to the conversation.
 
 ## What you can specify in your request {#items-you-can-specify-in-your-request}
@@ -47,10 +49,6 @@ You can revise a report in two ways.
 | "Review report", "weekly report", "meeting minutes", "incident report" | Applies a structure that suits the document type. Only documents that call for a judgment include summary and recommendation sections. |
 | "Results report", "bullet-style briefing", "comparison report", "meeting agenda" | Uses that document format's header fields and outline, asks for missing information before writing, and checks the format afterwards. |
 
-## Web reports
+## Exporting
 
-Web reports under Files › **Working documents** open in the right panel. Edit them with the panel's **Edit** ribbon and the **Edit section** menu ([Artifact editor](editor)).
-
-![A web report](/img/guide/report.png)
-
-Change the appearance and accent color under **Edit** → **Layout → Appearance** and **Accent**. Under **Download** at the top of the panel, you can choose PDF, Word document (DOCX), Hangul document (HWPX), the Markdown source or print. If any items have unverified evidence, you're told before exporting. PDFs keep the selected appearance exactly, and DOCX files prioritize an easy-to-edit structure.
+Use **Download** in the editor to get the HWP (HWPX) or Word (DOCX) file. For the available formats, see [HWP documents](hwp#downloads-and-limits) and [Word documents](docx#downloads-and-limits).

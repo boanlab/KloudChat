@@ -558,31 +558,15 @@ was (`revise.drift_faults`).
 **A figure plan on request.** When the request asked for a structure or flow diagram and the
 figure planner proposed nothing, it is asked once more (`diagrams.asks_for_diagrams`).
 
-### Web reports and web decks
+### Web reports and web slides
 
-New reports and decks are files (§ Reports written as HWP or Word files). A web report
-(`sections[]` of Markdown) or web deck (JSON slides) remains for conversations that already
-hold one and for callers that ask for `web` by name; `POST /artifacts/{id}/as-file` turns one
-into an HWP or PowerPoint file in the same conversation and returns that file on later calls
-(`convertedTo`), leaving the web document as it was.
-
-**Web report editor** (`components/report/DocumentEditor.tsx`, schema `reportSchema.ts`): one
-Tiptap/ProseMirror document over the whole report, each section a `##` heading carrying its
-id (`lib/reportDoc.ts` shifts body headings one level). The schema holds only what Markdown can
-write back; precise formatting belongs to the HWP and Word files. On save the document is
-serialised (`blocksToMarkdown`) and split at its section headings (`docToSections`): a section
-keeps its id wherever it moves, an unchanged section keeps its stored Markdown byte for byte,
-and a changed one loses its fact-check. The server accepts Markdown sections only and converts
-an HTML section through `design_templates.sanitise` and `richtext.to_markdown`.
-
-**Web deck editor** (`DeckPanel`, `useDeckDocument`) shares the PowerPoint editor's chrome
-(`components/pptx/chrome.tsx`). The deck is one working copy with a whole-deck undo; a layout
-change converts the content into the new layout's fields (`relayout.ts`) and keeps what the
-layout cannot show as `held`.
-
-Both save conditionally on the version the edits started from (a lost race offers 「내 편집
-내려받기」 / 「최신 버전 불러오기」), register with `lib/officeGuard.ts` like the office editors,
-lock while the agent works, and read only on a phone.
+Documents are files; a web report or deck has no editor of its own. It opens as its file
+(`POST /artifacts/{id}/as-file`, `WebDocumentAsFile`): the report through `report_office.write`
+as an HWP file, the deck through the `.pptx` export as a PowerPoint file. The file is a new
+artifact in the same conversation and project and becomes the conversation's document; the web
+document records it (`convertedTo`) and is answered with the same file on later calls. The
+read-only slide drawing (`components/slides/SlideView.tsx`: `SlideView`, `PresentStage`) serves
+gallery thumbnails, shared decks and HTML slide presentations.
 
 ### Templates
 
@@ -1390,7 +1374,7 @@ editor, in the chrome every document panel shares (`components/document/Document
 
 Documents are files: a report is an HWP file unless Word is picked or named, and a deck is
 a PowerPoint file (`sessions._report_output`; `web` by name gives the
-web document, § Web reports and web decks). A deck is written by the deck pipeline and stored at save
+web document, § Web reports and web slides). A deck is written by the deck pipeline and stored at save
 as a `.pptx` (`sessions._store_office_deck`: `deck_export.to_pptx` on the slides template, or
 `pptx_doc.on_form` on the conversation's PowerPoint form); its later turns run as the office
 chat with the PowerPoint tools, as a report's do with the HWP and Word tools.

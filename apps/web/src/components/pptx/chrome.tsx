@@ -7,7 +7,7 @@ import {
 import { useT } from '@/lib/useT'
 import './slides.css'
 
-/** Toolbar, thumbnail rail and notes shared by `SlidesEditor` and `DeckPanel`; kept free of the PowerPoint editor chunk. */
+/** Toolbar, thumbnail rail and notes of `SlidesEditor`; kept free of the PowerPoint editor chunk. */
 
 /** Keeps toolbar clicks from taking the text editor's selection. */
 export const keep = (event: ReactMouseEvent) => event.preventDefault()

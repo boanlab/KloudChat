@@ -609,6 +609,8 @@ interface State {
   clearMediaError: () => void
   /** Replaces the store's copy with the server's, and returns it. */
   refreshArtifact: (id: string) => Promise<Artifact | null>
+  /** Opens a web report or deck as its file (한글, PowerPoint); its conversation follows. */
+  openWebDocumentAsFile: (id: string) => Promise<Artifact>
   /** The newest saved version of an artifact the panels saved in place; the answer's card reads it. */
   artifactVersions: Record<string, number>
   noteArtifactVersion: (id: string, version: number) => void
@@ -2640,6 +2642,16 @@ export const useStore = create<State>((set, get) => ({
     return fresh
   },
 
+  openWebDocumentAsFile: async (id) => {
+    const file = toArtifact(await artifactsApi.asFile(id))
+    set((s) => ({
+      artifacts: [file, ...s.artifacts.filter((a) => a.id !== file.id)],
+      openArtifactId: s.openArtifactId === id ? file.id : s.openArtifactId,
+      sessions: s.sessions.map((c) => (c.artifactId === id ? { ...c, artifactId: file.id } : c)),
+    }))
+    return file
+  },
+
   createProject: async (p) => {
     touchWorkspace()
     const row = await projectsApi.create(p)
@@ -3286,26 +3298,6 @@ function officeReport(state: Pick<State, 'sessions' | 'artifacts'>, sessionId: s
   if (session?.kind !== 'report' || !session.artifactId) return false
   const kind = state.artifacts.find((a) => a.id === session.artifactId)?.kind
   return kind === 'hwp' || kind === 'docx'
-}
-
-/** Whether the conversation already has a web report or deck: its turns keep writing it, so a
- *  draft shows while they do. A new document is a file (한글, Word or PowerPoint). */
-function hasWebDocument(state: Pick<State, 'sessions' | 'artifacts'>, sessionId: string,
-  kind: 'report' | 'deck'): boolean {
-  const session = state.sessions.find((c) => c.id === sessionId)
-  if (!session?.artifactId) return false
-  return state.artifacts.find((a) => a.id === session.artifactId)?.kind === kind
-}
-
-/** Draft title while writing: the request's opening words, or on approval the outline's title. */
-function draftTitle(
-  text: string,
-  gate: { approve?: boolean; plan?: Record<string, unknown> },
-  placeholder: string,
-): string {
-  if (!gate.approve) return text.slice(0, 60)
-  const planned = gate.plan?.title
-  return typeof planned === 'string' && planned.trim() ? planned.trim().slice(0, 60) : placeholder
 }
 
 /** The UI's step categories; anything else is a tool call. */
@@ -4329,35 +4321,9 @@ async function streamReport(
   let assistantId = uid('m')
   const now = new Date().toISOString()
 
-  const draft: Artifact = {
-    id: draftId,
-    kind: 'report',
-    // Approval text is an instruction, not a title: the outline's title stands in until the server names it.
-    title: draftTitle(text, gate, tr('보고서 작성 중')),
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-    sessionId,
-    projectId: get().sessions.find((s) => s.id === sessionId)?.projectId ?? null,
-    sections: [],
-    sources: [],
-    research: undefined,
-    citationStyle: 'APA',
-    wordCount: 0,
-  }
-
-  // What was open before, back on screen when a stop leaves nothing stored.
-  const before = {
-    artifactId: get().sessions.find((c) => c.id === sessionId)?.artifactId ?? null,
-    open: get().openArtifactId,
-  }
-  // The document the person sees, sent with the turn before a draft takes the panel.
+  // The document the person sees, sent with the turn.
   const opened = openTarget(get)
-  // A planning pass produces no document, so it opens none; a rerun writes into the one there is.
-  // A report written as an HWP or Word file shows no HTML draft: the file opens when written.
-  // Only a conversation that already has a web report writes HTML (the server keeps that document's kind).
-  const asFile = !hasWebDocument(get(), sessionId, 'report')
-  const willWrite = gate.approve === true && !gate.rerun && !asFile
+  // No draft shows while the file is written; it opens when done.
   // Approved outline spent; a new proposal arrives as its own event.
   if (gate.approve === true) setPending(set, sessionId, () => null)
   const targetId = gate.rerun
@@ -4365,12 +4331,10 @@ async function streamReport(
     : draftId
   set((s) => ({
     running: { ...s.running, [sessionId]: noop },
-    ...(willWrite ? { artifacts: [draft, ...s.artifacts], openArtifactId: draftId } : {}),
     sessions: s.sessions.map((c) =>
       c.id === sessionId
         ? {
             ...c,
-            ...(willWrite ? { artifactId: draftId } : {}),
             messages: [
               ...c.messages,
               { id: assistantId, role: 'assistant' as const, content: '', createdAt: now },
@@ -4574,19 +4538,7 @@ async function streamReport(
       throw err
     }
     if (err instanceof DOMException && err.name === 'AbortError') {
-      // Stopped: the server stores no half-written document, so the draft goes too.
       patchMessage(set, sessionId, assistantId, (m) => ({ ...m, failure: 'stopped' }))
-      if (willWrite) {
-        set((s) => ({
-          artifacts: s.artifacts.filter((a) => a.id !== draftId),
-          openArtifactId: s.openArtifactId === draftId ? (s.activeSessionId === sessionId ? before.open : null) : s.openArtifactId,
-          sessions: s.sessions.map((c) =>
-            c.id === sessionId && c.artifactId === draftId
-              ? { ...c, artifactId: before.artifactId }
-              : c,
-          ),
-        }))
-      }
     } else if (accepted && !refusedBeforeWrite(err)) {
       // The response dropped, not the turn: it is still being written on the server.
       followDetachedTurn = true
@@ -4651,32 +4603,9 @@ async function streamDeck(
   let assistantId = uid('m')
   const now = new Date().toISOString()
 
-  const draft: Artifact = {
-    id: draftId,
-    kind: 'deck',
-    // Approval text is an instruction, not a title: the outline's title stands in until the server names it.
-    title: draftTitle(text, gate, tr('슬라이드 작성 중')),
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-    sessionId,
-    projectId: get().sessions.find((s) => s.id === sessionId)?.projectId ?? null,
-    theme: '기본',
-    slides: [],
-    draft: true,
-  }
-
-  // What was open before, back on screen when a stop leaves nothing stored.
-  const before = {
-    artifactId: get().sessions.find((c) => c.id === sessionId)?.artifactId ?? null,
-    open: get().openArtifactId,
-  }
-  // The document the person sees, sent with the turn before a draft takes the panel.
+  // The document the person sees, sent with the turn.
   const opened = openTarget(get)
-  // A planning pass produces no document, so it opens none; a rerun writes into the one there is.
-  // A deck is written as a PowerPoint file, which opens when written: only a conversation that
-  // already has a web deck shows a draft.
-  const willWrite = gate.approve === true && !gate.rerun && hasWebDocument(get(), sessionId, 'deck')
+  // No draft shows while the file is written; it opens when done.
   // Approved outline spent; a new proposal arrives as its own event.
   if (gate.approve === true) setPending(set, sessionId, () => null)
   const targetId = gate.rerun
@@ -4684,12 +4613,10 @@ async function streamDeck(
     : draftId
   set((s) => ({
     running: { ...s.running, [sessionId]: noop },
-    ...(willWrite ? { artifacts: [draft, ...s.artifacts], openArtifactId: draftId } : {}),
     sessions: s.sessions.map((c) =>
       c.id === sessionId
         ? {
             ...c,
-            ...(willWrite ? { artifactId: draftId } : {}),
             messages: [
               ...c.messages,
               { id: assistantId, role: 'assistant' as const, content: '', createdAt: now },
@@ -4869,19 +4796,7 @@ async function streamDeck(
       throw err
     }
     if (err instanceof DOMException && err.name === 'AbortError') {
-      // Stopped: the server stores no half-written document, so the draft goes too.
       patchMessage(set, sessionId, assistantId, (m) => ({ ...m, failure: 'stopped' }))
-      if (willWrite) {
-        set((s) => ({
-          artifacts: s.artifacts.filter((a) => a.id !== draftId),
-          openArtifactId: s.openArtifactId === draftId ? (s.activeSessionId === sessionId ? before.open : null) : s.openArtifactId,
-          sessions: s.sessions.map((c) =>
-            c.id === sessionId && c.artifactId === draftId
-              ? { ...c, artifactId: before.artifactId }
-              : c,
-          ),
-        }))
-      }
     } else if (accepted && !refusedBeforeWrite(err)) {
       // The response dropped, not the turn: it is still being written on the server.
       followDetachedTurn = true

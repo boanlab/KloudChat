@@ -62,12 +62,4 @@ If the project or agent has a [design brief](../personal/projects.md#design-brie
 
 ## Revising
 
-If you ask for something like "make slide 2 more concise", only that slide is rewritten. Requests that change the structure, such as "extend it to 20 slides" or "add a case study slide", are written right away with the new structure, without questions or approval. For details, see [Revising by request](revise). To edit text yourself, reorder slides or download the `.pptx`, use the [PowerPoint editor](pptx).
-
-## Web slides
-
-Web slides under Files › **Working documents** open in the right panel. Edit them with the [Artifact editor](editor).
-
-- Use the **Appearance** menu on the toolbar to change the appearance and accent color, and **Regenerate this slide** in the ⋯ menu to create the selected slide again.
-- **Present** starts full-screen presentation mode. Move between slides with `←` and `→`, and exit with `Esc`. You can use a timer (click it to reset to zero), speaker notes (press `N`) and a slide list.
-- Under **Download**, choose PowerPoint (PPTX), PDF (for presenting) or text (with notes). If any slides may be cut off or need an evidence check, or if there are unresolved review notes, you're told before exporting.
+Enter a request in the composer, such as "make slide 2 more concise" or "add a case study slide", and only the parts that need it are changed in the file ([PowerPoint documents](pptx#writing-and-editing-by-chat)). To edit text yourself, reorder slides or download the `.pptx`, use the [PowerPoint editor](pptx).

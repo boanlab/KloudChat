@@ -47,7 +47,7 @@ Use the **Working documents** tab to find documents you were working on. Each do
 
 - Each item shows the format (HWP document, Word document, PowerPoint document, Web report, Web slides), the number of versions (v3 and so on), when it was last edited, and the project and conversation it belongs to.
 - Use the format chips to show one format, and search for documents by title. Select a column heading (**Title**, **Format**, **Versions**, **Last edited**) to sort by it, and select it again to reverse the order. On a phone, use the sort field and the arrow button.
-- Select the title or **Open in the editor** to open the document next to its conversation, in the same editor you use from the chat. An HWP, Word or PowerPoint document without a conversation opens next to a new chat and becomes part of it. A web report or web slides without a conversation open in an editing panel in Files.
+- Select the title or **Open in the editor** to open the document next to its conversation, in the same editor you use from the chat. An HWP, Word or PowerPoint document without a conversation opens next to a new chat and becomes part of it. Web reports and web slides are converted to an HWP or PowerPoint file when you open them, and the same file opens after that.
 - **Go to conversation** takes you to the conversation where the document was created.
 - The **More** menu of a web report or web slides has **Start new from this** and **Attach to a new conversation**.
 - **Download** saves the current version in its own format. HWP, Word and PowerPoint documents are saved as they are, web reports as Markdown (.md) and web slides as PowerPoint (.pptx). For other formats, use Download (export) on the document's screen.

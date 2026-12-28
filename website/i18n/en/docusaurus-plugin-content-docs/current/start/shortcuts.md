@@ -31,12 +31,9 @@ Press `Ctrl+/` anywhere to see the full list. On macOS, use `⌘` instead of `Ct
 | New line | `Shift+Enter` |
 | Voice input | Hold `Space` in an empty composer while you speak, then release it to enter the text (when **Dictate with the Space bar** is on in Preferences) |
 
-## Document editor and presentation mode
+## Presentation mode (HTML slides)
 
 | Action | Shortcut |
 |---|---|
-| Save | `Ctrl+S` |
-| Save a source edit | `Ctrl+Enter` |
-| Move between slides (presentation mode) | `←` `→` |
-| Show speaker notes | `N` |
+| Move between slides | `←` `→` |
 | Exit presentation mode | `Esc` |

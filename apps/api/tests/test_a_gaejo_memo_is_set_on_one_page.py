@@ -252,5 +252,3 @@ def test_the_page_seed_draws_a_note_item_with_its_own_marker():
     assert ".gaejo ul > li.gaejo-note::before { content: none; }" in seed
     formats = (_WEB / "docFormats.ts").read_text(encoding="utf-8")
     assert "li:is(.gaejo-note, [data-note])::before { content: none; }" in formats
-    editor = (_WEB / "DocumentEditor.tsx").read_text(encoding="utf-8")
-    assert "attachment(section) ? ''" in editor, "the paged preview draws the 붙임 heading"

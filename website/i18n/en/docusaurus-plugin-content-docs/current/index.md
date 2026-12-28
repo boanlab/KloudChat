@@ -20,7 +20,7 @@ KloudChat is an AI assistant your organization runs on its own servers. It answe
 | Write a report | Home → **Report** | [Writing reports](write/report.md) |
 | Create slides | Home → **Slides** | [Writing slides](write/slides.md) |
 | Create tables and calculations as an Excel file | Home → **Sheet** | [Sheets](write/sheet.md) |
-| Edit a finished document yourself and have it reviewed | The ribbon in the artifact panel | [Artifact editor](write/editor.md) |
+| Edit a finished document yourself | The HWP, Word and PowerPoint editors next to the conversation | [HWP documents](write/hwp.md) |
 | Generate images, speech and music | Home → **Image**, **Audio** | [Images and audio](write/media.md) |
 | Share an artifact with a link | **Share** at the top of the conversation | [Sharing](write/share.md) |
 | Group files and instructions for repeated use | Sidebar → **Projects** | [Projects](personal/projects.md) |
