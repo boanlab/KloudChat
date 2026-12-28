@@ -27,6 +27,12 @@ SPEECH_INPUT_MAX = 2000
 #: no subtitle formats: no timings kept
 _TEXT_FORMATS = ("json", "text", "verbose_json")
 
+#: a refused recording by `TranscribeError.code`; any other code is the speech server's failure
+_RECORDING_REFUSED = {
+    "too_long": (413, "too_long", "The recording is too long; send it in parts."),
+    "no_sound": (400, "no_sound", "The recording is empty."),
+}
+
 
 class SpeechRequest(BaseModel):
     model: str = Field(min_length=1, max_length=200)
@@ -83,12 +89,10 @@ async def transcriptions(
         if exc.code == "no_speech":
             # nothing said is an empty transcript to a program, as from OpenAI
             text, seconds = "", 0
-        elif exc.code == "failed":
-            return _openai_error(502, "stt_failed", str(exc))
         else:
-            return _openai_error(
-                413 if exc.code == "too_long" else 400, exc.code, str(exc)
-            )
+            return _openai_error(*_RECORDING_REFUSED.get(
+                exc.code, (502, "stt_failed", "The recording could not be transcribed; try again.")
+            ))
     if seconds:
         async with SessionLocal() as db:
             user = await db.merge(user)
@@ -151,8 +155,10 @@ async def speech(payload: SpeechRequest, request: Request) -> Response:
                     base_url=base_url, api_key=api_key, model=model["id"], text=payload.input,
                     voice=voice,
                 )
-            except audiogen.AudioError as exc:
-                return _openai_error(502, "tts_failed", str(exc))
+            except audiogen.AudioError:
+                return _openai_error(
+                    502, "tts_failed", "The speech could not be generated; try again."
+                )
             charged = max(
                 charge_for_tokens(model, audio.input_tokens, audio.output_tokens),
                 int(model.get("creditPerCall") or 0),
