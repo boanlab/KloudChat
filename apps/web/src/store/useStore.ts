@@ -616,6 +616,8 @@ interface State {
   clearMediaError: () => void
   /** Replaces the store's copy with the server's, and returns it. */
   refreshArtifact: (id: string) => Promise<Artifact | null>
+  /** Opens a web report or deck as its file (한글, PowerPoint); its conversation follows. */
+  openWebDocumentAsFile: (id: string) => Promise<Artifact>
   /** The newest saved version of an artifact the panels saved in place; the answer's card reads it. */
   artifactVersions: Record<string, number>
   noteArtifactVersion: (id: string, version: number) => void
@@ -2740,6 +2742,16 @@ export const useStore = create<State>((set, get) => ({
     return fresh
   },
 
+  openWebDocumentAsFile: async (id) => {
+    const file = toArtifact(await artifactsApi.asFile(id))
+    set((s) => ({
+      artifacts: [file, ...s.artifacts.filter((a) => a.id !== file.id)],
+      openArtifactId: s.openArtifactId === id ? file.id : s.openArtifactId,
+      sessions: s.sessions.map((c) => (c.artifactId === id ? { ...c, artifactId: file.id } : c)),
+    }))
+    return file
+  },
+
   createProject: async (p) => {
     touchWorkspace()
     const row = await projectsApi.create(p)
@@ -3313,15 +3325,6 @@ function officeReport(state: Pick<State, 'sessions' | 'artifacts'>, sessionId: s
   if (session?.kind !== 'report' || !session.artifactId) return false
   const kind = state.artifacts.find((a) => a.id === session.artifactId)?.kind
   return kind === 'hwp' || kind === 'docx'
-}
-
-/** Whether the conversation already has a web report or deck: its turns keep writing it, so a
- *  draft shows while they do. A new document is a file (한글, Word or PowerPoint). */
-function hasWebDocument(state: Pick<State, 'sessions' | 'artifacts'>, sessionId: string,
-  kind: 'report' | 'deck'): boolean {
-  const session = state.sessions.find((c) => c.id === sessionId)
-  if (!session?.artifactId) return false
-  return state.artifacts.find((a) => a.id === session.artifactId)?.kind === kind
 }
 
 function draftTitle(
@@ -4385,12 +4388,8 @@ async function streamReport(
   // The document the person sees, sent with the turn before a draft takes the panel.
   const opened = openTarget(get)
   // A planning pass produces no document, so it opens none; a rerun writes into the one there is.
-  // A report written as an HWP or Word file shows no HTML draft: the file opens when written.
-  // Only a conversation that already has a web report (or asks for one by name) writes HTML.
-  const waiting = get().sessions.find((c) => c.id === sessionId)?.pending
-  const picked = gate.outputFormat ?? waiting?.output
-  const asFile = picked ? picked !== 'web' : !hasWebDocument(get(), sessionId, 'report')
-  const willWrite = gate.approve === true && !gate.rerun && !asFile
+  // A report is an HWP or Word file: no draft shows while it is written, the file opens when done.
+  const willWrite = false
   // Approved outline spent; a new proposal arrives as its own event.
   if (gate.approve === true) setPending(set, sessionId, () => null)
   const targetId = gate.rerun
@@ -4707,9 +4706,8 @@ async function streamDeck(
   // The document the person sees, sent with the turn before a draft takes the panel.
   const opened = openTarget(get)
   // A planning pass produces no document, so it opens none; a rerun writes into the one there is.
-  // A deck is written as a PowerPoint file, which opens when written: only a conversation that
-  // already has a web deck shows a draft.
-  const willWrite = gate.approve === true && !gate.rerun && hasWebDocument(get(), sessionId, 'deck')
+  // A deck is a PowerPoint file: no draft shows while it is written, the file opens when done.
+  const willWrite = false
   // Approved outline spent; a new proposal arrives as its own event.
   if (gate.approve === true) setPending(set, sessionId, () => null)
   const targetId = gate.rerun

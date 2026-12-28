@@ -290,6 +290,10 @@ export async function composerFixture(
       return json({ id: `f${String(next++).padStart(31, '0')}`, name: 'notes.txt', size: 12, mime: 'text/plain',
         tokens: 4, projectId: null, sessionId: null, preview: '', error: null, createdAt: at }, 201)
     }
+    if (method === 'POST' && /^\/artifacts\/[0-9a-z]+\/as-file$/.test(path)) {
+      // a web document opened in the panel turns into its file; the fixture has none to give
+      return json({ detail: 'unavailable' }, 503)
+    }
     const shell = shellRead(method, path)
     if (shell) return route.fulfill(shell)
     if (method === 'GET' && (path.endsWith('/jobs') || [

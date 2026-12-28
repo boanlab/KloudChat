@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
-import { openSession, panel, reportSession, resultsFixture } from './results-fixture'
 import { shellRead } from './shell-mocks'
 
 /**
@@ -411,21 +410,6 @@ test('@phone a large mind map reads as an indented tree on a phone', async ({ pa
   await shot(page, 'mindmap-phone')
   await label.scrollIntoViewIfNeeded()
   await shot(page, 'mindmap-phone-scrolled')
-})
-
-test('@phone a large mind map reads as a tree in the document panel too', async ({ page }, info) => {
-  await resultsFixture(page, info, { reportSections: [
-    { heading: '클라우드 컴퓨팅 강의 노트 마인드맵', content: `\`\`\`mermaid\n${MINDMAP}\n\`\`\`` },
-    { heading: '구조', content: '**클라우드 컴퓨팅**\n\n- 클라우드 기초 개념\n  - NIST 다섯 가지 본질적 특성' },
-  ] })
-  await openSession(page, reportSession)
-  const map = panel(page).getByTestId('mindmap')
-  await expect(map).toBeVisible({ timeout: 15_000 })
-  await expect(map.locator('[data-mindmap-depth="2"]')).toHaveCount(30)
-  const size = await map.getByText('보안과 운영', { exact: true }).evaluate((node) => parseFloat(getComputedStyle(node).fontSize))
-  expect(size).toBeGreaterThanOrEqual(12)
-  await map.scrollIntoViewIfNeeded()
-  await shot(page, 'mindmap-document')
 })
 
 test('@phone the chips under a new report\'s composer stay inside the page gutter', async ({ page }, info) => {

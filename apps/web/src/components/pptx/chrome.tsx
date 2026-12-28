@@ -8,7 +8,7 @@ import { useT } from '@/lib/useT'
 import './slides.css'
 
 /**
- * Chrome shared by `SlidesEditor` and `DeckPanel`: toolbar, thumbnail rail, notes pane.
+ * Chrome of `SlidesEditor`: toolbar, thumbnail rail, notes pane.
  * Kept light so the web slides do not load the PowerPoint editor chunk.
  */
 

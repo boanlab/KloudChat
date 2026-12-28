@@ -179,6 +179,10 @@ export async function resultsFixture(page: Page, testInfo: TestInfo, options: { 
         artifact: { title: audit.title, artifactKind: 'report', data: report.data, updatedAt: later },
         updatedAt: later } })
     }
+    if (method === 'POST' && /^\/artifacts\/[0-9a-z]+\/as-file$/.test(path)) {
+      // the panel turns a web document into its file; these tests are about the card behind it
+      return route.fulfill({ status: 503, json: { detail: 'unavailable' } })
+    }
     const shell = shellRead(method, path)
     if (shell) return route.fulfill(shell)
     if (method === 'GET' && (/^\/sessions\/[0-9a-f]{32}\/(jobs|runs)$/.test(path) || ['/projects', '/skills',

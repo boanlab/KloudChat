@@ -5,9 +5,8 @@ import { ArtifactPreview, CodePanel, MediaPanel } from '@/components/artifacts/A
 import { PanelControls, nextMode, type PanelMode } from '@/components/artifacts/PanelControls'
 import { ChartPanel } from '@/components/chart/ChartPanel'
 import { OfficeView } from '@/components/files/OfficeView'
-import { ReportPanel } from '@/components/report/ReportPanel'
-import { DeckPanel } from '@/components/slides/DeckPanel'
-import { Button, ConfirmDialog, LoadingState, Modal } from '@/components/ui'
+import { WebDocumentAsFile } from '@/components/artifacts/WebDocumentAsFile'
+import { Button, LoadingState, Modal } from '@/components/ui'
 import { artifactsApi, errorMessage, type OfficeKind } from '@/lib/api'
 import { leaveOffice, officeDirty } from '@/lib/officeGuard'
 import { useT } from '@/lib/useT'
@@ -110,20 +109,22 @@ function OfficeArtifactView({ artifact }: { artifact: Extract<Artifact, { kind: 
   )
 }
 
-/** One artifact in a modal: HTML, code, chart, diagram, or a web report/slides without a conversation. `id` null: closed. */
+/** One artifact in a modal: HTML, code, chart, diagram, an office file, or a web report/slides
+ *  shown as the file it becomes. `id` null: closed. */
 export function ArtifactModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const t = useT()
   const artifacts = useStore((s) => s.artifacts)
   const refreshArtifact = useStore((s) => s.refreshArtifact)
   const [mode, setMode] = useState<PanelMode>('wide')
-  const [dirty, setDirty] = useState(false)
-  const [confirmClose, setConfirmClose] = useState(false)
 
   // a listing copy may be stale or trimmed: the whole one on open
   useEffect(() => {
     if (id) void refreshArtifact(id)
   }, [id, refreshArtifact])
   const preview = id ? (artifacts.find((a) => a.id === id) ?? null) : null
+  // a web report or deck shown as the file it was turned into (`WebDocumentAsFile`)
+  const [asFile, setAsFile] = useState<{ from: string; file: Artifact } | null>(null)
+  const file = asFile && asFile.from === id ? asFile.file : null
   // the store's list was reloaded without it meanwhile: fetched and joined again
   const held = !!preview
   useEffect(() => {
@@ -131,18 +132,15 @@ export function ArtifactModal({ id, onClose }: { id: string | null; onClose: () 
   }, [id, held, refreshArtifact])
   const close = () => {
     setMode('wide')
-    setDirty(false)
     onClose()
   }
-  // a document on the shared unsaved guard (the web slides, office files) asks its own
-  // 저장 / 버리기 / 취소; any other unsaved preview asks here
+  // a document on the shared unsaved guard (office files) asks its own 저장 / 버리기 / 취소
   const requestClose = () => {
     if (officeDirty()) {
       void leaveOffice().then((go) => go && close())
       return
     }
-    if (dirty) setConfirmClose(true)
-    else close()
+    close()
   }
 
   return (
@@ -153,26 +151,26 @@ export function ArtifactModal({ id, onClose }: { id: string | null; onClose: () 
         title={preview?.title ?? ''}
         description={preview ? `${t(KIND_LABEL[preview.kind])} · v${preview.version}` : undefined}
         width={mode === 'narrow' ? 'max-w-4xl' : 'max-w-7xl'}
-        bare={preview?.kind === 'report' || preview?.kind === 'deck'}
       >
         {preview && (
           <div className="flex h-[64vh] flex-col overflow-hidden rounded-card border border-line">
             {/* Report, deck, chart and HTML panels carry their own width control. */}
-            {!(
-              preview.kind === 'report' ||
-              preview.kind === 'deck' ||
-              preview.kind === 'chart' ||
-              preview.kind === 'html'
-            ) && (
+            {!(preview.kind === 'chart' || preview.kind === 'html') && (
               <header className="flex shrink-0 justify-end border-b border-line px-2 py-1.5">
                 <PanelControls mode={mode} onCycle={() => setMode(nextMode(mode))} />
               </header>
             )}
             <div className="min-h-0 flex-1 overflow-hidden">
-              {preview.kind === 'report' ? (
-                <ReportPanel report={preview} onModeChange={setMode} onClose={close} onDirtyChange={setDirty} />
-              ) : preview.kind === 'deck' ? (
-                <DeckPanel deck={preview} onModeChange={setMode} onClose={requestClose} onDirtyChange={setDirty} />
+              {preview.kind === 'report' || preview.kind === 'deck' ? (
+                file && isOffice(file) ? (
+                  <OfficeArtifactView artifact={file} />
+                ) : (
+                  <WebDocumentAsFile
+                    key={preview.id}
+                    artifact={preview}
+                    onFile={(made) => setAsFile({ from: preview.id, file: made })}
+                  />
+                )
               ) : preview.kind === 'chart' ? (
                 <ChartPanel chart={preview} onModeChange={setMode} />
               ) : preview.kind === 'image' || preview.kind === 'audio' || preview.kind === 'video' ? (
@@ -195,14 +193,6 @@ export function ArtifactModal({ id, onClose }: { id: string | null; onClose: () 
           </div>
         )}
       </Modal>
-      <ConfirmDialog
-        open={confirmClose}
-        onClose={() => setConfirmClose(false)}
-        title={t('저장하지 않은 변경 내용이 있습니다')}
-        description={t('계속하면 바꾼 내용이 사라집니다.')}
-        confirmLabel={t('저장하지 않고 닫기')}
-        onConfirm={close}
-      />
     </>
   )
 }

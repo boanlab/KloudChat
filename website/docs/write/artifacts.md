@@ -17,14 +17,12 @@ title: 아티팩트
 
 ## 형식별 편집기
 
-웹 보고서와 웹 슬라이드는 [아티팩트 편집기](editor)(리본)에서 엽니다. 한글, Word, PowerPoint, Excel 아티팩트는 각자의 편집기(HWP 편집기, 리본이 있는 Word 편집기, PowerPoint 편집기, 시트 편집기)에서 열립니다. 자세한 내용은 [한글(HWP) 문서](hwp), [Word 문서](docx), [PowerPoint 문서](pptx), [시트](sheet)를 참고하세요.
+보고서와 슬라이드는 한글·Word·PowerPoint 파일입니다. 전에 만든 웹 보고서와 웹 슬라이드는 열 때 한글·PowerPoint 파일로 바뀌어 열립니다. 한글, Word, PowerPoint, Excel 아티팩트는 각자의 편집기(HWP 편집기, 리본이 있는 Word 편집기, PowerPoint 편집기, 시트 편집기)에서 열립니다. 자세한 내용은 [한글(HWP) 문서](hwp), [Word 문서](docx), [PowerPoint 문서](pptx), [시트](sheet)를 참고하세요.
 
 ## 내보내기 형식
 
 | 종류 | 형식 |
 |---|---|
-| 웹 보고서 | PDF, Word 문서(DOCX), 한글 문서(HWPX), 마크다운 원문, 인쇄 |
-| 웹 슬라이드 | PowerPoint(PPTX), PDF(발표용), 텍스트(노트 포함) |
 | 웹 페이지(HTML) | Word 문서, PDF, 한글 문서, 원본 HTML, 텍스트. 슬라이드 모양의 페이지는 PowerPoint, PDF, 원본 HTML, 텍스트 |
 | 코드 파일 | 원본 파일 |
 | 차트 | 이미지(PNG), 벡터(SVG), 데이터(CSV) |

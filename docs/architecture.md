@@ -620,57 +620,15 @@ what still misses is said in the reply. Related rules:
 (구조도, 흐름도) and the figure planner proposed nothing, it is asked once more
 (`diagrams.asks_for_diagrams`); an empty plan on a request that never mentioned diagrams
 stands.
-### Editing a web report: one Markdown document
+### Web reports and web slides made earlier
 
-The web report is Markdown only. Precise formatting (fonts, colours, sizes, line
-spacing, merged cells) belongs to reports written as HWP or Word files
-(`services/report_office.py`, edited in those editors). The web report is one
-Markdown document that both the person and the agent's chat edit, so an edit by
-one never loses formatting the other cannot see.
-
-Storage is `sections[]`, every one `format: "markdown"`. The editor
-(`components/report/DocumentEditor.tsx`, schema `reportSchema.ts`) is one
-Tiptap/ProseMirror document over the whole report: each section is a `##` heading
-(a level-2 section a `###`) that carries the section id as a node attribute, then
-its body, whose own headings sit one level below (`lib/reportDoc.ts` shifts them on
-the way in and out). The schema holds only what Markdown can write back: headings,
-bold, italic, strikethrough, inline code, links, bullet/numbered/task lists, quotes,
-GFM tables (a header row, no merges), pictures, code blocks, the drawn fences
-(mermaid, chart, kpi, steps, cards, callout; shown drawn, edited as text), rules,
-page breaks (`<!-- pagebreak -->`), and `[n]` citations and `[빈칸]` blanks as plain
-text. Typing a new `##` heading starts a section; selecting, deleting and merging
-across a section boundary works because it is one document. The edit view does not
-guess where pages break: its only page marks are the person's own breaks, drawn as
-a labelled 「쪽 나누기」 line. Exact pages belong to the page view (Paged.js) and the
-exported files.
-
-On save the document is serialised (`blocksToMarkdown`, minimal escaping so `[1]`
-and `[담당자]` stay as typed) and split at its section headings (`docToSections`).
-A section keeps its id, and with it its diagrams and other fields, wherever it
-moves; a heading split or pasted twice gets a new id (`SectionIds` keeps them
-unique); a deleted heading's body joins the section above. A section whose text the
-editor did not change keeps its stored Markdown byte for byte; one whose text
-changed loses its fact-check (its verdicts point at sentences that are gone; 검토
-runs it again), and the server drops it too when a PATCH changes a section's text.
-「Markdown 원문」 shows the same document as Markdown text (`# 제목` first); reading it
-back matches sections by heading, then by place. One undo history covers the whole
-document; find and replace runs in document order and a replace-all is one undo step.
-
-The server accepts Markdown sections only: `PATCH`, create and restore convert an
-HTML section (an imported `.hwpx`, a template's block) through
-`design_templates.sanitise` and `richtext.to_markdown` (`markdown_section`),
-dropping its styling and the rows a merge covered. The exporters read Markdown
-(bold, italic and strikethrough as runs; quotes, rules and task boxes as text).
-
-The panel uses the shared document-panel chrome (`components/document/DocumentChrome.tsx`,
-also the office panels'): title · vN · 「저장 안 됨」 · 저장 (Ctrl+S) · 내려받기 · 공유 ·
-더보기 · expand · close. Hand edits stay in the browser until 저장, which is
-conditional on the version the editor started from (a lost race offers 「내 편집
-내려받기」 / 「최신 판 불러오기」). The report registers with `lib/officeGuard.ts`, so a
-chat turn, closing, another artifact or a reload asks 저장 / 버리기 / 취소 first. The
-editor is locked while the agent works and reloads on its version (a version that
-arrives under unsaved edits waits behind a notice). A phone reads only. The ribbon is
-the Word editor's: 홈 · 삽입 · 레이아웃 · 검토 · 보기 (`ArtifactRibbon look="word"`).
+Documents are files now: there is no web report or web slides editor. A web report or deck
+made before opens as its file (`POST /artifacts/{id}/as-file`, `WebDocumentAsFile`): the report
+through `report_office.write` as an HWP file, the deck through the `.pptx` export as a
+PowerPoint file, a new artifact in the same conversation and project that becomes the
+conversation's document; the web document records it (`convertedTo`) and is answered with the
+same file again. The read-only slide drawing (`components/slides/SlideView.tsx`: `SlideView`,
+`PresentStage`) stays for gallery thumbnails, shared decks and HTML slide presentations.
 
 ### Templates
 
@@ -1776,46 +1734,7 @@ Structure comes from the request, not from a picked template (`services/patterns
   picked, the purpose's note reaches the deck planner (and the office chat writing a PowerPoint
   deck); its questions join the pre-writing card. A form file still decides the look.
 
-### Web slides editor
 
-The web slides (`DeckPanel`, a deck artifact's JSON) work the way the PowerPoint
-editor does, so the two read as one family. The header is the document panels'
-(`OfficePanel`): title, version, 저장 안 됨, 저장 (and Ctrl+S), 내려받기, 공유, 더보기
-(버전 기록, 검토, 발표, 이 장 다시 만들기, 이 장 팩트체크, reuse), width, close; it
-is the shared `DocumentChrome` header. Under it is the
-chrome the two editors share (`components/pptx/chrome.tsx`, no editor library
-with it): one toolbar row (`DeckToolbar`) in the PowerPoint editor's order and
-icons (실행 취소, 다시 실행, 확대/축소 | 레이아웃, 이미지, 표, 차트 | 글꼴, 크기 | 굵게,
-기울임꼴, 밑줄, 텍스트 색상, 서식 지우기 | 모양, then 검토 and 발표), where the layout,
-table and chart stand in the place of the text box and shape (a web slide places
-its content by layout) and 모양 holds the deck's look, accent colours, this
-slide's accent and several slides at once; the numbered thumbnail rail with the
-slide menu (새 슬라이드, 슬라이드 복제, 위로 옮기기, 아래로 옮기기, 슬라이드 삭제), drag to
-reorder and 「+ 새 슬라이드」; the speaker notes under the slide. A selected table,
-chart, metric set or picture opens its data editor between the slide and the
-notes. Keys: Ctrl+S, Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z), Ctrl+D (duplicate the
-slide), Delete (the slide in the rail, a selected picture), arrows and
-Page/Home/End to step; text boxes keep the browser's own keys.
-
-Hand edits stay in the browser until 저장 (`useDeckDocument`): the deck (slides
-and design) is one working copy, so moving between slides never drops an edit,
-and undo covers the whole deck (100 steps; typing in one field within a moment
-is one step) and starts afresh when another version comes in or one is
-restored. 저장 writes the whole deck once, conditional on the version the edits
-started from; a lost race shows the conflict notice with 「내 편집 내려받기」 (the
-edited deck as text) and 「최신 판 불러오기」. The deck registers with
-`lib/officeGuard.ts` like an office document, so closing, opening another
-artifact, navigating, reloading and an agent turn in the deck's conversation ask
-저장 / 버리기 / 취소 first; steps that change the saved deck on the server (rewrite
-a slide, fact check, fix a finding, put in a picture) ask the same. While the
-agent works the editor is locked; its version shows when nothing is unsaved.
-Review notes are notes on the deck and save at once. A layout change converts
-the content into the new layout's fields without cutting it (`relayout.ts`);
-what the new layout cannot show (a chart on a text layout, text the conversion
-left out) is kept on the slide as `held`, said under the slide with
-「다음 장으로 옮기기」, and taken back by a later layout change. On a phone the
-deck reads only, with the PowerPoint editor's note and layout (thumbnails in a
-row under the slide).
 ### Office files in the file box
 
 The file box (`FilesPage`, `components/files/FilePreview.tsx`) previews an

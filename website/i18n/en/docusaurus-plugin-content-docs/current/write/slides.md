@@ -58,16 +58,12 @@ The model chooses the type that suits the content. It uses cover, table of conte
 
 ## Changing the look
 
-The **Look** menu in the panel toolbar changes the look and the accent color. **Redo this slide** in the ⋯ menu writes the selected slide again. If the project or agent has a [design brief](../personal/projects.md#design-brief), the deck follows its colors and typefaces.
-
-## Presentation mode
-
-**Present** in the toolbar or the ⋯ menu opens full-screen presenter view. Move between slides with `←` and `→`, and exit with `Esc`. It provides a presentation timer (click it to reset to zero), speaker notes shown with the `N` key, and a slide list.
+The look and accent follow the project's or agent's [design brief](../personal/projects.md#design-brief) and the slides template, or the words of the request. Once made, change it in the [PowerPoint editor](pptx).
 
 ## Export
 
-In **Download**, choose PowerPoint (PPTX), PDF (for presenting), or text (with notes). If there are slides at overflow risk, slides whose evidence needs checking, or unresolved review notes, it tells you before exporting. To fill and edit a received `.pptx` or a company form as it is, use [PowerPoint documents](pptx).
+**Download** in the [PowerPoint editor](pptx) gives the `.pptx` file. How to fill and edit a received `.pptx` or a company form as it is is in [PowerPoint documents](pptx) too.
 
 ## Revising
 
-If you ask for something like "make slide 2 more concise", only that slide is written again. A request that changes the structure, such as "extend it to 20 slides" or "add a case study slide", is written straight away with the new structure, without questions or an approval step. For details, see [Revising by request](revise). To edit sentences yourself or reorder slides, use the [Artifact editor](editor).
+Ask in the prompt box, for example "make slide 2 more concise" or "add a case study slide", and only what is needed in the file changes ([PowerPoint documents](pptx#writing-and-editing-by-chat)). To edit sentences yourself or reorder slides, use the [PowerPoint editor](pptx).

@@ -31,7 +31,7 @@ Write the **design brief** of a project or agent in words, for example: "Navy as
 
 ## Look
 
-Once a report or deck is written, **Look** in the panel changes the style, accent color and typeface of that one document. Other documents are not affected. [Editing documents](../write/editor.md)
+Once a report or deck is written, its look is changed in the file's editor beside the conversation, for that one document. Other documents are not affected. [HWP](../write/hwp.md) · [Word](../write/docx.md) · [PowerPoint](../write/pptx.md)
 
 ## Templates I made
 
