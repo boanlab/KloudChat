@@ -102,21 +102,3 @@ async def test_a_document_over_personal_data_stays_on_its_writers_strict_view():
         history=[], request="보고서", personal_data=True,
     )
     assert model["id"] == EXTERNAL["id"] and not strict and note is None
-
-
-@pytest.mark.asyncio
-async def test_a_super_agent_document_over_personal_data_moves_a_hybrid_pick_inside(monkeypatch):
-    async def route(**_kwargs):
-        return HYBRID, {"mode": "super"}, "low"
-
-    monkeypatch.setattr(sessions, "_super_route", route)
-    monkeypatch.setattr(sessions, "_document_stage_ids", lambda **_kwargs: [])
-    session = _session(mode=next(iter(sessions._SUPER_MODES)))
-    model, strict, note = await sessions._document_route(
-        db=None, user=USER, session=session,
-        policy=Governance(external_data_guard=True, internal_data_strict_local=False),
-        catalogue=[HYBRID, STRICT, EXTERNAL], model=HYBRID, blocks=[], attachments=None,
-        history=[], request="보고서", personal_data=True,
-    )
-    assert model["id"] == HYBRID["id"] and model["strictLocal"] and strict
-    assert note["superAgent"]["strictReason"] == "personal_data"

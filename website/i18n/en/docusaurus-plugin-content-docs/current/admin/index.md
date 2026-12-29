@@ -13,7 +13,7 @@ When you sign in with an administrator account, a **Manage** section appears in 
 | Manage shared chatbots | Approve the "Anyone with the link" and "Anyone" scopes and channels (other sites, API, MCP), close or pause chatbots, and view conversations to look into abuse |
 | Audit log | Who did what and when. Switch between the **All**, **Admin · System** and **Users** tabs, filter by action, account and period, and export to CSV |
 | Manage feedback & issues | Read bug reports, feature requests and questions from users, set the assignee and status, and reply |
-| System settings | The **Proxy · Features · Models · Policy · Routing · Branding · Email · Sign-up** tabs. The Policy tab covers personal data protection, internal material, internal models for personal data, blocked words, idle sign-out and the retention period |
+| System settings | The **Proxy · Features · Models · Policy · Branding · Email · Sign-up** tabs. The Policy tab covers personal data protection, internal material, internal models for personal data, blocked words, idle sign-out and the retention period |
 | Performance | A dashboard of status verdicts, key figures, and calls and latency by model on one screen. Select an item to see trends and details for the host and models |
 
 ## Initial setup
@@ -24,7 +24,7 @@ When you sign in with an administrator account, a **Manage** section appears in 
 4. **System → Email**: Set up SMTP if you need password reset and verification emails.
 5. **System → Branding**: Set the service name, logo and contact email.
 6. **System → Policy**: Choose the internal models for personal data and decide how personal data is protected.
-7. **System → Routing**: Review the table of models Super Agent uses for each task type.
+7. **System → Models**: Review the default model for each screen.
 8. **Manage users**: Process the accounts that are pending approval.
 
-For details, see [Users and credits](users.md), [Policy and routing](policy.md), [Approving shared chatbots](bots.md) and [System settings](system.md).
+For details, see [Users and credits](users.md), [Policy](policy.md), [Approving shared chatbots](bots.md) and [System settings](system.md).

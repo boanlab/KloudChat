@@ -9,14 +9,13 @@ import types
 
 import httpx
 import pytest
-import test_strict_material_route as strict_route
+import test_a_deepseek_writer_reads_its_reasoning_back as strict_route
 
 from app.pipeline import compose
 from app.pipeline.bundle import Bundle, Request
 from app.services import (
     agent,
     critique,
-    doc_stages,
     model_health,
     models,
     report,
@@ -282,7 +281,7 @@ async def test_helpers_send_a_saturated_call_to_the_twin_on_a_turn_that_may_leav
         return sent
 
     msgs = [{"role": "user", "content": "x"}]
-    assert await via(lambda: report._complete_on(LOCAL, msgs, "k", 100)) == [LOCAL, TWIN]
+    assert await via(lambda: report._complete(LOCAL, msgs, "k", 100)) == [LOCAL, TWIN]
     assert await via(lambda: sandbox_tools.write_code(LOCAL, msgs, "k")) == [LOCAL, TWIN]
     assert await via(lambda: critique._complete(LOCAL, "x", "k")) == [LOCAL, TWIN]
     assert await via(lambda: revise.plan(message="고쳐 줘", title="제목", parts=["개요"],
@@ -294,7 +293,7 @@ async def test_helpers_send_a_saturated_call_to_the_twin_on_a_turn_that_may_leav
 async def test_a_call_that_may_not_leave_waits_for_room(gateway, no_sleep) -> None:
     sent: list[str] = []
     gateway(_gateway(sent, room_after=2))
-    text, _ = await report._complete_on(LOCAL, [{"role": "user", "content": "x"}], "k", 100)
+    text, _ = await report._complete(LOCAL, [{"role": "user", "content": "x"}], "k", 100)
     assert text == f"from {LOCAL}" and sent == [LOCAL, LOCAL, LOCAL]
     assert no_sleep == [20.0, 20.0]
 
@@ -305,7 +304,7 @@ async def test_the_wait_is_bounded_and_the_caller_does_not_wait_again(gateway,
     sent: list[str] = []
     gateway(_gateway(sent))
     with pytest.raises(httpx.HTTPStatusError):
-        await report._complete_on(LOCAL, [{"role": "user", "content": "x"}], "k", 100)
+        await report._complete(LOCAL, [{"role": "user", "content": "x"}], "k", 100)
     # 60 s at most in the transport, and report's own 429 backoff does not start over
     assert sum(no_sleep) <= saturation.WAIT_BUDGET
     assert sent == [LOCAL] * (len(no_sleep) + 1)
@@ -321,21 +320,17 @@ async def test_a_twins_helper_tokens_go_to_the_twins_own_line(gateway, no_sleep)
     leaving = _leaving(True)
     try:
         saturation.open_ledger()
-        text, spent = await report._complete_on(LOCAL, [{"role": "user", "content": "x"}],
+        text, spent = await report._complete(LOCAL, [{"role": "user", "content": "x"}],
                                                 "k", 100)
     finally:
         models.TURN_MAY_LEAVE.reset(leaving)
     assert text == f"from {TWIN}"
     # not on the local writer's counters, so neither free nor counted as the house's
     assert spent == {"inputTokens": 0, "outputTokens": 0}
-    usage = {"inputTokens": 500, "outputTokens": 50,
-             "stageUsage": {"plan": {"model": LOCAL, "inputTokens": 10, "outputTokens": 1}}}
-    info = doc_stages.run_info(usage, LOCAL, "", {LOCAL: _TWINNED})
-    assert info["selfHostedShare"] < 1
+    usage = {"inputTokens": 500, "outputTokens": 50}
     assert saturation.moved_into(usage) == [TWIN]
     assert usage[f"model:{TWIN}:inputTokens"] == 40 and usage[f"model:{TWIN}:outputTokens"] == 4
     assert saturation.moved_into(usage) == []  # billed once
-    assert doc_stages.run_info(usage, LOCAL, "", {LOCAL: _TWINNED}) == info
 
 
 @pytest.mark.asyncio
@@ -344,7 +339,7 @@ async def test_without_a_ledger_the_twins_answer_is_left_as_it_came(gateway, no_
     gateway(_gateway(sent))
     leaving = _leaving(True)
     try:
-        _, spent = await report._complete_on(LOCAL, [{"role": "user", "content": "x"}], "k",
+        _, spent = await report._complete(LOCAL, [{"role": "user", "content": "x"}], "k",
                                              100)
     finally:
         models.TURN_MAY_LEAVE.reset(leaving)
@@ -378,18 +373,15 @@ async def test_the_turns_bill_charges_each_twin_at_its_own_price() -> None:
 
 @pytest.mark.asyncio
 async def test_short_helper_calls_are_skipped_rather_than_waited_for(gateway, no_sleep) -> None:
-    from app.services import adaptive_routing, chat, spoken_rewrite, super_agent
+    from app.services import adaptive_routing, chat, spoken_rewrite
 
     sent: list[str] = []
     gateway(_gateway(sent))
-    turn = super_agent.Turn(text="정리해 줘")
-    assert await super_agent.classify_with_model(
-        turn, model_id=LOCAL, user_id="u", api_key="k") is None
     assert await adaptive_routing.classify(
         model_id=LOCAL, context="x", user_id="u", api_key="k") is None
     assert (await chat.generate_title(LOCAL, "질문", "답", "k", strict_local=True))[0] is None
     assert (await spoken_rewrite.rewrite("표를 읽어 줘", LOCAL, "k"))[0] is None
-    assert no_sleep == [] and sent == [LOCAL] * 4
+    assert no_sleep == [] and sent == [LOCAL] * 3
 
 
 @pytest.mark.asyncio

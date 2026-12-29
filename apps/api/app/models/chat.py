@@ -38,10 +38,6 @@ class RoutingMode(StrEnum):
     auto = "auto"
     #: hard turns up to quality model (same classifier)
     auto_quality = "auto_quality"
-    #: model, effort and tools per turn from the task class (`super_agent`)
-    super = "super"
-    #: as `super`, strict-local self-hosted models only
-    super_strict = "super_strict"
 
 
 class Role(StrEnum):
@@ -96,7 +92,7 @@ class ChatSession(SQLModel, table=True):
         default=RoutingMode.manual,
         sa_column=Column(String, nullable=False, default=RoutingMode.manual.value),
     )
-    #: the composer's reasoning chip (`super_agent.REASONING_MODES`); None is `auto`
+    #: the composer's reasoning chip (`reasoning.REASONING_MODES`); None is `auto`
     reasoning_mode: str | None = Field(default=None)
     artifact_id: str | None = Field(default=None)
     #: not a FK: catalogue ships in image; unknown id → no template

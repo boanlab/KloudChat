@@ -477,8 +477,6 @@ export interface ModelCatalogue {
   defaultModelByKind?: Partial<Record<SessionKind, string>>
   /** Strict-local picture model when the person picked none; empty when none is served. */
   strictImageDefault?: string
-  /** How a new chat, report or slides conversation starts (설정 › 시스템 › 모델); absent: `super`. */
-  defaultRoutingByKind?: Partial<Record<'chat' | 'report' | 'slides' | 'sheet', 'super' | 'super_strict' | 'manual'>>
   autoRouting: {
     enabled: boolean
     available: boolean
@@ -490,32 +488,6 @@ export interface ModelCatalogue {
     qualityReason: 'disabled' | 'classifier_unavailable' | 'no_quality_models' | null
     qualityModelIds: string[]
   }
-  /** The picker's Super Agent entries, always offered. */
-  superAgent?: {
-    default: SuperAgentOffer
-    strict: SuperAgentOffer
-    /** A project conversation starts its `super` start on `super_strict` (internal material). */
-    projectStrict?: boolean
-    /** Client-side only: the catalogue has not answered yet. */
-    pending?: boolean
-  }
-}
-
-/** One Super Agent entry: offered or why not, and a typical answer's credits across the table. */
-export interface SuperAgentOffer {
-  available: boolean
-  reason: 'no_models' | null
-  estimate: { min: number; max: number; models: string[] } | null
-}
-
-/** One row of the admin's Super Agent table. */
-export interface SuperAgentRule {
-  /** '' on an override row (`material`): the turn keeps its class's row in that column. */
-  model: string
-  strictModel: string
-  effort: 'default' | 'none' | 'low' | 'high'
-  /** The strict-local column's effort; absent: `effort` applies there too. */
-  strictEffort?: 'default' | 'none' | 'low' | 'high'
 }
 
 export const modelsApi = {
@@ -564,8 +536,6 @@ export interface SystemSettings {
   contact: { email: string; source: 'database' | 'admin' }
   /** Chat always included. */
   enabledKinds: string[]
-  /** Super Agent answers as a model on the API (`kloudchat/super-agent`). */
-  apiSuperAgentEnabled: boolean
   /** Empty `domains`: any; `verifyEmail`: mailed link first. */
   signup: {
     mode: 'open' | 'approval' | 'closed'
@@ -600,8 +570,7 @@ export interface SystemSettings {
     /** Strict-local models that declare vision: the only ones a page may go to. */
     visionChoices: { id: string; label: string }[]
   }
-  /** As in force: a model id, or "" to follow the default (chat surfaces: chat's); chat, report,
-   *  slides and sheet also take `super` or `super_strict`. */
+  /** As in force: a model id, or "" to follow the default (chat surfaces: chat's). */
   modelRoles?: {
     chat: string
     report: string
@@ -685,7 +654,6 @@ export const authConfig = {
       /** Where 관리자에게 문의 goes. Empty when nobody can be named. */
       contactEmail: string
       enabledKinds: string[]
-      apiSuperAgentEnabled?: boolean
       privacy: {
         externalDataGuard: boolean
         allowUserRawExternal: boolean
@@ -773,7 +741,6 @@ export const adminApi = {
     kloudllmBaseUrl?: string
     brandName?: string
     enabledKinds?: string
-    apiSuperAgentEnabled?: string
     toolsBaseUrl?: string
     toolsSearchUrl?: string
     toolsFetchUrl?: string
@@ -1066,10 +1033,6 @@ export interface GovernancePolicy {
   adaptiveEconomyModelIds: string[]
   adaptiveQualityEnabled: boolean
   adaptiveQualityModelIds: string[]
-  /** Class → model, strict-local model and effort, the admin's changes merged over the defaults. */
-  superAgentRules: Record<string, SuperAgentRule>
-  /** The built-in table (read-only), for 「기본값으로」. */
-  superAgentDefaultRules?: Record<string, SuperAgentRule>
   /** Plans documents when set; null lets each surface's own model plan. */
 }
 

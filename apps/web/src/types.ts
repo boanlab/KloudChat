@@ -95,25 +95,8 @@ export interface ModelRunInfo {
   policy?: string
 }
 
-/** One stage of a staged report or deck: who ran it and what it spent. */
-export interface RunStage {
-  stage: 'plan' | 'hard' | 'repair'
-  model: string
-  inputTokens: number
-  outputTokens: number
-  calls: number
-  /** Calls the writer took because the upper model failed. */
-  fallbacks: number
-}
-
 /** What one answer ran on (`routing.runInfo`): public, shown to whoever can read the answer. */
 export interface AnswerRunInfo extends ModelRunInfo {
-  /** A staged document: each stage's model and tokens, what sent work up, the self-hosted share. */
-  stages?: RunStage[]
-  triggers?: Record<string, Record<string, number>>
-  /** Share of the turn's tokens that stayed on the house's own servers (0-1). */
-  selfHostedShare?: number | null
-  selfHostedOutputShare?: number | null
   /** The model that answered (the fallback's, when it failed over). */
   model?: string
   /** The provider OpenRouter reports for this call. */
@@ -187,12 +170,12 @@ export interface ModelInfo {
 
 /** `av` is the audio surface (narration and music). */
 export type SessionKind = 'chat' | 'report' | 'slides' | 'image' | 'av' | 'sheet'
-/** `super` picks model, effort and tools per turn; `super_strict` does so among strict-local models; `auto`/`auto_quality` are not offered. */
-export type RoutingMode = 'manual' | 'auto' | 'auto_quality' | 'super' | 'super_strict'
+/** The picked model answers under `manual`; `auto`/`auto_quality` are not offered. */
+export type RoutingMode = 'manual' | 'auto' | 'auto_quality'
 
 /** The composer's reasoning chip, kept per conversation and sent with each turn: `auto` leaves
- *  the router (or the model's configured default), `fast` turns reasoning off, `deep` asks for
- *  the most (server `super_agent.REASONING_MODES`). */
+ *  the model's configured default, `fast` turns reasoning off, `deep` asks for
+ *  the most (server `reasoning.REASONING_MODES`). */
 export type ReasoningMode = 'auto' | 'fast' | 'deep'
 
 /** A turn's reasoning (`routing.reasoning`): chip and level sent (provider level, `on`, `none`, or `default`). */
@@ -202,25 +185,6 @@ export interface TurnReasoning {
   /** The chip asked for something the model cannot do. */
   unsupported?: boolean
 }
-
-/** Super Agent's task classes (server `super_agent.CLASSES`). */
-export type SuperAgentClass =
-  | 'simple'
-  | 'chat'
-  | 'transform'
-  | 'calc'
-  | 'code'
-  | 'visual'
-  | 'current'
-  | 'long'
-  | 'reasoning'
-  | 'document'
-  | 'material'
-  | 'complex_document'
-  | 'document_plan'
-  | 'document_hard'
-  | 'document_repair'
-  | 'escalation'
 
 /** What a session produced, as measurements so the row can be phrased in the reader's language. */
 export interface SessionMade {
@@ -366,44 +330,6 @@ export interface CostRouting {
   estimatedCreditsSaved?: number
 }
 
-/** Why Super Agent answered this turn with this model (`routing.superAgent`). */
-export interface SuperAgentRoute {
-  mode: 'super' | 'super_strict'
-  taskClass: SuperAgentClass
-  /** How the class was found: rules, the classifier, a follow-up, an escalation. */
-  source: 'rule' | 'classifier' | 'sticky' | 'escalated' | 'deescalated' | 'document'
-  reasonCode: string
-  selectedModel: string
-  /** `highest`: the reasoning chip's 깊게 on a report or deck writer. */
-  effort: 'default' | 'none' | 'low' | 'high' | 'highest'
-  /** rule | sticky | fallback | default | any */
-  pick: string
-  tools: 'none' | 'full'
-  routerVersion: string
-  /** The reasoning chip that steered this turn (absent: 자동). */
-  reasoningMode?: ReasoningMode
-  /** The table row the chip moved the turn to, when not the class's own. */
-  row?: SuperAgentClass
-  /** Privacy routing moved the turn after the pick (strict-local twin, safe model). */
-  boundaryModel?: string
-  /** The writer failed mid-turn and this strict-local model carried the turn on. */
-  fallbackModel?: string
-  fallbackReason?: 'timeout' | 'busy' | 'error' | 'failed' | 'queue'
-  /** The row's model failed lately and the pick went past it. */
-  skipped?: string
-  /** Why a complex document turn moved to the `complex_document` row (`complexSignals[0]`). */
-  complexReason?: 'form' | 'coverage' | 'tools' | 'long_source'
-  complexSignals?: ('form' | 'coverage' | 'tools' | 'long_source')[]
-  strictReason?: 'personal_data' | 'internal_data'
-  /** The upper model of each stage of a staged report or deck (`document_plan`, `document_hard`, `document_repair`). */
-  stages?: Partial<Record<'plan' | 'hard' | 'repair', string>>
-  classifierModel?: string
-  classifierConfidence?: number
-  classifierInputTokens?: number
-  classifierOutputTokens?: number
-  classifierMs?: number
-}
-
 /** One turn's content as it left for an outside model: masked text only, never an original. */
 export interface EgressRecord {
   masked: { category: string; label: string; count: number }[]
@@ -435,7 +361,6 @@ export interface PrivacyRouting {
   toolOutputFindings?: { category: string; source: string; count: number }[]
   initialAction?: PrivacyAction | 'strict_local' | 'internal_strict_local' | 'none'
   costRouting?: CostRouting
-  superAgent?: SuperAgentRoute
   /** What this answer ran on: provider, quantization, fallback, call settings (`services/run_info`). */
   runInfo?: AnswerRunInfo
   /** What an outside model was sent once personal data was masked (`_egress_record`). */
@@ -736,8 +661,6 @@ export interface Step {
   summarisedTurns?: number
   /** Whether a summary was actually written for them. */
   summarised?: boolean
-  /** Place in line of a complex document turn waiting for a slot on the in-house server. */
-  queuePosition?: number
 }
 
 /** An answer a rerun replaced; kept so the reader can page back to it. */

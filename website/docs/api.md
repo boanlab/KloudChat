@@ -53,50 +53,11 @@ curl "$OPENAI_BASE_URL/chat/completions" \
 
 `reasoning` 이 `null` 인 모델은 추론 단계를 구분하지 않습니다. 추론을 켜고 끌 수 있는 내부 모델은 `none` 이면 끄고 그 밖의 값이면 켜며, 그 외 모델은 보낸 값을 무시합니다. 목록에 없는 단계를 보내면 가까운 단계로 처리됩니다. 단계가 높을수록 출력 토큰과 크레딧이 늘어납니다.
 
-## Super Agent 모델
-
-`kloudchat/super-agent` 를 모델 이름으로 보내면 질문에 맞는 모델과 추론 단계가 자동으로 선택됩니다. `kloudchat/super-agent-strict-local` 은 내부 모델로만 답변합니다. 두 모델은 채팅 요청에만 사용할 수 있으며(요청 하나에 답변 하나), 보고서와 슬라이드는 지원하지 않습니다. 두 id 는 설정 → **API 키** 와 `GET /llm/v1/models` 에서 확인할 수 있습니다.
-
-```bash
-curl "$OPENAI_BASE_URL/chat/completions" \
-  -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
-  -d '{"model": "kloudchat/super-agent", "messages": [{"role": "user", "content": "안녕하세요"}]}'
-```
-
-```python
-from openai import OpenAI
-
-client = OpenAI(base_url="https://<서비스 주소>/llm/v1", api_key="<내 API 키>")
-reply = client.chat.completions.create(
-    model="kloudchat/super-agent",
-    messages=[{"role": "user", "content": "안녕하세요"}],
-)
-print(reply.choices[0].message.content)
-```
-
-응답의 `model` 에는 보낸 id 가 그대로 표시되며, 실제로 답변한 모델은 `kloudchat.route` 에서 확인할 수 있습니다. 스트리밍에서는 usage 청크에 한 번 포함되며, 응답 헤더 `X-KloudChat-Route` 에도 같은 내용이 있습니다.
-
-```json
-{"model": "kloudchat/super-agent",
- "kloudchat": {"route": {"model": "local/qwen3.8-flash", "row": "simple", "effort": "none", "strictLocal": false, "fallback": false}}}
-```
-
-| 필드 | 설명 |
-|---|---|
-| `model` | 실제로 답변한 모델 |
-| `row` | 선택된 규칙 표의 행 |
-| `effort` | 적용한 추론 단계 |
-| `strictLocal` | 내부 전용으로 답변했으면 `true`. **외부 전환 가능** 모델이나 외부 모델이 답변했으면 `false` |
-| `fallback` | 규칙에서 정한 모델 대신 다른 모델이 답변했으면 `true` |
-| `twinOf` | 이용량이 많아 `local/` 모델에서 외부 모델로 전환되었을 때만 포함되며, 원래 선택된 모델을 나타냅니다. 이때 `model` 은 실제로 답변한 외부 모델, `fallback` 은 `true` 입니다 |
+## 이용량이 많을 때 외부 모델로 전환
 
 `local/` 모델로 `chat/completions`, `/v1/messages`, `/responses` 를 호출했을 때 이용량이 많아 처리할 수 없으면(KloudLLM `429 local_saturated`), OpenRouter의 같은 모델로 전환해 한 번 더 요청합니다. 답변한 모델은 응답 헤더 `X-KloudChat-Twin` 에서 확인할 수 있으며, 요금은 그 모델의 단가로 계산합니다. 다른 오류가 발생했을 때는 전환되지 않습니다.
 
 외부 모델로 전환되지 않게 하려면 모델 이름의 `local/` 을 `strict-local/` 로 바꿔 요청하세요(예: `strict-local/qwen3.8-flash`). 이용량이 많으면 대기하지 않고 바로 `429` 를 반환합니다.
-
-`kloudchat/super-agent` 도 선택된 모델의 이용량이 많으면 외부 모델로 전환하고 `route` 에 `twinOf` 를 표시합니다. 개인정보 때문에 내부 모델로 처리하는 요청이나 내부 전용 모델이 선택된 요청은 전환되지 않습니다. `kloudchat/super-agent-strict-local` 은 항상 내부 모델만 사용합니다.
-
-`tools` 를 보내면 함수 호출을 지원하는 모델만 사용합니다. 개인정보가 포함되어 있으면 내부 모델로 처리하거나 개인정보를 가린 뒤 전송합니다. `-strict-local` 에 사용할 내부 모델이 없으면 `503 strict_local_unavailable` 을 반환합니다. 관리자가 이 기능을 끄면 두 id 는 `404 model_not_found` 를 반환합니다.
 
 ## 음성 (전사·읽기)
 

@@ -73,9 +73,6 @@ ENABLED_KINDS = "kinds.enabled"
 OPTIONAL_KINDS = ("report", "sheet", "slides", "image", "av")
 DEFAULT_ENABLED_KINDS = ("report", "slides", "sheet")
 
-#: "1"/"0"; unset = on: the `kloudchat/super-agent` model ids on the /llm proxy
-API_SUPER_AGENT_ENABLED = "api_super_agent_enabled"
-
 #: "1"/"0"; unset = on when a reader exists
 OCR_ENABLED = "ocr.enabled"
 #: "both" (engine, then vision for unsure pages), "engine", "vision"
@@ -92,22 +89,6 @@ MODEL_SLIDES = "models.slides"
 MODEL_SHEET = "models.sheet"
 MODEL_IMAGE = "models.image"
 MODEL_AUDIO = "models.audio"
-# helper work (titles, memory, `run_code` writer, tie-breaks): no setting, always the Super
-# Agent's internal models (`super_agent.helper_models`)
-#: how a new conversation starts: `super`, `super_strict` or `manual` (the surface's model);
-#: report, slides and sheet may store "" to follow chat; unset: `super`
-ROUTING_CHAT = "routing.chat"
-ROUTING_REPORT = "routing.report"
-ROUTING_SLIDES = "routing.slides"
-ROUTING_SHEET = "routing.sheet"
-ROUTING_KEYS: dict[str, str] = {
-    "chat": ROUTING_CHAT,
-    "report": ROUTING_REPORT,
-    "slides": ROUTING_SLIDES,
-    "sheet": ROUTING_SHEET,
-}
-#: The two Super Agent start modes an admin may pick as a surface default.
-SUPER_START_MODES = ("super", "super_strict")
 #: "1" think, "0" don't
 THINKING_SELF_HOSTED = "thinking.self_hosted"
 THINKING_EXTERNAL = "thinking.external"
@@ -390,12 +371,6 @@ async def contact_email(db: AsyncSession) -> str:
     return row.email if row else ""
 
 
-async def api_super_agent_enabled() -> bool:
-    """Whether the Super Agent model ids answer on the /llm proxy (default on)."""
-    values = await all_values()
-    return (values.get(API_SUPER_AGENT_ENABLED) or "1").strip() != "0"
-
-
 async def enabled_kinds() -> list[str]:
     """Enabled surfaces; chat always included."""
     values = await all_values()
@@ -420,31 +395,6 @@ class ModelRoles:
     audio: str
     self_hosted_thinking: bool
     external_thinking: bool
-    #: start mode per surface (`ROUTING_CHAT`), a following surface resolved through chat
-    chat_start: str = "super"
-    report_start: str = "super"
-    slides_start: str = "super"
-    sheet_start: str = "super"
-    #: surface follows chat for both model and mode (stored "")
-    report_follows_chat: bool = False
-    slides_follows_chat: bool = False
-    sheet_follows_chat: bool = False
-
-    def start(self, kind: str) -> str:
-        """How a new conversation of `kind` starts: `super`, `super_strict` or `manual`."""
-        return {
-            "chat": self.chat_start,
-            "report": self.report_start,
-            "slides": self.slides_start,
-            "sheet": self.sheet_start,
-        }.get(kind, "manual")
-
-    def surface_default(self, kind: str) -> str:
-        """Admin default for `kind`: a Super Agent mode, a model id, or "" (follows chat)."""
-        if kind in ("report", "slides", "sheet") and getattr(self, f"{kind}_follows_chat"):
-            return ""
-        start = self.start(kind)
-        return start if start in SUPER_START_MODES else getattr(self, kind)
 
 
 def model_roles_from(values: dict[str, str]) -> ModelRoles:
@@ -459,24 +409,7 @@ def model_roles_from(values: dict[str, str]) -> ModelRoles:
         raw = values.get(key)
         return env_value if raw is None else raw.strip() == "1"
 
-    def start(key: str) -> str:
-        raw = values.get(key)
-        if raw is None:
-            return "super"
-        raw = raw.strip()
-        return raw if raw in (*SUPER_START_MODES, "manual", "") else "super"
-
-    chat_start = start(ROUTING_CHAT) or "super"
-    report_raw, slides_raw = start(ROUTING_REPORT), start(ROUTING_SLIDES)
-    sheet_raw = start(ROUTING_SHEET)
     return ModelRoles(
-        chat_start=chat_start,
-        report_start=report_raw or chat_start,
-        slides_start=slides_raw or chat_start,
-        sheet_start=sheet_raw or chat_start,
-        report_follows_chat=report_raw == "",
-        slides_follows_chat=slides_raw == "",
-        sheet_follows_chat=sheet_raw == "",
         chat=pick(MODEL_CHAT),
         report=pick(MODEL_REPORT),
         slides=pick(MODEL_SLIDES),

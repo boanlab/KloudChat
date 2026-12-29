@@ -38,7 +38,7 @@ shape.
   edit `/images/edits` with the picture as a multipart `image` (`imagegen._generate_local`); the
   answer's `data[0].b64_json` is the picture and costs nothing.
 - **Egress.** The source picture counts as egress like an attachment. In a strict-local
-  conversation (a Super Agent `super_strict` one too), for a picture a strict-local model drew,
+  conversation, for a picture a strict-local model drew,
   or for an uploaded picture (or one made from it) under `internal_data_strict_local`, the edit
   runs on a strict-local model that edits (`_media_model` with the `image_edit` pseudo-kind),
   whatever model the person picked; with none the call is refused with `image_edit_strict_local`.
@@ -234,7 +234,7 @@ Migrations live under `alembic/versions/`. The principal tables:
   and per-tool addresses, model roles, enabled surfaces, OCR, branding, SMTP, signup policy.
   Database values override environment variables
 - `governance` — the one instance-wide policy row: privacy guard and masking,
-  internal-material routing, Super Agent, outline model, intent filter,
+  internal-material routing, outline model, intent filter,
   idle sign-out, retention
 
 `files` carries the scope it belongs to: `project_id` for project knowledge,
@@ -340,7 +340,7 @@ row's scripts by its `catalog_key`. Two sandbox tools work on the conversation's
 read-only beside the files and runs one script with JSON arguments (through bash, so
 LibreOffice can recalculate formulas), and `run_code` hands a Korean task plus a
 code-computed schema of each file (`services/file_schema.py`) to the code model
-(the Super Agent `code` row's self-hosted pick, `super_agent.helper_models`), runs the result,
+(`helper_models.ranked`), runs the result,
 sends the error back once, then gives the next self-hosted model one try. What a run writes under `outputs/` is stored
 as the user's files in the chat and listed on the step as `outputs` (download chips).
 One sandbox session serves a turn, kept on `ToolContext.sandbox`. The sandbox sits in
@@ -492,8 +492,7 @@ also refuses an outline that is really the planner's notes to itself (「Slides:
 outline is asked for once more.
 
 **Planning and judging follow the chosen model.** The model that writes a document also plans it (one call
-per document however many blocks follow) and judges it; with Super Agent, its class table picks the
-model for each. A writer that is not contained (an external model) gets a self-hosted judge only where
+per document however many blocks follow) and judges it. A writer that is not contained (an external model) gets a self-hosted judge only where
 `_local_planner` names one, and a judge may never be less contained than the writer.
 
 Reports search the web before writing and cite what they found; with no search
@@ -2069,29 +2068,9 @@ The app key never travels this path, and a call without credentials gets a
 401 from upstream. Responses are relayed chunk by chunk, so streaming passes
 through intact.
 
-**Super Agent as a model.** `POST /llm/v1/chat/completions` with `model`
-`kloudchat/super-agent` or `kloudchat/super-agent-strict-local` is answered by the app
-(`services/super_api.py`, one chat turn per request; reports and slides are not offered).
-The key's owner comes from the gateway's `/key/info` (the owner in the key's metadata, kept
-60 seconds under the key's hash), so no stored secret is decrypted and an unknown key gets
-the gateway's own 401. The whole `messages` list is routed by the same table, classifier,
-picks, efforts and `model_health` skips as a turn in the app, as a chat turn whatever it
-says about documents; `tools` limit the pick to models that call functions; personal data
-moves the ordinary variant to the strict-local column, or masks it where none serves; the
-strict-local variant never leaves (`503 strict_local_unavailable`). The request then goes
-on under the caller's own key with the chosen model and its reasoning fields, once (one
-retry on another model if the gateway answers 5xx before any byte), so budget, allow-list
-and credits are the gateway's and nothing is charged twice. The answer keeps the requested
-`model` and adds `kloudchat.route` (`model`, `row`, `effort`, `strictLocal`, `fallback`);
-a stream carries it once on the usage chunk (or the finishing one) and every response has
-the `X-KloudChat-Route` header. `GET /llm/v1/models` lists the two ids (`owned_by:
-kloudchat`) for accounts that can use them. The switch is `system_settings`
-`api_super_agent_enabled` (default on; 설정 › 시스템 › 기능); off, both ids answer
-`404 model_not_found`.
-
 **Speech, inside only.** `POST /llm/v1/audio/transcriptions` and `POST /llm/v1/audio/speech`
 (also without `v1/`) are answered by the app (`routers/llm_audio.py`), in the OpenAI shape, for
-an issued key (owner by `super_api.caller_of(fresh=True)`: the gateway's `/key/info` every
+an issued key (owner by `llm_caller.caller_of(fresh=True)`: the gateway's `/key/info` every
 time, not the 60-second owner cache, because these calls run under the account's own key and
 the gateway would never see a revoked one; none or an unknown one gets `401
 invalid_api_key`). Neither reaches a model outside the deployment, whatever the caller names.
@@ -2143,13 +2122,12 @@ asks first, since the old key is revoked at once.
 
 **Model roles** are product choices stored in `system_settings` (`models.*`,
 `thinking.*`; `services/settings_store.py`) and edited under System › Model: each surface's
-default model, the title·memory·summary model, the `run_code` model and its fallback, and
-whether self-hosted and external models think. The outline model and the Auto classifier
-sit in the `governance` row (System › Routing). The `.env` values of the same names only seed
+default model, and whether self-hosted and external models think. The outline model and the Auto classifier
+sit in the `governance` row (`PUT /admin/governance`). The `.env` values of the same names only seed
 a fresh install; deployment facts — addresses, secrets, which served models think unless
 told not to — stay in `.env` (see [configuration.md](configuration.md)). The defaults use
 the two self-hosted models: `local/qwen3.8-flash` writes chat answers, `local/qwen3.8-27b`
-writes reports, decks and `run_code` programs; Flash also plans outlines, judges and checks,
+writes reports and decks; Flash also writes `run_code` programs, plans outlines, judges and checks,
 classifies for Auto, writes titles, memories and summaries, and (always strict local)
 reads scanned pages. See
 [Which model does what](configuration.md#which-model-does-what).
@@ -2536,19 +2514,16 @@ A chat writer whose row has a twin and whose turn is neither strict nor has fall
 off switches to the twin before any text is written, as a `writer_fallback` event
 recorded in `routing.fallback` and billed at the twin's price; a pipeline step's writer
 (`compose._twin`) does the same. Direct helper calls (titles, summaries, research, figures,
-deck and page writes, Super Agent stages) go through `saturation.client`, whose transport
+deck and page writes) go through `saturation.client`, whose transport
 resends a saturated chat completion once to the twin, marked `x-kloudchat-twin`, only when
 the turn was resolved as one that may leave (`models.TURN_MAY_LEAVE`, set with
 `TURN_LOCAL_ONLY`) and the call does not ask `disable_fallbacks`; a refusing twin leaves the
 429; a helper call that may not leave waits `Retry-After` instead, `saturation.WAIT_BUDGET`
 (60 s) in all. A chat turn with attached pictures read by a `local/` writer is not one that
 may leave (`pictures_inside`), and neither is a report or deck kept on its writer's strict
-view for personal data under the guard. Calls made before routing decides (the Super Agent
-classifier), shelf, OCR, speech and image calls stay inside. `/llm/v1` chat completions,
+view for personal data under the guard. Calls made before routing decides, shelf, OCR, speech and image calls stay inside. `/llm/v1` chat completions,
 `/v1/messages` and `/responses` do the same for a `local/` name and keep a `strict-local/`
-name inside (its 429 returned at once); `kloudchat/super-agent` hands over unless its route
-is strict (`super_api.may_leave`; the route then names `twinOf` with `fallback: true`), and
-`kloudchat/super-agent-strict-local` never does. A strict turn's writer waits `Retry-After`, up to 20
+name inside (its 429 returned at once). A strict turn's writer waits `Retry-After`, up to 20
 times (`_SATURATED_WAITS`), and then fails as `upstream_429: local_saturated`;
 `model_health.busy_refusal` counts it as busy, not broken.
 
@@ -2649,10 +2624,8 @@ with no outbound mask, the stored question and summary stay as typed (the next
 turn's history reads them), and `protected_values` is empty, so the answer at rest
 masks secrets only and never turns an address the person gave into 「[이메일]」.
 Reports and decks count as inside when `_document_stays_inside` says so: a
-strict-local model the person picked outside Super Agent, a `super_strict`
-conversation, or internal material the admin keeps strict-local. A plain Super
-Agent document's writer is the table's pick, so it is masked. The
-`kloudchat/super-agent*` API masks only when its pick is not strict-local.
+strict-local model the person picked, an internal-only conversation, or
+internal material the admin keeps strict-local.
 What still leaves a strict-local turn — web search queries (`search_consent.vet`),
 media calls outside the boundary — is masked on its way out.
 
@@ -2695,254 +2668,27 @@ whole, a direct call to a deferred tool still runs, and the loader's text comes 
 same tool-definition snapshot the privacy scan read. A `load_tools` result is not material:
 it gets no source number and adds no number sources.
 
-### Super Agent
+### Which model a turn runs on
 
-Super Agent is two picker entries, `routing_mode` `super` and `super_strict`, that choose a
-model, a reasoning effort and a tool budget for every turn (`services/super_agent.py`). `super`
-may use any model the account is allowed, under the usual privacy rules; `super_strict` only
-self-hosted strict-local models. Auto routing (`adaptive_routing`, below) serves sessions set
-to it through the API.
+The one picked for the conversation (`sessions.model`), else its agent's, else the surface's
+default from 설정 › 시스템 › 모델 (`models.pick_default`). A new conversation the caller sends
+without a model takes the person's own pick for the surface (`preferences.model_by_kind`,
+`sessions._personal_pick`). A report or deck is planned, written and repaired by that one
+model; helper work around a turn runs on `helper_models.ranked`: the self-hosted models among
+the chat, report and slides defaults, then the built-in ones, never an outside model.
 
-**Always there, and the default.** There is no switch: the picker lists both entries first on
-chat, report, slides and sheet, each with its credit range, or as unavailable while a conversation is
-on an entry whose table has no model the account may use. A new conversation the caller sends
-without a `routing_mode` starts as `services/start_mode.py` decides: a model fixed by the caller
-or the conversation's agent keeps it `manual`; the person's own pick for the surface
-(`preferences.modelByKind`, a model id or the entry `super` / `super_strict`) comes next;
-otherwise the surface's start from 설정 › 시스템 › 모델 (`system_settings` `routing.chat`,
-`routing.report`, `routing.slides`, `routing.sheet`; unset is `super`), with `super` moved to `super_strict` in a
-project where internal material stays strict-local, and to `manual` when neither entry has a
-usable model (a `super_strict` start never widens to `super`). The web client applies the same
-rule before the first send (`lib/superAgent.ts` `startingMode`, from the catalogue's
-`defaultRoutingByKind` and `superAgent.projectStrict`), and a chat handed off to a report or
-deck starts the same way. Existing conversations keep their stored mode.
+A picked model that may leave (`hybrid` or `external`) is moved or kept by the privacy rules
+only: internal material and an internal-only conversation run on its strict-local view.
 
-**Task class first, by rules.** Each turn is sorted into `simple`, `chat`, `transform`
-(translate, summarise, proofread), `calc`, `code`, `visual`, `current` (facts that change;
-search switched on), `long` (large pasted material or conversation), `reasoning` or `document`
-(report and deck sessions). Rules read only the ask, not material pasted with it
-(`split_ask`): a meeting memo that mentions 「코드 프리즈」 is not a coding task. `code` covers
-code words (`_CODE`) and requests to build something that runs (`super_agent.builds`: an app, a
-web page, a game, an HTML file, a program in a named language, a chart; 「계산기 웹앱 만들어줘」,
-「파이썬 정렬 알고리즘 짜줘」), but not a plan or list about one (「앱 기획서 작성해 줘」). `visual` is
-a `code` request that draws data (`super_agent.draws_data`: 대시보드, 차트, 그래프, 시각화,
-dashboard, chart, graph, plot, visualisation; a graph of nodes and edges, a flowchart are not),
-such as 「월별 매출 표로 대시보드 만들어줘」 or 「차트로 그려 줘」; a question about a chart that asks
-for nothing to be built (「이 차트가 뭘 뜻하는지 설명해줘」) stays where it was. The classifier knows
-`code` only; its `code` for a request that draws data becomes `visual` too
-(`super_agent.visual_class`). Calculation and
-current-fact cues reuse `calculation_policy` and `freshness`. Only a turn the rules cannot
-place (short or unmarked) goes to the classifier: a zero-cost strict-local model
-(the configured classifier model, else the table's strict `simple` model) that receives the
-request and the previous question, each cut short (about 300 tokens), and answers one JSON class. A failure or a confidence
-under 0.6 keeps the rule's answer. The classifier is never called when the turn holds
-personal data.
+An answer the writer left empty or only announced is written once more by a rescuer
+(`sessions._rescue_model`): the other self-hosted model, or the chat default for an outside
+writer. A rescuer gets `_FALLBACK_PATIENCE` (240 s) to show text and is left out for a while
+after a failure (`model_health`: 60 s after a busy refusal, 300 s otherwise, per process).
 
-**The table.** `DEFAULT_RULES` maps every class to a model for `super`, a strict-local model
-for `super_strict`, and an effort (`default`, `none`, `low`, `high`) with an optional
-`strictEffort` for the strict-local column (absent: `effort` applies there too). The admin edits
-it in 설정 › 시스템 › 라우팅 and only changes are stored (`governance.super_agent_rules`). Effort
-becomes the request fields of the routed writer only (`agent.TURN_REASONING`): OpenRouter
-`reasoning.effort` for external models (the lowest offered level when a model cannot turn
-reasoning off), the vLLM template switch for self-hosted ones (`enable_thinking` for Qwen,
-`thinking` for DeepSeek). For Qwen the switch carries a `thinking_token_budget` (500 at `low`,
-2000 at `high` and deeper; `SELF_HOSTED_THINKING_BUDGET_LOW/HIGH`, 0 sends none) so a thinking
-call cannot run away. A table model that is not served, not allowed, too small for the
-conversation, without tools a class needs or without vision for pictures falls back along a
-short list, then to the surface default. Self-hosted Qwen3.8 Flash is the default wherever
-thinking is not needed; hard turns go to an external model with reasoning on.
+Within a tool loop a self-hosted DeepSeek writer gets its own reasoning back on each tool call
+(`reasoning_content`, `agent._passes_reasoning`; no other model is sent it), so it does not
+re-derive figures at every step.
 
-| Class | `super` | `super_strict` | Effort (`super` / strict) |
-|---|---|---|---|
-| simple, chat, transform | Qwen3.8 Flash | strict Flash | none |
-| calc, long, reasoning, current | DeepSeek V4.1 Flash | strict Flash (no search for current) | high |
-| code | Qwen3.8 Flash | strict Flash | none |
-| visual | DeepSeek V4.1 Flash | strict Flash | high / none |
-| document | Qwen3.8 Flash | strict Flash | none |
-| material (a row, not a class) | empty: the class's own row | empty: the class's own row | high |
-| complex_document (a row) | Qwen3.8 Flash | strict Flash | high / high |
-| document_plan (a row) | GLM-5.3 Flash (`z-ai/glm-5.3-flash`) | strict Flash | low / low |
-| document_hard, document_repair (rows) | GLM-5.3 (`z-ai/glm-5.3`) | strict Flash | default / low |
-| escalation (a row) | DeepSeek V4.1 Flash | strict Flash | high / high |
-
-`visual` is the one artifact kind Flash writes clearly worse without thinking, hence its own row.
-The rows marked "a row" are not request classes; the sections below say when a turn moves to
-them. Material too long for Flash's window reaches a larger model through the size check
-(`usable_for`, the last-resort pick by window).
-
-**Escalation, de-escalation, stickiness.** 「다시」, 「더 자세히」, 「틀렸어」 and the like, or an
-empty or failed previous answer, move the turn to the `escalation` row; that row's model also
-rewrites, inside the same turn, an answer the class's model left empty or cut (the rescue
-writer, with its own effort). A rescuer gets `_FALLBACK_PATIENCE` (240 s) to show text; if it
-fails or stays silent, the turn's own model still writes (`_RESCUE_PATIENCE`, 300 s, sits
-above it). A thanks or 「ok」 after a hard turn comes down to `simple`. A short follow-up with no
-markers of its own keeps the previous turn's class and model (one voice per thread, and the
-provider's prefix cache stays warm), and every revision of a report or deck keeps the model that
-wrote its first version (`_first_document_model`). The pick is the turn's: `sessions.model` is
-not overwritten.
-
-**Internal material.** A chat turn works over internal material when a file that is not a
-picture is attached to it, or when `search_knowledge` has something to search in the
-conversation (`_material_present`, the same set as `_knowledge_shelf`): files with text
-attached earlier, the project's knowledge sources still switched on, the agent's own files.
-Pasted text alone is not material here (it is the `long` class's business). Such a turn moves
-to the `material` row (`route.row`), in a column where that row names a model, except a thanks
-(`simple`), a document and a retry (`escalation`), which keep their rows; the class stays what
-the request is. By default neither column names a model, so nothing moves (an override row's
-empty column keeps the class's row; the admin may fill or empty either column). 빠르게 still
-sends the turn to the `chat` row, 깊게 to `escalation`.
-
-**Complex documents (the `complex_document` row).** Documents are routed by what they ask of
-the writer, not only by the surface. The row is an override row (`OVERRIDE_ROWS`), editable per
-column and effort in 설정 › 시스템 › 라우팅 (「복잡한 문서」). By default it is the same Flash
-as the `document` row but with thinking on (effort `high`, a 2000-token budget). An empty column
-moves nothing there. A document turn (a report or deck session, including its HWPX, Word and
-PowerPoint files, which run as chat turns) is complex when any of these holds, read from signals
-the app already computes (`sessions._document_signals`, `super_agent.complexity`; every
-threshold is a constant in `super_agent.py`):
-
-| Reason (`complexReason`) | Signal | Threshold |
-|---|---|---|
-| `form` | a form file is followed: attached, or the conversation's, agent's or project's saved one (`form_files`), of kind pptx, docx or hwpx | any |
-| `coverage` | an each-item request (`coverage.asks_each`) over source files, or simply many source files (attached, project and agent files counted once) | 2 files with the ask (the `Coverage` stage's floor); 6 files without |
-| `tools` | a deck asked for a chart over an attached data table (native chart from data), or for a paper's own figures with a PDF at hand (`_ASKS_FIGURES`, `pdf_figures`) | either |
-| `long_source` | characters of text in those source files | `LONG_CONTEXT_BYTES // 3` (20,000) |
-
-A simple document stays on the `document` row (Flash, thinking off). For the office-file
-conversations the report and deck screens always send the model they show, so the stored mode
-decides (`super_turn` ignores `payload.model` there; a model picked by hand already made the
-conversation `manual`), and the turn is classified as a document turn (`Turn.kind` is the
-conversation's), so only the `document` and `complex_document` rows apply, never the hard-class
-rows. The route note carries `row: complex_document`, `complexReason` and `complexSignals`; the
-answer's processing row reads 「이번 답변: Qwen3.8 Flash · 복잡한 문서 · 양식 적용됨」. A model picked
-by hand is never moved. Revisions keep the first version's writer and row
-(`_first_document_route`): a complex document stays complex whatever its revision brings, and a
-simple document is not moved by a later form. The reasoning chip steers the row's effort only:
-빠르게 turns thinking off but keeps the row's model (a form must not silently go to another
-writer), 깊게 raises it to the highest level. When the row's model cannot write the turn (failed
-lately in `model_health`, not served, window too small) the pick goes to the `document` row's
-model, not the table's fallback list, and the note says `skipped`.
-
-*Same-turn fallback.* The fallback writer is the `document` row's model in the turn's column
-(`super_agent.complex_fallback`, inside the boundary), thinking as that row says. With the
-built-in table both rows are Flash, so there is none (the same model again would not help); an
-admin who puts another model in the complex row gets the `document` row's model behind it. A
-chat-path turn (office files) takes it through `agent.run_turn(fallback_model=…)` (the machinery
-above: refused, dropped stream, 240 s silent; the 「깊이 생각하는 중」 row shows while it thinks).
-A report or deck pipeline makes whole-answer calls (`report._complete`, `deck._complete`,
-`page._complete`) that go through `complex_turn.run_call`: a call that fails or takes longer than
-`complex_document_call_sec` (480 s) is asked again on the fallback, the failed model is marked in
-`model_health`, and the turn's later calls go straight to the fallback. The pipeline turn shows
-「깊이 생각하는 중」 from its start until its first output.
-
-*Slots.* A slow self-hosted model that chat shares must not have all its sequences taken by
-long document tool loops, so with `COMPLEX_DOCUMENT_SLOTS` set at most that many complex turns
-on a self-hosted model run at once across all API replicas. The default is 0 (no cap); set it
-when the row names a slow model. A slot is a Postgres session-level advisory lock
-(`complex_turn.LOCK_BASE + i`) on a connection of its own, so a replica that dies releases its
-slots with its connection; without Postgres (tests) the cap is per process. The stream
-(`_survive_disconnect` → `_with_slot`) takes a slot before the turn starts, shows 「대기 중 · n번째」
-(n counts the waiting turns of this replica) while it waits, and gives the slot back however the
-turn ends. After `COMPLEX_DOCUMENT_WAIT_SEC` (120 s) without a slot the fallback writes the turn
-(`route.fallbackReason: queue`).
-
-**Staged documents (the `document_plan`, `document_hard` and `document_repair` rows).** A small
-self-hosted model alone writes weak reports and decks (garbled terms, unwritten sections, wrong
-slide counts), so in `super` and `super_strict` a report or deck is written in stages and no one
-model writes the whole document. The `document` row's model stays the writer of the ordinary
-sections and slides; three override rows (`OVERRIDE_ROWS`, editable per column and effort like
-the others) name the upper model of a stage:
-
-| Stage | What it does | Where |
-|---|---|---|
-| `plan` (`document_plan`) | the report outline, the deck storyline and its slide-count retries, the cover title | `Outline` stage; `deck.write` `ask` |
-| `hard` (`document_hard`) | the sections or slides the objective signals below mark as hard, one call each, started together | `Draft` and `Sections` stages; `deck._write_slides` |
-| `repair` (`document_repair`) | only what an existing check sends back: an error text, tool call, cut-off or empty section, placeholder or table gaps, a language slip, a format amendment, the verify stage's findings, a retold, empty or unusable slide, a deck check's rewrite (a language slip, long lines, template blanks, a missing summary) | `report_stages` `_staged` and `_repair_complete`; `deck.rewrite_slide(stage="repair")` |
-
-Defaults: the `super` column is `z-ai/glm-5.3` for `hard` and `repair` (the model's default
-effort) and `z-ai/glm-5.3-flash` for `plan`. Neither model can switch reasoning off on
-OpenRouter (400 "Reasoning is mandatory"), and GLM-5.3 Flash with no reasoning field can spend
-tens of thousands of thinking tokens on an outline, so the plan row sends `low` explicitly
-(`reasoning: {effort: "low"}`, never `enabled: false`). The `-flash` suffix puts it in the
-small-external group of "Mechanisms by model group". The strict column is
-`local/qwen3.8-flash` (strict view) with `strictEffort` `low` for all three (a 500-token thinking
-budget; the strict writer is Flash too, so these stages run only because they ask it to think).
-To use another upper model change only a row, for example `moonshotai/kimi-k3.1-pro` in the three
-`super` cells; nothing else needs a code change. An empty column switches the stage off: the
-writer does it. So does a stage whose model is the writer's own, unless the stage's effort asks
-it to think (`low` or `high`): then it is a real stage on the same model, called with its own
-reasoning fields (`stage_pick`, `doc_stages.staged`).
-
-*What is hard* (`doc_stages`, no model judgement, no phrase lists of its own). A report's
-section is hard by its role, read from the headings with the words `report._section_role`
-already uses: the summary that opens the document (`summary`), the conclusion that closes it
-(`conclusion`), a section that analyses or compares (`analysis`: 비교, 분석, 대안, 옵션, 검토,
-평가), and a section with a table, results or trend role (`figures`) when the material holds
-figures to trace (at least six distinct numbers or a table). A deck's slide is hard when it is a
-data layout (chart, metrics, big number, table) over such material (`data`), or when its title
-is a summary or decision (`summary`); structural slides take no model call. At most half of the
-sections (`DOCUMENT_HARD_SHARE`) and 30 % of the content slides (`DOCUMENT_DECK_HARD_SHARE`) go
-up, strongest reason first, so the writer always keeps a share. The one-call draft of the report
-or deck leaves the hard parts out (and says they are written separately); hard sections that
-need no earlier text (all but the conclusion) are started together.
-
-*Fallbacks.* A stage whose row names no model, a model that is not served, not allowed, failed
-lately (`model_health`), or is the writer itself, stays with the writer
-(`super_agent.stage_pick`): a document turn never fails for a missing upper model. A call to an
-upper model that fails or answers nothing is asked again on the writer, and the rest of the
-turn's calls of that model go straight to the writer (`doc_stages.staged`); the calls still go
-through `_complete` and its retries (`complex_turn.run_call`, `model_retry`, `thinking`). Each
-stage call is sent its row's reasoning level (the chip steers it: `fast` none, `deep` highest)
-for that call only.
-
-*Privacy.* The picks are made in the turn's column. A turn that went to the strict column (the
-strict entry, personal data, internal material) takes all three stage models from the strict
-column, which accepts strict-local models only (the admin table refuses any other), and the
-router drops any non-strict stage model again before the writer runs. Nothing new leaves in a
-strict turn. In `super` the upper models are external picks like the hard chat classes: the
-user's model allowlist applies, and the gateway applies its OpenRouter policy (ZDR, quantization
-for open-weight models) as for every external pick.
-
-*Observability.* The route note carries `stages` (the model of each stage). Each stage's tokens
-are kept apart in the usage (`usage.stageUsage`, never in the writer's own counts), billed at
-that model's own price, and the stored message's `routing.runInfo` lists each stage's model,
-calls, fallbacks and tokens with what sent work up (`triggers`) and `selfHostedShare` (the share
-of the turn's tokens, input and output, that stayed on the house's servers) and
-`selfHostedOutputShare`. 「이번 답변」 details show them. Revisions of an existing document are not
-staged.
-
-**Failure inside a strict turn.** A strict-local model other than Flash (an admin's pick; the
-built-in table names none) may be served by fewer nodes, and KloudLLM answers `429
-local_saturated` while it is full; a strict turn never moves to the twin. A strict Super Agent
-turn whose writer is not Qwen3.8 Flash therefore carries a same-turn fallback
-(`_super_fallback`, `agent.run_turn(fallback_model=…)`): when the writer's call is refused,
-cannot connect, breaks mid-stream, or shows neither answer text nor a finished call within
-`_FALLBACK_PATIENCE` (240 s), the shown part is taken back and Flash continues the same
-conversation, tool results included, at the writer's effort; nothing is answered outside
-strict-local. The switch is a `writer_fallback` event: the answer's route note gains
-`fallbackModel`/`fallbackReason`, the answer row records Flash, and the tokens the failed
-writer spent bill on its own ledger line. The failed model is marked in `model_health` (60 s
-after a busy refusal, 300 s otherwise, per process) and left out of Super Agent picks, rescuers
-and the 깊게 route meanwhile, so the next turns go to Flash at once (`route.skipped` says so).
-Within a tool loop a self-hosted DeepSeek writer (an admin's pick) gets its own reasoning back
-on each tool call (`reasoning_content`, `agent._passes_reasoning`; no other model is sent it),
-so it does not re-derive figures at every step. Its first visible text can take a minute or
-more: the step list shows a running 「깊이 생각하는 중」 row naming the writer, the wait and the
-fallback until the first text or tool call, next to the turn's elapsed clock.
-
-**Boundaries.** `super_strict` picks only `self_hosted` strict-local models; with none usable
-the turn is refused (503 `strict_local_unavailable`), never answered outside, and titles,
-summaries and checks follow the strict writer. In `super`, personal data in the conversation
-or internal material (attachments, a project, `internal_data_strict_local`) picks from the
-strict-local column instead of asking, and the privacy resolution still runs on the pick as
-for a manual choice. The user's `allowed_models` bound every pick.
-
-**What the person sees.** The answer's processing row reads 「이번 답변: Qwen3.8 Flash · 간단한
-질문」 plus the reason when there is one (same model as before, retried stronger, personal data
-kept inside); its title names rules or classifier, the effort, tools and the classifier's
-tokens and time. The picker shows each entry with a typical answer's credits (10k tokens in,
-1k out) across the table. The route is stored as `routing.superAgent` and audited as
-`routing.super`.
 ### The reasoning chip
 
 The composer's **추론** chip (자동 / 빠르게 / 깊게; `auto`, `fast`, `deep`) is a per-conversation
@@ -2951,29 +2697,19 @@ turn (`SendMessage.reasoning`) and stored in the question's `turnOptions`, so a 
 regeneration runs under the choice it was asked with. A sent value also becomes the
 conversation's; a choice made before a conversation exists goes with its creation.
 
-- **Super Agent** (`super_agent.steer`): `auto` follows the routing table. `fast` sends a class
-  whose row reasons (`low`/`high`) to the `chat` row and every class to effort `none`, so no
-  turn escalates to a reasoning route; the class's other needs (tools, vision, a long window)
-  still narrow the pick. `deep` sends every chat class to the `escalation` row's model (strict
-  column under `super_strict`, personal data or internal material) at effort `high`, skipping
-  the classifier and stickiness; when that model cannot answer the turn (not served, not
-  allowed) the class's own pick answers at effort `high`. A report or deck keeps its writer
-  (the `document` row's model, or `complex_document`'s for a complex one; revisions reuse the
-  first writer, `_first_document_model`) under every choice; `deep` raises only its effort to
-  the highest level the model takes (`highest`), `fast` sets `none`.
-- **A model picked by hand** (`super_agent.manual_effort`): `auto` sends nothing (the
-  deployment's thinking switches), `fast` sends effort `none` (the lowest level where reasoning
-  is mandatory), `deep` the highest level the model offers (the template switch on for a
-  self-hosted model). A model is steerable when it has effort levels or a self-hosted thinking
-  switch (`reasoning.controllable`, `reasoningControl` in the catalogue); on any other model the
-  chip is shown disabled with the reason, and a value sent anyway is recorded with
-  `unsupported: true`. The same mark goes on a Super Agent turn whose writer cannot be steered.
+- `auto` sends nothing (the deployment's thinking switches), `fast` turns reasoning off (the
+  lowest level where it is mandatory), `deep` asks for the highest level the model offers (the
+  template switch on for a self-hosted model, its thinking capped at
+  `SELF_HOSTED_THINKING_BUDGET_HIGH` tokens): `reasoning.chip_fields`. A model is steerable
+  when it has effort levels or a self-hosted thinking switch (`reasoning.controllable`,
+  `reasoningControl` in the catalogue); on any other model the chip is shown disabled with the
+  reason, and a value sent anyway is recorded with `unsupported: true`.
 - **Document writers** read the same fields (`thinking.TURN_REASONING`, set in the request for
   report and deck turns) through `thinking.writer_switch`/`writer_room`; without them they keep
   thinking off.
 
 The question and answer carry `routing.reasoning` = `{mode, effort}`, where `effort` is what
-the writer was actually sent (`super_agent.applied_effort`: a level, `on`, `none` or
+the writer was actually sent (`reasoning.applied_effort`: a level, `on`, `none` or
 `default`); the answer's usage line reads it as 「깊게 · high」.
 
 ### Auto routing
@@ -2981,8 +2717,7 @@ the writer was actually sent (`super_agent.applied_effort`: a level, `on`, `none
 Auto is a session mode, not a model alias. `sessions.model` always stores the last real model
 the person selected; `routing_mode` is `manual`, `auto` (cost: a low-complexity turn may use an
 economy model) or `auto_quality` (a high-complexity turn may use an administrator-ordered
-upgrade model that does not widen the data boundary and keeps its tools). (`super` and
-`super_strict` are the Super Agent modes above.) No synthetic `auto` id ever reaches LiteLLM,
+upgrade model that does not widen the data boundary and keeps its tools). No synthetic `auto` id ever reaches LiteLLM,
 and manual model selection stays authoritative.
 
 Privacy inspection runs before classification. If the assembled envelope has a finding, Auto
@@ -3312,7 +3047,7 @@ indexed like an upload; later edits update it).
 
 **Models.** Which model writes each output kind, and with what reasoning effort, is one table
 (`services/shelf_models.py`, overridable as JSON in `KNOWLEDGE_MODELS`): a strict-local pick
-and a pick for where material may leave (the Super Agent's escalation model, reasoning on).
+and a pick for where material may leave (an outside model).
 Documents are written without thinking, quizzes and flashcards with it; a thinking call that
 runs out of room is answered again without thinking. At most `KNOWLEDGE_CONCURRENCY` calls
 (default 2) run at once per replica, since the self-hosted models serve conversations on the

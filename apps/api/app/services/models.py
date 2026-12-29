@@ -613,10 +613,6 @@ async def list_models(force: bool = False) -> dict[str, Any]:
         "litellmAvailable": available,
         "defaultChatModel": default_chat,
         "defaultModelByKind": by_kind,
-        # how a new chat, report, slides or sheet conversation starts (`ROUTING_CHAT`)
-        "defaultRoutingByKind": {
-            kind: roles.start(kind) for kind in sorted(CHAT_SURFACES)
-        },
         "strictImageDefault": strict_image["id"] if strict_image else "",
         "transcriptionModels": sorted(transcribers),
     }

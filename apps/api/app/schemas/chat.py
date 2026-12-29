@@ -303,7 +303,7 @@ class SessionCreate(Wire):
     project_id: str | None = None
     agent_id: str | None = None
     model: str | None = None
-    #: omitted: the surface's start (`start_mode.starting_mode`), Super Agent by default
+    #: omitted: `manual`
     routing_mode: RoutingMode | None = None
     #: keep the conversation to self-hosted models (`ChatSession.local_only`)
     local_only: bool = False
@@ -415,7 +415,7 @@ class SendMessage(Wire):
     open_artifact: OpenArtifact | None = None
     #: answer to the search card on the answer `retry_of` reruns (`search_consent`)
     search_consent: SearchConsentAnswer | None = None
-    #: reasoning chip (`super_agent.REASONING_MODES`), stored on conversation and turn; None:
+    #: reasoning chip (`reasoning.REASONING_MODES`), stored on conversation and turn; None:
     #: the conversation's
     reasoning: Literal["auto", "fast", "deep"] | None = None
 

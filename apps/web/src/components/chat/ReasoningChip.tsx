@@ -13,14 +13,11 @@ const CHIP =
 export function ReasoningChip({
   value,
   onChange,
-  lane,
   steerable,
   disabled,
 }: {
   value: ReasoningMode
   onChange: (mode: ReasoningMode) => void
-  /** Super Agent picks the model too; a hand-picked model only changes its effort. */
-  lane: 'super' | 'manual'
   /** False: the picked model has no reasoning control. */
   steerable: boolean
   /** Editing a past question: the turn's options are not changed from here. */
@@ -48,7 +45,7 @@ export function ReasoningChip({
           id="reasoning-chip-tip"
           role="tooltip"
           data-testid="reasoning-chip-tip"
-          className="pointer-events-none absolute bottom-full right-0 z-30 mb-1 hidden w-max max-w-[16rem] rounded-md border border-line bg-elevated px-2.5 py-1.5 text-xs font-normal text-fg shadow-lg group-focus-within:block group-hover:block"
+          className="pointer-events-none absolute bottom-full right-0 phone:right-auto phone:left-0 z-30 mb-1 hidden w-max max-w-[16rem] rounded-md border border-line bg-elevated px-2.5 py-1.5 text-xs font-normal text-fg shadow-lg group-focus-within:block group-hover:block"
         >
           {t('이 모델에서는 추론 강도를 변경할 수 없습니다.')}
         </span>
@@ -66,7 +63,7 @@ export function ReasoningChip({
           data-testid="reasoning-chip"
           data-reasoning={value}
           aria-label={`${t('추론')}: ${t(REASONING_LABEL[value])}`}
-          title={t(REASONING_HINT[lane][value])}
+          title={t(REASONING_HINT[value])}
           className={cn(
             CHIP,
             open ? 'bg-elevated text-fg' : 'text-muted hover:bg-elevated hover:text-fg',
@@ -89,7 +86,7 @@ export function ReasoningChip({
           label={t(REASONING_LABEL[mode])}
         >
           <span className="block text-base text-fg">{t(REASONING_LABEL[mode])}</span>
-          <span className="block text-xs text-faint">{t(REASONING_HINT[lane][mode])}</span>
+          <span className="block text-xs text-faint">{t(REASONING_HINT[mode])}</span>
         </MenuItem>
       ))}
     </Dropdown>

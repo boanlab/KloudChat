@@ -99,7 +99,7 @@ def world(monkeypatch):
             extension="wav", input_tokens=0, output_tokens=0, transcript="",
         )
 
-    monkeypatch.setattr(llm_audio.super_api, "caller_of", caller_of)
+    monkeypatch.setattr(llm_audio.llm_caller, "caller_of", caller_of)
     monkeypatch.setattr(llm_audio.transcribe_service, "available", available)
     monkeypatch.setattr(llm_audio.transcribe_service, "transcribe_with_duration", transcribe)
     monkeypatch.setattr(llm_audio.model_service, "list_models", list_models)
@@ -309,10 +309,10 @@ def test_a_revoked_key_stops_at_once_though_its_owner_was_remembered(monkeypatch
 
     import httpx
 
-    from app.services import super_api
+    from app.services import llm_caller
 
     live = {"revoked": False}
-    owner = SimpleNamespace(id="u1", status=super_api.UserStatus.active)
+    owner = SimpleNamespace(id="u1", status=llm_caller.UserStatus.active)
 
     def gateway(request: httpx.Request) -> httpx.Response:
         if live["revoked"]:
@@ -327,21 +327,21 @@ def test_a_revoked_key_stops_at_once_though_its_owner_was_remembered(monkeypatch
     async def user_of(user_id):
         return owner if user_id == "u1" else None
 
-    monkeypatch.setattr(super_api.settings_store, "litellm_config", config)
-    monkeypatch.setattr(super_api, "_user_of", user_of)
+    monkeypatch.setattr(llm_caller.settings_store, "litellm_config", config)
+    monkeypatch.setattr(llm_caller, "_user_of", user_of)
     monkeypatch.setattr(
-        super_api.httpx,
+        llm_caller.httpx,
         "AsyncClient",
         lambda **kw: real_client(transport=httpx.MockTransport(gateway), **kw),
     )
-    super_api.forget_callers()
+    llm_caller.forget_callers()
 
     async def run():
-        assert await super_api.caller_of(KEY) is owner
+        assert await llm_caller.caller_of(KEY) is owner
         live["revoked"] = True
         # the chat path's cache still answers within its minute; the speech routes do not
-        assert await super_api.caller_of(KEY) is owner
-        assert await super_api.caller_of(KEY, fresh=True) is None
+        assert await llm_caller.caller_of(KEY) is owner
+        assert await llm_caller.caller_of(KEY, fresh=True) is None
 
     asyncio.run(run())
-    super_api.forget_callers()
+    llm_caller.forget_callers()

@@ -115,13 +115,8 @@ key never leaves the API container. Credits are an administrator-assigned
 monthly allowance that refills — no top-up, no rollover, and failed jobs are
 not charged. KloudChat enforces the limit before every turn; the LiteLLM-side
 budget is a backstop 20% above it, attached to the account rather than to a
-key. **Super Agent** is the default on chat, report, sheet and slides: for every turn it
-chooses a model, a reasoning effort and a tool budget from a table the
-administrator keeps (**System settings › Routing**). **Super Agent (strict-local)** does
-the same using strict-local models only; a project that keeps internal
-material inside starts on it. A person can still pick a model by hand, and
-both entries are also served on the `/llm` proxy as `kloudchat/super-agent`
-and `kloudchat/super-agent-strict-local`.
+key. A conversation runs on the model picked for
+it, or on the surface's default (**System settings › Model**).
 
 ### The self-hosted models
 
@@ -129,14 +124,11 @@ The default configuration expects two self-hosted models behind the gateway:
 
 | Model | Does |
 | --- | --- |
-| `local/qwen3.8-flash` | Super Agent's everyday rows and every strict-local row: chat, report and deck writing, the classifier, titles, memories and summaries, `run_code` programs, re-reading scanned pages |
-| `local/qwen3.8-27b` | Report and slides when a fixed model is used, and the self-hosted fallback after Flash |
-
-Super Agent's harder rows (calculation, current events, reasoning, document outlines and
-repairs) name external models by default; their strict-local column stays on Flash.
+| `local/qwen3.8-flash` | The chat default; titles, memories and summaries, `run_code` programs, re-reading scanned pages |
+| `local/qwen3.8-27b` | The report and slides default, and the helper after Flash |
 
 Which model does which job is chosen in the admin screen (**System settings ›
-Model** and **Routing**; 시스템 설정 › 모델 / 라우팅 on a Korean screen); the
+Model**; 시스템 설정 › 모델 on a Korean screen); the
 `.env` values only seed a fresh install. See
 [Which model does what](docs/configuration.md#which-model-does-what).
 
@@ -245,7 +237,6 @@ The account menu's **Manage** (관리) section:
 | Features | Enabled surfaces; tools gateway address and per-feature endpoints; OCR mode, vision model and page limit |
 | Model | The default model of each surface, whether models think before answering |
 | Policy | Privacy guard and PII masking, internal material on strict-local, intent filter, retention, idle sign-out |
-| Routing | Automatic model routing (Super Agent): its classifier and the class-to-model table, including the document rows (outline, hard parts, repairs) and the self-hosted rows that run helper work (titles, memories, `run_code` programs) |
 | Branding | Name and logo for the sidebar and the sign-in screen |
 | Mail | SMTP for password reset and email verification |
 | Signup | Signup mode, allowed mail domains, email verification, a new account's monthly credits |

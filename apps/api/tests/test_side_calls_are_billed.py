@@ -577,9 +577,5 @@ async def test_an_extraction_that_never_reached_the_model_costs_nothing(
 
 
 def _helper_is(monkeypatch, models):
-    """The Super Agent's helper pick, fixed for the test."""
-    async def policy(*_args, **_kwargs):
-        return type("Policy", (), {"super_agent_rules": None})()
-
-    monkeypatch.setattr(sessions_router.governance, "current", policy)
-    monkeypatch.setattr(sessions_router.super_agent, "helper_models", lambda *a, **k: models)
+    """The helper models, fixed for the test."""
+    monkeypatch.setattr(sessions_router.helper_models, "ranked", lambda *_args: models)

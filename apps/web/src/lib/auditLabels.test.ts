@@ -13,7 +13,7 @@ describe('targetParts', () => {
     expect(targetParts(row({ action: 'user.suspend', target: 'x@y.z' }))).toEqual(['x@y.z'])
   })
   it('names the picked model for a routing row, not the conversation hash', () => {
-    const r = row({ action: 'routing.super', target: '294871d1de59bec5', detail: 'super-agent-1', metadata: { selectedModel: 'm/1' } })
+    const r = row({ action: 'routing.auto', target: '294871d1de59bec5', detail: 'auto-1', metadata: { selectedModel: 'm/1' } })
     expect(targetParts(r, (id) => `Model ${id}`)).toEqual(['Model m/1'])
     expect(targetParts({ ...r, metadata: null })).toEqual([])
   })

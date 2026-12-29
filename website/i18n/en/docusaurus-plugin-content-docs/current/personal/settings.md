@@ -18,7 +18,7 @@ You can change your name here (the password is on the **Security** tab). You can
 
 | Item | Description |
 |---|---|
-| Default model for each screen | The model for new conversations on each screen, such as Chat, Report and Slides. It's saved to your account, so it applies on all your devices. For Chat, Report, Sheet and Slides, you can also select Super Agent and Super Agent (internal only). If you don't select one, the administrator's default is used, which is Super Agent initially. |
+| Default model for each screen | The model for new conversations on each screen, such as Chat, Report and Slides. It's saved to your account, so it applies on all your devices. If you don't select one, the administrator's default is used. |
 | Requests with personal data → Default action | Choose to be asked every time, switch to an internal model, mask the data, or send the original text (if the administrator allows it). [Privacy](../privacy) |
 | Requests with personal data → Internal image model | The model used instead of an external image model when a conversation or document includes internal material. Shown only when there are two or more internal image models. If you don't choose one, `local/z-image-turbo` is used, or the first model in the list if that one isn't available. |
 | Stream responses | When this is off, the answer appears all at once when it's complete. |

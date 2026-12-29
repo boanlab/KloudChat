@@ -89,8 +89,7 @@ export function editBlock({
   const inside = (m: ModelInfo) => m.strictLocal
   // kept inside, the server picks the strict-local editor itself, whatever picture model is picked
   const insideEditor = editors.some(inside)
-  const strictSession = !!sessionView(current, session)?.strictLocal || !!session?.localOnly ||
-    session?.routingMode === 'super_strict'
+  const strictSession = !!sessionView(current, session)?.strictLocal || !!session?.localOnly
   const strictTurn = strictSession && session?.kind !== 'image'
   if (madeBy && models.find((m) => m.id === madeBy)?.strictLocal) {
     return insideEditor ? null : { reason: t('내부 모델로 만든 이미지는 외부 모델로 수정할 수 없습니다.'), switchTo: null }

@@ -22,13 +22,13 @@ from app.services import (
     asked_form,
     block_fences,
     captions,
-    complex_turn,
     design_templates,
     diagram_render,
     diagrams,
     doc_formats,
     grounding,
     hangul,
+    helper_models,
     imagegen,
     internal_words,
     key_figures,
@@ -42,7 +42,6 @@ from app.services import (
     richtext,
     saturation,
     settings_store,
-    super_agent,
     table_mend,
     thinking,
     units,
@@ -1374,29 +1373,11 @@ _MOST_TOKENS = 16000
 
 
 def _tiebreak_model(model: str) -> str:
-    """Self-hosted model for tie-breaking: the Super Agent's `document_hard` row, internal
-    only; its strict-local twin on strict-local turns."""
-    from app.services import models as model_service
-
-    strict = model_service.turn_local_only()
-    picks = super_agent.helper_models(
-        super_agent.cached_rules(), super_agent.HELPER_TIEBREAK_ROW, strict=strict)
-    return picks[0] if picks else model
+    """Self-hosted model for tie-breaking."""
+    return next(iter(helper_models.ranked()), model)
 
 
 async def _complete(
-    model: str,
-    messages: list[dict[str, str]],
-    api_key: str,
-    max_tokens: int,
-) -> tuple[str, dict]:
-    """Non-streaming call returning `(text, usage)`; a complex document turn's writer that
-    fails is replaced by its fallback (`complex_turn.run_call`)."""
-    return await complex_turn.run_call(
-        model, lambda used: _complete_on(used, messages, api_key, max_tokens))
-
-
-async def _complete_on(
     model: str,
     messages: list[dict[str, str]],
     api_key: str,

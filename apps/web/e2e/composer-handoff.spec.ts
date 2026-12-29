@@ -33,7 +33,6 @@ async function handoffFixture(page: Page) {
           role: 'user', status: 'active', monthlyCredits: 1000, creditsUsed: 0,
           avatarColor: '#168267', allowedModels: [], createdAt: at,
           preferences: { autoMemory: false, showUsage: false, streamResponses: true,
-            // a chosen chat model: a new conversation otherwise starts on Super Agent
             modelByKind: { chat: 'fixture/base' } } } } })
     }
     if (path === '/auth/config') {
@@ -45,10 +44,7 @@ async function handoffFixture(page: Page) {
       return route.fulfill({ json: { models, defaultChatModel: 'fixture/base',
         litellmAvailable: true, autoRouting: { enabled: true, available: true,
           economyModelIds: ['fixture/economy'], qualityEnabled: true,
-          qualityAvailable: true, qualityModelIds: ['fixture/quality'] },
-        superAgent: {
-          default: { available: true, reason: null, estimate: { min: 0, max: 10, models: [] } },
-          strict: { available: true, reason: null, estimate: { min: 0, max: 0, models: [] } } } } })
+          qualityAvailable: true, qualityModelIds: ['fixture/quality'] } } })
     }
     if (path === '/credits') {
       return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
@@ -113,49 +109,46 @@ async function attachDraft(page: Page) {
   await setWebSearch(page, '항상')
 }
 
-for (const mode of ['super', 'super_strict'] as const) {
-  for (const search of ['항상', '끔'] as const) {
-    test(`${mode} 새 세션 전환은 첨부와 검색 ${search} 상태를 한 번 복원한다`, async ({ page }, testInfo) => {
-      const writes = await handoffFixture(page)
-      await page.goto('/new/chat')
-      await attachDraft(page)
-      if (search === '끔') await setWebSearch(page, '끔')
-      await page.getByRole('button', { name: /Fixture base/ }).click()
-      await page.getByRole('menuitemradio', {
-        name: mode === 'super' ? /^Super Agent 사용 가능/ : /Super Agent \(내부 전용\)/ }).click()
-      // the client names the new conversation
-      await expect(page).toHaveURL(/\/s\/[0-9a-f]{32}$/)
-      const held = page.url()
-      await expect(page.getByLabel('프롬프트 입력')).toHaveValue('전환 후에도 보존할 초안')
-      await expect(page.getByRole('button', { name: 'draft.txt 제거' })).toBeVisible()
-      await expect(page.getByText(`웹 검색: ${search}`, { exact: true })).toBeVisible()
-      // The conversation is held in the browser until its first send; the entry goes with it
-      // only, so the account's saved default is not written.
-      expect(writes).toEqual([])
-      // Repeated renders must not consume or reset the restored state again.
-      await page.getByLabel('프롬프트 입력').fill('전환 후 다시 수정한 초안')
-      await expect(page.getByRole('button', { name: 'draft.txt 제거' })).toBeVisible()
-      await expect(page.getByText(`웹 검색: ${search}`, { exact: true })).toBeVisible()
-      if (process.env.QA_CAPTURE_HANDOFF === '1' && mode === 'super_strict' && search === '항상') {
-        await page.evaluate(() => document.fonts.ready)
-        await expect.poll(() => page.evaluate(() => document.getAnimations()
-          .filter((animation) => animation.playState === 'running'
-            && Number.isFinite(animation.effect?.getComputedTiming().endTime)).length)).toBe(0)
-        await page.screenshot({ path: testInfo.outputPath('restored-draft.png'), fullPage: false })
-      }
-      await openSavedSession(page, '다른 대화')
-      await expect(page).toHaveURL(`/s/${otherId}`)
-      await expect(page.getByRole('button', { name: 'draft.txt 제거' })).toHaveCount(0)
-      await expect(page.getByText(/^웹 검색: /)).toHaveCount(0)
-      // the unsent conversation is not in the list yet: back is how one returns to it
-      await page.goBack()
-      await expect(page).toHaveURL(held)
-      // what was left unsent is all still here: text, file and search choice
-      await expect(page.getByLabel('프롬프트 입력')).toHaveValue('전환 후 다시 수정한 초안')
-      await expect(page.getByRole('button', { name: 'draft.txt 제거' })).toBeVisible()
-      await expect(page.getByText(`웹 검색: ${search}`, { exact: true })).toBeVisible()
-    })
-  }
+for (const search of ['항상', '끔'] as const) {
+  test(`모델을 고른 새 세션 전환은 첨부와 검색 ${search} 상태를 한 번 복원한다`, async ({ page }, testInfo) => {
+    const writes = await handoffFixture(page)
+    await page.goto('/new/chat')
+    await attachDraft(page)
+    if (search === '끔') await setWebSearch(page, '끔')
+    await page.getByRole('button', { name: /Fixture base/ }).click()
+    await page.getByRole('menuitemradio', { name: /Fixture quality/ }).click()
+    // the client names the new conversation
+    await expect(page).toHaveURL(/\/s\/[0-9a-f]{32}$/)
+    const held = page.url()
+    await expect(page.getByLabel('프롬프트 입력')).toHaveValue('전환 후에도 보존할 초안')
+    await expect(page.getByRole('button', { name: 'draft.txt 제거' })).toBeVisible()
+    await expect(page.getByText(`웹 검색: ${search}`, { exact: true })).toBeVisible()
+    // The conversation is held in the browser until its first send; the entry goes with it
+    // only, so the account's saved default is not written.
+    expect(writes).toEqual([])
+    // Repeated renders must not consume or reset the restored state again.
+    await page.getByLabel('프롬프트 입력').fill('전환 후 다시 수정한 초안')
+    await expect(page.getByRole('button', { name: 'draft.txt 제거' })).toBeVisible()
+    await expect(page.getByText(`웹 검색: ${search}`, { exact: true })).toBeVisible()
+    if (process.env.QA_CAPTURE_HANDOFF === '1' && search === '항상') {
+      await page.evaluate(() => document.fonts.ready)
+      await expect.poll(() => page.evaluate(() => document.getAnimations()
+        .filter((animation) => animation.playState === 'running'
+          && Number.isFinite(animation.effect?.getComputedTiming().endTime)).length)).toBe(0)
+      await page.screenshot({ path: testInfo.outputPath('restored-draft.png'), fullPage: false })
+    }
+    await openSavedSession(page, '다른 대화')
+    await expect(page).toHaveURL(`/s/${otherId}`)
+    await expect(page.getByRole('button', { name: 'draft.txt 제거' })).toHaveCount(0)
+    await expect(page.getByText(/^웹 검색: /)).toHaveCount(0)
+    // the unsent conversation is not in the list yet: back is how one returns to it
+    await page.goBack()
+    await expect(page).toHaveURL(held)
+    // what was left unsent is all still here: text, file and search choice
+    await expect(page.getByLabel('프롬프트 입력')).toHaveValue('전환 후 다시 수정한 초안')
+    await expect(page.getByRole('button', { name: 'draft.txt 제거' })).toBeVisible()
+    await expect(page.getByText(`웹 검색: ${search}`, { exact: true })).toBeVisible()
+  })
 }
 
 for (const target of [{ id: reportId, title: '다른 보고서' }, { id: otherChatId, title: '별도 대화' }]) {

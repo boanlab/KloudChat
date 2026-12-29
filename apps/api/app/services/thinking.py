@@ -40,7 +40,7 @@ def template_switch_on(model: str) -> dict:
     return {"chat_template_kwargs": {"enable_thinking": True}} if thinks_by_default(model) else {}
 
 
-#: this turn's reasoning fields by model (`super_agent.reasoning_fields`), over the deployment
+#: this turn's reasoning fields by model (`reasoning.chip_fields`), over the deployment
 #: setting
 TURN_REASONING: ContextVar[dict[str, dict[str, Any]] | None] = ContextVar(
     "turn_reasoning", default=None
@@ -64,7 +64,7 @@ def writer_switch(model: str) -> dict:
 
 def writer_room(model: str, max_tokens: int) -> int:
     """`room`, plus thinking room when the turn turned this model's reasoning on."""
-    from app.services.super_agent import applied_effort
+    from app.services.reasoning import applied_effort
 
     asked = room(model, max_tokens)
     if applied_effort(turn_fields(model)) not in ("default", "none") and model not in _MANDATORY:

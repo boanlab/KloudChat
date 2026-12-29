@@ -23,8 +23,6 @@ class SystemSettingsIn(Wire):
     #: CSV of surfaces (report,slides,image,av); chat always on
     enabled_kinds: str | None = None
 
-    #: "1" on, "0" off: Super Agent as a model on the API
-    api_super_agent_enabled: str | None = None
 
     #: tools gateway; blank per-feature addresses derived from it
     tools_base_url: str | None = None
@@ -153,7 +151,6 @@ class GovernanceIn(Wire):
     #: strict-local turns' web search: `ask` each time, `allow` (queries only) or `off`
     strict_local_web_search: Literal["ask", "allow", "off"] | None = None
     #: class → {model, strictModel, effort, strictEffort}; validated against the live catalogue
-    super_agent_rules: dict[str, dict[str, str]] | None = Field(default=None, max_length=20)
     intent_filter: bool | None = None
     blocked_categories: list[str] | None = None
     retention_days: int | None = Field(default=None, ge=0, le=3650)

@@ -86,15 +86,6 @@ async def test_the_renamed_body_is_sent(monkeypatch):
     assert await llm._settled(same) is same
 
 
-def test_a_twinned_local_models_own_tokens_count_as_the_houses():
-    from app.services import doc_stages
-
-    rows = {"local/qwen3.8-27b": _row("local/qwen3.8-27b", "qwen/qwen3.8-27b"),
-            "qwen/qwen3.8-27b": _row("qwen/qwen3.8-27b")}
-    assert doc_stages.self_hosted("local/qwen3.8-27b", rows)
-    assert not doc_stages.self_hosted("qwen/qwen3.8-27b", rows)
-
-
 # --- saturated helper calls go to the twin only on a turn that may leave ---
 
 from app.services import saturation  # noqa: E402
@@ -227,9 +218,9 @@ def test_every_generating_route_may_hand_over_unless_asked_strict(monkeypatch, p
 
     monkeypatch.setattr(llm.settings_store, "litellm_config", config)
     # the account, its credits and the body's data have their own tests
-    monkeypatch.setattr(llm.super_api, "owner_inactive", nobody)
+    monkeypatch.setattr(llm.llm_caller, "owner_inactive", nobody)
     for check in ("affordable", "twin_affordable", "body_may_leave"):
-        monkeypatch.setattr(llm.super_api, check, yes)
+        monkeypatch.setattr(llm.llm_caller, check, yes)
     monkeypatch.setattr(llm, "_reasoning_of", unknown)
     monkeypatch.setattr(llm.saturation, "client", client)
     app = FastAPI()

@@ -53,50 +53,11 @@ Each model supports different levels. Check the `reasoning` field of each model 
 
 A model whose `reasoning` is `null` has no reasoning levels. For an internal model whose reasoning can be turned on and off, `none` turns it off and any other value turns it on. Other models ignore the value. A level that isn't in the list is treated as the closest one. Higher levels use more output tokens and credits.
 
-## Super Agent models
-
-Send `kloudchat/super-agent` as the model name to have the model and reasoning effort selected automatically for each question. `kloudchat/super-agent-strict-local` answers with internal models only. Both are for chat requests (one request, one answer) and don't support reports or slides. You can find both IDs under Settings → **API keys** and in `GET /llm/v1/models`.
-
-```bash
-curl "$OPENAI_BASE_URL/chat/completions" \
-  -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
-  -d '{"model": "kloudchat/super-agent", "messages": [{"role": "user", "content": "Hello"}]}'
-```
-
-```python
-from openai import OpenAI
-
-client = OpenAI(base_url="https://<service-address>/llm/v1", api_key="<your-api-key>")
-reply = client.chat.completions.create(
-    model="kloudchat/super-agent",
-    messages=[{"role": "user", "content": "Hello"}],
-)
-print(reply.choices[0].message.content)
-```
-
-The `model` field in the response is the ID you sent. The model that actually answered is in `kloudchat.route`. When streaming, it's included once, in the usage chunk. The `X-KloudChat-Route` response header has the same information.
-
-```json
-{"model": "kloudchat/super-agent",
- "kloudchat": {"route": {"model": "local/qwen3.8-flash", "row": "simple", "effort": "none", "strictLocal": false, "fallback": false}}}
-```
-
-| Field | Description |
-|---|---|
-| `model` | The model that actually answered |
-| `row` | The row of the rules table that was used |
-| `effort` | The reasoning effort applied |
-| `strictLocal` | `true` when the answer was internal only; `false` when a **May switch to external** model or an external model answered |
-| `fallback` | `true` when another model answered instead of the one the rule chose |
-| `twinOf` | Present only when a `local/` model switched to an external model because of high demand. It names the model originally selected; `model` is then the external model that answered, and `fallback` is `true` |
+## Switching to an external model at busy times
 
 When you call `chat/completions`, `/v1/messages` or `/responses` with a `local/` model and demand is too high to accept the request (KloudLLM `429 local_saturated`), the request is retried once with the same model on OpenRouter. The `X-KloudChat-Twin` response header shows which model answered, and usage is charged at that model's price. Other errors never cause a switch.
 
 To prevent switching to an external model, replace `local/` in the model name with `strict-local/`, for example `strict-local/qwen3.8-flash`. During busy times, it returns `429` right away instead of waiting.
-
-`kloudchat/super-agent` also switches to an external model when demand for its chosen model is high, and adds `twinOf` to `route`. Requests sent to an internal model because of personal data, and requests routed to an internal-only model, never switch. `kloudchat/super-agent-strict-local` always uses internal models only.
-
-If you send `tools`, only models that support function calling are used. If the request contains personal data, it's processed by an internal model or the data is masked before sending. `-strict-local` returns `503 strict_local_unavailable` when no internal model is available. If an administrator turns this feature off, both IDs return `404 model_not_found`.
 
 ## Speech (transcription and reading aloud)
 

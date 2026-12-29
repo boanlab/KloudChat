@@ -105,23 +105,13 @@ async def test_the_catalogue_defaults_follow_the_stored_roles(monkeypatch):
     assert catalogue["defaultModelByKind"]["av"] == "openai/voice"
 
 
-def test_the_code_models_are_the_super_agent_code_row(monkeypatch):
-    from app.services import governance, super_agent
-
-    monkeypatch.setitem(governance._cache, "value", None)
-    # No admin table: the built-in `code` row, then the other self-hosted fallback.
-    assert sandbox_tools.code_models(False) == ["local/qwen3.8-flash", "local/qwen3.8-27b"]
-    # strict: the same `local/` models (a direct call never leaves)
-    assert sandbox_tools.code_models(True) == ["local/qwen3.8-flash", "local/qwen3.8-27b"]
-    # An admin's row names the writer; an outside model is never a helper.
-    rules = {"code": {"model": "openai/gpt-x", "strictModel": "local/qwen3.8-27b"}}
-    policy = type("Policy", (), {"super_agent_rules": rules})()
-    monkeypatch.setitem(governance._cache, "value", policy)
-    assert sandbox_tools.code_models(False) == ["local/qwen3.8-27b", "local/qwen3.8-flash"]
-    assert all(
-        m.startswith("local/")
-        for m in super_agent.helper_models(super_agent.cached_rules(), "code", strict=False)
-    )
+def test_the_code_models_are_the_internal_defaults(monkeypatch):
+    monkeypatch.setitem(settings_store._cache, "values", {})
+    assert sandbox_tools.code_models() == ["local/qwen3.8-flash", "local/qwen3.8-27b"]
+    # an outside default is never a helper
+    monkeypatch.setitem(settings_store._cache, "values", {
+        "models.chat": "openai/gpt-x", "models.report": "local/other", "models.slides": ""})
+    assert sandbox_tools.code_models() == ["local/other", "local/qwen3.8-flash"]
 
 
 @pytest.mark.parametrize(
@@ -238,7 +228,7 @@ def test_the_migration_seeds_the_environment_once_and_moves_old_defaults(monkeyp
         assert rows["models.chat"] == rows["models.report"] == rows["models.slides"] == (
             "local/qwen3.8-27b"
         )
-        # Helper work is the Super Agent's: no role rows are seeded for it.
+        # Helper work has no role of its own: no rows are seeded for it.
         assert not {"models.title", "models.code", "models.code_fallback"} & set(rows)
         assert rows["thinking.self_hosted"] == "0"
         assert rows["credits.default_monthly"] == "700000"

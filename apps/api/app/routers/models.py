@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.core.deps import AdminUser, CurrentUser, DbSession
-from app.services import adaptive_routing, governance, super_agent
+from app.services import adaptive_routing, governance
 from app.services import models as model_service
 from app.services.credits import refill_due
 
@@ -72,23 +72,7 @@ async def _catalogue_for_user(user: CurrentUser, *, force: bool = False):
             ),
             "qualityModelIds": quality_ids,
         },
-        "superAgent": _super_agent_offer(policy, catalogue["models"], allowed),
     }
-
-
-def _super_agent_offer(policy, catalogue: list[dict], allowed: set[str]) -> dict:
-    """Picker's Super Agent entries: availability and a typical turn's credit range."""
-    rules = super_agent.normalise_rules(policy.super_agent_rules)
-    # project conversations start `super_strict` (`start_mode.usable_super`)
-    offer: dict = {"projectStrict": bool(policy.internal_data_strict_local)}
-    for key, strict in (("default", False), ("strict", True)):
-        estimate = super_agent.estimate(rules, catalogue, strict=strict, allowed=allowed)
-        offer[key] = {
-            "available": bool(estimate),
-            "reason": None if estimate else "no_models",
-            "estimate": estimate,
-        }
-    return offer
 
 
 @router.get("/models")

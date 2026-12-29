@@ -16,7 +16,6 @@ import {
   Plug,
   Loader2,
   Plus,
-  ShieldCheck,
   Sparkles,
   Square,
   Table2,
@@ -47,9 +46,8 @@ import { Badge, Button, Dropdown, MenuItem, MenuLabel, MenuSeparator, Modal, Sel
 import { cn } from '@/lib/utils'
 import { modelDrawsFigure } from '@/lib/figureRoute'
 import { sessionView } from '@/lib/localOnly'
-import { ChatSendRecoveryError, FIGURE_STYLES, composerKey, effectiveModelId, startingRoutingMode, useStore } from '@/store/useStore'
-import { isSuperMode, STRICT_START_HINT, strictStartReason } from '@/lib/superAgent'
-import { offersReasoning, reasoningSteerable } from '@/lib/reasoning'
+import { ChatSendRecoveryError, FIGURE_STYLES, composerKey, effectiveModelId, useStore } from '@/store/useStore'
+import { offersReasoning } from '@/lib/reasoning'
 import type {
   ModelInfo, PrivacyAction, ReportOutput, SessionKind, Skill, SlidesOutput, WebSearchMode,
 } from '@/types'
@@ -1049,12 +1047,9 @@ export function Composer({
     uploadFile,
     newSession,
     setSessionSkills,
-    setSessionRoutingMode,
     setSessionReasoning,
     reasoningPick,
     setReasoningPick,
-    superAgent,
-    defaultRouting,
     skillStore,
     skillStoreLoaded,
     loadSkillStore,
@@ -2467,57 +2462,18 @@ export function Composer({
       <AudioLines size={16} />
     </button>
   )
-  // Why a strict-local start is strict (project policy, saved default, admin start); not shown for a pick made here.
-  const unsentStart = !session ||
-    (session.messages.length === 0 && !session.messageCount && session.routingMode === 'super_strict')
-  const startReason = fresh && unsentStart
-    ? strictStartReason({
-        kind,
-        agentModel: session?.agentId
-          ? agents.find((agent) => agent.id === session.agentId)?.model ?? 'unknown'
-          : null,
-        superAgent,
-        homePick: user?.preferences.modelByKind?.[kind],
-        defaultRouting,
-        projectId: session?.projectId ?? projectId,
-      })
-    : null
-  const strictHint = startReason ? t(STRICT_START_HINT[startReason]) : null
-  const strictHintId = `strict-start-hint-${kind}`
   const modelPicker = (
     <fieldset disabled={!!editing} className="contents">
     <ModelPicker
       key={editing ? 'editing' : 'normal'}
       kind={kind}
       sessionId={sessionId ?? reusableSessionId}
-      projectId={projectId}
       homePick={startPick}
-      onEnableAuto={async (mode) => {
-        setChatError(null)
-        try {
-          let id = sessionId ?? reusableSessionId
-          if (!id) {
-            // the entry goes with this conversation only: the saved default is left alone
-            id = await newSession(kind, { projectId, routingMode: mode })
-            carriedComposer = heldComposer(id)
-            emptyStart(kind)
-            setReusableSessionId(id)
-            navigate(`/s/${id}`, { replace: true })
-          } else {
-            await setSessionRoutingMode(id, mode)
-          }
-        } catch (error) {
-          setChatError(
-            refusalSentence(errorCode(error), t) ??
-              errorMessage(error, t('Super Agent로 전환하지 못했습니다. 잠시 뒤 다시 시도하세요.')),
-          )
-        }
-      }}
       onStartWithModel={async (model) => {
         setChatError(null)
         try {
-          // a model picked before the conversation exists starts it, held in the browser like
-          // a Super Agent pick; the saved default is left alone
+          // a model picked before the conversation exists starts it, held in the browser;
+          // the saved default is left alone
           const id = await newSession(kind, { projectId, routingMode: 'manual', model })
           carriedComposer = heldComposer(id)
           emptyStart(kind)
@@ -2528,15 +2484,11 @@ export function Composer({
           setChatError(errorMessage(error, t('모델을 변경하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
         }
       }}
-      describedBy={strictHint ? strictHintId : undefined}
       onBusyChange={setModelSelectionPending}
     />
     </fieldset>
   )
   // The reasoning chip: the conversation's, else the home screen's pick for the next one.
-  const laneMode = session?.routingMode ?? (offersReasoning(kind)
-    ? startingRoutingMode({ superAgent, user, defaultRouting, agents }, kind, null, projectId)
-    : undefined)
   const reasoningChip = offersReasoning(kind) && !isMedia ? (
     <ReasoningChip
       value={session ? session.reasoningMode ?? 'auto' : reasoningPick[kind] ?? 'auto'}
@@ -2544,8 +2496,7 @@ export function Composer({
         if (session) void setSessionReasoning(session.id, mode)
         else setReasoningPick(kind, mode)
       }}
-      lane={isSuperMode(laneMode) ? 'super' : 'manual'}
-      steerable={reasoningSteerable(laneMode, model)}
+      steerable={model?.reasoningControl === true}
       disabled={!!editing}
     />
   ) : null
@@ -3039,16 +2990,6 @@ export function Composer({
           {reasoningChip}
           <span className="flex min-w-0 max-w-full [&>fieldset>div]:max-w-full [&>fieldset>div]:min-w-0 [&>fieldset>div]:shrink [&_button]:max-w-full">{modelPicker}</span>
         </div>
-      )}
-      {strictHint && (
-        <p
-          id={strictHintId}
-          data-testid="strict-start-hint"
-          className="mt-1 flex items-center justify-end gap-1 px-1 text-right text-xs text-faint"
-        >
-          <ShieldCheck size={12} className="shrink-0" aria-hidden />
-          <span>{strictHint}</span>
-        </p>
       )}
       {mediaError && (
         <p

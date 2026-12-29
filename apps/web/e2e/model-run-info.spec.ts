@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { setWebSearch } from './composer-tools'
 import type { AnswerRunInfo } from '../src/types'
-import { mockApp, model, now, sessionId } from './super-agent-fixture'
+import { mockApp, model, now, sessionId } from './chat-fixture'
 
 // The picker shows one short chip per model and the details behind an ⓘ that is pressed, never
 // hovered; an answer lists what it actually ran on.
@@ -23,7 +23,7 @@ const plain = model('external/plain', 'Mock · Plain', 'external', 40)
 const catalogue = [flash, wafer, undisclosed, plain]
 
 async function startSession(page: import('@playwright/test').Page, runInfo?: AnswerRunInfo) {
-  const state = await mockApp(page, 'manual', undefined, undefined, { catalogue, runInfo })
+  const state = await mockApp(page, undefined, { catalogue, runInfo })
   state.sessions = [{ ...state.sessions[0], id: sessionId, kind: 'chat', title: '', projectId: null, agentId: null, model: 'local/flash', routingMode: 'manual', artifactId: null, pinned: false, createdAt: now, updatedAt: now, messages: [], preview: null, messageCount: 0 }]
   await page.goto(`/s/${sessionId}`)
   return state

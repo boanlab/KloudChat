@@ -21,10 +21,9 @@ import { Badge, Dropdown, useMenuClose } from '@/components/ui'
 import { InfoButton, InfoPanel, useInfoPanel } from '@/components/ui/InfoPanel'
 import { hasRunDetail, modelRows, runChip } from '@/lib/runInfo'
 import { cn, formatTokens } from '@/lib/utils'
-import { effectiveModelId, startingRoutingMode, useStore } from '@/store/useStore'
+import { effectiveModelId, useStore } from '@/store/useStore'
 import type { ModelInfo, RoutingMode, SessionKind } from '@/types'
 import { useT } from '@/lib/useT'
-import { isSuperEntry, isSuperMode, superLaneTitle } from '@/lib/superAgent'
 
 /** Price label in the modality's own unit; text models quote both directions. */
 function rateLabel(m: ModelInfo, t: Translator): string {
@@ -94,26 +93,6 @@ type Lane = {
   title: string
   available: boolean
   blurb: string
-  /** Super Agent: a typical answer's credits; `''` hides the line. */
-  cost?: string
-}
-
-function superReason(reason: string | null, t: (s: string) => string): string {
-  return reason === 'no_models'
-    ? t('이 계정에서 사용할 수 있는 모델이 없습니다.')
-    : t('모델 목록을 불러오는 중입니다.')
-}
-
-/** 「답변당 보통 0~120 크레딧」; free when every class runs on a self-hosted model. */
-function superEstimate(
-  estimate: { min: number; max: number } | null,
-  t: (s: string) => string,
-): string {
-  if (!estimate) return ''
-  if (estimate.max === 0) return t('답변당 보통 무료')
-  return t('답변당 보통 {min}~{max} 크레딧')
-    .replace('{min}', estimate.min.toLocaleString())
-    .replace('{max}', estimate.max.toLocaleString())
 }
 
 export function ModelPicker({
@@ -121,12 +100,9 @@ export function ModelPicker({
   sessionId,
   variant = 'toolbar',
   label,
-  projectId,
-  onEnableAuto,
   onBusyChange,
   homePick = false,
   onStartWithModel,
-  describedBy,
 }: {
   kind: SessionKind
   /** When set, the picker reads and writes this session's model. */
@@ -135,18 +111,12 @@ export function ModelPicker({
   variant?: 'toolbar' | 'field'
   /** Accessible name prefix for the field variant. */
   label?: string
-  /** The project a new conversation would start in (its strict-local rule shows before sending). */
-  projectId?: string | null
-  /** Enables Auto routing; on `/new/chat` the composer creates the session first. */
-  onEnableAuto?: (mode: RoutingMode) => void | Promise<void>
   /** Reports an in-flight selection so a turn does not race it. */
   onBusyChange?: (busy: boolean) => void
   /** Home-screen composer: on picture/av surfaces a pick also sets the person's start; on chat, report and slides it stays with the conversation. */
   homePick?: boolean
   /** Starts the conversation on a picked model (chat, report, slides before one exists). */
   onStartWithModel?: (modelId: string) => void | Promise<void>
-  /** Id of a line that says why the conversation starts where it does. */
-  describedBy?: string
 }) {
   const t = useT()
   const field = variant === 'field'
@@ -159,13 +129,10 @@ export function ModelPicker({
     setSessionModel,
     setSessionRoutingMode,
     setSessionLocalOnly,
-    pickSuperEntry,
     sessions,
     modelsLoading,
     litellmAvailable,
     autoRouting,
-    superAgent,
-    defaultRouting,
     user,
     setNotice,
   } = useStore()
@@ -189,31 +156,15 @@ export function ModelPicker({
   // the switch shows where a conversation can keep to self-hosted models
   const localOnlyOffer = Boolean(sessionId) && !field && routedSurface &&
     usable.some((m) => selfHosted(m))
-  // Outside a conversation (the home screen, the personal default), the mode a new one would start in.
-  const startingMode = !session && !sessionId && routedSurface
-    ? startingRoutingMode({ superAgent, user, defaultRouting, agents }, kind, null, projectId)
-    : undefined
-  // The personal default (설정 › 환경설정) offers both Super Agent entries like any model.
-  const fieldLanes: RoutingMode[] | undefined = field && !routedSurface ? [] : undefined
-  const laneMode = session?.routingMode ?? startingMode
-  const superLane = routedSurface && isSuperMode(laneMode) ? laneMode : undefined
-  const autoLane = superLane ?? (kind === 'chat' && session?.routingMode !== 'manual'
-    ? session?.routingMode
-    : undefined)
-  const legacyAutoActive = autoLane === 'auto' || autoLane === 'auto_quality'
-  const autoActive = legacyAutoActive || superLane !== undefined
+  const autoLane = kind === 'chat' && session?.routingMode !== 'manual' ? session?.routingMode : undefined
+  const autoActive = autoLane === 'auto' || autoLane === 'auto_quality'
   const unresolvedAgentModel = !autoActive &&
     (kind === 'chat' || kind === 'report' || kind === 'slides' || kind === 'sheet') &&
     Boolean(session?.agentId && !session.model && !agents.some((agent) => agent.id === session.agentId))
-  // Auto needs a session or a caller that creates one; the server settles a document's lane after the strict-local rule.
-  const canRouteAuto = (kind === 'chat' || kind === 'report' || kind === 'slides' || kind === 'sheet') &&
-    (Boolean(sessionId) || Boolean(onEnableAuto) || field)
   // What this conversation would start on, and what the saved personal default is: a pick in a
   // conversation is that conversation's only, so 「기본값으로 저장」 is how it becomes the default.
-  const choice = superLane ?? (legacyAutoActive || unresolvedAgentModel || noDefault ? undefined : current?.id)
-  const adminStart = (defaultRouting as Partial<Record<SessionKind, RoutingMode>> | undefined)?.[kind] ?? 'super'
-  const savedStart = user?.preferences.modelByKind?.[kind] ??
-    (adminStart === 'manual' ? modelByKind[kind] : adminStart)
+  const choice = autoActive || unresolvedAgentModel || noDefault ? undefined : current?.id
+  const savedStart = user?.preferences.modelByKind?.[kind] ?? modelByKind[kind]
   const offerSaveDefault = !field && routedSurface && Boolean(user) && !session?.agentId &&
     Boolean(choice) && choice !== savedStart
   const persistSelection = async (action: () => void | Promise<void>) => {
@@ -249,9 +200,7 @@ export function ModelPicker({
     : noDefault
       ? t('기본 모델 없음 · 모델 선택')
       : active.label
-  const triggerText = superLane
-    ? t(superLaneTitle(superLane))
-    : legacyAutoActive
+  const triggerText = autoActive
       ? `${autoLane === 'auto_quality' ? t('Auto · 품질 우선') : t('Auto · 비용 절약')} · ${modelLabel}`
       : modelLabel
 
@@ -270,8 +219,7 @@ export function ModelPicker({
           disabled={selectionPending}
           aria-busy={selectionPending}
           // The full name, also where a phone shows the short one.
-          aria-label={label ? `${label}: ${superLane ? t(superLaneTitle(superLane)) : modelLabel}` : triggerText}
-          aria-describedby={describedBy}
+          aria-label={label ? `${label}: ${modelLabel}` : triggerText}
           title={!field ? triggerText : undefined}
           className={cn(
             'flex h-9 items-center gap-1.5 rounded-control text-base font-medium transition-colors',
@@ -292,8 +240,8 @@ export function ModelPicker({
             {!field && (
               // A phone keeps what tells models apart; the menu has the full name.
               <span className="hidden min-w-[120px] items-baseline gap-1 phone:flex" data-testid="model-phone-label">
-                {superLane || unresolvedAgentModel || noDefault ? (
-                  <span className="truncate">{superLane ? t(superLaneTitle(superLane)) : modelLabel}</span>
+                {unresolvedAgentModel || noDefault ? (
+                  <span className="truncate">{modelLabel}</span>
                 ) : (
                   (() => {
                     const { core, place } = phoneModelParts(active, t)
@@ -320,9 +268,6 @@ export function ModelPicker({
         unresolvedAgentModel={unresolvedAgentModel || noDefault}
         autoLane={autoLane}
         autoRouting={autoRouting}
-        superAgent={superAgent}
-        showAuto={canRouteAuto}
-        onlyLanes={fieldLanes}
         litellmAvailable={litellmAvailable}
         selectionPending={selectionPending}
         localOnly={localOnlyOffer ? {
@@ -338,14 +283,9 @@ export function ModelPicker({
             }
           }),
         } : undefined}
-        onSaveDefault={offerSaveDefault && choice ? () => {
-          if (isSuperEntry(choice)) pickSuperEntry(kind, choice)
-          else setModel(kind, choice)
-        } : undefined}
+        onSaveDefault={offerSaveDefault && choice ? () => setModel(kind, choice) : undefined}
         onAuto={(mode) => {
           return persistSelection(() => {
-            if (field) return isSuperMode(mode) ? pickSuperEntry(kind, mode) : undefined
-            if (onEnableAuto) return onEnableAuto(mode)
             if (sessionId) return setSessionRoutingMode(sessionId, mode)
           })
         }}
@@ -377,9 +317,6 @@ function ModelMenu({
   unresolvedAgentModel,
   autoLane,
   autoRouting,
-  superAgent,
-  showAuto,
-  onlyLanes,
   litellmAvailable,
   selectionPending,
   onAuto,
@@ -392,10 +329,6 @@ function ModelMenu({
   unresolvedAgentModel: boolean
   autoLane: RoutingMode | undefined
   autoRouting: ReturnType<typeof useStore.getState>['autoRouting']
-  superAgent: ReturnType<typeof useStore.getState>['superAgent']
-  showAuto: boolean
-  /** Only these Super Agent entries (the personal default offers the installation's start). */
-  onlyLanes?: RoutingMode[]
   litellmAvailable: boolean
   selectionPending: boolean
   onAuto: (mode: RoutingMode) => void | Promise<void>
@@ -430,26 +363,6 @@ function ModelMenu({
       : autoRouting.qualityReason === 'no_quality_models'
         ? t('관리자가 사용할 상위 모델을 지정하지 않았습니다.')
         : t('관리자가 Auto 품질 우선을 켜지 않았습니다.')
-  const superLanes: Lane[] = [
-    {
-      mode: 'super',
-      title: superLaneTitle('super'),
-      available: superAgent.default.available,
-      blurb: superAgent.default.available
-        ? t('질문에 맞는 모델과 추론 강도를 자동으로 선택합니다.')
-        : superReason(superAgent.default.reason, t),
-      cost: superEstimate(superAgent.default.estimate, t),
-    },
-    {
-      mode: 'super_strict',
-      title: t(superLaneTitle('super_strict')),
-      available: superAgent.strict.available,
-      blurb: superAgent.strict.available
-        ? t('내부 모델 중에서만 선택합니다. 질문과 자료가 외부로 전송되지 않습니다.')
-        : superReason(superAgent.strict.reason, t),
-      cost: superEstimate(superAgent.strict.estimate, t),
-    },
-  ]
   const lanes: Lane[] = [
     {
       mode: 'auto',
@@ -468,14 +381,8 @@ function ModelMenu({
         : qualityReason,
     },
   ]
-  // Super Agent replaces the Auto lanes; one shows only while selected
-  const offeredLanes = showAuto
-    ? [
-        ...superLanes.filter((lane) =>
-          (lane.available || autoLane === lane.mode) && (!onlyLanes || onlyLanes.includes(lane.mode))),
-        ...lanes.filter((lane) => autoLane === lane.mode),
-      ]
-    : []
+  // an Auto lane shows only while selected
+  const offeredLanes = lanes.filter((lane) => autoLane === lane.mode)
   return (
     <>
       {offeredLanes.length > 0 && (
@@ -504,15 +411,10 @@ function ModelMenu({
                   </Badge>
                 </span>
                 <span className="mt-0.5 block text-sm text-muted">{lane.blurb}</span>
-                {lane.cost !== undefined ? (
-                  lane.cost && (
-                    <span className="mt-1 block truncate text-xs text-faint">{lane.cost}</span>
-                  )
-                ) : (
-                  <span className="mt-1 block truncate text-xs text-faint">
-                    {lane.mode === 'auto_quality' ? t('현재 모델') : t('품질 모델')}: {unresolvedAgentModel ? t('에이전트 기본 모델') : active.label}
-                  </span>
-                )}
+                <span className="mt-1 block truncate text-xs text-faint">
+                  {lane.mode === 'auto_quality' ? t('현재 모델') : t('품질 모델')}: {unresolvedAgentModel ? t('에이전트 기본 모델') : active.label}
+                </span>
+
               </span>
             </button>
           ))}
@@ -565,7 +467,7 @@ function ModelMenu({
         <button
           type="button"
           role="menuitemradio"
-          aria-checked={!unresolvedAgentModel && !isSuperMode(autoLane) && m.id === active.id}
+          aria-checked={!unresolvedAgentModel && m.id === active.id}
           onClick={() => {
             void onPick(m.id)
             closeMenu()
@@ -574,7 +476,7 @@ function ModelMenu({
           className="flex min-w-0 flex-1 items-start gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-55"
         >
           <span className="mt-0.5 w-4 shrink-0 text-accent">
-            {!unresolvedAgentModel && !isSuperMode(autoLane) && m.id === active.id && <Check size={14} />}
+            {!unresolvedAgentModel && m.id === active.id && <Check size={14} />}
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">

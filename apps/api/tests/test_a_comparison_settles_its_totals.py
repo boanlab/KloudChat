@@ -289,21 +289,12 @@ async def test_readings_that_name_an_option_with_more_words_still_agree():
     assert len(pre.costs["scenarios"]) == 1
 
 
-def test_the_tiebreak_stays_internal_and_on_the_turn_s_route(monkeypatch):
-    from app.services import report, super_agent
+def test_the_tiebreak_is_an_internal_default_model(monkeypatch):
+    from app.services import report, settings_store
 
-    monkeypatch.setattr(super_agent, "cached_rules", lambda: super_agent.normalise_rules({
-        "document_hard": {"model": "z-ai/glm-5.3", "strictModel": "local/qwen3.8-27b"}}))
-    from app.services import models
-
-    # a local-only turn: the strict column's self-hosted model
-    token = models.TURN_LOCAL_ONLY.set(True)
-    try:
-        assert report._tiebreak_model("local/qwen3.8-flash") == "local/qwen3.8-27b"
-    finally:
-        models.TURN_LOCAL_ONLY.reset(token)
-    assert report._tiebreak_model("local/qwen3.8-27b") == "local/qwen3.8-27b"
-    # never an outside model, even when the writer is one
+    monkeypatch.setitem(settings_store._cache, "values", {
+        "models.chat": "openai/gpt-x", "models.report": "local/qwen3.8-27b"})
+    # never an outside model, even when the writer or the chat default is one
     assert report._tiebreak_model("openai/gpt-x") == "local/qwen3.8-27b"
 
 

@@ -180,8 +180,7 @@ async def rerun(session_id: str, run_id: str, payload: RerunIn, user: CurrentUse
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail=f"blocked_category:{hit}")
     if said and (policy.pii_masking or policy.external_data_guard) and not (
-            strict or sessions._strict_model(model)
-            or session.routing_mode == sessions.RoutingMode.super_strict):
+            strict or sessions._strict_model(model)):
         # masked unless the model is strict-local
         masker = governance.mask_legacy if policy.pii_masking else governance.mask
         answers = {k: masker(v)[0] for k, v in answers.items()}

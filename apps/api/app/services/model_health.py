@@ -1,9 +1,9 @@
-"""Recent failures of slow self-hosted writers, so a turn does not wait on a doomed attempt.
+"""Recent failures of self-hosted models, so a turn does not wait on a doomed rescue.
 
-A writer that failed a turn (gateway refusal, unreachable, broken stream, no output within its
-patience) is left out of Super Agent picks: briefly when KloudLLM only said busy
-(429 `local_saturated`), longer when it looked down (a multi-node model goes when any node
-does). Per process; a restart forgets.
+A model that failed (gateway refusal, unreachable, broken stream, no output within its patience)
+is left out of rescue writers: briefly when KloudLLM only said busy (429 `local_saturated`),
+longer when it looked down (a multi-node model goes when any node does). Per process; a restart
+forgets.
 """
 
 from __future__ import annotations
@@ -31,11 +31,6 @@ def mark_failed(model_id: str, error: str = "") -> float:
     return seconds
 
 
-def mark_ok(model_id: str) -> None:
-    """A finished answer clears the mark."""
-    _until.pop(model_id, None)
-
-
 def healthy(model_id: str) -> bool:
     until = _until.get(model_id)
     if until is None:
@@ -44,11 +39,6 @@ def healthy(model_id: str) -> bool:
         _until.pop(model_id, None)
         return True
     return False
-
-
-def unhealthy() -> frozenset[str]:
-    """Models to leave out of picks right now."""
-    return frozenset(model_id for model_id in list(_until) if not healthy(model_id))
 
 
 def reset() -> None:

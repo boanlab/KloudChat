@@ -4,7 +4,7 @@ title: System settings
 
 # System settings
 
-**System settings** in the Manage menu has eight tabs. Changes take effect as soon as you save them, without a restart.
+**System settings** in the Manage menu has seven tabs. Changes take effect as soon as you save them, without a restart.
 
 ## Proxy
 
@@ -14,8 +14,8 @@ Set the **KloudLLM gateway address** and **KloudLLM app key** of the model gatew
 
 Set the model used for each kind of work when the user hasn't selected one. The values in the server's settings file (`.env`) are used only once, at installation. After that, the values saved on this screen take priority.
 
-- **Default model for each screen**: the default for chat, reports, sheets, slides, images and audio. For chat, reports, sheets and slides, you can also select **Super Agent** or **Super Agent (internal only)** at the top of the list. Super Agent (internal only) uses internal models only. New installations start with Super Agent. With Super Agent, a model is selected for each question from the table on the **Routing** tab. If the table has no available model, the previously selected model is used. You must select a default for chat and images, and for audio if any audio models are available. If you leave reports, sheets or slides empty, they use the chat default. Default models are never selected by price. If the image or audio default is missing or unavailable, the screen tells users they can't generate anything until they select a model. A model the user selects always takes priority, and agents without a model of their own use the screen's default.
-- **Supporting tasks**: titles, memory, summaries and code writing (`run_code`) don't have their own model setting. They use the models set for "Simple questions" and "Code" in the Super Agent table on the **Routing** tab. Because these tasks read the conversation, only internal models are used, even if an external model is set. A **May switch to external** model may switch to an external model during busy times, but never in an internal-only conversation.
+- **Default model for each screen**: the default for chat, reports, sheets, slides, images and audio. You must select a default for chat and images, and for audio if any audio models are available. If you leave reports, sheets or slides empty, they use the chat default. Default models are never selected by price. If the image or audio default is missing or unavailable, the screen tells users they can't generate anything until they select a model. A model the user selects always takes priority, and agents without a model of their own use the screen's default.
+- **Supporting tasks**: titles, memory, summaries and code writing (`run_code`) don't have their own model setting. They use the first internal model among the chat, report and slides defaults, or `local/qwen3.8-flash` if there is none. Because these tasks read the conversation, only internal models are used. A **May switch to external** model may switch to an external model during busy times, but never in an internal-only conversation.
 - **Reasoning**: sets whether internal and external models each reason before answering. Reasoning makes judgments more accurate but adds tens of seconds to several minutes to each call. Both are off by default.
 
 ### Internal models included by default
@@ -24,7 +24,7 @@ Models come from KloudLLM. Models whose names start with `local/` are internal m
 
 Requests never switch to an external model in these cases:
 
-- Internal-only conversations and Super Agent (internal only)
+- Internal-only conversations
 - Requests processed by the internal models for personal data
 - Requests covered by **Process internal material with internal models only**
 - Requests with an image
@@ -33,19 +33,14 @@ Shared chatbots follow the same rules as any conversation. For details, see [Cho
 
 | Model | Jobs |
 |---|---|
-| `local/qwen3.8-flash` | Default chat model; everyday questions, code, and reports and slides in the Super Agent table, and its internal-only column; titles, memory and summaries; vision model for text recognition |
-| `local/qwen3.8-27b` | Default model for reports and slides when Super Agent isn't used |
+| `local/qwen3.8-flash` | Default chat model; titles, memory, summaries and code writing; vision model for text recognition |
+| `local/qwen3.8-27b` | Default model for reports and slides |
 
-You can change all of them on this tab and on the **Routing** and **Features** tabs.
-
-## Routing
-
-The routing settings are described in [Policy and routing](policy#super-agent).
+You can change all of them on this tab and on the **Features** tab.
 
 ## Features
 
 - **Features**: Turn reports, slides, images, audio and sheets on or off. Chat is always on. Turning a feature off removes it from the menu, and users can't start new conversations for it. Images and audio work only if the gateway has models for them. If you turn them on without a model, users see a message that they can't generate anything.
-- **Offer Super Agent as an API model**: lets API keys call `kloudchat/super-agent` and `kloudchat/super-agent-strict-local` (on by default). [API and coding tools](../api#super-agent-models)
 - **Integrations**: Enter one **Tools gateway** address (the gateway of the tools bundle, `docker-compose.tools.yml`), or a separate address for each feature (web search · page fetching · code execution · deep research · knowledge search · text recognition (OCR)). You can run **Test connection** for one feature or for all of them. Voice input and transcription of audio and video files use KloudLLM's Whisper (`local/whisper-large-v3`), so they don't need an address. With a knowledge search (indexing) address, agent sources and conversation attachments are searched by vector. Without one, they're searched by keyword only.
 - **Text recognition (OCR)**: Recognizes the text on scanned PDF pages and in photos of documents. Set whether it's on, the recognition method (OCR engine + vision model · OCR engine only · Vision model only), the vision model, and the maximum number of pages per document (300 by default). Only internal models that can read images can be selected as the vision model. Page images are never sent outside. When both are used, the engine reads first, and the vision model reads only the pages with a low score or a table again. If the two results differ, the page is marked "Needs review". Without an OCR engine address, PDF pages can't be recognized, and only photos are processed, using the vision model. The number of pages is recorded in usage as "n pages recognized" (0 credits).
 

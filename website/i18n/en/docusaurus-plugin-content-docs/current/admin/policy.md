@@ -1,10 +1,10 @@
 ---
-title: Policy and routing
+title: Policy
 ---
 
-# Policy and routing
+# Policy
 
-Set the level of personal data protection, audit logging and automatic model selection (Super Agent).
+Set the level of personal data protection and conversation policies, and review the audit log.
 
 ## Policy settings
 
@@ -27,16 +27,3 @@ If the policy can't be loaded, sending is blocked in Chat, reports and slides fo
 ## Audit log
 
 The audit log records the time, account, action, target and access location. It covers sign-ins, failures, approvals, suspensions, permission changes, setting changes, key issuance and revocation, password resets, token reuse detection and more. Search by account, action or IP address. Select the Time, Action, Target or Access location heading to sort. **Export CSV** downloads all pages with the current filters and sort order (up to 50,000 rows), and the export itself is recorded in the audit log. You can't edit or delete the log from the screen.
-
-## Super Agent
-
-**Super Agent** and **Super Agent (internal only)** are at the top of the model picker. For each question, a model is selected from the table below, within the user's allowed models.
-
-- **Classifier model**: classifies questions whose type the rules can't determine. Only free internal models can be selected.
-- **Table by task type**: sets the Super Agent model, the Super Agent (internal only) model and the reasoning effort for each task type. Retries and questions that got an empty answer go to the model set for "After a retry or an empty answer". **Reset table to defaults** restores the default table, which is based on evaluations.
-- **"Dashboards and charts"**: handles requests for code and artifacts that draw dashboards, charts or graphs ("make a dashboard from this monthly sales table"). Other code and artifacts (calculators, store pages, games, Python code) are written by the model set for "Code". It doesn't apply to questions that don't ask for anything to be built, such as what a chart means.
-- **"Internal material"**: handles questions about attachments, project knowledge or an agent's files (except simple questions, reports and retries). When set to **Use the task type's model**, the model set for the original task type is used. This is the default for both columns. If the model in the internal-only column doesn't respond, the internal-only default (Qwen3.8 Flash) takes over and continues the answer. The model that failed is left out for a while (1 minute after high demand, 5 minutes after other errors).
-- **"Document outline and structure", "Difficult parts of a document" and "Document revisions"**: while a report or slides are being written, these handle the outline (the storyline for slides), the difficult sections, and revisions to parts that failed a check. The model set for "Reports and slides" writes the rest. If you leave one empty, the "Reports and slides" model handles that stage too.
-- **"Complex documents"**: handles documents that follow a form (PowerPoint, Word, HWPX), documents that must cover many files (a request about each file, or six or more source files), slides with a chart from data or a paper's figures, and documents with a very long source. The default for both columns is the internal model Qwen3.8 Flash at high reasoning effort. Ordinary documents are written under "Reports and slides" by the same model without reasoning. If you leave a column empty, this row doesn't apply to that column. "Fast" turns reasoning off without changing the model, and "Deep" raises the reasoning effort to the maximum. Revision requests stay with the model that wrote the first version. If you set a model other than the "Reports and slides" one and it doesn't respond or takes too long, the "Reports and slides" model continues the document. If you set a slow internal model, you can use the environment variable `COMPLEX_DOCUMENT_SLOTS` (0 by default, no limit) to limit how many run at the same time across all API servers. Requests over the limit show "Waiting · #n in line" and, after `COMPLEX_DOCUMENT_WAIT_SEC` (120 seconds by default), are written by the "Reports and slides" model.
-
-New conversations start with the default model for each screen, set under **System › Models**. The default for chat, reports, sheets and slides is Super Agent. If the user has selected a model on the home screen or under **Settings → Preferences**, that model takes priority.

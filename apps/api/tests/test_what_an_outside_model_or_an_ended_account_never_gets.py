@@ -18,7 +18,7 @@ from app.models.user import User, UserStatus, utcnow
 from app.models.workspace import Artifact, ArtifactKind
 from app.routers import auth, llm, sessions
 from app.schemas.chat import MessageOut, SharedMessageOut
-from app.services import governance, litellm, mcp, saturation, super_api
+from app.services import governance, litellm, llm_caller, mcp, saturation
 
 RRN = "900101-1234568"
 
@@ -66,9 +66,9 @@ async def test_the_proxy_refuses_only_keys_of_inactive_accounts(monkeypatch, own
     async def user_of(user_id):
         return user
 
-    monkeypatch.setattr(super_api, "_owner_of", owner_of)
-    monkeypatch.setattr(super_api, "_user_of", user_of)
-    assert await super_api.owner_inactive("sk-x") is refused
+    monkeypatch.setattr(llm_caller, "_owner_of", owner_of)
+    monkeypatch.setattr(llm_caller, "_user_of", user_of)
+    assert await llm_caller.owner_inactive("sk-x") is refused
 
 
 # ── what a gateway request may hand to a twin ────────────────────────────
@@ -94,7 +94,7 @@ def guarded(monkeypatch):
 ])
 async def test_a_request_with_personal_data_or_pictures_stays_on_the_local_model(
         guarded, body, leaves):
-    assert await super_api.body_may_leave({"model": "local/q", **body}) is leaves
+    assert await llm_caller.body_may_leave({"model": "local/q", **body}) is leaves
 
 
 async def test_an_unreadable_policy_keeps_the_request_inside(monkeypatch):
@@ -102,7 +102,7 @@ async def test_an_unreadable_policy_keeps_the_request_inside(monkeypatch):
         raise governance.GovernanceUnavailable
 
     monkeypatch.setattr(governance, "current_for_egress", policy)
-    assert not await super_api.body_may_leave({"messages": []})
+    assert not await llm_caller.body_may_leave({"messages": []})
 
 
 @pytest.mark.parametrize("body", [

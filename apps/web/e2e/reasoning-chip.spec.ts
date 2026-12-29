@@ -1,13 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setWebSearch } from './composer-tools'
-import { mockApp, model, now, sessionId } from './super-agent-fixture'
+import { mockApp, model, now, sessionId } from './chat-fixture'
 
-const route = {
-  mode: 'super' as const, taskClass: 'reasoning' as const, source: 'rule' as const,
-  reasonCode: 'reasoning_markers', selectedModel: 'external/deep', effort: 'high' as const,
-  pick: 'rule', tools: 'full' as const, routerVersion: 'v', reasoningMode: 'deep' as const,
-  row: 'escalation' as const,
-}
+const steerable = [model('local/flash', 'Mock · Flash', 'hybrid', 0, true)]
 
 const chip = (page: Page) => page.getByTestId('reasoning-chip')
 
@@ -18,8 +13,8 @@ async function send(page: Page, text: string) {
 }
 
 test('추론 칩: 고르면 대화에 남고, 새로 열어도 그대로이며, 질문과 함께 가고, 답 줄에 쓴 강도를 적는다 @phone', async ({ page }) => {
-  const state = await mockApp(page, 'super', route, undefined, {
-    reasoning: { mode: 'deep', effort: 'high' }, showUsage: true,
+  const state = await mockApp(page, undefined, {
+    opened: true, catalogue: steerable, reasoning: { mode: 'deep', effort: 'high' }, showUsage: true,
   })
   await page.goto(`/s/${sessionId}`)
   await expect(chip(page)).toHaveAttribute('data-reasoning', 'auto')
@@ -50,24 +45,24 @@ test('추론 칩: 고르면 대화에 남고, 새로 열어도 그대로이며, 
 })
 
 test('홈 화면에서 고른 추론은 새 대화가 가져가고 첫 질문과 함께 간다', async ({ page }) => {
-  const state = await mockApp(page, 'manual', undefined, undefined, { showUsage: true })
+  const state = await mockApp(page, undefined, { catalogue: steerable, showUsage: true })
   await page.goto('/new/chat')
-  await expect(page.getByRole('button', { name: 'Super Agent', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Mock · Flash/ })).toBeVisible()
   await chip(page).click()
   await page.getByRole('menuitemcheckbox', { name: '빠르게' }).click()
   await expect(chip(page)).toHaveAttribute('data-reasoning', 'fast')
   await send(page, '안녕')
   await expect.poll(() => state.creates.length).toBe(1)
-  expect(state.creates[0]).toMatchObject({ routingMode: 'super', reasoningMode: 'fast' })
+  expect(state.creates[0]).toMatchObject({ routingMode: 'manual', reasoningMode: 'fast' })
   await expect.poll(() => state.turns.at(-1)).toMatchObject({ reasoning: 'fast' })
 })
 
-test('추론을 조절할 수 없는 모델은 칩을 끄고 이유를 보여 준다', async ({ page }) => {
+test('추론을 조절할 수 없는 모델은 칩을 끄고 이유를 보여 준다 @phone', async ({ page }) => {
   const catalogue = [
     model('local/flash', 'Mock · Flash', 'hybrid', 0, true),
     model('external/plain', 'Mock · Plain', 'external', 10, false),
   ]
-  const state = await mockApp(page, 'manual', undefined, undefined, { catalogue })
+  const state = await mockApp(page, undefined, { catalogue })
   const row = {
     id: sessionId, kind: 'chat', title: '직접 고른 모델', projectId: null, agentId: null,
     model: 'external/plain', routingMode: 'manual', artifactId: null, pinned: false,
@@ -80,6 +75,10 @@ test('추론을 조절할 수 없는 모델은 칩을 끄고 이유를 보여 �
   await chip(page).focus()
   await expect(page.getByTestId('reasoning-chip-tip')).toBeVisible()
   await expect(page.getByTestId('reasoning-chip-tip')).toHaveText(/추론 강도를 변경할 수 없습니다/)
+  // the whole line is on the screen, on a phone too
+  const tip = (await page.getByTestId('reasoning-chip-tip').boundingBox())!
+  expect(tip.x).toBeGreaterThanOrEqual(0)
+  expect(tip.x + tip.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   // pressing it opens nothing: there is no choice to make
   await chip(page).click({ force: true })
   await expect(page.getByRole('menuitemcheckbox', { name: '깊게' })).toHaveCount(0)

@@ -13,7 +13,7 @@ from test_privacy import (
     _request,
 )
 
-from app.models.chat import ChatSession, RoutingMode
+from app.models.chat import ChatSession
 from app.models.governance import Governance
 from app.models.user import User
 from app.routers import sessions as sessions_router
@@ -147,11 +147,11 @@ async def test_an_external_model_still_gets_the_email_masked(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_a_super_agent_strict_conversation_is_not_masked():
-    """`super_strict` picks from the strict column only: the privacy step sees a strict-local
-    model and masks nothing; its reports and decks count as inside too."""
+async def test_a_local_only_conversation_is_not_masked():
+    """The privacy step sees a strict-local model and masks nothing; its reports and decks count
+    as inside too."""
     user = User(id="u4", email="person@example.test", password_hash="hash", name="Person")
-    session = ChatSession(id="s4", user_id=user.id, routing_mode=RoutingMode.super_strict)
+    session = ChatSession(id="s4", user_id=user.id, local_only=True)
     policy = Governance(pii_masking=True, external_data_guard=True)
     strict = _strict()
     resolved = await sessions_router._resolve_privacy(
@@ -163,10 +163,6 @@ async def test_a_super_agent_strict_conversation_is_not_masked():
     assert resolved.findings  # still counted, never hidden
     assert sessions_router._document_stays_inside(
         session, _external_model("external/model"), policy, [], None, [])
-    # plain Super Agent: its writer is the table's pick, so the picked model alone is no proof
-    plain = ChatSession(id="s5", user_id=user.id, routing_mode=RoutingMode.super,
-                        model=strict["id"])
-    assert not sessions_router._document_stays_inside(plain, strict, policy, [], None, [])
     manual = ChatSession(id="s6", user_id=user.id, model=strict["id"])
     assert sessions_router._document_stays_inside(manual, strict, policy, [], None, [])
     assert not sessions_router._document_stays_inside(

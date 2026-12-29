@@ -26,8 +26,7 @@ title: Glossary
 | External model (외부 모델) | A model provided by an external service. Questions and files are sent outside your organization |
 | May switch to external (외부 전환 가능) | A label for an internal model that may switch to the same model on an external service (OpenRouter) during busy times |
 | Internal only (내부 전용) | A label for an internal model that never switches to an external one. Turn on **Internal-only conversation** in the model picker to apply this to a whole conversation |
-| strict-local | The name for "Internal only" in the API, as in `kloudchat/super-agent-strict-local` |
-| Super Agent | A conversation mode that selects the model and reasoning effort for each request by its task type. Super Agent (internal only) uses internal models only |
+| strict-local | The name for "Internal only" in the API, as in `strict-local/qwen3.8-flash` |
 | Credit (크레딧) | The unit of usage. Free models don't use credits |
 | Processing steps (작업 단계) | The "Answered · Web search · …" line above an answer. It shows the items used |
 | Earlier attachments (이전 메시지 첨부) | Shows that files attached to earlier messages were also used for this answer |
