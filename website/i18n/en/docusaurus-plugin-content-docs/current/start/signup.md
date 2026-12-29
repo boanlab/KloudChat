@@ -16,10 +16,10 @@ This page explains how to request an account, sign in, and manage your password 
 
 | Sign-up mode | After you sign up |
 |---|---|
-| Approval required | A waiting screen appears. It checks the status every 15 seconds and opens the home screen automatically when you're approved. |
+| Approval required | A waiting screen appears. It checks the status every 15 seconds and opens the home screen automatically when you're approved. Where a mail server is set up, you also get an email. |
 | Immediate access | You can start using the service right away. |
 
-If you select **Request access** and see "Sign-ups are closed.", ask your administrator to create an account for you. If email verification is on, a confirmation email is sent. If it doesn't arrive, you can send it again after one minute.
+If you select **Request access** and see "Sign-ups are closed.", ask your administrator to open sign-ups. If email verification is on, a confirmation email is sent. If it doesn't arrive, you can send it again after one minute.
 
 ## Signing in
 

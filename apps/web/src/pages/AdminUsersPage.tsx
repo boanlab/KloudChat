@@ -241,7 +241,7 @@ export function AdminUsersPage() {
     const failed: typeof rows = []
     setBulkDone(null)
     for (const u of rows) {
-      if (await run(u.id, () => (kind === 'approve' ? approveUser(u.id, PLANS[0].credits) : rejectUser(u.id)))) done += 1
+      if (await run(u.id, () => (kind === 'approve' ? approveUser(u.id) : rejectUser(u.id)))) done += 1
       else failed.push(u)
     }
     // the ones that failed stay ticked
@@ -440,7 +440,7 @@ export function AdminUsersPage() {
           size="sm"
           variant="primary"
           disabled={busy.includes(u.id)}
-          onClick={() => void run(u.id, () => approveUser(u.id, PLANS[0].credits))}
+          onClick={() => void run(u.id, () => approveUser(u.id))}
         >
           {busy.includes(u.id) ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
           {t('승인')}
@@ -1319,7 +1319,7 @@ function CreditDialog({
         </Field>
         {confirmZero && (
           <p role="alert" className="rounded-control border border-warn/30 bg-warn/5 px-3 py-2 text-base text-warn">
-            {t('이 사용자는 다음 리필까지 모델을 사용할 수 없습니다.')}
+            {t('0으로 설정하면 월 크레딧을 다시 늘릴 때까지 유료 모델을 사용할 수 없습니다. 무료 내부 모델은 계속 사용할 수 있습니다.')}
           </p>
         )}
         {failed && (

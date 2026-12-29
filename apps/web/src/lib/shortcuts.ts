@@ -45,7 +45,7 @@ export const SHORTCUTS: Shortcut[] = [
 export const COMPOSER_KEYS: { label: string; note?: string; keys: string[] }[] = [
   { label: '보내기', keys: ['Enter'] },
   { label: '줄 바꿈', keys: ['Shift', 'Enter'] },
-  { label: '음성 입력', note: '빈 입력창에서 길게 누른 채 말하면 텍스트로 입력', keys: ['Space'] },
+  { label: '음성 입력', note: '빈 입력창에서 길게 누른 채 말하면 텍스트로 입력(환경설정에서 켠 경우)', keys: ['Space'] },
 ]
 
 export const isMac = () =>

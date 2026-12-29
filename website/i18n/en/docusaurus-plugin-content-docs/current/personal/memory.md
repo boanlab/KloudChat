@@ -23,10 +23,12 @@ Memory stores information to use across conversations, such as your affiliation,
 | Description | One line about when to use it. |
 | Scope | Set it to global (all conversations) or to a single project. |
 | Body | What to remember: one thing at a time, short and clear. |
-| Pin | Pinned memories are used first in every conversation. |
+| Pin | Pinned memories are used first in every chat. |
 
 ## How memory is used {#how-memory-is-delivered}
 
-Each request includes up to 40 memories, starting with pinned and recent ones. The processing steps of the answer show "Used n memories". Beyond 40, the oldest ones are left out, so delete memories you don't use.
+Memory is used in chat. It isn't used when writing reports, slides or sheets. For rules that documents should follow too, use project instructions or **How to respond** in Settings.
+
+Each chat request includes up to 40 memories, starting with pinned and recent ones. The processing steps of the answer show "Used n memories". Beyond 40, the oldest ones are left out, so delete memories you don't use.
 
 You can correct information on the Memory screen. If **About me** in Settings and your memories say different things, answers can be inconsistent, so keep them aligned. Memory isn't included in share links.

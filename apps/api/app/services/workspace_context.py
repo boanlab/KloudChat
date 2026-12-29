@@ -26,6 +26,7 @@ from app.models.workspace import (
 from app.schemas.auth import Preferences
 from app.services import (
     asked_form,
+    auto_memory,
     coverage,
     digest_jobs,
     file_digest,
@@ -290,17 +291,19 @@ def _personal_block(user: User, kind: SessionKind) -> str:
 
 #: Surface-only prompt section header, until the next (「[보고서·슬라이드에서]」 names two).
 _SURFACE_PART = re.compile(
-    r"^[ \t]{0,3}\[((?:채팅|보고서|슬라이드)(?:·(?:채팅|보고서|슬라이드)){0,2})에서\][ \t]{0,4}$",
+    r"^[ \t]{0,3}\[(?:((?:채팅|보고서|슬라이드)(?:·(?:채팅|보고서|슬라이드)){0,2})에서"
+    r"|In (chat|reports|slides))\][ \t]{0,4}$",
     re.M)
-_SURFACE_WORDS = {"채팅": "chat", "보고서": "report", "슬라이드": "slides"}
+_SURFACE_WORDS = {"채팅": "chat", "보고서": "report", "슬라이드": "slides",
+                  "chat": "chat", "reports": "report", "slides": "slides"}
 
 
 def surface_prompt(prompt: str, kind: str) -> str:
     """Common prompt plus this surface's parts."""
     parts = _SURFACE_PART.split(prompt or "")
     kept = [parts[0].strip()]
-    for words, body in zip(parts[1::2], parts[2::2], strict=True):
-        if kind in {_SURFACE_WORDS[w] for w in words.split("·")}:
+    for korean, english, body in zip(parts[1::3], parts[2::3], parts[3::3], strict=True):
+        if kind in {_SURFACE_WORDS[w] for w in (korean or english).split("·")}:
             kept.append(body.strip())
     return "\n\n".join(part for part in kept if part)
 
@@ -749,7 +752,10 @@ async def _memory_block(
     ]
     for memory in selected:
         label = _MEMORY_TYPE_LABEL.get(memory.type.value, memory.type.value)
-        lines.append(f"- ({label}) {memory.name}: {memory.body.strip() or memory.description}")
+        body, when = memory.body.strip(), memory.description.strip()
+        hint = (f" ({when})"
+                if body and when not in ("", body, auto_memory.AUTO_DESCRIPTION) else "")
+        lines.append(f"- ({label}) {memory.name}: {body or when}{hint}")
     if len(rows) > _MAX_MEMORIES:
         lines.append(
             f"(고정된 항목과 최근 항목 우선으로 {_MAX_MEMORIES}개만 실었습니다. "
@@ -1133,14 +1139,26 @@ def _file_report(
     return "\n".join(lines)
 
 
+def being_read(stored) -> bool:
+    return stored.ocr_state in ("queued", "running")
+
+
+def being_watched(stored) -> bool:
+    return stored.media_state in ("queued", "running")
+
+
 async def _earlier_attachments(
     db: AsyncSession, user: User, session: ChatSession, *, exclude: set[str]
 ) -> list[StoredFile]:
-    """Readable earlier-turn uploads in this session, newest first; a form the conversation
-    follows is not material (`form_files`)."""
+    """Earlier-turn uploads in this session, readable or still being read, newest first; a form
+    the conversation follows, its own or a saved one, is not material (`form_files`)."""
     from app.services import form_files, sandbox
 
     exclude = exclude | form_files.attached_ids(session)
+    for model, key in ((Project, session.project_id), (Agent, session.agent_id)):
+        owner = await db.get(model, key) if key else None
+        if owner is not None:
+            exclude |= form_files.attached_ids(owner)
     #: files of other conversations attached here too
     attached = await sandbox.attached_ids(db, session.id)
     rows = (
@@ -1158,7 +1176,7 @@ async def _earlier_attachments(
         and stored.project_id is None
         and stored.agent_id is None
         and stored.id not in exclude
-        and stored.text
+        and (stored.text or being_read(stored) or being_watched(stored))
     ]
 
 
@@ -1282,12 +1300,6 @@ async def assemble(
         def is_picture(stored) -> bool:
             return not stored.text and pictures.can_be_seen(stored.mime, stored.size)
 
-        def being_read(stored) -> bool:
-            return stored.ocr_state in ("queued", "running")
-
-        def being_watched(stored) -> bool:
-            return stored.media_state in ("queued", "running")
-
         # OCR'd pictures sent as both: text for privacy checks, image for the rest.
         readable = [stored for stored in ordered if stored.text]
         unreadable = [
@@ -1348,6 +1360,14 @@ async def assemble(
         if document_followup and earlier:
             given = await _given_file_ids(db, session)
             earlier = [stored for stored in earlier if stored.id in given]
+        # nothing to excerpt yet, but the answer must know they are here
+        unread = tuple(
+            ContextFile(
+                stored.name, "watching" if being_watched(stored) else "reading", 0, 0,
+                pages_done=stored.media_done if being_watched(stored) else stored.ocr_done,
+                pages_total=stored.media_total if being_watched(stored) else stored.ocr_total)
+            for stored in earlier if not stored.text)
+        earlier = [stored for stored in earlier if stored.text]
         if earlier:
             remaining = (file_budget or settings.file_context_chars) - sum(
                 file.kept_chars for file in attached_files
@@ -1370,6 +1390,7 @@ async def assemble(
                     )
                     for stored in earlier
                 )
+        carried_files += unread
     # Knowledge gets leftover budget (min a quarter), read around focus or question.
     whole_budget = file_budget or settings.file_context_chars
     knowledge_budget = knowledge_budget_after(

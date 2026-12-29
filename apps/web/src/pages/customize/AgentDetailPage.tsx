@@ -141,6 +141,16 @@ export function AgentDetailPage() {
           )
         }
       >
+        {agent.originGone && (
+          <p role="alert" className="rounded-card border border-danger/30 bg-danger/10 px-4 py-3 text-base text-danger">
+            {t('원본이 삭제되었거나 공유가 해제되어 이 에이전트를 사용할 수 없습니다.')}
+          </p>
+        )}
+        {agent.withheldKnowledge && (
+          <p className="rounded-card border border-line bg-panel px-4 py-3 text-base text-muted" data-testid="withheld-files">
+            {t('만든 사람이 첨부한 자료는 공유되지 않습니다. 이 에이전트는 자료 없이 지침만으로 답변합니다.')}
+          </p>
+        )}
         <DetailSection title={tHub('개요')}>
           {/* Description is the header line; not repeated. */}
           {agent.guide && (

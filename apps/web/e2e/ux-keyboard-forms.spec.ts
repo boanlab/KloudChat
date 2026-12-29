@@ -254,7 +254,8 @@ test('admin credits: a bad value keeps the dialog open with the reason; 0 asks a
 
   await field.fill('0')
   await dialog.getByRole('button', { name: '저장' }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('이 사용자는 다음 리필까지 모델을 사용할 수 없습니다.')
+  await expect(dialog.getByRole('alert')).toHaveText(
+    '0으로 설정하면 월 크레딧을 다시 늘릴 때까지 유료 모델을 사용할 수 없습니다. 무료 내부 모델은 계속 사용할 수 있습니다.')
   expect(state.credits).toEqual([])
 
   // Written as the list shows it, with separators.

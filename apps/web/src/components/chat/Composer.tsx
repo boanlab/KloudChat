@@ -60,6 +60,7 @@ import { VoicePanel } from './VoicePanel'
 import { setVoiceMode, useVoiceMode, voiceModeOn } from '@/lib/voiceSession'
 import { ReasoningChip } from './ReasoningChip'
 import { SharedBotItems } from './SharedBotItems'
+import { useHeldMemberBots } from '@/lib/publishing'
 import { useFileDrop, usePasteFiles } from '@/lib/useFileDrop'
 import { useT } from '@/lib/useT'
 import { askAboutEdits, hasOfficeEditor, LeaveCancelled } from '@/lib/officeGuard'
@@ -412,12 +413,43 @@ const draftStore = {
   },
 }
 
+/** What else an unsent message holds, by draft key; the text itself is in `draftStore`. */
+type ParkedExtras = Pick<ComposerSnapshot, 'attachments' | 'pasted' | 'formRoles' | 'webSearchMode'>
+const parkedExtras = new Map<string, ParkedExtras>()
+
+/** A conversation's web search choice, kept in this browser: 「끔」 must not lapse unseen. */
+const searchModeKey = (sessionId: string) => `kchat:web-search:${sessionId}`
+function savedSearchMode(sessionId: string | null): WebSearchMode {
+  try {
+    const saved = sessionId && localStorage.getItem(searchModeKey(sessionId))
+    return saved === 'on' || saved === 'off' ? saved : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+function saveSearchMode(sessionId: string, mode: WebSearchMode) {
+  try {
+    if (mode === 'auto') localStorage.removeItem(searchModeKey(sessionId))
+    else localStorage.setItem(searchModeKey(sessionId), mode)
+  } catch {
+    // storage unavailable: kept in memory only
+  }
+}
+
+/** The new-conversation box moved into a conversation: nothing of it stays behind. */
+function emptyStart(kind: SessionKind) {
+  const key = draftKeyFor(null, kind)
+  draftStore.set(key, '')
+  parkedExtras.delete(key)
+}
+
 // These module caches survive remounts, but must never survive an account change.
 useStore.subscribe((state, previous) => {
   if (state.accountEpoch === previous.accountEpoch && state.user?.id === previous.user?.id) return
   carriedComposer = null
   editBackups.clear()
   draftStore.clear()
+  parkedExtras.clear()
 })
 
 /** A paste longer than this folds into a chip. */
@@ -455,7 +487,8 @@ function failLate(sessionId: string, name: string) {
 }
 
 export function hasUnsentDraft(sessionId: string) {
-  return !!draftStore.get(sessionId)?.trim()
+  const extras = parkedExtras.get(sessionId)
+  return !!draftStore.get(sessionId)?.trim() || !!extras?.attachments.length || !!extras?.pasted.length
 }
 
 export function Composer({
@@ -939,18 +972,35 @@ export function Composer({
       setWebSearchMode(held.webSearchMode)
       return
     }
-    livePasted.current = []
-    setPasted([])
+    const parked = parkedExtras.get(composerKey(sessionId, kind))
+    livePasted.current = parked?.pasted ?? []
+    setPasted(livePasted.current)
+    setFormRoles(parked?.formRoles ?? {})
     // Standing skills return with the conversation; read once, later changes hydrated below.
     const standing = sessionId
       ? useStore.getState().sessions.find((c) => c.id === sessionId)?.skillIds ?? []
       : []
     liveActivatedSkillIds.current = standing
     setActivatedSkillIds(standing)
-    liveAttachments.current = []
-    setAttachments([])
-    setWebSearchMode('auto')
+    liveAttachments.current = parked?.attachments ?? []
+    setAttachments(liveAttachments.current)
+    // A new conversation starts at 자동 unless it is one left half-written.
+    const leftHalfWritten = !!parked && (parked.attachments.length > 0 || parked.pasted.length > 0 ||
+      !!draftStore.get(composerKey(sessionId, kind))?.trim())
+    setWebSearchMode(
+      sessionId || leftHalfWritten ? parked?.webSearchMode ?? savedSearchMode(sessionId) : 'auto')
   }, [sessionId, kind, messageEdit?.sessionId, accountEpoch])
+  // After the reset above, so a changed scope is skipped once: these are still the last one's.
+  const parkedKey = useRef<string | null>(null)
+  useEffect(() => {
+    if (parkedKey.current !== draftKey) {
+      parkedKey.current = draftKey
+      return
+    }
+    if (editing || editContext.current?.sessionId === draftKey) return
+    parkedExtras.set(draftKey, { attachments, pasted, formRoles, webSearchMode })
+    if (sessionId) saveSearchMode(sessionId, webSearchMode)
+  }, [draftKey, sessionId, editing, attachments, pasted, formRoles, webSearchMode])
   // Declared after the scope reset above: effects run in order, so a hand-off arriving with a
   // navigation is taken after the new scope's reset, not wiped by it.
   useEffect(() => {
@@ -1061,7 +1111,7 @@ export function Composer({
     ? ({ pptx: 'pptx', docx: 'docx', hwpx: 'hwp', xlsx: null } as const)[attachedForm.form!.kind as FormKind]
     : null
   // The saved form the document follows: a deck's always, a report's when it is a Word or 한글 file.
-  const reportFile = kind === 'report' ? formOutput ?? output ?? detectedOutput : null
+  const reportFile = kind === 'report' ? formOutput ?? output ?? detectedOutput ?? 'hwp' : null
   const savedKind: FormKind | null = kind === 'slides' ? 'pptx' : kind === 'sheet' ? 'xlsx'
     : reportFile === 'docx' ? 'docx' : reportFile === 'hwp' ? 'hwpx' : null
   // The agent's saved form comes before the project's (`form_files.for_session`); its row is read by id.
@@ -1185,7 +1235,11 @@ export function Composer({
         activeSkills.length > 0,
     )
   // Empty `kinds` = every surface; an own copy and its catalogue original shown once.
-  const pickableAgents = distinctAgents(agents.filter((a) => a.enabled), user?.id)
+  // Read when the menu's list opens (`SharedBotItems`), not with every message box.
+  const memberBots = useHeldMemberBots()
+  // One also published as a bot is listed as the bot (`SharedBotItems`), which answers from its files.
+  const pickableAgents = distinctAgents(
+    agents.filter((a) => a.enabled && !a.originGone && !memberBots.some((b) => b.sharedAgentId === a.id)), user?.id)
   const usableAgents = pickableAgents.filter(
     (a) => a.enabled && (a.kinds.length === 0 || a.kinds.includes(kind)),
   )
@@ -1245,7 +1299,7 @@ export function Composer({
     liveAttachments.current = []
     setAttachments([])
     // spoken: only what was said went out, the typed text goes along to the conversation
-    draftStore.set(draftKeyFor(null, kind), '')
+    emptyStart(kind)
     if (heldSpoken.current) return
     liveValue.current = ''
     livePasted.current = []
@@ -1995,7 +2049,7 @@ export function Composer({
   const webSearchHelp: Record<WebSearchMode, string> = {
     auto: t('최신 정보나 날씨 등 필요한 질문에만 검색합니다.'),
     on: t('요청할 때마다 웹을 검색합니다.'),
-    off: t('웹을 검색하지 않습니다.'),
+    off: t('「검색해서」처럼 직접 요청할 때만 검색합니다.'),
   }
   const back = (title: string) => (
     <>
@@ -2446,6 +2500,7 @@ export function Composer({
             // the entry goes with this conversation only: the saved default is left alone
             id = await newSession(kind, { projectId, routingMode: mode })
             carriedComposer = heldComposer(id)
+            emptyStart(kind)
             setReusableSessionId(id)
             navigate(`/s/${id}`, { replace: true })
           } else {
@@ -2465,6 +2520,7 @@ export function Composer({
           // a Super Agent pick; the saved default is left alone
           const id = await newSession(kind, { projectId, routingMode: 'manual', model })
           carriedComposer = heldComposer(id)
+          emptyStart(kind)
           setReusableSessionId(id)
           navigate(`/s/${id}`, { replace: true })
         } catch (error) {

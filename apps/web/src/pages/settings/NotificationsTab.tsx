@@ -156,7 +156,7 @@ export function NotificationsTab() {
               </div>
               <Switch
                 checked={wantsEvent(prefs, event)}
-                onChange={(on) => save({ pushEvents: { ...prefs?.pushEvents, [event]: on } })}
+                onChange={(on) => save({ pushEvents: { [event]: on } })}
                 label={t(label)}
               />
             </div>

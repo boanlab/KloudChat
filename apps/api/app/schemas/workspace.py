@@ -653,6 +653,12 @@ class AgentOut(Wire):
     runs: int
     #: readable knowledge → `search_knowledge` offered
     has_knowledge: bool = False
+    #: others' shared agent whose files stay with its owner: it answers without them here
+    withheld_knowledge: bool = False
+    #: own sealed original: others' copies that run on it, stopped when it is no longer shared
+    sealed_copies: int = 0
+    #: own sealed copy whose original is gone or no longer shared: it cannot answer
+    origin_gone: bool = False
     #: owner's published bot `{id, slug, status}`
     publication: dict | None = None
     owner_id: str

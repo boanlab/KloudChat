@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlmodel import col, select
 
 from app.core.deps import CurrentUser, DbSession, client_ip, current_user, current_viewer
-from app.models.chat import ChatSession, Message
+from app.models.chat import ChatSession, Message, SessionKind
 from app.models.user import utcnow
 from app.models.workspace import (
     Agent,
@@ -90,7 +90,8 @@ def _shared_data(token: str, artifact: Artifact):
 
 
 async def _record_view(db: DbSession, share: Share, request: Request, viewer) -> None:
-    """View record: signed-in by name/email, anonymous by address."""
+    """View record: signed-in by name/email, anonymous by address. Opening again within the
+    visit window is the same view."""
     ip = client_ip(request)
     since = utcnow() - _VISIT_WINDOW
     same = (
@@ -112,6 +113,7 @@ async def _record_view(db: DbSession, share: Share, request: Request, viewer) ->
         db.add(open_visit)
         return
 
+    share.views += 1
     db.add(
         ShareView(
             share_id=share.id,
@@ -227,8 +229,6 @@ async def read_shared(token: str, request: Request, db: DbSession):
     if share.scope is ShareScope.workspace and viewer is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="sign_in_required")
 
-    share.views += 1
-    db.add(share)
     await _record_view(db, share, request, viewer)
 
     if share.artifact_id:
@@ -254,10 +254,7 @@ async def read_shared(token: str, request: Request, db: DbSession):
             .order_by(col(Message.created_at), col(Message.id))
         )
     ).all()
-    # via session's own artifact_id only, never listing
-    artifact = await db.get(Artifact, session.artifact_id) if session.artifact_id else None
-    if artifact is not None and artifact.user_id != session.user_id:
-        artifact = None
+    artifact = await _session_artifact(db, session)
     # names only: system_prompt/instructions never leave
     agent = await db.get(Agent, session.agent_id) if session.agent_id else None
     project = await db.get(Project, session.project_id) if session.project_id else None
@@ -312,11 +309,17 @@ async def _shared_artifact(token: str, request: Request, db: DbSession) -> Artif
         artifact = await db.get(Artifact, share.artifact_id)
     elif share.session_id:
         session = await db.get(ChatSession, share.session_id)
-        if session is not None and session.artifact_id:
-            artifact = await db.get(Artifact, session.artifact_id)
-            if artifact is not None and artifact.user_id != session.user_id:
-                artifact = None
+        if session is not None:
+            artifact = await _session_artifact(db, session)
     return artifact
+
+
+async def _session_artifact(db: DbSession, session: ChatSession) -> Artifact | None:
+    """The one document a shared conversation shows, the one its owner sees beside it."""
+    wanted = session.artifact_id or (
+        await office_doc.newest(db, session.id) if session.kind is SessionKind.chat else None)
+    artifact = await db.get(Artifact, wanted) if wanted else None
+    return artifact if artifact is not None and artifact.user_id == session.user_id else None
 
 
 @router.get("/shared/{token}/document")

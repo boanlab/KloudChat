@@ -3059,7 +3059,7 @@ async def run_turn(
             if call["name"] == "web_search":
                 searches += 1
                 queries.append(searched_query(call))
-                empty_searches += int(bool(result.empty))
+                empty_searches += int(bool(result.empty or result.failed))
                 unusable = (
                     result.failed
                     or result.empty

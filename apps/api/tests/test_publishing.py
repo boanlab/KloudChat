@@ -75,7 +75,7 @@ async def world(monkeypatch, tmp_path):
              "memories", "projects", "design_systems", "user_pipelines",
              "user_templates", "publications", "publication_versions", "publication_visitors",
              "publication_counters", "publication_slots", "publication_questions",
-             "publication_keys"]
+             "publication_keys", "connectors", "connector_tools"]
     async with engine.begin() as conn:
         await conn.run_sync(metadata.create_all, tables=[metadata.tables[n] for n in names])
 
@@ -91,11 +91,12 @@ async def world(monkeypatch, tmp_path):
         policy=Governance(internal_data_strict_local=False, external_data_guard=False,
                           privacy_safe_model_ids=[], published_concurrency_max=16),
         calls=[], memory_calls=[], answer="휴학은 학기 개시일 전까지 신청합니다 [1].",
-        search=True, user=None, side_models=[],
+        search=True, user=None, side_models=[], gateway=True,
     )
 
     async def catalogue(*_args, **_kwargs):
-        return {"models": list(state.catalogue), "litellmAvailable": True}
+        return {"models": list(state.catalogue) if state.gateway else [],
+                "litellmAvailable": state.gateway}
 
     async def policy(*_args, **_kwargs):
         return state.policy
@@ -131,6 +132,7 @@ async def world(monkeypatch, tmp_path):
         yield {"type": "usage", "inputTokens": 120, "outputTokens": 30}
 
     monkeypatch.setattr(sessions.model_service, "list_models_for_egress", catalogue)
+    monkeypatch.setattr(sessions.model_service, "list_models", catalogue)
     monkeypatch.setattr(sessions.governance, "current_for_egress", policy)
     monkeypatch.setattr(settings_store, "tools_config", no_backends)
     monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
@@ -143,8 +145,10 @@ async def world(monkeypatch, tmp_path):
     # boundary between two requests would count them apart. This world stays in one minute.
     this_minute = publishing.minute_window()
     real_minute_window = publishing.minute_window
-    monkeypatch.setattr(publishing, "minute_window",
-                        lambda now=None: this_minute if now is None else real_minute_window(now))
+    monkeypatch.setattr(
+        publishing, "minute_window",
+        lambda now=None: this_minute if now is None
+        or abs((utcnow() - now).total_seconds()) < 1800 else real_minute_window(now))
 
     owner = User(id="owner", email="owner@example.test", name="만든 사람", password_hash="x",
                  monthly_credits=1000, preferences={"aboutMe": "나는 회계팀 김철수다",
@@ -880,3 +884,88 @@ async def test_a_question_refused_at_the_cap_leaves_no_empty_conversation(world)
     listed = (await world.client.get(f"/b/{slug}/conversations")).json()
     assert [row["id"] for row in listed] != [] and made.json()["id"] not in [
         row["id"] for row in listed]
+
+
+# ── the gateway and the bot's model ────────────────────────────────────
+
+
+async def _status(w, pub_id: str) -> tuple[str, str]:
+    async with w.local() as db:
+        row = await db.get(Publication, pub_id)
+        return row.status, row.pause_reason
+
+
+async def test_a_gateway_that_does_not_answer_pauses_no_bot(world):
+    pub = await _publish(world)
+    sid, _ = await _ask(world, pub["slug"], "휴학은 언제까지 하나요?")
+    world.gateway = False
+    refused = await world.client.post(
+        f"/b/{pub['slug']}/conversations/{sid}/messages", json={"content": "복학은요?"})
+    assert refused.status_code == 503
+    assert (await _status(world, pub["id"]))[0] == "approved"
+    world.gateway = True
+    await _ask(world, pub["slug"], "복학은요?")
+
+
+async def test_a_bot_paused_for_its_model_reopens_when_the_model_is_back(world):
+    pub = await _publish(world)
+    sid, _ = await _ask(world, pub["slug"], "휴학은 언제까지 하나요?")
+    world.catalogue = [_CLOUD]
+    refused = await world.client.post(
+        f"/b/{pub['slug']}/conversations/{sid}/messages", json={"content": "복학은요?"})
+    assert refused.status_code == 503
+    assert await _status(world, pub["id"]) == ("paused", "model")
+    async with world.local() as db:
+        await publishing.check_owners(db)
+    assert await _status(world, pub["id"]) == ("paused", "model")
+    world.catalogue = [_LOCAL, _CLOUD]
+    async with world.local() as db:
+        await publishing.check_owners(db)
+    assert (await _status(world, pub["id"]))[0] == "approved"
+
+
+# ── the agent itself, and others it is shared with ─────────────────────
+
+
+@pytest.mark.parametrize(("text", "searched"), [
+    ("휴학 문의처 전화번호 알려줘", "search_knowledge"),
+    ("현재 휴학 규정의 시행일은?", "search_knowledge"),
+])
+async def test_an_agent_searches_its_own_files_before_the_web(world, monkeypatch, text, searched):
+    async def with_search():
+        return settings_store.ToolBackends(search="http://search.invalid",
+                                            fetch="http://fetch.invalid")
+
+    monkeypatch.setattr(settings_store, "tools_config", with_search)
+    world.as_("owner")
+    sid = (await world.client.post(
+        "/sessions", json={"kind": "chat", "agentId": "agent-1"})).json()["id"]
+    reply = await world.client.post(
+        f"/sessions/{sid}/messages", json={"content": text, "webSearch": "auto"})
+    assert reply.status_code == 200, reply.text
+    assert world.calls[-1]["preset"][0] == searched
+    assert "web_search" in world.calls[-1]["tools"]
+
+
+async def test_the_agent_list_says_what_sharing_leaves_out_and_would_stop(world):
+    async with world.local() as db:
+        agent = await db.get(Agent, "agent-1")
+        agent.visibility, agent.share_mode = "org", "sealed"
+        db.add_all([agent, Agent(id="copy", owner_id="member", name="사본", slug="copy",
+                                 kinds=["chat"], origin_id="agent-1", sealed=True)])
+        await db.commit()
+
+    async def listed(who: str) -> dict:
+        world.as_(who)
+        return {a["id"]: a for a in (await world.client.get("/agents")).json()}
+
+    mine = (await listed("owner"))["agent-1"]
+    assert mine["sealedCopies"] == 1 and not mine["withheldKnowledge"]
+    theirs = await listed("member")
+    assert theirs["agent-1"]["withheldKnowledge"] and not theirs["copy"]["originGone"]
+    async with world.local() as db:
+        agent = await db.get(Agent, "agent-1")
+        agent.visibility = "private"
+        db.add(agent)
+        await db.commit()
+    assert (await listed("member"))["copy"]["originGone"]

@@ -85,7 +85,7 @@ export function ResultCard({ artifact, version }: { artifact: Artifact; version?
         label={t('{name} 내려받기').replace('{name}', artifact.title)}
         disabled={artifact.draft}
       />
-      {reusable(artifact) && (
+      {(reusable(artifact) || artifact.sessionId) && (
         <Dropdown
           align="right"
           trigger={() => (

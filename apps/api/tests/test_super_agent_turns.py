@@ -218,6 +218,27 @@ async def test_a_current_fact_question_searches_on_the_table_model(monkeypatch) 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("ask", ["국민연금 상담 번호 알려줘", "서울숲 검색해서 알려줘"])
+async def test_a_simple_question_owed_a_search_keeps_its_tools(monkeypatch, ask) -> None:
+    out = await _turn(monkeypatch, ask, web_search="auto", classify="simple")
+    assert out["calls"][0]["tools"] == ["web_search"]
+
+
+@pytest.mark.asyncio
+async def test_a_short_ask_on_the_sheet_screen_keeps_the_sheet_tools(monkeypatch) -> None:
+    out = await _turn(monkeypatch, "예산표 만들어줘", classify="simple",
+                      office=SessionKind.sheet)
+    assert out["calls"][0]["tools"]
+
+
+@pytest.mark.asyncio
+async def test_a_free_answer_costs_nothing_for_a_standby_that_never_ran(monkeypatch) -> None:
+    out = await _turn(monkeypatch, "안녕하세요!")
+    assert out["calls"][0]["model"].startswith("local/")
+    assert out["answer"].usage["credits"] == 0
+
+
+@pytest.mark.asyncio
 async def test_strict_entry_never_leaves_even_when_the_table_says_so(monkeypatch) -> None:
     policy = Governance(external_data_guard=True, super_agent_rules={
         "reasoning": {"strictModel": DEEPSEEK["id"]},

@@ -4,7 +4,7 @@ title: Writing slides
 
 # Writing slides
 
-On the home screen, select **Slides** and enter the topic and audience of your presentation. The process is the same as for a report: questions, **confirming the structure**, the **Add images?** card, and then writing slide by slide.
+On the home screen, select **Slides** and enter the topic and audience of your presentation. The process is the same as for a report, including [when the structure step is skipped](report#step-1-confirming-the-structure): questions, **confirming the structure**, the **Add images?** card, and then writing slide by slide.
 
 Slides are created as a PowerPoint file. After the structure is set and each slide is written, the file opens in the [PowerPoint editor](pptx) next to the conversation, where you can also make later changes. **Start with a blank document** on the **Format** chip above the composer opens an empty file first. If you attach a PowerPoint form (`.pptx`, `.potx`), or the project or agent has **Default form files**, the slides are created on that form ([Using a form](pptx#writing-on-a-form)). A project's form appears as a **Project form** chip next to the format chip. Select ✕ to leave it out of this conversation only. The purpose pattern (see [Structure by purpose](#structure-by-purpose) below) is selected automatically based on your request.
 

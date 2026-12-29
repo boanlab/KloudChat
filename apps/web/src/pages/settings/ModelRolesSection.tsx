@@ -215,7 +215,7 @@ export function ModelRolesSection({
           <div className="min-w-0 flex-1">
             <p className="text-base font-medium">{t('내부 모델 추론 사용')}</p>
             <p className="text-sm text-muted">
-              {t('추론을 지원하는 내부 모델이 답변하기 전에 추론합니다. 판단이 더 정확해지지만 호출마다 수십 초에서 수 분이 더 걸립니다.')}
+              {t('사용자가 직접 선택한 내부 모델에 적용됩니다. 판단이 더 정확해지지만 호출마다 수십 초에서 수 분이 더 걸립니다. Super Agent의 추론 강도는 작업 종류별 표에서 설정합니다.')}
             </p>
           </div>
           <Switch
@@ -231,7 +231,7 @@ export function ModelRolesSection({
           <div className="min-w-0 flex-1">
             <p className="text-base font-medium">{t('외부 모델 추론 사용')}</p>
             <p className="text-sm text-muted">
-              {t('끄면 외부 모델에 추론하지 않도록 요청합니다. 추론을 끌 수 없는 모델은 계속 추론합니다.')}
+              {t('사용자가 직접 선택한 외부 모델에 적용됩니다. 추론을 끌 수 없는 모델은 꺼도 계속 추론합니다. Super Agent의 추론 강도는 작업 종류별 표에서 설정합니다.')}
             </p>
           </div>
           <Switch

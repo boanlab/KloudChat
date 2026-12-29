@@ -7,7 +7,7 @@ from datetime import UTC
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, status
 from sqlalchemy import case, func, or_
 from sqlmodel import SQLModel, col, delete, select, update
 
@@ -851,7 +851,8 @@ async def export_users(
 
 @router.post("/users/{user_id}/approve", response_model=UserOut)
 async def approve(
-    user_id: str, payload: ApproveRequest, request: Request, admin: AdminUser, db: DbSession
+    user_id: str, payload: ApproveRequest, request: Request, admin: AdminUser, db: DbSession,
+    tasks: BackgroundTasks,
 ):
     user = await _load(db, user_id)
     if user.status is UserStatus.active:
@@ -885,7 +886,21 @@ async def approve(
     )
     await db.commit()
     await db.refresh(user)
+    if old_status == UserStatus.pending.value:
+        tasks.add_task(_mail_approval, user.email, user.name or user.email)
     return UserOut.of(user)
+
+
+async def _mail_approval(to: str, name: str) -> None:
+    """Tells a waiting account it may sign in; nothing where no mail server is set."""
+    if not await settings_store.mail_enabled():
+        return
+    config = await settings_store.smtp_config()
+    subject, body = mail_service.approval_message(name=name, link=config["baseUrl"].rstrip("/"))
+    try:
+        await mail_service.send(to=to, subject=subject, body=body)
+    except mail_service.MailError as exc:
+        log.warning("approval mail failed: %s", exc)
 
 
 async def _named_secrets(db: DbSession, user: User) -> list[str]:
@@ -1066,6 +1081,7 @@ async def reset_password(
     """New password; all sign-ins ended."""
     user = await _load(db, user_id)
     user.password_hash = hash_password(payload.password)
+    user.sessions_ended_at = utcnow()
     db.add(user)
     await db.exec(delete(RefreshToken).where(RefreshToken.user_id == user.id))
     _audit(db, request, admin, "user.password_reset", user.email)

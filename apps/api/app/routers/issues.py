@@ -345,7 +345,7 @@ async def page_issues(user: CurrentUser, db: DbSession, unread: bool = False,
 async def get_issue(report_id: str, user: CurrentUser, db: DbSession):
     row = await _own_report(db, user, report_id)
     replies = await _replies(db, row.id)
-    out = _out(row, replies=len(replies))
+    out = _out(row, replies=sum(bool(r.body) for r in replies))
     out["thread"] = [_reply_out(r) for r in replies]
     return out
 
@@ -403,7 +403,8 @@ async def _reply_counts(db: DbSession, ids: list[str]) -> dict[str, int]:
         return {}
     return dict((await db.exec(
         select(IssueReply.report_id, func.count())
-        .where(col(IssueReply.report_id).in_(ids))
+        # a status change with no words is an event in the thread, not an answer
+        .where(col(IssueReply.report_id).in_(ids), col(IssueReply.body) != "")
         .group_by(col(IssueReply.report_id))
     )).all())
 
@@ -502,7 +503,8 @@ async def _admin_detail(db: DbSession, row: IssueReport) -> dict[str, Any]:
     reporter = await db.get(User, row.user_id)
     assignee = await db.get(User, row.assignee_id) if row.assignee_id else None
     replies = await _replies(db, row.id)
-    out = _out(row, reporter=reporter, assignee=assignee, replies=len(replies))
+    out = _out(row, reporter=reporter, assignee=assignee,
+               replies=sum(bool(r.body) for r in replies))
     out["thread"] = [_reply_out(r) for r in replies]
     out["context"] = row.context or {}
     out["admins"] = [{"id": a.id, "name": a.name} for a in await _admins(db)]

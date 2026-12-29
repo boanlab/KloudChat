@@ -1,6 +1,7 @@
 import { Download, Eye, History, Loader2, MoreHorizontal, RotateCcw, Save, Share2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { PanelControls, type PanelMode } from '@/components/artifacts/PanelControls'
+import { ReuseItems } from '@/components/artifacts/ResultActions'
 import { VersionHistory } from '@/components/artifacts/VersionHistory'
 import { ShareButton } from '@/components/share/ShareButton'
 import { Badge, Button, Dropdown, MenuItem, MenuLabel, Modal } from '@/components/ui'
@@ -89,6 +90,7 @@ export function DocumentHeader({
 }) {
   const t = useT()
   const [request, setRequest] = useState<{ nonce: number; version?: number } | null>(null)
+  const held = useStore((s) => s.artifacts.find((a) => a.id === artifact.id))
   const [sharing, setSharing] = useState(false)
   // a read-only header at phone width (no 저장, icons only) fits one row
   const oneRow = Boolean(compact && !showSave)
@@ -113,6 +115,8 @@ export function DocumentHeader({
           disabled={!dirty || saving || !canSave}
           aria-label={t('저장')}
           aria-keyshortcuts="Control+S Meta+S"
+          // the cursor stays in the document: the button turns disabled and would drop it
+          onMouseDown={(event) => event.preventDefault()}
           onClick={onSave}
         >
           {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
@@ -161,6 +165,7 @@ export function DocumentHeader({
           </MenuItem>
         )}
         {more}
+        {held && <ReuseItems artifact={held} />}
         <MenuItem onClick={() => setRequest({ nonce: Date.now() })}>
           <History size={14} />
           {t('버전 기록')}

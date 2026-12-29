@@ -12,7 +12,7 @@ import httpx
 
 from app.core.config import settings
 from app.models.chat import Message, Role, TurnFailure
-from app.services import saturation, settings_store, usage_fields
+from app.services import output_language, saturation, settings_store, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -119,6 +119,16 @@ def media_answer(
     )
 
 
+#: Markdown a model wraps a title in, shown literally in lists
+_TITLE_MARKS = re.compile(r"^\s*(?:#{1,6}\s+|[-*>]\s+)|\*\*|`")
+
+
+def _plain_title(raw: str) -> str:
+    """The reply's first line without Markdown marks or wrapping quotes."""
+    first = next((line for line in raw.splitlines() if line.strip()), "")
+    return _TITLE_MARKS.sub("", first).strip().strip("\"'“”‘’").strip()
+
+
 async def generate_title(
     model: str,
     first_user_message: str,
@@ -137,9 +147,10 @@ async def generate_title(
         first_reply, reply_hits = masker(first_reply)
         redact_logging = redact_logging or bool(user_hits + reply_hits)
 
+    language = "영어로" if output_language.asked(first_user_message) == "en" else "한국어로"
     prompt = (
         "다음 대화의 핵심 주제를 나타내는 제목을 작성하세요. "
-        "반드시 한국어로, 5단어 이내, 따옴표나 문장부호 없이 제목 텍스트만 출력하세요.\n\n"
+        f"반드시 {language}, 5단어 이내, 따옴표나 문장부호 없이 제목 텍스트만 출력하세요.\n\n"
         f"사용자: {first_user_message[:1500]}\n"
         f"어시스턴트: {first_reply[:1500]}"
     )
@@ -177,7 +188,7 @@ async def generate_title(
     if not choices:
         return None, spent
     title = (choices[0].get("message") or {}).get("content") or ""
-    title = title.strip().strip("\"'").splitlines()[0].strip() if title.strip() else ""
+    title = _plain_title(title)
     if masker is not None:
         title = masker(title)[0]
     return title[:80] or None, spent

@@ -150,9 +150,10 @@ for (const mode of ['super', 'super_strict'] as const) {
       // the unsent conversation is not in the list yet: back is how one returns to it
       await page.goBack()
       await expect(page).toHaveURL(held)
+      // what was left unsent is all still here: text, file and search choice
       await expect(page.getByLabel('프롬프트 입력')).toHaveValue('전환 후 다시 수정한 초안')
-      await expect(page.getByRole('button', { name: 'draft.txt 제거' })).toHaveCount(0)
-      await expect(page.getByText(/^웹 검색: /)).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'draft.txt 제거' })).toBeVisible()
+      await expect(page.getByText(`웹 검색: ${search}`, { exact: true })).toBeVisible()
     })
   }
 }
@@ -169,3 +170,46 @@ for (const target of [{ id: reportId, title: '다른 보고서' }, { id: otherCh
     await expect(page.getByLabel('프롬프트 입력')).toHaveValue('')
   })
 }
+
+test('빈 대화의 첫 메시지가 개인정보 확인을 받으면 확인 창이 뜨고 글이 남는다', async ({ page }) => {
+  await handoffFixture(page)
+  await page.route(`**/api/sessions/${otherId}/messages`, (route) => route.request().method() === 'POST'
+    ? route.fulfill({ status: 409, json: {
+        code: 'privacy_decision_required', requestedModels: ['fixture/base'], safeModels: [],
+        findings: [{ category: 'phone', source: 'current_input', count: 1 }],
+        allowedActions: ['mask_external', 'edit', 'cancel'], decisionToken: 't',
+        detectorVersion: 'v1', policyVersion: 'v1' } })
+    : route.fallback())
+  await page.goto(`/s/${otherId}`)
+  await page.getByLabel('프롬프트 입력').fill('010-1234-5678 로 안내문 써 줘')
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '개인정보가 포함된 요청입니다' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '메시지 수정으로 돌아가기' }).click()
+  await expect(page.getByLabel('프롬프트 입력')).toHaveValue('010-1234-5678 로 안내문 써 줘')
+})
+
+test('시트 화면에서 보낸 요청이 서버로 간다', async ({ page }) => {
+  await handoffFixture(page)
+  await page.route('**/api/models', async (route) => {
+    await route.fulfill({ json: { models: [{
+      id: 'fixture/base', label: 'Fixture base', name: 'Fixture base', vendor: 'Fixture', provider: 'fixture',
+      kinds: ['chat', 'sheet'], modality: 'chat', dataBoundary: 'external', strictLocal: false,
+      privacyOnly: false, creditCost: 1, inputCreditCost: 1, supportsTools: true, contextWindow: 64000,
+    }], defaultChatModel: 'fixture/base', litellmAvailable: true } })
+  })
+  await page.route('**/api/auth/config', (route) => route.fulfill({ json: {
+    brand: { name: 'KloudChat', logo: '' }, enabledKinds: ['chat', 'sheet'],
+    privacy: { externalDataGuard: false }, passwordResetEnabled: false, dictationEnabled: false } }))
+  const sent: string[] = []
+  await page.route('**/api/sessions/*/messages', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent.push(route.request().postDataJSON().content)
+    return route.fulfill({ headers: { 'content-type': 'text/event-stream' },
+      body: 'data: {"type":"delta","text":"만들었습니다."}\n\ndata: {"type":"done"}\n\n' })
+  })
+  await page.goto('/new/sheet')
+  await page.getByLabel('프롬프트 입력').fill('예산표 만들어 줘')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => sent).toEqual(['예산표 만들어 줘'])
+})

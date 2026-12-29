@@ -87,8 +87,8 @@ Use the **Reasoning** chip to the left of the model name to choose how deeply th
 
 ## Scope of a model selection
 
-- **Selecting on the home screen** saves the model to your account as the **default model** for that screen, such as Chat, Reports, or Slides. It applies when you sign in from another device, and you can also change it in Settings → Preferences. Super Agent and Super Agent (internal only) can be selected like any model, and new conversations then start with that entry.
-- **Selecting during a conversation** applies to that conversation only.
+- A model you select applies to **that conversation** only, including when you select it on the home screen before you start.
+- **Save as default** at the bottom of the model list saves the model to your account as the **default model** for that screen, such as Chat, Reports, or Slides. It applies when you sign in from another device, and you can also change it in Settings → Preferences. Super Agent and Super Agent (internal only) can be selected like any model, and new conversations then start with that entry.
 - An agent conversation uses the model set for the agent. An agent without its own model (**Default model**) uses the default model for that screen.
 - If the administrator limits which models an account can use, only the allowed models are shown.
 

@@ -58,7 +58,7 @@ test('web search is a 자동·항상·끔 choice, sent as auto, true and false',
   // Each choice says what it does in one line.
   await expect(page.getByText('최신 정보나 날씨 등 필요한 질문에만 검색합니다.')).toBeVisible()
   await expect(page.getByText('요청할 때마다 웹을 검색합니다.')).toBeVisible()
-  await expect(page.getByText('웹을 검색하지 않습니다.')).toBeVisible()
+  await expect(page.getByText('「검색해서」처럼 직접 요청할 때만 검색합니다.')).toBeVisible()
   await page.keyboard.press('Escape')
 
   await send(page, '자동으로 보내기')

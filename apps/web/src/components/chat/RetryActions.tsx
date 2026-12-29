@@ -1,6 +1,7 @@
 import { ChevronDown, RotateCcw } from 'lucide-react'
 import { Button, Dropdown, MenuItem, MenuLabel } from '@/components/ui'
 import { useT } from '@/lib/useT'
+import { selfHosted } from '@/lib/localOnly'
 import { useStore } from '@/store/useStore'
 import type { SessionKind } from '@/types'
 
@@ -25,9 +26,11 @@ export function RetryActions({
   const models = useStore((s) => s.models)
   const streaming = useStore((s) => !!s.running[sessionId])
   const sessions = useStore((s) => s.sessions)
-  const currentId = sessions.find((s) => s.id === sessionId)?.model
+  const session = sessions.find((s) => s.id === sessionId)
+  const currentId = session?.model
 
-  const usable = models.filter((m) => m.kinds.includes(kind))
+  // an internal-only conversation offers internal models only, as the model picker does
+  const usable = models.filter((m) => m.kinds.includes(kind) && (!session?.localOnly || selfHosted(m)))
 
   return (
     <span className="flex shrink-0 items-center gap-1.5">

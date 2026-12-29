@@ -1794,7 +1794,10 @@ export const useStore = create<State>((set, get) => ({
       const rows = await Promise.all(missing.map((a) => artifactsApi.get(a).catch(() => null)))
       if (!ownsAccount()) return true
       const found = rows.filter((r) => r !== null).map(toArtifact)
-      if (found.length) set((s) => ({ artifacts: [...found, ...s.artifacts] }))
+      // the same pictures may have come in with the gallery meanwhile
+      if (found.length) {
+        set((s) => ({ artifacts: [...found, ...s.artifacts.filter((a) => !found.some((f) => f.id === a.id))] }))
+      }
     } catch {
       // The transcript is in; an artifact lookup that broke is not a failed load.
     }
@@ -2019,7 +2022,9 @@ export const useStore = create<State>((set, get) => ({
       if (ownsAccount()) opts.onSession?.(id)
     }
     // A report written as an office file is edited from here on through the chat's turn.
-    const turnKind: SessionKind = kind === 'report' && officeReport(get(), id) ? 'chat' : kind
+    // A sheet is made and changed by the chat turn's own sheet tools.
+    const turnKind: SessionKind =
+      kind === 'sheet' || (kind === 'report' && officeReport(get(), id)) ? 'chat' : kind
     if (turnKind !== 'chat') acceptSession()
 
     // Snapshot before the optimistic turn: a 4xx means nothing was stored, so it is rolled back.
@@ -3850,6 +3855,9 @@ function toAgent(a: AgentRow): Agent {
     installed: a.installed ?? false,
     runs: a.runs,
     hasKnowledge: a.hasKnowledge,
+    withheldKnowledge: a.withheldKnowledge ?? false,
+    sealedCopies: a.sealedCopies ?? 0,
+    originGone: a.originGone ?? false,
     updatedAt: a.updatedAt,
     baseKey: a.baseKey ?? null,
     checkSkills: a.checkSkills ?? null,
@@ -4925,8 +4933,11 @@ function dropMediaTurn(set: Set, sessionId: string, ...ids: string[]) {
   }))
 }
 
-/** Polls a transcript ending on a user message until answered, the person leaves, or ten minutes
- *  pass (then the question says 「중단됨」 with a resend). */
+/** How long a turn may still be running with no stream here: the server's own limit and a little. */
+const DETACHED_TURN_MS = 16 * 60_000
+
+/** Polls a transcript ending on a user message until answered, the person leaves, or the turn's
+ *  time passes (then the question says 「중단됨」 with a resend). */
 async function watchForTheAnswer(set: Set, get: Get, sessionId: string) {
   const answered = () => {
     const session = get().sessions.find((c) => c.id === sessionId)
@@ -4943,7 +4954,7 @@ async function watchForTheAnswer(set: Set, get: Get, sessionId: string) {
   beginRun(set, sessionId, () => { cancelled = true })
 
   try {
-    for (let waited = 0; waited < 600_000; waited += 3_000) {
+    for (let waited = 0; waited < DETACHED_TURN_MS; waited += 3_000) {
       await new Promise((done) => setTimeout(done, 3_000))
       if (cancelled || get().activeSessionId !== sessionId) return
 
@@ -4990,7 +5001,7 @@ async function giveUpOnDetachedTurn(set: Set, get: Get, sessionId: string, draft
 
 /** Response dropped while the detached turn works: poll the transcript and replace the provisional error once durable. */
 async function watchForDetachedAnswer(set: Set, get: Get, sessionId: string) {
-  for (let waited = 0; waited < 600_000; waited += 3_000) {
+  for (let waited = 0; waited < DETACHED_TURN_MS; waited += 3_000) {
     await new Promise((done) => setTimeout(done, 3_000))
     if (get().activeSessionId !== sessionId || get().running[sessionId]) return
     const row = await sessionsApi.get(sessionId).catch(() => null)

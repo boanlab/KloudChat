@@ -12,7 +12,7 @@ import {
   PageHeader,
   Tabs,
 } from '@/components/ui'
-import { MemoryEditor, emptyMemory, memoryTypeTone } from '@/components/memory/MemoryEditor'
+import { MemoryEditor, emptyMemory, memoryTypeTone, otherScope } from '@/components/memory/MemoryEditor'
 import { memoryTypeLabel } from '@/lib/memoryTypes'
 import { cn, formatDateTime, matchesQuery, relativeTime } from '@/lib/utils'
 import { ListSearch, NoMatch } from '@/components/ui/ListSearch'
@@ -48,7 +48,7 @@ export function MemoryPage({ embedded = false }: { embedded?: boolean } = {}) {
         <PageHeader
           embedded={embedded}
           title={t('메모리')}
-          description={t('저장된 메모리 중 관련 있는 내용을 이후 대화에 활용합니다.')}
+          description={t('고정한 메모리와 최근 메모리를 최대 40개까지 챗 답변에 참고합니다.')}
           action={
             <Button variant="primary" onClick={() => setDraft(emptyMemory())}>
               <Plus size={16} />
@@ -107,6 +107,9 @@ export function MemoryPage({ embedded = false }: { embedded?: boolean } = {}) {
                       </button>
                       <Badge tone={memoryTypeTone[m.type]}>{t(memoryTypeLabel[m.type])}</Badge>
                       {project && <Badge>{project.emoji} {project.name}</Badge>}
+                      {!project && m.scope !== 'global' && !workspaceLoading && !workspaceFailed && (
+                        <Badge tone={m.scope === 'deleted' ? 'warn' : undefined}>{t(otherScope(m.scope))}</Badge>
+                      )}
                       {m.pinned && (
                         <Badge tone="accent">
                           <Pin size={10} />
@@ -136,7 +139,7 @@ export function MemoryPage({ embedded = false }: { embedded?: boolean } = {}) {
                       variant="ghost"
                       size="icon"
                       aria-label={t('{name} 고정').replace('{name}', m.name)}
-                      title={t('고정한 메모리는 모든 대화에 항상 적용됩니다')}
+                      title={t('고정한 메모리는 모든 챗 대화에 먼저 적용됩니다')}
                       className={cn(m.pinned && 'text-accent')}
                       onClick={() => togglePinMemory(m.id)}
                     >

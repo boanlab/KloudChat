@@ -383,6 +383,10 @@ class MemoryType(StrEnum):
     reference = "reference"
 
 
+#: the scope of a memory whose project was deleted: kept in the list, read by no conversation
+DELETED_SCOPE = "deleted"
+
+
 class Memory(SQLModel, table=True):
     __tablename__ = "memories"
 
@@ -392,6 +396,7 @@ class Memory(SQLModel, table=True):
     description: str = Field(default="")
     type: MemoryType = Field(default=MemoryType.user)
     body: str = Field(default="")
+    #: `global`, `DELETED_SCOPE`, or the id of the one project or conversation it is for
     scope: str = Field(default="global")
     links: list | None = Field(default=None, sa_column=_json(nullable=True))
     pinned: bool = Field(default=False)

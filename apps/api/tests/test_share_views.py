@@ -81,3 +81,13 @@ async def test_an_anonymous_reader_is_recorded_by_address():
     assert row.viewer_id is None
     assert (row.viewer_name, row.viewer_email) == ("", "")
     assert row.ip == "198.51.100.4"
+
+
+@pytest.mark.anyio
+async def test_opening_again_within_the_hour_is_one_view():
+    db, share = _Db(), _share()
+    await shares_router._record_view(db, share, _Request(), None)
+    db.rows = list(db.added)
+    await shares_router._record_view(db, share, _Request(), None)
+    assert share.views == 1
+    assert db.rows[0].opens == 2

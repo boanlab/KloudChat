@@ -10,6 +10,7 @@ from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.chat import ChatSession, Message, Role
+from app.models.shelf import ProjectNote, SourceGuide, StudioItem
 from app.models.user import AuditEvent, User
 from app.models.workspace import (
     Artifact,
@@ -40,7 +41,7 @@ async def db():
     engine = create_async_engine("sqlite+aiosqlite://")
     models = (
         User, ChatSession, Message, Artifact, ArtifactVersion, StoredFile, Project,
-        Memory, AuditEvent,
+        Memory, AuditEvent, ProjectNote, StudioItem, SourceGuide,
     )
     try:
         async with engine.begin() as conn:
@@ -246,3 +247,25 @@ def test_deleting_a_blob_where_the_storage_root_cannot_be_made_only_logs(monkeyp
     monkeypatch.setattr(settings, "file_storage_dir", str(blocked / "files"))
     files.delete_blob("u/f_lecture.webm")
     assert files.remove_user_files("u") == 0
+
+
+@pytest.mark.asyncio
+async def test_a_deleted_project_takes_its_notes_and_marks_its_memories(db):
+    me = await _person(db)
+    project, kept = Project(user_id=me.id, name="지울 것"), Project(user_id=me.id, name="남길 것")
+    db.add_all([project, kept])
+    await db.flush()
+    for owner in (project, kept):
+        db.add_all([
+            ProjectNote(user_id=me.id, project_id=owner.id, title="메모", body="내용"),
+            StudioItem(user_id=me.id, project_id=owner.id, kind="quiz"),
+            Memory(user_id=me.id, name=owner.name, body="b", scope=owner.id),
+        ])
+    await db.commit()
+
+    await ws.delete_project(project.id, me, db, _Request())
+
+    for model in (ProjectNote, StudioItem):
+        assert [r.project_id for r in (await db.exec(select(model))).all()] == [kept.id]
+    scopes = dict((await db.exec(select(Memory.name, Memory.scope))).all())
+    assert scopes == {"지울 것": "deleted", "남길 것": kept.id}

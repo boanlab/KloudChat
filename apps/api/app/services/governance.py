@@ -80,7 +80,7 @@ _CARD = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 # candidate only; ipaddress validates (≥2 colons)
 _IPV6 = re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])")
-_LEGACY_RRN = re.compile(r"\b\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-[1-4]\d{6}\b")
+_LEGACY_RRN = re.compile(r"\b\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-[1-8]\d{6}\b")
 _LEGACY_CARD = re.compile(r"\b(?:\d{4}[- ]){3}\d{4}\b")
 _SECRETS: list[tuple[str, re.Pattern[str]]] = [
     ("api_key", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b")),
@@ -223,18 +223,18 @@ def _digits(value: str) -> str:
 
 
 def _valid_rrn(value: str) -> bool:
+    """A resident or foreigner number: a real birth date and the sex-and-century digit. The
+    check digit decides nothing, since numbers issued from October 2020 carry none."""
     digits = _digits(value)
     if len(digits) != 13:
         return False
     # 7th digit: sex and century
     century = 1900 if digits[6] in "1256" else 2000
     try:
-        date(century + int(digits[:2]), int(digits[2:4]), int(digits[4:6]))
+        born = date(century + int(digits[:2]), int(digits[2:4]), int(digits[4:6]))
     except ValueError:
         return False
-    weights = (2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5)
-    check = (11 - sum(int(n) * w for n, w in zip(digits[:12], weights, strict=True)) % 11) % 10
-    return check == int(digits[-1])
+    return born <= date.today()
 
 
 def _valid_luhn(value: str) -> bool:
@@ -747,9 +747,10 @@ def finding_metadata(rows: list[Finding]) -> dict[str, Any]:
 
 def blocked_by(text: str, categories: list[str]) -> str | None:
     """First configured category found in text, or None."""
-    lowered = text.lower()
+    # 「시험부정행위」 is 「시험 부정행위」: spacing never decides
+    lowered = "".join(text.lower().split())
     for category in categories:
-        needle = str(category).strip().lower()
+        needle = "".join(str(category).lower().split())
         if needle and needle in lowered:
             return str(category)
     return None

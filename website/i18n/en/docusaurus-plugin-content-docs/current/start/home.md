@@ -21,7 +21,7 @@ When you sign in, the home screen opens. Find past conversations in the sidebar 
 
 ## Choosing a screen and using the composer
 
-Select a screen from the **Chat · Report · Slides · Image · Audio · Sheet** chips above the composer and enter your request. Image and Audio appear only if the administrator has turned them on. **Sheet** creates tables and calculations as an Excel file ([Sheets](../write/sheet)). Example requests for the selected screen appear below the chips. Chat is for questions and answers. With Report and Slides, you confirm the structure first and then the document is written.
+Select a screen from the **Chat · Report · Slides · Image · Audio · Sheet** chips above the composer and enter your request. Image and Audio appear only if the administrator has turned them on. **Sheet** creates tables and calculations as an Excel file ([Sheets](../write/sheet)). Chat is for questions and answers. With Report and Slides, you confirm the structure first and then the document is written.
 
 When you select Report or Slides, a **Format** chip appears in the composer. It also appears when you reopen an empty conversation. Reports are created as HWP (the default) or Word files, and slides as PowerPoint files. **Start with a blank document** opens an empty file first. If you attach a PowerPoint or Word form, the document is written on that form. If the project or agent has default form files, a **Project form** chip appears next to the **Format** chip. Select ✕ to leave it out of this conversation only. The structure is selected automatically based on your request ([Format and design](../chat/starters.md)). The addresses `/new/report?format=hwp` and `/new/slides?format=pptx` open with the format already selected. [Writing reports](../write/report) · [Writing slides](../write/slides)
 
@@ -39,17 +39,13 @@ If you ask for a document in Chat, for example "Write a report" or "Make a slide
 | Attach files or photos | Uploads files. You can also drag and drop files or paste them. Long text you paste is attached as a **Pasted text** chip. | The whole conversation |
 | 🎤 Voice input | Converts speech to text. Shown only when a speech recognition model is available. | That input |
 | Skills | Select up to three skills to apply to the conversation. | The whole conversation |
-| Web search: Auto · Always · Off | Set the web search mode. **Always** or **Off** appears as a chip in the composer. | That request. Resets to Auto in a new conversation |
+| Web search: Auto · Always · Off | Set the web search mode. **Always** or **Off** appears as a chip in the composer. | That conversation. New conversations start with **Auto** |
 | MCP servers | Turn the MCP servers you've installed on or off. | Your whole account |
 | Agents | Select an agent to start a new conversation with it. | — |
-| Model name ▾ | Select the model to use. | On the home screen, your account default. During a conversation, that conversation |
+| Model name ▾ | Select the model to use. | That conversation. Select **Save as default** to use it for new conversations |
 | ↑ · ■ | Sends the request or stops generation. | — |
 
 Items currently applied (project, format, form, skills, attachments and the Auto state) appear as chips above the composer. Select × to remove one.
-
-## Example requests and work in progress
-
-- **Example requests**: Shows example requests for the screen selected above the composer (Chat, Report, Slides and so on). When you select one, it's entered in the composer but not sent. To use an agent, go to **+** → **Agents** in the composer. [Agents and skills](../chat/agents)
 
 ## Buttons at the top right
 

@@ -25,14 +25,18 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import Field
-from sqlalchemy import and_, func, literal, or_, tuple_
+from sqlalchemy import String, and_, func, literal, or_, tuple_
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql.expression import ColumnElement
 from sqlmodel import col, delete, select, update
 
 from app.core.config import settings
 from app.core.deps import CurrentUser, CurrentViewer, DbSession
 from app.models.chat import ChatSession, Message, Role, SessionKind, follow_document_title
+from app.models.shelf import ProjectNote, SourceGuide, StudioItem
 from app.models.user import User, UserRole, utcnow
 from app.models.workspace import (
+    DELETED_SCOPE,
     Agent,
     Artifact,
     ArtifactKind,
@@ -525,6 +529,12 @@ async def _remove_project(db: DbSession, project: Project) -> int:
     ).all():
         session.project_id = None
         db.add(session)
+    # reachable only through the project: gone with it (a studio document stays as its artifact)
+    for owned in (SourceGuide, ProjectNote, StudioItem):
+        await db.exec(delete(owned).where(col(owned.project_id) == project.id))
+    await db.exec(update(Memory).where(
+        col(Memory.user_id) == project.user_id, col(Memory.scope) == project.id)
+        .values(scope=DELETED_SCOPE))
     forms = {v for v in (project.form_files or {}).values() if isinstance(v, str)}
     await db.delete(project)
     if forms:
@@ -1117,9 +1127,31 @@ _CURSOR_VALUE: dict[str, tuple[Any, Any]] = {
 Direction = Literal["asc", "desc"]
 
 
+class _KoreanOrder(ColumnElement):
+    """Text compared in Korean dictionary order; the image's own collation misorders Hangul."""
+
+    inherit_cache = True
+    type = String()
+
+    def __init__(self, text: Any) -> None:
+        self.text = text
+
+
+@compiles(_KoreanOrder)
+def _plain_order(element, compiler, **kw) -> str:
+    return compiler.process(element.text, **kw)
+
+
+@compiles(_KoreanOrder, "postgresql")
+def _icu_order(element, compiler, **kw) -> str:
+    return f'({compiler.process(element.text, **kw)} COLLATE "ko-x-icu")'
+
+
 def _keyset(column, id_column, how: str, direction: str, tag: str, cursor: str | None):
     """A page sorted on `column`, ties broken by id, both in `direction`: its ORDER BY and,
     after a cursor, the condition past its last row. A cursor belongs to one sort (`tag`)."""
+    if how == "text":
+        column = _KoreanOrder(column)
     up = direction == "asc"
     order = (column.asc(), id_column.asc()) if up else (column.desc(), id_column.desc())
     if not cursor:
@@ -2240,7 +2272,16 @@ async def list_artifact_versions(artifact_id: str, user: CurrentUser, db: DbSess
             .order_by(col(ArtifactVersion.version).desc())
         )
     ).all()
-    return [ArtifactVersionOut.of(r) for r in rows]
+    # a row keeps the body an edit replaced beside that edit's own summary and time: both
+    # belong to the version the edit made, the next one
+    made = {r.version + 1: r for r in rows}
+    out = []
+    for row in rows:
+        by = made.get(row.version)
+        out.append(ArtifactVersionOut(
+            version=row.version, summary=by.summary if by else "",
+            created_at=by.created_at if by else artifact.created_at))
+    return out
 
 
 @router.get(
@@ -2776,7 +2817,18 @@ async def list_agents(user: CurrentUser, db: DbSession):
     )
     processes = await _processes(db, rows, viewer_id=user.id)
     published = await _published(db, user, mine)
-    return [
+    withheld = set((await db.exec(select(StoredFile.agent_id).where(
+        col(StoredFile.agent_id).in_([a.id for a in rows if a.owner_id != user.id]),
+        col(StoredFile.text) != ""))).all())
+    copies = dict((await db.exec(
+        select(Agent.origin_id, func.count()).where(
+            col(Agent.origin_id).in_([a.id for a in mine if a.visibility == "org"]),
+            col(Agent.sealed).is_(True), Agent.owner_id != user.id)
+        .group_by(col(Agent.origin_id)))).all())
+    sealed_from = {a.origin_id for a in mine if a.sealed and a.origin_id}
+    live = set((await db.exec(select(Agent.id).where(
+        col(Agent.id).in_(sealed_from), Agent.visibility == "org"))).all())
+    out = [
         AgentOut.of(
             agent,
             owner_name=names.get(agent.owner_id, ""),
@@ -2790,6 +2842,11 @@ async def list_agents(user: CurrentUser, db: DbSession):
         )
         for agent in rows
     ]
+    for row in out:
+        row.withheld_knowledge = row.id in withheld
+        row.sealed_copies = copies.get(row.id, 0)
+        row.origin_gone = row.owner_id == user.id and row.origin_id in sealed_from - live
+    return out
 
 
 async def _published(db: DbSession, user: User, mine: list[Agent]) -> dict[str, dict]:

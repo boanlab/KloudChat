@@ -64,6 +64,7 @@ _MESSAGES = {
     "bot_paused": "The bot is paused.",
     "visitor_blocked": "This key was blocked by the bot's owner.",
     "published_model_unavailable": "The bot's model is unavailable.",
+    "no_models_available": "The service is temporarily unavailable.",
     "governance_unavailable": "The service is temporarily unavailable.",
     "visitor_rate_limited": "Rate limit reached for this key.",
     "visitor_daily_limit": "Daily limit reached for this key.",

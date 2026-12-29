@@ -4,7 +4,7 @@ title: Web search and tools
 
 # Web search and tools
 
-Select **+** in the composer and set **Web search** to **Auto**, **Always** or **Off**. The default is **Auto**. If you select **Always** or **Off**, a chip appears in the composer. The setting applies to that request only and resets to **Auto** in a new conversation.
+Select **+** in the composer and set **Web search** to **Auto**, **Always** or **Off**. The default is **Auto**. If you select **Always** or **Off**, a chip appears in the composer. The setting stays with that conversation, and new conversations start with **Auto**.
 
 ![The web search setting in the composer](/img/guide/composer.png)
 
@@ -12,7 +12,7 @@ Select **+** in the composer and set **Web search** to **Auto**, **Always** or *
 |---|---|
 | Auto | Searches first if you ask about information that changes over time, such as news, prices, schedules, latest versions, and weather, or that must be exact: phone numbers and hotlines, laws, tax rates, thresholds and benefits, fees, rates and limits, event dates, whether a product or service is available, organizations, and statistics. Legal, tax, financial and health advice is searched first too. Otherwise, it searches only when the model decides it's needed. |
 | Always | Always searches for that request. |
-| Off | Doesn't search unless you ask for it explicitly, with wording such as "search for" or "look it up". |
+| Off | Doesn't search unless you ask for it explicitly, with wording such as "search the web" or "look up". |
 
 When a search runs, the answer shows numbers such as `[n]` and a list of sources. Each request runs up to three searches and reads up to six pages. Weather uses a dedicated tool instead of search. With an internal-only model, the administrator's policy decides whether you're shown the search terms and asked to confirm before they're sent (the default), whether they're sent without asking, or whether web search is turned off. The content of your files is never sent.
 

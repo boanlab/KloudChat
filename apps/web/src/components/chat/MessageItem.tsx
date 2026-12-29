@@ -712,7 +712,7 @@ function MessageItemInner({
                   : undefined}
               >
                 {messageBoundary === 'self_hosted'
-                  ? 'self-hosted'
+                  ? t('내부 전용')
                   : messageBoundary === 'hybrid'
                     ? t('외부 전환 가능')
                     : messageBoundary === 'external'
@@ -742,7 +742,7 @@ function MessageItemInner({
               !routing.costRouting &&
               routing.actualModel && (
               <Badge title={routing.actualModel}>
-                {t('실제 실행 모델')}: {routing.actualModel}
+                {t('실제 실행 모델')}: {models.find((m) => m.id === routing.actualModel)?.label ?? routing.actualModel}
               </Badge>
               )}
           </div>
@@ -763,7 +763,7 @@ function MessageItemInner({
             failed={!!failed}
             stopped={stopped}
             kind={sessionKind}
-            awaiting={streaming ? null : awaiting}
+            awaiting={streaming ? null : searchCard?.status === 'pending' ? 'search' : awaiting}
             startedAt={new Date(message.createdAt).getTime()}
             sessionId={sessionId}
             run={message.run}

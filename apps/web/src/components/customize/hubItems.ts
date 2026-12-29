@@ -171,7 +171,8 @@ export function useHubItems(tab: HubTab, showHidden = false) {
         mine: agents.filter((a) => a.ownerId === me).map((a) => agentItem(a, me)),
         // 공유된 에이전트: org-shared agents and members' published ones, each once.
         explore: [
-          ...agents.filter((a) => a.visibility === 'org' && a.ownerId !== me).map((a) => agentItem(a, me)),
+          ...agents.filter((a) => a.visibility === 'org' && a.ownerId !== me &&
+            !bots.some((b) => b.sharedAgentId === a.id)).map((a) => agentItem(a, me)),
           ...bots.map(botItem),
         ],
         locked: [] as HubItem[],

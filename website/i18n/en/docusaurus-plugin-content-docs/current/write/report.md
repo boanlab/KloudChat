@@ -16,7 +16,7 @@ On the home screen and in any empty report conversation (new, started from a pro
 
 ## Step 1: Confirm the structure {#step-1-confirming-the-structure}
 
-Before writing, KloudChat proposes a **structure**. If information is missing, a **Before we start** card with questions appears first. Answer them or select **Continue with what I have** to go on to the structure.
+Before writing, KloudChat proposes a **structure**. If your request is detailed (150 characters or more) or you attached material, it writes the document right away. It still shows the structure first if there are many sections or a topic it couldn't verify. If information is missing, a **Before we start** card with questions appears first. Answer them or select **Continue with what I have** to go on to the structure.
 
 ![Structure confirmation card](/img/guide/proposal-card.png)
 

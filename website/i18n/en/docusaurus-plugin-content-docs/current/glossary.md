@@ -9,7 +9,7 @@ title: Glossary
 | Screen (Chat · Report · Slides · Image · Audio · Sheet) | The screen you choose on the home screen. Administrators can turn each one on or off |
 | Conversation (대화) | The record of one piece of work. One item in the sidebar |
 | Artifact (아티팩트) | A document, slides, a chart or another item created in a conversation. Shown in the right panel and on the Artifacts screen |
-| Form · form file (양식 · 양식 파일) | A PowerPoint (.pptx · .potx) or Word (.docx · .dotx) file that reports and slides are based on. Attach it to the conversation or add it to the Default form files of a project or agent. Text in the form isn't used as source material |
+| Form · form file (양식 · 양식 파일) | A PowerPoint (.pptx · .potx), Word (.docx · .dotx) or Hangul (.hwpx) file that reports and slides are based on, or an Excel (.xlsx · .xltx) file that sheets are based on. Attach it to the conversation or add it to the Default form files of a project or agent. Text in the form isn't used as source material |
 | Design brief (디자인 지침) | A description of a document's design in your own words, set on a project or agent (colors, fonts, table style, density). What's recognized is shown as Detected settings chips |
 | Appearance (모양) | The style, accent color and font of one document. Changed under Appearance in the report or slides panel |
 | Project (프로젝트) | A workspace that groups files, instructions and conversations |

@@ -173,7 +173,7 @@ export function ModelPicker({
   // a local-only conversation's `local/` models are strict-local (`lib/localOnly`)
   // (an outside model is not offered there: the server would keep the turn inside anyway)
   const usable = models.filter(
-    (m) => m.kinds.includes(kind) &&       (!session?.localOnly || selfHosted(m)),
+    (m) => m.kinds.includes(kind) && (!session?.localOnly || selfHosted(m)),
   ).map((m) => sessionView(m, session))
   // what `usable[0]` becomes once the conversation is local-only
   const localDefault = models.find(
@@ -574,7 +574,7 @@ function ModelMenu({
           className="flex min-w-0 flex-1 items-start gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-55"
         >
           <span className="mt-0.5 w-4 shrink-0 text-accent">
-            {!unresolvedAgentModel && m.id === active.id && <Check size={14} />}
+            {!unresolvedAgentModel && !isSuperMode(autoLane) && m.id === active.id && <Check size={14} />}
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">

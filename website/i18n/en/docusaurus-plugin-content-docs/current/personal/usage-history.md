@@ -28,7 +28,7 @@ Credits are the unit of model usage. How they're calculated depends on the type.
 
 Models marked **Free** don't use credits. Most of them are internal models, but models that an external service offers free of charge are also marked **Free**. Requests to those models are sent outside your organization, so check the model list for the **External provider** label as well.
 
-Credits reset to the allowance on the 1st of each month and don't carry over. If you use them all, you can't send new requests until the next refill, but artifacts you've already created are kept. If you stop a request, its usage is recorded as an estimate.
+Credits reset to the allowance on the 1st of each month and don't carry over. If you use them all, you can't use models that cost credits, such as external models, until the next refill. **Free** models still work, and Super Agent answers with a free model. Artifacts you've already created are kept. If you stop a request, its usage is recorded as an estimate.
 
 ## Conversation history
 

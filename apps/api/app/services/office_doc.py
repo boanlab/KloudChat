@@ -93,6 +93,17 @@ async def session_document(
     return rows[0] if rows else None
 
 
+async def newest(db: AsyncSession, session_id: str) -> str | None:
+    """Id of the conversation's most recently changed office document."""
+    kinds = [ArtifactKind.hwp, ArtifactKind.docx, ArtifactKind.pptx, ArtifactKind.xlsx]
+    return (await db.exec(
+        select(Artifact.id)
+        .where(Artifact.session_id == session_id, col(Artifact.kind).in_(kinds))
+        .order_by(col(Artifact.updated_at).desc())
+        .limit(1)
+    )).first()
+
+
 async def owned(
     db: AsyncSession, artifact_id: str, *, user_id: str, session_id: str,
     kind: Kind | None = None,

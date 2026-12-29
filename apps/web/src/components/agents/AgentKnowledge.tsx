@@ -84,6 +84,8 @@ export function AgentKnowledge({
           if (id) {
             await agentsApi.knowledge.upload(id, picked)
             setSavedNote(true)
+            // the list was read when the agent was saved, before this file was up
+            setLoadTry((n) => n + 1)
           }
         } catch (err) {
           setError(uploadFailure(err, t))

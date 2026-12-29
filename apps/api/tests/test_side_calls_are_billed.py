@@ -317,6 +317,44 @@ async def test_a_title_the_model_refused_to_write_still_cost_tokens(monkeypatch)
     assert usage == {"inputTokens": 220, "outputTokens": 4}
 
 
+@pytest.mark.parametrize(
+    ("reply", "title"),
+    [
+        ("**전기차** 등록 현황", "전기차 등록 현황"),
+        ("\n## “`git` 사용법”\n설명", "git 사용법"),
+        ("__init__ 메서드", "__init__ 메서드"),
+    ],
+)
+def test_a_title_keeps_no_markdown_marks(reply, title) -> None:
+    assert chat._plain_title(reply) == title
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("asked", "language"),
+    [("How do I renew my passport?", "영어로"), ("여권 갱신 방법 알려줘", "한국어로")],
+)
+async def test_a_title_is_asked_for_in_the_language_of_the_question(
+    monkeypatch, asked, language
+) -> None:
+    sent: list[dict] = []
+
+    async def litellm_config():
+        return "http://litellm.test", "master"
+
+    class Client(_TitleClient):
+        async def post(self, *args, **kwargs):
+            sent.append(kwargs["json"])
+            return await super().post(*args, **kwargs)
+
+    monkeypatch.setattr(chat.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(chat.httpx, "AsyncClient", lambda **kw: Client(_reply("t", 1, 1), **kw))
+
+    await chat.generate_title("local/small", asked, "answer", "key")
+
+    assert f"반드시 {language}" in sent[0]["messages"][0]["content"]
+
+
 class _MemoryDb:
     """Enough of a session for the extractor: one query and a few adds."""
 

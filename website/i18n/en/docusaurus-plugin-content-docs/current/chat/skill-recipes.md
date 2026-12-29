@@ -23,6 +23,8 @@ These are skills the administrator has shared with everyone. They appear under *
 | Translation (번역) | Chat, Report | Translates everything between Korean and English, and other languages on request. Names, numbers, units, tables, lists and code are kept as is, and terms are translated consistently. Only ambiguous parts get a 「번역 메모」 (translator's note). Ask for 「직역」 (literal) or 「의역」 (free), and 「격식체」 (formal) or 「평어체」 (plain). |
 | Press release (보도자료) | Chat, Report | Writes a press release with a headline, subheadline, a who-what-when-where-why lead, a body that starts with the most important points, a description of the organization and contact details. Quotes use only statements in the source (if there's only a name, a draft quote is marked 「가안」), and figures that aren't in the source are never added. The release date, embargo and contact are left as brackets for you to fill in. You can set a length, such as 「A4 1장」 (one A4 page) or 「800자 이내」 (up to 800 characters). |
 | Create chart (차트 만들기) | Chat | Creates a bar, line or stacked bar chart from the numbers in a table and shows it next to the conversation. Only values in the source or calculated with code are used. |
+| Proofread and edit (교정·윤문) | Chat · Report · Slides | Fixes spelling and spacing and polishes sentences and tone while keeping the meaning and facts. Shows the original and the reason for each change. |
+| Internal announcement (사내 공지·안내) | Chat · Report | Writes announcements, policy changes, maintenance notices, weekly progress reports and FAQs. If something essential such as who it applies to or when is missing, it asks first. |
 
 ## Other skills and what a skill includes
 

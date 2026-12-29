@@ -86,7 +86,7 @@ def _current_name(payload: dict[str, Any]) -> bool:
     """`strict-local/<id>` → `local/<id>` in place; True when renamed."""
     model = payload.get("model")
     if isinstance(model, str) and model.startswith(_OLD_STRICT):
-        payload["model"] = "local/" + model.removeprefix(_OLD_STRICT)
+        payload["model"] = "local/" + model.removeprefix(_OLD_STRICT).removeprefix("local/")
         return True
     return False
 

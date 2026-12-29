@@ -185,3 +185,14 @@ def test_a_word_report_on_a_form_is_marked_and_described():
 def test_a_word_form_is_followed_now():
     row = form_profile.profile("신청서.docx", _form())
     assert row["verdict"] == "form" and "docx" in form_files.FOLLOWED
+
+
+def test_cover_cells_take_what_the_request_states_for_them():
+    """「사업명은 …」 in the request beats the document title; an unnamed label stays blank."""
+    data, followed = docx_form.write(
+        _form(), "설비 점검 통합 서비스 사업계획서", SECTIONS,
+        asked="사업계획서 써줘. 사업명은 스마트워크 확산, 기관명은 한빛연구원입니다.")
+    cover = Document(io.BytesIO(data)).tables[0]
+    assert [row.cells[1].text for row in cover.rows] == [
+        "스마트워크 확산", "한빛연구원", "[작성일]"]
+    assert followed.filled == ["사업명", "기관명"]

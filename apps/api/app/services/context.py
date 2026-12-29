@@ -1055,6 +1055,7 @@ _LATIN = re.compile(r"[A-Za-z]")
 _EXPLICIT_WEB_REQUEST = re.compile(
     r"웹\s*검색|검색(?:해|하여|해서)|조사(?:해|하여|해서)|"
     r"검증(?:해|하여|해서)|출처(?:를|가)?\s*(?:찾|확인)|"
+    r"(?:웹|인터넷|온라인|구글|네이버)(?:에서|으로)?\s{0,3}(?:찾아|알아)|"
     r"\b(?:web\s*search|search\s+the\s+web|look\s+up|fact[- ]?check|research)\b",
     re.I,
 )

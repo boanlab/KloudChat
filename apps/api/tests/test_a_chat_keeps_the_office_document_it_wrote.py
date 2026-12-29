@@ -9,6 +9,7 @@ from test_side_calls_are_billed import _TurnDb
 from app.models.chat import ChatSession, Message
 from app.models.user import User
 from app.routers import sessions as sessions_router
+from app.services import office_doc
 from app.services.tools.base import ToolContext
 
 
@@ -83,6 +84,6 @@ async def test_a_chat_with_no_record_reopens_on_its_newest_office_document():
                             data={}, updated_at=at + dt.timedelta(minutes=minute)))
         await db.commit()
         # office documents only, this chat only, the newest
-        assert await sessions_router._newest_office_document(db, "session-1") == "word-new"
-        assert await sessions_router._newest_office_document(db, "session-3") is None
+        assert await office_doc.newest(db, "session-1") == "word-new"
+        assert await office_doc.newest(db, "session-3") is None
     await engine.dispose()

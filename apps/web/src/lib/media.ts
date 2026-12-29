@@ -9,6 +9,7 @@ export interface MediaFields {
   mediaDone?: number
   mediaTotal?: number
   mediaDuration?: number
+  mime?: string
 }
 
 export const isWatching = (file: MediaFields) =>
@@ -36,24 +37,26 @@ export function mediaNote(
   file: MediaFields,
   t: Translator,
 ): { text: string; tone: 'busy' | 'warn' | 'quiet' } | null {
-  if (file.mediaState === 'queued') return { text: t('영상 분석 대기 중'), tone: 'busy' }
+  // a recording has no picture to analyse
+  const sound = !!file.mime?.startsWith('audio/')
+  if (file.mediaState === 'queued') return { text: t(sound ? '음성 분석 대기 중' : '영상 분석 대기 중'), tone: 'busy' }
   if (file.mediaState === 'running') {
     const stage = file.mediaStage
     if (stage === 'reading' && file.mediaTotal) {
       return {
-        text: t('영상의 음성·화면 분석 중 {done}/{total}')
+        text: t(sound ? '음성 분석 중 {done}/{total}' : '영상의 음성·화면 분석 중 {done}/{total}')
           .replace('{done}', String(file.mediaDone ?? 0))
           .replace('{total}', String(file.mediaTotal)),
         tone: 'busy',
       }
     }
     if (stage === 'frames') return { text: t('영상의 주요 장면 선택 중'), tone: 'busy' }
-    if (stage === 'writing') return { text: t('영상 내용 정리 중'), tone: 'busy' }
-    return { text: t('영상 여는 중'), tone: 'busy' }
+    if (stage === 'writing') return { text: t(sound ? '음성 내용 정리 중' : '영상 내용 정리 중'), tone: 'busy' }
+    return { text: t(sound ? '음성 파일 여는 중' : '영상 여는 중'), tone: 'busy' }
   }
   if (file.mediaState === 'done') {
     return {
-      text: t('영상 분석 완료 · {length}').replace('{length}', clock(file.mediaDuration ?? 0)),
+      text: t(sound ? '음성 분석 완료 · {length}' : '영상 분석 완료 · {length}').replace('{length}', clock(file.mediaDuration ?? 0)),
       tone: 'quiet',
     }
   }

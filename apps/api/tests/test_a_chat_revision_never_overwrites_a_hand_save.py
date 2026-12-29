@@ -28,7 +28,8 @@ def _jsonb_on_sqlite(type_, compiler, **kw) -> str:
 
 _USERS = """
 CREATE TABLE users (
-    id VARCHAR PRIMARY KEY, email VARCHAR, password_hash VARCHAR, name VARCHAR,
+    id VARCHAR PRIMARY KEY, email VARCHAR, password_hash VARCHAR,
+    sessions_ended_at TEXT, name VARCHAR,
     role VARCHAR, status VARCHAR, monthly_credits INTEGER, credits_used INTEGER,
     cycle_resets_at DATETIME, litellm_user_id VARCHAR, litellm_key VARCHAR,
     litellm_key_preview VARCHAR, litellm_key_issued_at DATETIME, avatar_color VARCHAR,

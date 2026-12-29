@@ -532,7 +532,12 @@ async def update_me(payload: ProfilePatch, user: CurrentIdentity, db: DbSession)
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail="raw_external_not_allowed",
                 )
-        user.preferences = {**(user.preferences or {}), **prefs}
+        # two switches in quick succession: the second merges into what the first stored
+        await db.refresh(user, attribute_names=["preferences"], with_for_update=True)
+        stored = user.preferences or {}
+        if "push_events" in prefs:
+            prefs["push_events"] = {**(stored.get("push_events") or {}), **prefs["push_events"]}
+        user.preferences = {**stored, **prefs}
     for field, value in patch.items():
         setattr(user, field, value)
     db.add(user)
@@ -556,6 +561,7 @@ async def change_password(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="wrong_current_password")
 
     user.password_hash = hash_password(payload.new_password)
+    user.sessions_ended_at = utcnow()
     db.add(user)
 
     tokens = (
@@ -872,6 +878,7 @@ async def reset_password(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="invalid_reset_token")
 
     user.password_hash = hash_password(payload.new_password)
+    user.sessions_ended_at = utcnow()
     db.add(user)
     row.used_at = utcnow()
     db.add(row)

@@ -64,7 +64,8 @@ def settle(body: dict[str, Any], reasoning: dict[str, Any] | None) -> bool:
         changed = True
     thinking = body.get("thinking")
     if isinstance(thinking, dict) and thinking.get("type") == "disabled":
-        # The model thinks at its default; LiteLLM maps no "disabled" it could keep.
+        # LiteLLM maps no "disabled" the model could keep, and its default may be the highest.
         body.pop("thinking")
+        body["reasoning_effort"] = low
         changed = True
     return changed

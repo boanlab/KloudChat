@@ -295,7 +295,7 @@ index 704f46e..6b4894d 100644
      const selView = getView();
      const chartAt = selView && state.selection.node && chartXmlAt(selView, state.selection.node) ? state.selection.from : null;
 diff --git a/node_modules/open-docx-editor/src/editor/editor.css b/node_modules/open-docx-editor/src/editor/editor.css
-index f354ce6..2e28d80 100644
+index f354ce6..b344129 100644
 --- a/node_modules/open-docx-editor/src/editor/editor.css
 +++ b/node_modules/open-docx-editor/src/editor/editor.css
 @@ -69,6 +69,10 @@
@@ -309,6 +309,14 @@ index f354ce6..2e28d80 100644
  /* Lines as tall as the text on them, as in Word (textspans.js): a paragraph's line height is carried in --odx-lhv, which
     inherits as line-height does; the paragraph and the elements around its text have line-height 0 (no strut of their
     own on each line), and the text (odx-t), content drawn as it is (fields, labels) and an empty paragraph's line take
+@@ -507,6 +511,7 @@ body.odx-painting .odx-content { cursor: copy; }
+ /* Header & footer editing */
+ .odx-hfedit { position: absolute; z-index: 3; background: var(--odx-sheet); outline: 1px dashed var(--odx-accent); outline-offset: 2px; min-height: 1.2em; }
+ .odx-hfedit-content { outline: none; }
++.odx-hfedit > .odx-hf { position: static; opacity: 1; } /* (as wide as the box: an empty one is clicked into anywhere) */
+ .odx-hfedit-content p { margin: 0; }
+ .odx-hfedit-header .odx-hfedit-tag { top: calc(100% + 4px); }
+ .odx-hfedit-footer .odx-hfedit-tag { bottom: calc(100% + 4px); }
 diff --git a/node_modules/open-docx-editor/src/editor/editor.js b/node_modules/open-docx-editor/src/editor/editor.js
 index 4d9aedd..23cab3d 100644
 --- a/node_modules/open-docx-editor/src/editor/editor.js
@@ -773,7 +781,7 @@ index aa0f2b5..21bae55 100644
      const fn = (x) => {
        let out = sp.setAttrs(x, 'pgMar', { top: tw(top), bottom: tw(bottom), left: tw(left), right: tw(right), gutter: tw(gutter), header: tw(header), footer: tw(footer) });
 diff --git a/node_modules/open-docx-editor/src/editor/ribbonkit.js b/node_modules/open-docx-editor/src/editor/ribbonkit.js
-index d465953..b557ac1 100644
+index d465953..6ffc782 100644
 --- a/node_modules/open-docx-editor/src/editor/ribbonkit.js
 +++ b/node_modules/open-docx-editor/src/editor/ribbonkit.js
 @@ -1,5 +1,6 @@
@@ -804,6 +812,17 @@ index d465953..b557ac1 100644
    return e;
  }
  
+@@ -77,7 +80,9 @@ export function ribbonKit(container, getView) {
+     // (Not an item of a menu, which has just closed: back to the document, as in Word. Its hidden item had kept focus:
+     // NVDA said "document" after Review > Accept > Accept this change.)
+     const inMenu = !!e.target?.closest?.('.odx-pop');
+-    if (keys && !inMenu && e.target?.isConnected) e.target.closest('button')?.focus(); else view.focus();
++    if (keys && !inMenu && e.target?.isConnected) e.target.closest('button')?.focus();
++    // (A header or footer the command opened has the cursor, not the page behind it.)
++    else ((view.odx?.main || view).odx?.hfView || view).focus();
+   };
+   /** A command from a function of the view (only run when there is one). */
+   const withView = (fn) => (state, dispatch, view) => (view ? fn(view) : true);
 diff --git a/node_modules/open-docx-editor/src/editor/ruler.js b/node_modules/open-docx-editor/src/editor/ruler.js
 index 2316f2f..56e71ed 100644
 --- a/node_modules/open-docx-editor/src/editor/ruler.js
@@ -891,10 +910,14 @@ index 1fd5907..a611c57 100644
  
  function alignFromCss(v) {
 diff --git a/node_modules/open-docx-editor/src/editor/toolbar.js b/node_modules/open-docx-editor/src/editor/toolbar.js
-index b1bd0ab..45feaee 100644
+index b1bd0ab..1c9c5bb 100644
 --- a/node_modules/open-docx-editor/src/editor/toolbar.js
 +++ b/node_modules/open-docx-editor/src/editor/toolbar.js
-@@ -28,9 +28,15 @@ import * as sp from '../ooxml/sectpr.js';
+@@ -25,12 +25,19 @@ import { announce } from './live.js';
+ import { createContextMenu } from './ctxmenu.js';
+ import { el, iconize, slug, ribbonKit } from './ribbonkit.js';
+ import * as sp from '../ooxml/sectpr.js';
++import { DEFAULT_TBLPR } from '../ooxml/writer.js';
  import { WRAPS } from '../ooxml/wrap.js';
  import { setWrapText, currentWrap } from './wraptext.js';
  import { sectionsTr, pageSetupPanel } from './pagesetup.js';
@@ -911,7 +934,7 @@ index b1bd0ab..45feaee 100644
  const PAGE_COLORS = ['FFFFFF', 'F2F2F2', 'FFF2CC', 'FBE5D6', 'E2EFDA', 'DDEBF7', 'EDE2F6', 'FCE4EC', 'FFFDE7', 'E0F7FA', 'F1F8E9', 'ECEFF1', '1E1E1E', '262626', '0D2137', '2B1B3D'];
  const SHADES = ['FFFFFF', 'F2F2F2', 'D9D9D9', 'BFBFBF', 'FFF2CC', 'FFE699', 'FBE5D6', 'F8CBAD', 'E2EFDA', 'C6E0B4', 'DDEBF7', 'BDD7EE', 'D9E1F2', 'B4C6E7', 'EDE2F6', 'D5C4E8'];
  const HIGHLIGHTS = [['yellow', '#ffff00'], ['green', '#00ff00'], ['cyan', '#00ffff'], ['magenta', '#ff00ff'], ['blue', '#0000ff'], ['red', '#ff0000'], ['darkBlue', '#000080'], ['darkCyan', '#008080'], ['darkGreen', '#008000'], ['darkMagenta', '#800080'], ['darkRed', '#800000'], ['darkYellow', '#808000'], ['darkGray', '#808080'], ['lightGray', '#c0c0c0'], ['black', '#000000']];
-@@ -76,11 +82,11 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+@@ -76,11 +83,11 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
      const msg = el('div', { class: 'odx-cap', role: 'status' });
      const box = (...kids) => [el('div', { class: 'odx-protect' }, ...kids, msg)];
      if (p.enforced && (p.edit || p.formatting)) {
@@ -925,7 +948,7 @@ index b1bd0ab..45feaee 100644
        };
        pw?.addEventListener('keydown', (e) => { if (e.key === 'Enter') stop(e); });
        setTimeout(() => pw?.focus(), 0);
-@@ -94,9 +100,9 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+@@ -94,9 +101,9 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
      const pw2 = typed({ type: 'password', class: 'odx-num', 'aria-label': 'Reenter password to confirm', placeholder: 'Reenter password to confirm', autocomplete: 'new-password' });
      const start = async (e) => {
        e.preventDefault();
@@ -938,7 +961,7 @@ index b1bd0ab..45feaee 100644
        await protection.protect({ edit: edit.value || null, formatting: fmt.checked, password: pw1.value });
        closeMenu();
        announce('Protection started');
-@@ -111,13 +117,13 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+@@ -111,13 +118,13 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
    const styleTiles = el('div', { class: 'odx-stiles' });
    let styleList = [];
    let docScope = '';
@@ -955,7 +978,15 @@ index b1bd0ab..45feaee 100644
    const sizeSel = pick('Font size', 'odx-size', [el('option', { value: '' }, ''), ...SIZES.map((s) => el('option', { value: s }, String(s)))],
      (val, v) => cmd.setMark('size', val ? { val: Math.round(Number(val) * 2) } : null)(v.state, v.dispatch));
    const color = el('input', { type: 'color', title: 'Font color', 'aria-label': 'Font color', value: '#c00000', class: 'odx-color', onchange: (e) => { const v = getView(); cmd.setMark('color', { val: e.target.value.slice(1).toUpperCase() })(v.state, v.dispatch); v.focus(); } });
-@@ -280,7 +286,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+@@ -245,6 +252,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+     const tr = sectionsTr(main.state, fn, all);
+     if (!tr) return;
+     main.dispatch(tr);
++    main.odx.flushStories?.(); // (a footnote or header still being typed: it would reopen empty)
+     if (onReopen) onReopen(main.odx.session.save(main.state.doc));
+   };
+   const pageSetup = (fn) => withView((v) => { applyPageSetup(v, fn); return true; });
+@@ -280,7 +288,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
          v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, pos + 1)));
          v.nodeDOM(pos)?.scrollIntoView({ block: 'start' });
          v.focus();
@@ -964,7 +995,7 @@ index b1bd0ab..45feaee 100644
      });
      navPane.replaceChildren(el('div', { class: 'odx-navhead' }, 'Navigation'), ...(items.length ? items : [el('div', { class: 'odx-navnone' }, 'No headings. Use the Heading styles to list them here.')]));
    }
-@@ -378,7 +384,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+@@ -378,7 +386,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
      ],
      Insert: [
        grp('Pages', btn('⤓', 'Page break (Ctrl+Enter)', cmd.insertBreak('page'), { label: 'Page Break', big: true })),
@@ -973,7 +1004,7 @@ index b1bd0ab..45feaee 100644
        grp('Illustrations', btn('🖼', 'Insert a picture from this device', () => picInput.click(), { label: 'Picture', big: true }), picInput),
        grp('Text', btn('▭', 'Insert a text box', () => (insertTextBox(), true), { label: 'Text Box', big: true })),
        grp('Table of Contents', btn('☰', 'Insert table of contents', withView(toc.insertToc), { label: 'Table of Contents', big: true })),
-@@ -386,11 +392,11 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+@@ -386,11 +394,11 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
          const v = getView();
          const input = el('input', { type: 'text', class: 'odx-num odx-bmname', placeholder: 'Bookmark name' });
          const msg = el('div', { class: 'odx-cap' });
@@ -987,7 +1018,7 @@ index b1bd0ab..45feaee 100644
            el('button', { type: 'button', onmousedown: (e) => { e.preventDefault(); closeMenu(); bm.goToBookmark(getView(), x.name); } }, 'Go To'),
            el('button', { type: 'button', onmousedown: (e) => { e.preventDefault(); closeMenu(); bm.deleteBookmark(getView(), x.name); } }, 'Delete')));
          return [el('div', { class: 'odx-bm' }, el('div', { class: 'odx-line' }, input, add), msg, ...list)];
-@@ -408,7 +414,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+@@ -408,7 +416,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
      ],
      Layout: [
        grp('Page Setup',
@@ -996,7 +1027,7 @@ index b1bd0ab..45feaee 100644
          menu('⟲', 'Orientation', () => [item('Portrait', setOrientation(false)), item('Landscape', setOrientation(true))], { label: 'Orientation', big: true }),
          menu('▤', 'Page size', () => PAGE_SIZES.map(([n, hint, w, h]) => item(n, setSize(w, h), { hint })), { label: 'Size', big: true }),
          menu('▥', 'Columns', () => [['One', 1], ['Two', 2], ['Three', 3]].map(([n, k]) => item(n, setColumns(k), { on: !!getView() && sp.columnCount(getView().state.doc.attrs.sectPr) === k })), { label: 'Columns', big: true }),
-@@ -557,7 +563,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+@@ -557,7 +565,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
      simple = on;
      container.classList.toggle('odx-simple', on);
      layoutBtn.textContent = on ? '⌄' : '⌃';
@@ -1005,7 +1036,7 @@ index b1bd0ab..45feaee 100644
      layoutBtn.setAttribute('aria-label', layoutBtn.title);
      try { localStorage.setItem('odx-ribbon', on ? 'simple' : 'classic'); } catch { /* storage blocked */ }
      fitRibbon();
-@@ -630,7 +636,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+@@ -630,7 +638,7 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
        for (const c of [...styleGal.classList]) if (c.startsWith('odx-doc-')) styleGal.classList.remove(c);
        if (scope) styleGal.classList.add(scope);
        docScope = scope || '';
@@ -1014,7 +1045,7 @@ index b1bd0ab..45feaee 100644
        placeNav();
        fillNav();
      },
-@@ -655,7 +661,11 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
+@@ -655,7 +663,11 @@ export function createToolbar(container, getView, { onOpen, onNew, onSave, onReo
        const size = cmd.markValue(s, 'size') || (shown ? Math.round(parseFloat(shown.fontSize) * 0.75 * 2) : null);
        if (size && ![...sizeSel.options].some((o) => o.value === String(size / 2))) sizeSel.append(el('option', { value: size / 2 }, String(size / 2)));
        sizeSel.value = size ? String(size / 2) : '';
@@ -1027,6 +1058,17 @@ index b1bd0ab..45feaee 100644
        if (font && ![...fontSel.options].some((o) => o.value === font)) fontSel.append(el('option', { value: font }, font));
        fontSel.value = font || '';
        const sid = p ? p.styleId || '' : null;
+@@ -698,7 +710,9 @@ function insertTable(rows, cols) {
+     } catch { /* the default */ }
+     const w = Math.floor(text / cols);
+     const cell = () => table_cell.create({ colwidth: [w] }, paragraph.create());
+-    const t = table.create(null, Array.from({ length: rows }, () => table_row.create(null, Array.from({ length: cols }, cell))));
++    // The borders and width it is saved with, shown from the start.
++    const tblPr = DEFAULT_TBLPR.replace('w:w="0" w:type="auto"', `w:w="${w * cols * 15}" w:type="dxa"`);
++    const t = table.create({ tblPr }, Array.from({ length: rows }, () => table_row.create(null, Array.from({ length: cols }, cell))));
+     if (dispatch) {
+       const tr = state.tr.replaceSelectionWith(t);
+       // put the caret in the first cell of the new table
 diff --git a/node_modules/open-docx-editor/src/editor/txbxedit.js b/node_modules/open-docx-editor/src/editor/txbxedit.js
 index 3702822..a7f7bdf 100644
 --- a/node_modules/open-docx-editor/src/editor/txbxedit.js
@@ -1469,7 +1511,7 @@ index 79d354e..447f92c 100644
      Heading1: 'font-size:16pt;color:#2F5496;margin-top:12pt', Heading2: 'font-size:13pt;color:#2F5496;margin-top:2pt',
      Heading3: 'font-size:12pt;color:#1F3763;margin-top:2pt', Heading4: 'font-style:italic;color:#2F5496;margin-top:2pt',
 diff --git a/node_modules/open-docx-editor/src/ooxml/writer.js b/node_modules/open-docx-editor/src/ooxml/writer.js
-index 5425232..a9a4e6e 100644
+index 5425232..5300674 100644
 --- a/node_modules/open-docx-editor/src/ooxml/writer.js
 +++ b/node_modules/open-docx-editor/src/ooxml/writer.js
 @@ -3,6 +3,7 @@
@@ -1492,7 +1534,7 @@ index 5425232..a9a4e6e 100644
          break;
        }
        case 'bold': items.push(['b', onOff('b', a.on)]); break;
-@@ -295,6 +299,17 @@ export function rPr(marks) {
+@@ -295,12 +299,23 @@ export function rPr(marks) {
        case 'rextra': items.push(...a.items); break;
      }
    }
@@ -1510,3 +1552,10 @@ index 5425232..a9a4e6e 100644
    return items.length ? `<w:rPr>${ordered(RPR_ORDER, items)}</w:rPr>` : '';
  }
  
+ // --- Tables ---------------------------------------------------------------
+ 
+-const DEFAULT_TBLPR = '<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders><w:tblLook w:val="04A0"/></w:tblPr>';
++export const DEFAULT_TBLPR = '<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders><w:tblLook w:val="04A0"/></w:tblPr>';
+ const sameWidths = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+ 
+ function writeTable(table, ctx) {

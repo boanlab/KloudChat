@@ -101,6 +101,7 @@ export function failedPhrase(kind: Kind | undefined): string {
 /** What the person is asked for while a run waits on them. */
 export function waitingPhrase(kind: Kind | undefined, pending: { stage: string } | null | undefined): string {
   if (pending?.stage === 'clarify') return '질문에 답변하세요'
+  if (pending?.stage === 'search') return '검색을 허용할지 선택하세요'
   if (pending?.stage === 'figures') return '이미지를 추가할지 선택하세요'
   return kind === 'slides' ? '구성을 확인하세요' : '개요를 확인하세요'
 }

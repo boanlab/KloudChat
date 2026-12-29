@@ -360,3 +360,9 @@ async def test_drafts_are_for_administrators_and_renamed_copies_follow(db, monke
     await db.refresh(user)
     mine = {a.id for a in await ws.list_agents(user, db)}
     assert {copy.id, renamed.id, data.id} <= mine
+
+
+def test_a_surface_part_may_be_headed_in_english():
+    prompt = "Common.\n\n[In chat]\nShort.\n\n[In reports]\nLong."
+    assert workspace_context.surface_prompt(prompt, "chat") == "Common.\n\nShort."
+    assert workspace_context.surface_prompt(prompt, "report") == "Common.\n\nLong."

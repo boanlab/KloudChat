@@ -1475,6 +1475,12 @@ export interface Agent {
   enabled: boolean
   runs: number
   hasKnowledge: boolean
+  /** Another's shared agent with files: they stay with its owner, so it answers without them here. */
+  withheldKnowledge?: boolean
+  /** Own sealed original: others' copies that stop when it is no longer shared. */
+  sealedCopies?: number
+  /** Own sealed copy whose original is gone or no longer shared. */
+  originGone?: boolean
   updatedAt: string
   /** The official agent whose process a person's own agent runs (기본 과정). */
   baseKey?: string | null

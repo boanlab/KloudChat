@@ -346,8 +346,22 @@ def _guidance(paragraph) -> bool:
         form_profile._FILL.fullmatch(text))
 
 
-def _fill_cover(cover: list, fields: dict[str, str], followed: Followed) -> None:
-    """Label cells of the cover tables take the report head's value beside them."""
+def _stated(label: str, asked: str) -> str:
+    """The value the request gives for a cover label (「기관명은 한빛연구원」), or ''."""
+    name = re.sub(r"\s+", "", label)
+    if not 2 <= len(name) <= 16 or not asked:
+        return ""
+    found = re.search(
+        r"(?<![가-힣A-Za-z])" + r"\s{0,2}".join(map(re.escape, name))
+        + r"\s{0,2}(?:은|는|[:：])\s{0,2}[「『\"'“‘]?([^\n,;，「」『』\"'“”‘’]{1,60}?)"
+          r"(?=[」』\"'”’]|\s{0,2}(?:이고|이며|입니다|이에요|예요|이다|으로|[,;，\n]|\.(?:\s|$)|$))",
+        asked)
+    return found.group(1).strip() if found else ""
+
+
+def _fill_cover(cover: list, fields: dict[str, str], followed: Followed, asked: str = "") -> None:
+    """Label cells of the cover tables take the value the request states for them, else the
+    report head's."""
     for element in cover:
         if element.tag != _q("tbl"):
             continue
@@ -357,7 +371,7 @@ def _fill_cover(cover: list, fields: dict[str, str], followed: Followed) -> None
                 key = re.sub(r"\s+", "", _text(label))
                 wanted = next((field_key for pattern, field_key in _LABELS
                                if pattern.match(_text(label).strip())), key)
-                fill = fields.get(wanted) or fields.get(key)
+                fill = _stated(_text(label), asked) or fields.get(wanted) or fields.get(key)
                 left = False
                 if _text(value).strip() and not form_profile._FILL.fullmatch(
                         _text(value).strip()):
@@ -416,7 +430,7 @@ def head_fields(title: str, title_block: dict | None) -> dict[str, str]:
 
 
 def write(form: bytes, title: str, sections: list[dict], *, title_block: dict | None = None,
-          profile: dict | None = None, name: str = "form.docx",
+          profile: dict | None = None, name: str = "form.docx", asked: str = "",
           charts_as_pictures: bool = True) -> tuple[bytes, Followed]:
     """The report's `sections` written on the Word `form`."""
     from docx import Document
@@ -473,7 +487,7 @@ def write(form: bytes, title: str, sections: list[dict], *, title_block: dict | 
                                       and form_profile._GUIDANCE.search(_text(e).strip()))]
     followed.guidance_removed += len(cover) - len(kept)
     cover = kept
-    _fill_cover(cover, head_fields(title, title_block), followed)
+    _fill_cover(cover, head_fields(title, title_block), followed, asked)
     for element in cover:
         put(element)
     if not slots:

@@ -326,10 +326,12 @@ function AccessLog() {
 }
 
 export function AccessTab() {
+  // a new password signs the other devices out: the list is read again
+  const [changes, setChanges] = useState(0)
   return (
     <div className="space-y-8">
-      <PasswordSection />
-      <ActiveSessions />
+      <PasswordSection onChanged={() => setChanges((n) => n + 1)} />
+      <ActiveSessions key={changes} />
       <AccessLog />
     </div>
   )

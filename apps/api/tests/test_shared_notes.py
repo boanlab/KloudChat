@@ -12,6 +12,7 @@ from app.models.chat import ChatSession, SessionKind
 from app.models.user import User
 from app.models.workspace import Memory, MemoryType, Project
 from app.routers.sessions import _store_notes
+from app.services.auto_memory import AUTO_DESCRIPTION
 from app.services.tools.base import ToolContext
 from app.services.tools.builtin import share_note
 from app.services.workspace_context import _memory_block
@@ -22,7 +23,7 @@ _DDL = (
     CREATE TABLE users (
         id TEXT PRIMARY KEY,
         email TEXT,
-        password_hash TEXT,
+        password_hash TEXT, sessions_ended_at TEXT,
         name TEXT,
         role TEXT,
         status TEXT,
@@ -173,6 +174,21 @@ async def test_a_project_note_reaches_every_conversation_in_that_project(db):
     assert "id 는 uuid" in block
     assert names == ("결론",)
     assert total == 1
+
+
+async def test_a_memory_carries_the_line_saying_when_to_use_it(db):
+    user = await _user(db)
+    db.add_all([
+        Memory(user_id=user.id, name="단위", description="보고서를 쓸 때만", body="천 원 단위"),
+        Memory(user_id=user.id, name="자동", description=AUTO_DESCRIPTION, body="서울 근무"),
+    ])
+    await db.commit()
+
+    block, _, _ = await _memory_block(
+        db, user, None, ChatSession(user_id=user.id, kind=SessionKind.chat))
+
+    assert "단위: 천 원 단위 (보고서를 쓸 때만)" in block
+    assert "자동: 서울 근무\n" in block + "\n" and AUTO_DESCRIPTION not in block
 
 
 async def test_a_note_outside_a_project_stays_in_its_own_conversation(db):

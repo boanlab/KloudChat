@@ -48,6 +48,9 @@ from app.services import models as model_service
 from app.services import storage as storage_service
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+#: ledger lines that are use; a changed allowance is written negative too, and is none
+_SPENT = ~col(CreditLedger.reason).startswith("allowance.")
 #: caller-scoped; separate so no admin route lands here
 me_router = APIRouter(prefix="/me", tags=["usage"])
 
@@ -181,6 +184,7 @@ def _events(since: datetime, user_id: str | None = None, until: datetime | None 
         # spend or measured free work; never refills
         .where(
             or_(CreditLedger.delta < 0, col(CreditLedger.units).is_not(None)),
+            _SPENT,
             CreditLedger.created_at >= since,
         )
     )
@@ -534,7 +538,7 @@ async def my_usage(user: CurrentUser, db: DbSession, days: int = Query(30, ge=1,
         await db.exec(
             select(-func.coalesce(func.sum(CreditLedger.delta), 0))
             .where(CreditLedger.user_id == user.id)
-            .where(CreditLedger.delta < 0)
+            .where(CreditLedger.delta < 0, _SPENT)
             .where(CreditLedger.created_at >= _cycle_start())
         )
     ).one()

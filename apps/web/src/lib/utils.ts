@@ -5,7 +5,7 @@ import type {
   ImageArtifact,
   VideoArtifact,
 } from '@/types'
-import { currentLang, currentLocale } from './i18n'
+import { currentLang, currentLocale, translate } from './i18n'
 import { serviceTimeZone } from './serviceTime'
 
 export function cn(...inputs: ClassValue[]) {
@@ -111,7 +111,7 @@ export function browserName(ua: string): string {
     : /Chrome\//.test(ua) ? 'Chrome'
     : /Safari\//.test(ua) ? 'Safari'
     : /curl\//.test(ua) ? 'curl'
-    : /python-requests|httpx|axios|Go-http/i.test(ua) ? '스크립트'
+    : /python-requests|httpx|axios|Go-http/i.test(ua) ? translate(currentLang(), '스크립트')
     : ''
   const platform =
     /iPhone|iPad/.test(ua) ? 'iOS'

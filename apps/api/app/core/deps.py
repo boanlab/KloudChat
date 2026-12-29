@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
@@ -28,6 +29,17 @@ def _bearer(request: Request) -> str | None:
     return token if scheme.lower() == "bearer" and token else None
 
 
+def signed_out(user: User, claims: dict) -> bool:
+    """Whether the access token is older than the account's last sign-out everywhere."""
+    ended = user.sessions_ended_at
+    if ended is None:
+        return False
+    if ended.tzinfo is None:
+        ended = ended.replace(tzinfo=UTC)
+    # `iat` holds whole seconds
+    return int(claims.get("iat") or 0) < int(ended.timestamp())
+
+
 async def current_identity(request: Request, db: DbSession) -> User:
     """Live user for the access token; blocks suspension only (row status, not claims)."""
     token = _bearer(request)
@@ -38,7 +50,7 @@ async def current_identity(request: Request, db: DbSession) -> User:
         raise UNAUTHORIZED
 
     user = await db.get(User, claims.get("sub"))
-    if user is None:
+    if user is None or signed_out(user, claims):
         raise UNAUTHORIZED
     if user.status is UserStatus.suspended:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_suspended")
@@ -64,7 +76,7 @@ async def current_viewer(request: Request, db: DbSession) -> User:
     if not claims:
         raise UNAUTHORIZED
     user = await db.get(User, claims.get("sub"))
-    if user is None:
+    if user is None or signed_out(user, claims):
         raise UNAUTHORIZED
     if user.status is UserStatus.suspended:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_suspended")

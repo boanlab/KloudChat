@@ -40,7 +40,7 @@ from app.models.publishing import (
 )
 from app.models.user import AuditEvent, CreditLedger, User, UserStatus, utcnow
 from app.models.workspace import Agent, StoredFile, Visibility
-from app.services import governance, settings_store, skill_specs
+from app.services import governance, models, settings_store, skill_specs
 from app.services.credits import refill_if_due
 
 log = logging.getLogger(__name__)
@@ -784,13 +784,25 @@ def pause(db: AsyncSession, pub: Publication, reason: str, *,
                                       "ownerId": pub.owner_id}))
 
 
-def resume_if_cleared(db: AsyncSession, pub: Publication, owner: User | None) -> bool:
+async def _model_back(db: AsyncSession, pub: Publication, owner: User | None) -> bool:
+    """Whether the model of a bot paused for it is served inside again."""
+    if pub.pause_reason != "model" or owner is None or not pub.active_version_id:
+        return False
+    version = await db.get(PublicationVersion, pub.active_version_id)
+    catalogue = await models.list_models()
+    return version is not None and any(
+        m.get("id") == version.model
+        for m in local_chat_models(catalogue.get("models") or [], owner))
+
+
+def resume_if_cleared(db: AsyncSession, pub: Publication, owner: User | None, *,
+                      model_back: bool = False) -> bool:
     """Lift a system pause once cleared. Caller commits."""
     if pub.status != PublicationStatus.paused.value or pub.pause_reason not in AUTO_REASONS:
         return False
     if pub.pause_reason in ("credits", "account") and owner_blocks(owner):
         return False
-    if pub.pause_reason == "model":
+    if pub.pause_reason == "model" and (owner_blocks(owner) or not model_back):
         return False
     pub.status = PublicationStatus.approved.value
     pub.pause_reason = ""
@@ -974,7 +986,7 @@ async def check_owners(db: AsyncSession) -> int:
         if pub.status == PublicationStatus.approved.value and reason:
             pause(db, pub, reason)
             changed += 1
-        elif resume_if_cleared(db, pub, owner):
+        elif resume_if_cleared(db, pub, owner, model_back=await _model_back(db, pub, owner)):
             changed += 1
     await db.commit()
     return changed
