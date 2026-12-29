@@ -65,7 +65,7 @@ def upstream(monkeypatch):
          {"reasoning": {"effort": "low"}}),
         ("v1/responses", {"reasoning": {"effort": "none", "summary": "auto"}},
          {"reasoning": {"effort": "low", "summary": "auto"}}),
-        ("v1/messages", {"thinking": {"type": "disabled"}}, {}),
+        ("v1/messages", {"thinking": {"type": "disabled"}}, {"reasoning_effort": "low"}),
     ],
 )
 def test_no_reasoning_on_a_model_that_must_reason_becomes_the_least(upstream, path, sent, expected):

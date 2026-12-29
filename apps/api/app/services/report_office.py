@@ -193,7 +193,8 @@ def file_bytes(kind: ArtifactKind, title: str, data: dict[str, Any],
         try:
             written, followed = docx_form.write(
                 form.data, title, sections, title_block=data.get("titleBlock") or None,
-                profile=form.profile, name=form.choice.name)
+                profile=form.profile, name=form.choice.name,
+                asked=str(data.get("request") or ""))
         except docx_form.FormWriteError as exc:
             log.warning("report not written on its Word form: %s", exc)
         else:

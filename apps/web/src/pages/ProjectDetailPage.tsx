@@ -27,7 +27,7 @@ import { ApiError, downloadFile, errorMessage } from '@/lib/api'
 import { currentLang } from '@/lib/i18n'
 import { PROJECT_EMOJIS, kindMeta, kindOrder } from '@/lib/kinds'
 import { memoryTypeLabel } from '@/lib/memoryTypes'
-import { cn, formatTokens, relativeTime } from '@/lib/utils'
+import { cn, formatTokens } from '@/lib/utils'
 import { MediaDialog } from '@/components/files/MediaPlayer'
 import { mediaPreflight } from '@/lib/media'
 import { isReading, ocrNote, useOcrProgress } from '@/lib/ocr'
@@ -49,6 +49,8 @@ import { KNOWLEDGE_ACCEPT, knowledgeKinds, knowledgeRefusal } from '@/lib/knowle
 import { RelTime } from '@/components/ui/RelTime'
 import { ProjectDesignBrief } from '@/components/projects/ProjectDesignBrief'
 import { SHELF_NAMES, withNames } from '@/lib/shelfNames'
+import { BringSession } from '@/components/projects/BringSession'
+import { SavedText } from '@/components/projects/SavedText'
 import { AddTextModal } from '@/components/shelf/AddTextModal'
 import { NotesTab } from '@/components/shelf/NotesTab'
 import { SourceGuide } from '@/components/shelf/SourceGuide'
@@ -78,9 +80,9 @@ function EmojiGrid({ onPick }: { onPick: (emoji: string) => void }) {
   )
 }
 
-/** Mirrors server delete: knowledge files go, sessions detached, artifacts and memories stay. */
+/** Mirrors server delete: knowledge files, notes and studio items go; sessions detached, artifacts stay. */
 const DELETE_SCOPE =
-  '되돌릴 수 없습니다. 지침과 지식 파일이 삭제됩니다. 대화는 삭제되지 않고 프로젝트에서만 제거됩니다.'
+  '되돌릴 수 없습니다. 지침, 지식 파일, 메모함, 스튜디오 항목이 삭제됩니다. 대화와 아티팩트는 삭제되지 않습니다.'
 
 export function ProjectDetailPage() {
   const t = useT()
@@ -187,9 +189,6 @@ export function ProjectDetailPage() {
   }
 
   const projectSessions = sessions.filter((c) => c.projectId === project.id && !c.unsent)
-  const outsideSessions = sessions.filter((c) => c.projectId !== project.id && !c.unsent).sort(
-    (a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt),
-  )
   const projectSkills = skills.filter((s) => project.skillIds.includes(s.id))
   const validProjectSkillIds = project.skillIds.filter((id) =>
     skills.some((skill) => skill.id === id && skill.enabled),
@@ -554,32 +553,7 @@ export function ProjectDetailPage() {
                     {t('다른 대화를 이 프로젝트로 옮깁니다.')}
                   </p>
                 </div>
-                <Dropdown
-                  align="right"
-                  className="max-h-80 min-w-72"
-                  trigger={() => (
-                    <Button size="sm" disabled={outsideSessions.length === 0}>
-                      <Plus size={14} />
-                      {t('대화 추가')}
-                    </Button>
-                  )}
-                >
-                  <MenuLabel>{t('옮길 대화 선택')}</MenuLabel>
-                  {outsideSessions.map((c) => {
-                    const meta = kindMeta[c.kind]
-                    const KindIcon = meta.icon
-                    return (
-                      <MenuItem
-                        key={c.id}
-                        icon={<KindIcon size={14} style={{ color: meta.color }} />}
-                        hint={relativeTime(c.updatedAt)}
-                        onClick={() => void moveSessionToProject(c.id, project.id)}
-                      >
-                        {c.title || t('제목 없음')}
-                      </MenuItem>
-                    )
-                  })}
-                </Dropdown>
+                <BringSession projectId={project.id} />
               </div>
               {projectSessions.length === 0 ? (
                 <div className="flex justify-center py-12">
@@ -818,7 +792,7 @@ export function ProjectDetailPage() {
                     )}
                     {expandedFile === f.id && f.preview && (
                       <div className="mt-2 rounded-control border border-line bg-elevated px-3 py-2 text-sm leading-relaxed text-muted" data-testid="knowledge-preview">
-                        {f.preview}
+                        <SavedText fileId={f.id} preview={f.preview} />
                       </div>
                     )}
                   </Card>

@@ -23,6 +23,10 @@ const typeHelp: Record<MemoryType, string> = {
   reference: '참고할 외부 자료: 주소, 대시보드, 티켓',
 }
 
+/** A scope that is no project of the list: its project is gone, or it is one conversation's note. */
+export const otherScope = (scope: string) =>
+  scope === 'deleted' ? '삭제된 프로젝트 · 사용되지 않음' : '저장된 대화에서만 사용'
+
 /** Blank memory; `scope` preset by the opener. */
 export const emptyMemory = (scope = 'global'): MemoryEntry => ({
   id: uid('m'),
@@ -159,6 +163,9 @@ export function MemoryEditor({
                 onChange={(e) => onDraft({ ...draft, scope: e.target.value })}
               >
                 <option value="global">{t('전역')}</option>
+                {draft.scope !== 'global' && !projects.some((p) => p.id === draft.scope) && (
+                  <option value={draft.scope}>{t(otherScope(draft.scope))}</option>
+                )}
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.emoji} {p.name}
@@ -172,7 +179,7 @@ export function MemoryEditor({
               rows={6}
               value={draft.body}
               onChange={(e) => onDraft({ ...draft, body: e.target.value })}
-              placeholder={'**Why:** …\n\n**How to apply:** …'}
+              placeholder={t('예: 보고서의 금액은 천 원 단위로 쓰고, 표 아래에 단위를 적습니다.')}
             />
           </Field>
         </>

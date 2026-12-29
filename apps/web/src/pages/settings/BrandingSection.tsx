@@ -20,6 +20,7 @@ export function BrandingSection({
   const refreshConfig = useStore((s) => s.refreshConfig)
   const [name, setName] = useState('')
   const [contact, setContact] = useState('')
+  const badContact = contact.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.trim())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -78,6 +79,7 @@ export function BrandingSection({
       <Field
         label={t('문의 이메일')}
         hint={t('승인 대기 화면의 「관리자에게 문의」에 연결되는 이메일 주소입니다. 비워 두면 첫 관리자 계정의 주소를 사용합니다.')}
+        error={badContact ? t('올바른 이메일 주소를 입력하세요.') : null}
       >
         <div className="flex items-center gap-2">
           <Input
@@ -88,8 +90,8 @@ export function BrandingSection({
             className="font-mono text-base"
           />
           <Button
-            disabled={busy}
-            title={busy ? t('설정을 불러오거나 저장하는 중입니다') : undefined}
+            disabled={busy || badContact}
+            title={busy ? t('설정을 불러오거나 저장하는 중입니다') : badContact ? t('올바른 이메일 주소를 입력하세요.') : undefined}
             onClick={() => void run(() => adminApi.updateSettings({ contactEmail: contact.trim() }))}
           >
             {t('저장')}

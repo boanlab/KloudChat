@@ -1,11 +1,17 @@
 import { ArrowDown, ArrowUp, GripVertical, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Badge, Button, Card, Input, Select, Switch } from '@/components/ui'
+import { Badge, Button, Card, ConfirmDialog, Input, Select, Switch } from '@/components/ui'
 import { useStore } from '@/store/useStore'
 import { localOnlyView, selfHosted } from '@/lib/localOnly'
 import { useT } from '@/lib/useT'
 import { cn } from '@/lib/utils'
 import type { ModelInfo, SearchConsentMode } from '@/types'
+
+const SEARCH_MODE_HELP: Record<SearchConsentMode, string> = {
+  ask: '외부로 전송할 검색어를 보여 주고 확인을 요청합니다. 자료 내용은 전송하지 않습니다.',
+  allow: '확인을 요청하지 않고 검색어만 외부로 전송합니다. 자료 내용은 전송하지 않습니다.',
+  off: '내부 전용 대화에서는 웹을 검색하지 않습니다.',
+}
 
 /** Ordered strict-local safe model list (arrows or drag); ids missing from the admin's catalogue stay at the end. */
 function SafeModelPriority({
@@ -174,6 +180,10 @@ export function SecuritySection() {
   const t = useT()
   const { governance, loadGovernance, setGovernance, models } = useStore()
   const [category, setCategory] = useState('')
+  /** The retention field while it differs from what is saved; a number of days, or null when not one. */
+  const [retention, setRetention] = useState<string | null>(null)
+  const [shortening, setShortening] = useState<number | null>(null)
+  const retentionDays = retention !== null && /^\d{1,5}$/.test(retention.trim()) ? Number(retention) : null
   const [swept, setSwept] = useState<number | null>(null)
 
   useEffect(() => {
@@ -251,7 +261,7 @@ export function SecuritySection() {
             <div className="min-w-0 flex-1 basis-64">
               <p className="text-base font-medium">{t('내부 전용 대화의 웹 검색')}</p>
               <p className="text-sm text-muted">
-                {t('외부로 전송할 검색어를 보여 주고 확인을 요청합니다. 자료 내용은 전송하지 않습니다.')}
+                {t(SEARCH_MODE_HELP[governance.strictLocalWebSearch ?? 'ask'])}
               </p>
             </div>
             <Select
@@ -291,15 +301,15 @@ export function SecuritySection() {
         <Card className="p-4">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-base font-medium">{t('의도 기반 필터')}</p>
+              <p className="text-base font-medium">{t('차단 단어 필터')}</p>
               <p className="text-base text-muted">
-                {t('아래 주제에 해당하는 요청은 모델로 보내지 않고 거절합니다.')}
+                {t('아래 단어가 들어 있는 요청은 모델로 보내지 않고 거절합니다. 띄어쓰기는 구분하지 않으며, 같은 뜻의 다른 표현은 걸러내지 못합니다.')}
               </p>
             </div>
             <Switch
               checked={governance.intentFilter}
               onChange={(v) => void apply({ intentFilter: v })}
-              label={t('의도 기반 필터')}
+              label={t('차단 단어 필터')}
             />
           </div>
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -320,7 +330,7 @@ export function SecuritySection() {
               </Badge>
             ))}
             {governance.blockedCategories.length === 0 && (
-              <span className="text-sm text-faint">{t('차단할 주제가 없어 필터가 적용되지 않습니다')}</span>
+              <span className="text-sm text-faint">{t('차단할 단어가 없어 필터가 적용되지 않습니다')}</span>
             )}
           </div>
           <div className="mt-2 flex gap-2">
@@ -328,7 +338,7 @@ export function SecuritySection() {
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               placeholder={t('예: 시험 부정행위')}
-              aria-label={t('차단할 주제')}
+              aria-label={t('차단할 단어')}
               className="max-w-xs"
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' || !category.trim()) return
@@ -340,7 +350,7 @@ export function SecuritySection() {
             />
             <Button
               disabled={!category.trim()}
-              title={!category.trim() ? t('추가할 주제를 입력하세요') : undefined}
+              title={!category.trim() ? t('추가할 단어를 입력하세요') : undefined}
               onClick={() => {
                 void apply({
                   blockedCategories: [...governance.blockedCategories, category.trim()],
@@ -419,26 +429,42 @@ export function SecuritySection() {
             <Input
               type="number"
               min={0}
-              key={governance.retentionDays}
-              defaultValue={governance.retentionDays}
+              value={retention ?? String(governance.retentionDays)}
+              onChange={(e) => setRetention(e.target.value)}
               aria-label={t('보관 기간(일)')}
               className="max-w-28"
-              onBlur={(e) => {
-                // blank: no change (keeping forever is an explicit 0)
-                const days = e.target.value.trim()
-                  ? Math.max(0, Math.round(Number(e.target.value)) || 0)
-                  : governance.retentionDays
-                e.target.value = String(days)
-                if (days !== governance.retentionDays) void apply({ retentionDays: days })
-              }}
             />
             <span className="text-base text-muted">{t('일')}</span>
+            <Button
+              disabled={retentionDays === null || retentionDays === governance.retentionDays}
+              onClick={() => {
+                if (retentionDays === null) return
+                // a shorter time deletes at once; a longer one, or 0, deletes nothing
+                if (retentionDays > 0 && (governance.retentionDays === 0 || retentionDays < governance.retentionDays)) {
+                  setShortening(retentionDays)
+                } else {
+                  void apply({ retentionDays }).then(() => setRetention(null))
+                }
+              }}
+            >
+              {t('저장')}
+            </Button>
           </div>
           {swept !== null && (
             <p className="mt-2 text-base text-warn">
               {t.n('보관 기간이 지난 메시지 {n}건의 내용을 삭제했습니다.', swept)}
             </p>
           )}
+          <ConfirmDialog
+            open={shortening !== null}
+            onClose={() => setShortening(null)}
+            onConfirm={() => {
+              if (shortening !== null) void apply({ retentionDays: shortening }).then(() => setRetention(null))
+            }}
+            title={t('대화 보관 기간을 줄일까요?')}
+            description={t.n('저장하는 즉시 모든 사용자의 대화에서 {n}일이 지난 내용이 삭제되며 되돌릴 수 없습니다.', shortening ?? 0)}
+            confirmLabel={t('줄이고 삭제')}
+          />
         </Card>
       </>
     )}

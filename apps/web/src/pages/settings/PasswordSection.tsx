@@ -12,7 +12,8 @@ import { PasswordInput } from '@/components/ui/PasswordInput'
 type Key = 'current' | 'next' | 'confirm'
 
 /** Server rule; a refusal names the field. */
-export function PasswordSection() {
+/** `onChanged`: the other devices were signed out. */
+export function PasswordSection({ onChanged }: { onChanged?: () => void }) {
   const t = useT()
   const { changePassword, lang, passwordMinLength } = useStore()
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' })
@@ -53,7 +54,9 @@ export function PasswordSection() {
         ? { key: 'next' as const, message: passwordProblem(t, pw.next, passwordMinLength) as string }
         : pw.next !== pw.confirm
           ? { key: 'confirm' as const, message: t('새 비밀번호가 일치하지 않습니다.') }
-          : null)
+          : pw.next === pw.current
+            ? { key: 'next' as const, message: t('현재 비밀번호와 다른 비밀번호를 입력하세요.') }
+            : null)
     setProblem(found)
     if (found) {
       refs[found.key].current?.focus()
@@ -65,6 +68,7 @@ export function PasswordSection() {
       await changePassword(pw.current, pw.next)
       setPw({ current: '', next: '', confirm: '' })
       setDone(true)
+      onChanged?.()
     } catch (err) {
       if (err instanceof ApiError && err.detail === 'wrong_current_password') {
         setProblem({ key: 'current', message: t('현재 비밀번호가 올바르지 않습니다.') })

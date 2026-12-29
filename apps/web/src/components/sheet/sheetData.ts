@@ -292,6 +292,10 @@ function readCell(
   if (formula) cell.f = formula.replace(/^=/, '')
   const s = readStyle(raw.s, styles)
   if (s) cell.s = s
+  // a break typed with Alt+Enter: Excel shows it only in a wrapped cell
+  if (raw.p !== undefined && typeof cell.v === 'string' && cell.v.includes('\n')) {
+    cell.s = { ...cell.s, align: { ...cell.s?.align, wrap: true } }
+  }
   return cell.v !== undefined || cell.f || cell.s ? cell : undefined
 }
 

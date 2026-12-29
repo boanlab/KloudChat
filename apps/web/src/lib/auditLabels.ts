@@ -177,7 +177,7 @@ export const FIELD_LABEL: Record<string, string> = {
   adaptive_quality_model_ids: '상향 모델 우선순위',
   internal_data_strict_local: '내부 자료는 내부 모델로만 처리',
   outline_model_id: '구성 단계 모델',
-  intent_filter: '의도 기반 필터',
+  intent_filter: '차단 단어 필터',
   blocked_categories: '차단할 주제',
   retention_days: '대화 보관 기간',
   idle_timeout_minutes: '유휴 자동 로그아웃',

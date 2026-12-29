@@ -15,14 +15,20 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.config import settings
 from app.models.user import CreditLedger, User
 from app.routers import usage as usage_router
-from app.services.credits import cycle_start, next_cycle_reset, refill_if_due, settle
+from app.services.credits import (
+    cycle_start,
+    next_cycle_reset,
+    refill_if_due,
+    set_allowance,
+    settle,
+)
 
 _DDL = (
     """
     CREATE TABLE users (
         id TEXT PRIMARY KEY,
         email TEXT,
-        password_hash TEXT,
+        password_hash TEXT, sessions_ended_at TEXT,
         name TEXT,
         role TEXT,
         status TEXT,
@@ -609,3 +615,13 @@ async def test_an_admin_range_counts_only_its_own_days(db) -> None:
     assert picked["totals"]["requests"] == 2
     with pytest.raises(HTTPException):
         await usage_router.usage(user, db, days=7, start=today, end=today - timedelta(days=1))
+
+
+@pytest.mark.asyncio
+async def test_a_lowered_allowance_is_no_spending(db) -> None:
+    user = await _account(db)
+    await _spend(db, user, credits=21, reason="chat.completion", when=_at(1))
+    set_allowance(db, user, 1)
+    await db.commit()
+    report = await usage_router.my_usage(user, db, days=30)
+    assert report["totals"]["credits"] == 21

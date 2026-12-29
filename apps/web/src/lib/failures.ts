@@ -72,13 +72,18 @@ const REFUSALS: Record<string, string> = {
     '개인정보 검사를 실행할 수 없어 요청을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.',
 }
 
+/** 503s answered before anything is written. */
+const REFUSED_503 = new Set([
+  'governance_unavailable', 'no_models_available', 'strict_local_unavailable', 'published_model_unavailable',
+])
+
 /**
- * Send refused before the turn was written: any 4xx, or 503 `governance_unavailable`.
+ * Send refused before the turn was written: any 4xx, or a 503 the server names itself.
  * A bare 502-504 from a gateway is not this (the turn may be running).
  */
 export function refusedBeforeWrite(error: unknown): error is ApiError {
   if (!(error instanceof ApiError)) return false
-  return (error.status >= 400 && error.status < 500) || errorCode(error) === 'governance_unavailable'
+  return (error.status >= 400 && error.status < 500) || REFUSED_503.has(errorCode(error))
 }
 
 /** A refused picture, figure or document edit: our sentence for a known code, else `fallback`. */

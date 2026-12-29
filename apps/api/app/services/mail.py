@@ -113,4 +113,15 @@ def verification_message(*, name: str, link: str, minutes: int) -> tuple[str, st
     return subject, body
 
 
-__all__ = ["MailError", "reset_message", "send", "verification_message"]
+def approval_message(*, name: str, link: str) -> tuple[str, str]:
+    """Signup-approved subject and body."""
+    subject = "KloudChat 가입 승인"
+    body = (
+        f"{name}님,\n\n"
+        "KloudChat 가입 요청이 승인되었습니다. 아래 주소에서 로그인해 바로 사용할 수 있습니다.\n\n"
+        f"{link}\n"
+    )
+    return subject, body
+
+
+__all__ = ["MailError", "approval_message", "reset_message", "send", "verification_message"]

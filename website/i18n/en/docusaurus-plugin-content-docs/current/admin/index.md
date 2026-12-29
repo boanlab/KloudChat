@@ -13,7 +13,7 @@ When you sign in with an administrator account, a **Manage** section appears in 
 | Manage shared chatbots | Approve the "Anyone with the link" and "Anyone" scopes and channels (other sites, API, MCP), close or pause chatbots, and view conversations to look into abuse |
 | Audit log | Who did what and when. Switch between the **All**, **Admin · System** and **Users** tabs, filter by action, account and period, and export to CSV |
 | Manage feedback & issues | Read bug reports, feature requests and questions from users, set the assignee and status, and reply |
-| System settings | The **Proxy · Features · Models · Policy · Routing · Branding · Email · Sign-up** tabs. The Policy tab covers personal data protection, internal material, internal models for personal data, blocked topics, idle sign-out and the retention period |
+| System settings | The **Proxy · Features · Models · Policy · Routing · Branding · Email · Sign-up** tabs. The Policy tab covers personal data protection, internal material, internal models for personal data, blocked words, idle sign-out and the retention period |
 | Performance | A dashboard of status verdicts, key figures, and calls and latency by model on one screen. Select an item to see trends and details for the host and models |
 
 ## Initial setup

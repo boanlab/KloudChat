@@ -138,6 +138,16 @@ export function AgentSharing({ draft, onChange }: { draft: Agent; onChange: (nex
       <p className="text-sm text-faint">
         {t('공유하면 로그인한 모든 사용자가 스토어에서 복사할 수 있습니다.')}
       </p>
+      {draft.visibility === 'org' && draft.hasKnowledge && (
+        <p className="text-sm text-warn" data-testid="share-without-files">
+          {t('첨부한 자료는 공유되지 않아 다른 사람은 자료 없이 답변을 받습니다. 자료로 답변하게 하려면 챗봇으로 공유하세요.')}
+        </p>
+      )}
+      {(draft.visibility !== 'org' || draft.shareMode !== 'sealed') && (draft.sealedCopies ?? 0) > 0 && (
+        <p role="alert" className="text-sm text-warn" data-testid="share-stops-copies">
+          {t.n('내용 비공개 사본 {n}개가 이 에이전트로 동작하고 있습니다. 공유를 해제하면 더 이상 사용할 수 없습니다.', draft.sealedCopies ?? 0)}
+        </p>
+      )}
       {draft.visibility === 'org' && !draft.sealed && (
         <div className="space-y-2">
           {(
@@ -579,7 +589,7 @@ export function AgentForm({
         )}
         {/* Handle follows the name until edited. */}
         {editingSlug ? (
-          <Field label={t('핸들')} hint={t('입력창의 @ 버튼과 목록에 표시되는 이름입니다.')}>
+          <Field label={t('핸들')} hint={t('입력창의 「+ › 에이전트」 메뉴와 목록에 표시되는 이름입니다.')}>
             <Input
               value={draft.slug}
               aria-invalid={slugTaken || undefined}
@@ -842,7 +852,7 @@ export function AgentForm({
         </Group>
 
         <Group title={t('고급')} hint={t('사용할 화면, 모델, 출력 언어, 웹 검색, 메모리, 다양성, 색')} testId="agent-more-group">
-          <Block label={t('사용할 화면')} hint={t('선택한 화면의 @ 버튼에만 표시됩니다.')}>
+          <Block label={t('사용할 화면')} hint={t('선택한 화면의 「+ › 에이전트」 메뉴에서 먼저 표시됩니다.')}>
             <div className="flex flex-wrap gap-1.5">
               {kindOrder.map((k) => {
                 const on = draft.kinds.includes(k)

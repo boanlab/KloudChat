@@ -26,6 +26,8 @@ function historicalText(data: Record<string, unknown> | null): string {
       return [`${index + 1}. ${plain(slide.title)}`, plain(slide.body), bullets].filter(Boolean).join('\n')
     }).filter(Boolean).join('\n\n').slice(0, 5000)
   }
+  // an office file's version: the text read from it
+  if (typeof data.text === 'string') return data.text.slice(0, 5000)
   return JSON.stringify(data, null, 2).slice(0, 5000)
 }
 
@@ -197,7 +199,7 @@ export function VersionHistory({
             >
               <Badge>v{v}</Badge>
               <div className="min-w-0 flex-1">
-                <p className="text-base">{summary || t('편집')}</p>
+                <p className="text-base">{summary || (v === 1 ? t('처음 만든 버전') : t('편집'))}</p>
                 <p className="text-xs text-faint"><RelTime iso={createdAt} /></p>
               </div>
               <div className="col-span-2 flex flex-wrap justify-end gap-1.5 sm:col-span-1">

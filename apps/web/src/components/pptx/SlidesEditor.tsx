@@ -3,6 +3,7 @@ import {
   useViewerBuildingBlocks,
   type PowerPointViewerHandle, type SlidesPaneProps, type ToolbarProps,
 } from 'pptx-react-viewer'
+import { flushSync } from 'react-dom'
 import 'pptx-react-viewer/styles.css'
 import { hasTextProperties, type PptxElement } from 'ooxml-core/pptx'
 import {
@@ -22,7 +23,7 @@ import {
 import { useStore } from '@/store/useStore'
 import { useT } from '@/lib/useT'
 import {
-  charSelection, relabelHeader, setCharSelection, staggered, translateKo, wordAt,
+  charSelection, relabelHeader, sameChars, setCharSelection, staggered, translateKo, wordAt,
   type CharRange,
 } from './slideTools'
 import { Btn, Menu, NotesPane, Sep, SlideRail } from './chrome'
@@ -462,13 +463,15 @@ function Editor({
   const [canvasKey, setCanvasKey] = useState(0)
   const restore = useRef<CharRange | null>(null)
   const composing = useRef(false)
-  const queued = useRef<(() => void) | null>(null)
+  const queued = useRef<((now: Tp) => void) | null>(null)
   const inlineEditor = () =>
     rootRef.current?.querySelector<HTMLElement>('.kc-canvas [data-inline-editor]') ?? null
-  const withEditorSync = useCallback((apply: () => void) => {
+  const live = useRef({ tp, canvasProps })
+  live.current = { tp, canvasProps }
+  const withEditorSync = useCallback((apply: (now: Tp) => void) => {
     const editor = inlineEditor()
     if (!editor) {
-      apply()
+      apply(live.current.tp)
       return
     }
     if (composing.current) {
@@ -485,20 +488,35 @@ function Editor({
       chars = word
       setCharSelection(editor, chars)
     }
-    apply()
-    if (domText !== modelText && !editor.querySelector('[data-pptx-list-paragraph]')) {
-      restore.current = chars
-      setCanvasKey((key) => key + 1)
+    const element = tp.selectedElement?.id
+    if (domText === modelText || !element || editor.querySelector('[data-pptx-list-paragraph]')) {
+      apply(live.current.tp)
+      return
     }
+    // Typed since the box was opened: the model does not know that text, and a format would land on
+    // the whole box. The text goes in first, the box reopens with the same selection.
+    flushSync(() => live.current.canvasProps.onInlineEditCommit())
+    flushSync(() => live.current.canvasProps.onDoubleClick(element, {} as ReactMouseEvent))
+    const reopened = inlineEditor()
+    if (reopened && chars) {
+      reopened.focus()
+      setCharSelection(reopened, sameChars(domText, reopened.textContent ?? '', chars))
+    }
+    // the reopened box reports its selection on `selectionchange`, which comes after this task
+    setTimeout(() => {
+      flushSync(() => apply(live.current.tp))
+      restore.current = chars && sameChars(domText, inlineEditor()?.textContent ?? domText, chars)
+      setCanvasKey((key) => key + 1)
+    }, 0)
   }, [tp])
   const formatText = useCallback(
     (updates: Parameters<Tp['onUpdateTextStyle']>[0]) =>
-      withEditorSync(() => tp.onUpdateTextStyle(updates)),
-    [withEditorSync, tp],
+      withEditorSync((now) => now.onUpdateTextStyle(updates)),
+    [withEditorSync],
   )
   const toggleBullets = useCallback(
-    (kind: 'bullet' | 'numbered') => withEditorSync(() => tp.onToggleBullets(kind)),
-    [withEditorSync, tp],
+    (kind: 'bullet' | 'numbered') => withEditorSync((now) => now.onToggleBullets(kind)),
+    [withEditorSync],
   )
   useEffect(() => {
     let start: number | null = null
@@ -523,9 +541,21 @@ function Editor({
         withEditorSync(apply)
       }, 0)
     }
+    // An empty box opens as one empty line with the caret beside it: typed there, the text would be
+    // a second paragraph. The caret goes into the line.
+    const firstKey = (event: KeyboardEvent) => {
+      const editor = event.target as HTMLElement
+      if (!editor.matches?.('[data-inline-editor]') || editor.textContent) return
+      const line = editor.childElementCount === 1 ? editor.firstElementChild : null
+      if (!(line instanceof HTMLDivElement) || line.childNodes.length) return
+      line.append(document.createElement('br'))
+      window.getSelection()?.collapse(line, 0)
+    }
+    document.addEventListener('keydown', firstKey, true)
     document.addEventListener('compositionstart', began, true)
     document.addEventListener('compositionend', ended, true)
     return () => {
+      document.removeEventListener('keydown', firstKey, true)
       document.removeEventListener('compositionstart', began, true)
       document.removeEventListener('compositionend', ended, true)
     }

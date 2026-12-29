@@ -44,7 +44,11 @@ KIND = office_doc.Kind(ArtifactKind.docx, "docx", "Word 문서", file_format, de
 def blank(look: office_look.Look | None = None) -> bytes:
     """An empty A4 page in the house Word styles (the template's base and the theme when
     given): one body-text paragraph."""
-    data = report_export.to_docx("", [], **office_look.docx(look))
+    kwargs = office_look.docx(look)
+    if not kwargs.get("template"):
+        # no cover to keep clear: a header typed here shows on the first page too
+        kwargs["page_settings"] = {"firstPageHeader": True, **(kwargs.get("page_settings") or {})}
+    data = report_export.to_docx("", [], **kwargs)
     try:
         return docx_edit.restyle_first(data, "Body Text")
     except (KeyError, ValueError, docx_edit.DocxError):

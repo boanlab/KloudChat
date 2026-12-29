@@ -12,6 +12,7 @@ import logging
 from datetime import UTC, timedelta
 
 from sqlalchemy import Text, cast, func
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -53,7 +54,11 @@ async def ping(db: AsyncSession, artifact: Artifact, tab: str) -> None:
     else:
         row.seen_at = utcnow()
         db.add(row)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # two first pings of one tab at once: the other wrote the row
+        await db.rollback()
 
 
 async def is_pristine(db: AsyncSession, artifact: Artifact, *, tab: str | None = None) -> bool:

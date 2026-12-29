@@ -104,14 +104,14 @@ test('재시작으로 끊긴 질문은 중단됨이라고 말하고 다시 보�
 test('답을 기다리다 그만두면 조용히 멈추지 않고 중단됨과 다시 보내기를 보인다', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
   await page.clock.install({ time: new Date(at) })
-  // The question is still unanswered on the server: the page polls it for ten minutes.
+  // The question is still unanswered on the server: the page polls it for sixteen minutes.
   await sessionFixture(page, testInfo, [question])
   await page.goto(`/s/${id}`)
   await expect(page.getByText('실험 데이터를 분석해 줘.')).toBeVisible()
   await expect(page.getByText('중단됨 · 답변이 완료되기 전에 끊겼습니다.')).toHaveCount(0)
   const notice = page.getByText('중단됨 · 답변이 완료되기 전에 끊겼습니다.')
   // One poll every 3 s; each step lets its read finish before the next timer.
-  for (let polls = 0; polls < 205 && !(await notice.isVisible()); polls++) {
+  for (let polls = 0; polls < 330 && !(await notice.isVisible()); polls++) {
     await page.clock.fastForward(3_000)
     await page.waitForTimeout(15)
   }

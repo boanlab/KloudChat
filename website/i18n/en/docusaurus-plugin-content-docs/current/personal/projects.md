@@ -43,7 +43,7 @@ In the **Design brief**, describe how the project's reports and slides should lo
 
 ## Deleting a project
 
-Deleting a project deletes its instructions and knowledge files. Its conversations are removed from the project but kept, and artifacts and memory are kept too.
+Deleting a project deletes its instructions, knowledge files, notes and Studio items. Its conversations are removed from the project but kept, and so are artifacts, including Studio documents saved as artifacts. Memories scoped to the project stay in the list as **Deleted project · not used** and aren't used in answers. To keep using one, open it and change its scope.
 
 ## Project knowledge and conversation attachments {#comparison-with-conversation-attachments}
 

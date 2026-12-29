@@ -41,6 +41,8 @@ class User(SQLModel, table=True):
     id: str = Field(default_factory=_uuid, primary_key=True)
     email: str = Field(index=True, unique=True)
     password_hash: str
+    #: access tokens issued before this are refused (a password changed or reset)
+    sessions_ended_at: datetime | None = Field(default=None, sa_column=_ts_column(nullable=True))
     name: str
     role: UserRole = Field(default=UserRole.user)
     status: UserStatus = Field(default=UserStatus.pending)

@@ -18,6 +18,8 @@ from app.services import saturation, settings_store, usage_fields
 
 log = logging.getLogger(__name__)
 
+#: what the list says of an entry no person wrote; never sent to a model
+AUTO_DESCRIPTION = "대화에서 자동으로 기록됨"
 _MAX_PER_TURN = 2
 _MAX_TOTAL = 200
 
@@ -166,7 +168,7 @@ async def extract(
             Memory(
                 user_id=user.id,
                 name=name,
-                description="대화에서 자동으로 기록됨",
+                description=AUTO_DESCRIPTION,
                 type=MemoryType.user,
                 body=body,
             )

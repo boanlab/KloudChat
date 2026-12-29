@@ -3,7 +3,7 @@ import { UniverSheetsCorePreset } from '@univerjs/preset-sheets-core'
 import SheetsEnUS from '@univerjs/preset-sheets-core/locales/en-US'
 import SheetsKoKR from '@univerjs/preset-sheets-core/locales/ko-KR'
 import '@univerjs/preset-sheets-core/lib/index.css'
-import { createUniver, LocaleType } from '@univerjs/presets'
+import { createUniver, IContextService, LocaleType } from '@univerjs/presets'
 import type { SheetModel, SheetOp } from '@/lib/api'
 import {
   baselineFrom, baselineOf, diffWorkbook, readWorkbook, toWorkbookData,
@@ -29,6 +29,19 @@ const SHAPE: Record<string, { kind: Structure['kind']; rows: boolean }> = {
   'sheet.mutation.insert-col': { kind: 'insertCols', rows: false },
   'sheet.mutation.remove-col': { kind: 'deleteCols', rows: false },
 }
+/** Protection is kept nowhere by the server's sheet model: offering 「다른 사람은 볼 수 없음」 would hide nothing. */
+const NOT_OFFERED = Object.fromEntries([
+  'sheet.contextMenu.permission',
+  'sheet.command.add-range-protection-from-toolbar',
+  'sheet.command.add-range-protection-from-context-menu',
+  'sheet.command.set-range-protection-from-context-menu',
+  'sheet.command.delete-range-protection-from-context-menu',
+  'sheet.command.add-range-protection-from-sheet-bar',
+  'sheet.command.delete-worksheet-protection-from-sheet-bar',
+  'sheet.command.change-sheet-protection-from-sheet-bar',
+  'sheet.command.view-sheet-permission-from-context-menu',
+  'sheet.command.view-sheet-permission-from-sheet-bar',
+].map((id) => [id, { hidden: true }]))
 /** Mutations that are not an edit of the document (the view, the formula engine's results). */
 const NOT_EDITS = /^(?:sheet\.mutation\.(?:set-worksheet-active|set-scroll|set-selections?|set-frozen|toggle-gridlines|set-gridlines-color|set-tab-color)|formula\.|sheet\.operation\.)/
 
@@ -48,8 +61,19 @@ export function mountSheetEditor(
   const { univer, univerAPI } = createUniver({
     locale: ko ? LocaleType.KO_KR : LocaleType.EN_US,
     locales: { [ko ? LocaleType.KO_KR : LocaleType.EN_US]: ko ? SheetsKoKR : SheetsEnUS },
-    presets: [UniverSheetsCorePreset({ container: host, disableAutoFocus: true })],
+    presets: [UniverSheetsCorePreset({ container: host, disableAutoFocus: true, menu: NOT_OFFERED })],
   })
+  // Typing over a selected cell needs the grid's own focus, which must not be taken from the chat
+  // while a tool redraws the sheet: the grid has it from a click inside until one outside.
+  const context = univer.__getInjector().get(IContextService)
+  const focusFollows = (event: Event) => {
+    const inside = event.target instanceof Element &&
+      (host.contains(event.target) || !!event.target.closest('[id^="univer-popup-portal"]'))
+    if (context.getContextValue('DISABLE_AUTO_FOCUS') === inside) {
+      context.setContextValue('DISABLE_AUTO_FOCUS', !inside)
+    }
+  }
+  document.addEventListener('pointerdown', focusFollows, true)
   const api = univerAPI as Api
   let baseline: BaseSheet[] = []
   let structure: Structure[] = []
@@ -141,6 +165,7 @@ export function mountSheetEditor(
     },
     destroy() {
       listener?.dispose()
+      document.removeEventListener('pointerdown', focusFollows, true)
       univer.dispose()
     },
   }

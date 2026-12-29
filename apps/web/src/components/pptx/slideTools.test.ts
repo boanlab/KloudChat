@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CRV_KO, relabelHeader, STAGGER, staggered, translateKo, wordAt } from './slideTools'
+import { CRV_KO, relabelHeader, sameChars, STAGGER, staggered, translateKo, wordAt } from './slideTools'
 
 const canvas = { width: 960, height: 540 }
 const box = (id: string, x: number, y: number) => ({ id, x, y, width: 200, height: 100 })
@@ -62,5 +62,14 @@ describe('translateKo', () => {
     expect(translateKo('pptx.selectionOverlay.rotate')).toBe('회전')
     expect(translateKo('pptx.ribbon.home')).toBeUndefined()
     expect(Object.values(CRV_KO).every((word) => /[가-힣]/.test(word))).toBe(true)
+  })
+})
+
+describe('sameChars', () => {
+  it('finds the same letters when the line breaks are written another way', () => {
+    // 「둘」 of the second line, typed (no break character) and committed (one)
+    expect(sameChars('하나둘셋', '하나\n둘셋', { start: 2, end: 3 })).toEqual({ start: 3, end: 4 })
+    expect(sameChars('하나\n둘셋', '하나둘셋', { start: 3, end: 5 })).toEqual({ start: 2, end: 4 })
+    expect(sameChars('하나둘', '하나\n둘', { start: 2, end: 2 })).toEqual({ start: 2, end: 2 })
   })
 })

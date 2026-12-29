@@ -16,7 +16,7 @@ from sqlmodel import col, delete, select
 
 from app.core import logs
 from app.core.config import settings
-from app.core.deps import AdminUser, CurrentUser, DbSession, client_ip
+from app.core.deps import AdminUser, CurrentUser, DbSession, client_ip, signed_out
 from app.core.security import decode_access_token
 from app.models.chat import ChatSession, Message, Role, RoutingMode, SessionKind
 from app.models.publishing import (
@@ -848,7 +848,7 @@ async def bot_caller(request: Request, db: DbSession) -> User | None:
     if not claims:
         return None
     user = await db.get(User, claims.get("sub"))
-    if user is None or user.status is not UserStatus.active:
+    if user is None or user.status is not UserStatus.active or signed_out(user, claims):
         return None
     return user
 

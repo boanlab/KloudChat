@@ -321,20 +321,27 @@ const useSharedBots = create<SharedBots>((set, get) => ({
   },
 }))
 
-/** Others' approved bots not already listed as an org-shared agent. */
+/** Others' approved bots. One also shared as an agent is listed as the bot, which has its files. */
 function memberBots(rows: BotListItem[]): BotListItem[] {
-  return rows.filter((b) => !b.mine && b.status === 'approved' && !b.sharedAgentId)
+  return rows.filter((b) => !b.mine && b.status === 'approved')
 }
 
 /** Loads the member bot list when first needed; `memberBots` of it. */
 export function useMemberBots(): BotListItem[] {
-  const rows = useSharedBots((s) => s.rows)
   const loadedFor = useSharedBots((s) => s.loadedFor)
   const load = useSharedBots((s) => s.load)
   const userId = useStore((s) => s.user?.id)
   useEffect(() => {
     if (userId && loadedFor !== userId) void load(userId)
   }, [userId, loadedFor, load])
+  return useHeldMemberBots()
+}
+
+/** The member bots already read, asking for nothing. */
+export function useHeldMemberBots(): BotListItem[] {
+  const rows = useSharedBots((s) => s.rows)
+  const loadedFor = useSharedBots((s) => s.loadedFor)
+  const userId = useStore((s) => s.user?.id)
   const ready = !!userId && loadedFor === userId
   return useMemo(() => (ready ? memberBots(rows) : []), [ready, rows])
 }

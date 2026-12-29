@@ -116,7 +116,13 @@ export function ReuseItems({ artifact }: { artifact: Artifact }) {
   const t = useT()
   const navigate = useNavigate()
   const reuse = useReuseArtifact()
-  if (!reusable(artifact)) return null
+  const agentItem = artifact.sessionId ? (
+    // The conversation as an agent form to review; nothing saved yet.
+    <MenuItem icon={<Bot size={14} />} onClick={() => navigate(`/customize/agents/new?from=session:${artifact.sessionId}`)}>
+      {t('에이전트로 저장')}
+    </MenuItem>
+  ) : null
+  if (!reusable(artifact)) return agentItem
   return (
     <>
       <MenuItem icon={<FilePlus2 size={14} />} onClick={() => void reuse(artifact, 'restart')}>
@@ -125,12 +131,7 @@ export function ReuseItems({ artifact }: { artifact: Artifact }) {
       <MenuItem icon={<Paperclip size={14} />} onClick={() => void reuse(artifact, 'attach')}>
         {t('새 대화에 첨부')}
       </MenuItem>
-      {artifact.sessionId && (
-        // The conversation as an agent form to review; nothing saved yet.
-        <MenuItem icon={<Bot size={14} />} onClick={() => navigate(`/customize/agents/new?from=session:${artifact.sessionId}`)}>
-          {t('에이전트로 저장')}
-        </MenuItem>
-      )}
+      {agentItem}
     </>
   )
 }

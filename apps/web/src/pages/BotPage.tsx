@@ -205,6 +205,8 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
     try {
       await botsApi.consent(slug, bot.consentVersion)
       focusOnConsent.current = true
+      // read and agreed: a phone needs the room for the answer
+      setDetail(false)
       setBot({ ...bot, consented: true })
     } catch (err) {
       setError(botErrorMessage(err, t))
@@ -643,7 +645,7 @@ export function BotPage({ onSignIn, embedded = false }: { onSignIn?: () => void;
                           {turn.steps!.map((step) => (
                             <li key={step.id} className="flex items-center gap-1.5">
                               {step.status === 'running' ? <Loader2 size={12} className="animate-spin" /> : <span aria-hidden>·</span>}
-                              {step.label}
+                              {t(step.label)}
                             </li>
                           ))}
                         </ul>

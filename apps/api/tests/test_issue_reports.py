@@ -353,6 +353,9 @@ async def test_the_status_flow_replies_and_the_reply_badge(local):
         assert mine["status"] == "on_hold" and mine["holdReason"] == "다음 배포에서 고칩니다"
         assert [(r["status"], r["body"]) for r in mine["thread"]] == [
             ("checking", ""), ("on_hold", "다음 배포에서 고칩니다"), (None, "재현했습니다")]
+        # answers are what was written; the bare status change is no answer
+        assert mine["replies"] == 2
+        assert [r["replies"] for r in await issues.list_issues(w.me, db)] == [2]
         await issues.read_issue(rid, w.me, db)
         assert (await issues.unread_issues(w.me, db))["count"] == 0
         await issues.admin_update(rid, issues.IssuePatch(status="resolved"), _Request(),

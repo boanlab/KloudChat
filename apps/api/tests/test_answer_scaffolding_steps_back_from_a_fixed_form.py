@@ -130,6 +130,9 @@ def test_a_card_stays_for_a_real_decision():
     sections = {"sections": ["개요", "현황", "사례", "시사점"]}
     # a short request leaves the scope open
     assert not outline_rules.nothing_to_approve(sections, "생성형 AI 동향 보고서 써 줘")
+    # conditions the screen adds do not make a short ask specific
+    assert not outline_rules.nothing_to_approve(
+        sections, "생성형 AI 동향 보고서 써 줘\n\n덧붙인 조건:\n- " + "형식은 한글 파일로 " * 20)
     assert outline_rules.nothing_to_approve(sections, "생성형 AI 동향 보고서 써 줘",
                                             has_material=True)
     # pictures cost credits, a form marks missing facts, a long outline is worth a look

@@ -260,7 +260,9 @@ def nothing_to_approve(plan: dict | None, request: str, *, has_material: bool = 
         if (span := requested_range(request, units, maximum=60)) and not (
                 span[0] <= len(parts) <= span[1]):
             return False
-    return has_material or len((request or "").strip()) >= _SPECIFIC_CHARS
+    # the person's own words: the screen's added conditions make no request specific
+    asked = (request or "").partition("\n\n덧붙인 조건:")[0].strip()
+    return has_material or len(asked) >= _SPECIFIC_CHARS
 
 
 def count(usage: dict[str, int], spent: dict[str, int], *, planned_apart: bool) -> None:

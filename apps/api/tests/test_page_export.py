@@ -244,8 +244,9 @@ def test_a_note_on_a_slide_goes_where_a_presentation_keeps_one():
     assert slide["notes"] == "3팀 토의 정리, 5주차"
 
 
-def test_markup_that_is_not_ours_yields_nothing_rather_than_raising():
-    assert page_export.to_slides("<p>그냥 문단</p>") == []
+def test_markup_that_is_not_ours_is_read_as_plain_text_rather_than_raising():
+    (slide,) = page_export.to_slides("<p>그냥 문단")
+    assert slide["bullets"] == ["그냥 문단"]
     assert page_export.read("") == []
 
 
@@ -353,3 +354,29 @@ def test_only_the_template_that_says_so_is_dark():
     assert dt.get("deck-signal").dark is True
     assert dt.get("deck-editorial").dark is False
     assert dt.rendering("_document").dark is False
+
+
+def test_a_page_built_its_own_way_reaches_the_file_whole():
+    """A page without the seed's sections keeps its headings, prose, lists and tables, in order."""
+    html = (
+        "<!doctype html><html><head><title>탭 제목</title><style>p{color:red}</style></head><body>"
+        "<header><h1>도서관 이용 안내</h1>"
+        "<p>평일 <b>9시</b>부터 <span>18시</span>까지 엽니다.</p></header>"
+        "<main><h2>대출</h2><div>학생은 다섯 권까지</div>"
+        "<ul><li>기간 2주</li><li>연장 1회</li></ul>"
+        "<p>연체하면 대출이 멈춥니다.</p><h2>요금</h2><table><tr><th>항목</th><th>값</th></tr>"
+        "<tr><td>복사</td><td></td></tr></table></main><script>alert('x')</script></body></html>"
+    )
+    sections = page_export.to_sections(html)
+    text = "\n".join(f"{s['heading']}\n{s['content']}" for s in sections)
+    wanted = ["도서관 이용 안내", "평일 9시부터 18시까지 엽니다.", "대출", "학생은 다섯 권까지",
+              "- 기간 2주", "- 연장 1회", "연체하면 대출이 멈춥니다.", "요금", "| 항목 | 값 |",
+              "| 복사 |  |"]
+    at = [text.index(piece) for piece in wanted]
+    assert at == sorted(at)
+    assert "alert" not in text and "탭 제목" not in text and "color" not in text
+
+
+def test_the_seeds_own_sections_keep_their_layouts():
+    blocks = page_export.read(_deck_html("deck-editorial"))
+    assert {b["layout"] for b in blocks} - {"section"}

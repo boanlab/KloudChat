@@ -19,7 +19,7 @@ If the internal model set as the answer model is no longer available, the chatbo
 Select **Share** at the top of your agent's page. Before you share, you can review:
 
 - The answer model ("Answer model: model name"). If the model can switch to an external one, you also see "When demand is high, an external model may answer." The first available internal model is used, in this order: the agent's own model, the chat default, and the administrator's internal models for personal data. If no internal model is available, you can't share the chatbot.
-- Features a chatbot doesn't use: your memory, personalization, other files and projects, MCP servers, web search, creating documents and slides, and skills. A chatbot uses only **Search knowledge** and **Calculation**.
+- Features a chatbot doesn't use: your memory, personalization, other files and projects, MCP servers, web search, creating documents and slides, and skills used **when needed**. A chatbot uses only **Search knowledge** and **Calculation**. Skills set to **Always** apply as part of the instructions.
 - Values in the sources that look like personal data (mobile numbers, email addresses and so on). Remove or check them before you share.
 - A warning if there are no sources. **Add source** takes you to the agent's **Sources**. You can share without sources, but the chatbot then answers only from its instructions.
 

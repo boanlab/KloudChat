@@ -279,6 +279,136 @@ class _Reader(HTMLParser):
             self._close()
 
 
+#: elements whose text no reader sees
+_UNSEEN = {"head", "script", "style", "noscript", "template", "title", "svg", "button", "select"}
+_HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+#: inline elements: their text stays in the line they sit in
+_INLINE = {"a", "abbr", "b", "cite", "code", "em", "i", "kbd", "label", "mark", "q", "s", "small",
+           "span", "strong", "sub", "sup", "time", "u"}
+#: no end tag comes for these
+_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source",
+         "track", "wbr"}
+
+
+class _FreeReader(HTMLParser):
+    """A page built its own way, not from the seed's sections: all its text in order, a new
+    block at each heading."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.blocks: list[dict[str, Any]] = []
+        self._line: list[str] = []
+        self._heading = ""
+        self._unseen = 0
+        self._items = 0
+        self._cells: list[str] | None = None
+
+    def _block(self, title: str = "") -> dict[str, Any]:
+        self.blocks.append({
+            "layout": "section", "title": title, "lead": "", "quote": "",
+            **{key: [] for key in ("paragraphs", "bullets", "rows", "metrics", "steps", "charts",
+                                   "columns", "images", "notes")}})
+        return self.blocks[-1]
+
+    def _current(self, *, after_rows: bool = False) -> dict[str, Any]:
+        block = self.blocks[-1] if self.blocks else self._block()
+        # a block is written as prose, list, table: text after one of those opens the next
+        if after_rows and (block["rows"] or block["bullets"]):
+            block = self._block()
+        return block
+
+    def _flush(self) -> None:
+        text = re.sub(r"\s+", " ", "".join(self._line)).strip()
+        self._line = []
+        if not text:
+            return
+        if self._heading:
+            self._block(text)
+        elif self._cells is not None:
+            self._cells.append(text)
+        elif self._items:
+            block = self._current()
+            (self._block() if block["rows"] else block)["bullets"].append(text)
+        else:
+            self._current(after_rows=True)["paragraphs"].append(text)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._unseen:
+            self._unseen += tag not in _VOID
+            return
+        # `num`: the seed's slide number, drawn by the exporters
+        if tag in _UNSEEN or "num" in (dict(attrs).get("class") or "").split():
+            self._flush()
+            self._unseen = 1
+            return
+        if tag == "br":
+            self._line.append(" ")
+            return
+        if tag in _INLINE:
+            return
+        if tag in ("td", "th"):
+            self._line = []
+            return
+        self._flush()
+        if tag in _HEADINGS:
+            self._heading = tag
+        elif tag == "li":
+            self._items += 1
+        elif tag == "tr":
+            self._cells = []
+        elif tag == "img" and (picture := pictures.decode(dict(attrs).get("src") or "")):
+            self._current()["images"].append(
+                {"mime": picture[0], "data": picture[1], "caption": ""})
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._unseen:
+            self._unseen -= tag not in _VOID
+            return
+        if tag in _INLINE or tag in _VOID:
+            return
+        if tag in ("td", "th"):
+            if self._cells is not None:
+                self._cells.append(re.sub(r"\s+", " ", "".join(self._line)).strip())
+            self._line = []
+            return
+        if tag == "figcaption" and self.blocks and self.blocks[-1]["images"]:
+            caption = re.sub(r"\s+", " ", "".join(self._line)).strip()
+            self.blocks[-1]["images"][-1]["caption"] = caption
+            self._line = []
+            return
+        self._flush()
+        if tag in _HEADINGS:
+            self._heading = ""
+        elif tag == "li":
+            self._items = max(0, self._items - 1)
+        elif tag == "tr":
+            if self._cells:
+                self._current()["rows"].append(self._cells)
+            self._cells = None
+
+    def handle_data(self, data: str) -> None:
+        if not self._unseen:
+            self._line.append(data)
+
+    def close(self) -> None:  # noqa: D102 — a last line without its end tag is still text
+        super().close()
+        self._flush()
+
+
+def _words(blocks: list[dict[str, Any]]) -> int:
+    """Characters of text the blocks hold, spaces aside."""
+    def size(value: Any) -> int:
+        if isinstance(value, str):
+            return len(re.sub(r"\s", "", value))
+        if isinstance(value, dict):  # a picture: its caption
+            return size(value.get("caption") or "")
+        return sum(size(v) for v in value) if isinstance(value, list) else 0
+
+    return sum(size(block[key]) for block in blocks for key in (
+        "title", "lead", "paragraphs", "bullets", "quote", "rows", "metrics", "steps",
+        "images"))
+
+
 def _h1_titles(html: str) -> list[str]:
     """h1 outside the tag set; used by the document cover."""
     found = re.findall(r"<h1[^>]*>(.*?)</h1>", html, re.S)
@@ -294,7 +424,11 @@ def read(html: str) -> list[dict[str, Any]]:
     for block in reader.blocks:
         if not block["title"] and titles:
             block["title"] = titles.pop(0)
-    return reader.blocks
+    free = _FreeReader()
+    free.feed(html)
+    free.close()
+    # the seed's own sections keep their layouts; a page that says much outside them is read whole
+    return free.blocks if _words(reader.blocks) < 0.7 * _words(free.blocks) else reader.blocks
 
 
 def to_slides(html: str, *, accent: str = "") -> list[dict[str, Any]]:

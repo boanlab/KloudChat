@@ -135,6 +135,22 @@ export function setCharSelection(editor: HTMLElement, chars: CharRange | null): 
   selection?.addRange(range)
 }
 
+/** `chars` of `before` in `after`, the same text with its line breaks written another way. */
+export function sameChars(before: string, after: string, chars: CharRange): CharRange {
+  const seen = (k: number) => before.slice(0, k).replace(/\n/g, '').length
+  const at = (wanted: number, afterBreaks: boolean) => {
+    let n = 0
+    let k = 0
+    while (k < after.length && (n < wanted || (afterBreaks && after[k] === '\n'))) {
+      if (after[k] !== '\n') n += 1
+      k += 1
+    }
+    return k
+  }
+  const collapsed = chars.start === chars.end
+  return { start: at(seen(chars.start), !collapsed), end: at(seen(chars.end), false) }
+}
+
 /** The word around a collapsed caret at `at` in `text`; null when the caret is in space. */
 export function wordAt(text: string, at: number): CharRange | null {
   let start = at

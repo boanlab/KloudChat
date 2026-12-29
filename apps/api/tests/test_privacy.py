@@ -3762,3 +3762,36 @@ def test_a_local_only_document_stays_inside():
                           model="vendor/model", local_only=True)
     assert sessions._document_stays_inside(session, _external_model("vendor/model"), policy,
                                            [], None, [])
+
+
+@pytest.mark.parametrize("number", [
+    "010203-3123456",  # issued after October 2020: no check digit to satisfy
+    "900101-1234567", "9001011234567", "900101 1234567",
+    "900101-5123456",  # a foreigner's
+])
+@pytest.mark.parametrize("masker", ["mask", "mask_legacy"])
+def test_a_resident_number_is_known_by_its_date_not_its_check_digit(number, masker) -> None:
+    masked, hits = getattr(governance, masker)(f"고객 번호 {number} 확인")
+    assert hits == 1 and number not in masked and "[주민번호]" in masked
+
+
+@pytest.mark.parametrize("number", ["901301-1234567", "900230-1234567", "991231-3123456"])
+def test_an_impossible_or_future_birth_date_is_no_resident_number(number) -> None:
+    assert governance.mask(f"주문 {number}")[1] == 0
+
+
+def test_a_blocked_word_is_found_whatever_its_spacing() -> None:
+    assert governance.blocked_by("시험부정행위 방법", ["시험 부정행위"]) == "시험 부정행위"
+    assert governance.blocked_by("시험 준비 방법", ["시험 부정행위"]) is None
+
+
+def test_a_token_from_before_the_password_change_is_refused() -> None:
+    from datetime import UTC, datetime
+
+    from app.core.deps import signed_out
+
+    user = User(email="t@example.test", password_hash="x", name="T")
+    assert not signed_out(user, {"iat": 1})
+    user.sessions_ended_at = datetime(2026, 1, 1, tzinfo=UTC)
+    at = int(user.sessions_ended_at.timestamp())
+    assert signed_out(user, {"iat": at - 1}) and not signed_out(user, {"iat": at})

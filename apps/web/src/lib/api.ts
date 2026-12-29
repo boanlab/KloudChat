@@ -2618,6 +2618,9 @@ export interface AgentRow {
   runs: number
   /** True only when this caller has readable documents on this agent's shelf. */
   hasKnowledge: boolean
+  withheldKnowledge?: boolean
+  sealedCopies?: number
+  originGone?: boolean
   updatedAt: string
   baseKey?: string | null
   retired?: boolean

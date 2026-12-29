@@ -19,7 +19,7 @@ const MODES: { value: 'open' | 'approval' | 'closed'; label: string; note: strin
   {
     value: 'closed',
     label: '받지 않음',
-    note: '가입 신청을 받지 않습니다. 관리자만 계정을 만들 수 있습니다.',
+    note: '가입 신청을 받지 않습니다. 새 계정이 필요하면 가입 방식을 잠시 바꿔 신청을 받으세요.',
   },
 ]
 

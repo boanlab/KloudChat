@@ -31,7 +31,7 @@ export function ApiSetupPage() {
   const modelId = model?.id ?? 'local/qwen3.8-27b'
 
   const openaiSnippet = [
-    'pip install openai',
+    '# pip install openai',
     '',
     'from openai import OpenAI',
     '',
@@ -84,7 +84,7 @@ export function ApiSetupPage() {
   ].join('\n')
 
   const litellmSnippet = [
-    'pip install litellm',
+    '# pip install litellm',
     '',
     'from litellm import completion',
     '',

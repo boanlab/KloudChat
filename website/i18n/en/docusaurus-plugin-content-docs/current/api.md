@@ -51,7 +51,7 @@ Each model supports different levels. Check the `reasoning` field of each model 
 | `default` | The level used when you don't send one |
 | `mandatory` | When `true`, reasoning can't be turned off. A request to turn it off (`none`, or `thinking` set to `disabled`) uses the lowest level instead. |
 
-A model whose `reasoning` is `null` doesn't support reasoning levels, and any level you send is ignored. A level that isn't in the list is treated as the closest one. Higher levels use more output tokens and credits.
+A model whose `reasoning` is `null` has no reasoning levels. For an internal model whose reasoning can be turned on and off, `none` turns it off and any other value turns it on. Other models ignore the value. A level that isn't in the list is treated as the closest one. Higher levels use more output tokens and credits.
 
 ## Super Agent models
 
@@ -92,7 +92,7 @@ The `model` field in the response is the ID you sent. The model that actually an
 
 When you call `chat/completions`, `/v1/messages` or `/responses` with a `local/` model and demand is too high to accept the request (KloudLLM `429 local_saturated`), the request is retried once with the same model on OpenRouter. The `X-KloudChat-Twin` response header shows which model answered, and usage is charged at that model's price. Other errors never cause a switch.
 
-To prevent switching to an external model, send `strict-local/<id>`. During busy times, it returns `429` right away instead of waiting.
+To prevent switching to an external model, replace `local/` in the model name with `strict-local/`, for example `strict-local/qwen3.8-flash`. During busy times, it returns `429` right away instead of waiting.
 
 `kloudchat/super-agent` also switches to an external model when demand for its chosen model is high, and adds `twinOf` to `route`. Requests sent to an internal model because of personal data, and requests routed to an internal-only model, never switch. `kloudchat/super-agent-strict-local` always uses internal models only.
 

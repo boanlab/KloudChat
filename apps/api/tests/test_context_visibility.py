@@ -156,6 +156,33 @@ async def test_a_file_attached_earlier_in_the_conversation_is_still_read(monkeyp
     assert step["detail"] == "학칙.pdf"
 
 
+async def test_an_earlier_file_still_being_read_is_not_forgotten(monkeypatch):
+    earlier = _file("스캔.pdf", "")
+    earlier.session_id = "session-1"
+    earlier.ocr_state, earlier.ocr_done, earlier.ocr_total = "running", 2, 9
+    context = await assemble(_Db(files=[earlier]), _user(), _session(), question="요약해 줘")
+    assert [(f.name, f.state) for f in context.carried] == [("스캔.pdf", "reading")]
+    report = next(block.text for block in context.blocks if block.source == "files.report")
+    assert "스캔.pdf (앞선 턴에 첨부)" in report and "2/9쪽" in report
+
+
+async def test_a_saved_form_is_no_material_of_a_later_turn():
+    from app.models.workspace import Project
+    from app.services.workspace_context import _earlier_attachments
+
+    form = _file("양식.docx", "작성요령")
+    form.session_id = "session-1"
+    session = _session()
+    session.project_id = "p-1"
+
+    class Db(_Db):
+        async def get(self, model, key):
+            return Project(id=key, user_id="u", name="p", form_files={"docx": form.id}) \
+                if model is Project else None
+
+    assert await _earlier_attachments(Db(files=[form]), _user(), session, exclude=set()) == []
+
+
 async def test_an_earlier_file_too_long_to_carry_whole_is_excerpted_around_the_question(
     monkeypatch,
 ):

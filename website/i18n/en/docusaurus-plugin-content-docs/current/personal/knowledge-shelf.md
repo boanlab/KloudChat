@@ -20,7 +20,7 @@ In a project conversation, select **Sources** at the top to open the sources pan
 
 ## Source guide
 
-Select a source's name, or **Source guide** on the Knowledge tab, to see its summary, key topics and suggested questions. An internal model writes the guide the first time you open it, and it's kept until the source changes. When you select a suggested question, it's added to the composer but not sent.
+Select a source's name, or **Source guide** on the Knowledge tab, to see its summary, key topics and suggested questions. Select **Create Source guide** and an internal model writes it. It's kept until the source changes. When you select a suggested question, it's added to the composer but not sent.
 
 **Source guide for the whole project** on the Knowledge tab summarizes all the sources and suggests questions that span several of them.
 

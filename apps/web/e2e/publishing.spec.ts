@@ -967,8 +967,8 @@ test('members find published agents among the shared agents, open one and copy i
   const card = group.locator(`[data-item="bot:${SLUG}"]`)
   await expect(card).toContainText('학사 안내')
   await expect(card).toContainText('제작: 학사지원팀 김담당')
-  // Org-shared agents sit in the same group; one also published shows once; the caller's own bot not at all.
-  await expect(group.locator('[data-item="agent:a5555555555555555555555555555555"]')).toBeVisible()
+  // One shared both ways shows once, as the bot that has its files; the caller's own bot not at all.
+  await expect(group.locator('[data-item="agent:a5555555555555555555555555555555"]')).toHaveCount(0)
   await expect(group.getByRole('button', { name: '예산 검토', exact: true })).toHaveCount(1)
   await expect(group).not.toContainText('내 안내 챗봇')
   // Owner's bot news sits on 사용자 지정.

@@ -1812,7 +1812,9 @@ async def _super_route(
         and await _material_present(db, user, session, attachments)
     )
     #: writers that failed lately (`model_health`): passed over, so no one waits on them
-    skip = model_health.unhealthy()
+    # with the month's credits spent, the free models still answer
+    skip = model_health.unhealthy() | {
+        str(m["id"]) for m in catalogue if not has_headroom(user, m)}
     classified: super_agent.Classified | None = None
     classifier_id: str | None = None
     # 깊게 goes to the escalation row whatever the class: nothing for the classifier to decide
@@ -3465,19 +3467,8 @@ async def get_session(session_id: str, user: CurrentUser, db: DbSession):
     out = SessionOut.of(session, history, made=made.get(session_id), links=links)
     if out.artifact_id is None and session.kind == SessionKind.chat:
         # reopen on the newest office document when the record is missing
-        out.artifact_id = await _newest_office_document(db, session_id)
+        out.artifact_id = await office_doc.newest(db, session_id)
     return out
-
-
-async def _newest_office_document(db: AsyncSession, session_id: str) -> str | None:
-    kinds = [ArtifactKind.hwp, ArtifactKind.docx, ArtifactKind.pptx, ArtifactKind.xlsx]
-    row = (await db.exec(
-        select(Artifact.id)
-        .where(Artifact.session_id == session_id, col(Artifact.kind).in_(kinds))
-        .order_by(col(Artifact.updated_at).desc())
-        .limit(1)
-    )).first()
-    return row
 
 
 @router.post("", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
@@ -6336,6 +6327,10 @@ async def _send_message(
         # the version's own `local/` model or no answer; whether it may hand over to its twin
         # is the privacy decision below, as for any turn
         model_id = published.model_id
+        if catalogue.get("litellmAvailable") is not True:
+            # the gateway did not answer: says nothing of the bot's own model
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                                detail="no_models_available")
         fixed = model_service.find(usable, model_id)
         if fixed is None or fixed.get("dataBoundary") not in ("self_hosted", "hybrid"):
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -6570,6 +6565,8 @@ async def _send_message(
     #: the one the pre-read and the chapter count read: open beside the chat, else the
     #: conversation's only one; several and none open, none (the tools ask which)
     office_target: Artifact | None = None
+    #: a document is open or asked for: its tools are the turn's work, however short the ask
+    document_tools = False
     #: the turn fills the person's 한글 form in place (`hwpx_form`)
     form_turn = False
     office_look_wire: dict | None = None
@@ -6603,6 +6600,7 @@ async def _send_message(
             # the conversation's web report or deck, edited in place
             office_open["deck" if web_edit.kind is ArtifactKind.deck else "report"] = True
             office_target = office_target or web_edit
+        document_tools = any(office_open.values())
         skill_shelf = [] if published is not None else await _skill_shelf(
             db, user, agent=agent_row,
             exclude={*active_skill_ids, *((agent_row.active_skill_ids or []) if agent_row else [])}
@@ -6711,6 +6709,18 @@ async def _send_message(
         and _answers_from_files(content, workspace)
     ):
         # question the files answer reads them (a year isn't news); tool still offered
+        forced_tool = None
+        web_search_auto = True
+
+    if (
+        agent_material
+        and forced_tool == "web_search"
+        and payload.web_search == "auto"
+        and not requests_web_search(content)
+    ):
+        # the agent's own files come first, as its screen says; the web stays offered
+        fresh_fact = False
+        exact_reason = None
         forced_tool = None
         web_search_auto = True
 
@@ -7294,8 +7304,10 @@ async def _send_message(
             # privacy routing moved the turn (strict twin, safe model)
             super_route = {**super_route, "boundaryModel": model["id"]}
         privacy_resolution.routing = {**privacy_resolution.routing, "superAgent": super_route}
-        if super_route.get("tools") == "none" and not calculation_required:
-            # a simple turn needs no tools: the shorter tool-free envelope, as Auto's economy
+        if (super_route.get("tools") == "none" and not calculation_required
+                and not forced_tool and not document_tools and not active_skill_ids):
+            # a simple turn needs no tools: the shorter tool-free envelope, as Auto's economy;
+            # one owed a search, a document or a picked skill keeps them
             tools = []
             tool_definitions = []
             messages = envelope(wire_history, economy=True)
@@ -9294,6 +9306,9 @@ async def _answer_turn(
             if row["id"] in billed:
                 continue
             prefix = f"model:{row['id']}:"
+            if row is rescue and not any(key.startswith(prefix) for key in usage):
+                # a standby that was never called: priced calls cost at least one credit
+                continue
             spent = charge_for_tokens(
                 row,
                 int(usage.get(prefix + "inputTokens") or 0),
@@ -9379,7 +9394,7 @@ async def _answer_turn(
         )
         title_credits = charge_for_tokens(
             enrichment, title_usage["inputTokens"], title_usage["outputTokens"]
-        )
+        ) if title or any(title_usage.values()) else 0  # unreachable: nothing ran
         title_model = enrichment["id"]
         # the title a twin wrote, after the turn's own bill
         late_usage: dict[str, int] = {}

@@ -51,7 +51,7 @@ curl "$OPENAI_BASE_URL/chat/completions" \
 | `default` | 단계를 보내지 않았을 때 적용되는 단계 |
 | `mandatory` | `true` 이면 추론을 끌 수 없습니다. 끄도록 요청하면(`none`, `thinking` 의 `disabled`) 가장 낮은 단계가 적용됩니다. |
 
-`reasoning` 이 `null` 인 모델은 추론 단계를 지원하지 않으며, 보낸 값은 무시됩니다. 목록에 없는 단계를 보내면 가까운 단계로 처리됩니다. 단계가 높을수록 출력 토큰과 크레딧이 늘어납니다.
+`reasoning` 이 `null` 인 모델은 추론 단계를 구분하지 않습니다. 추론을 켜고 끌 수 있는 내부 모델은 `none` 이면 끄고 그 밖의 값이면 켜며, 그 외 모델은 보낸 값을 무시합니다. 목록에 없는 단계를 보내면 가까운 단계로 처리됩니다. 단계가 높을수록 출력 토큰과 크레딧이 늘어납니다.
 
 ## Super Agent 모델
 
@@ -92,7 +92,7 @@ print(reply.choices[0].message.content)
 
 `local/` 모델로 `chat/completions`, `/v1/messages`, `/responses` 를 호출했을 때 이용량이 많아 처리할 수 없으면(KloudLLM `429 local_saturated`), OpenRouter의 같은 모델로 전환해 한 번 더 요청합니다. 답변한 모델은 응답 헤더 `X-KloudChat-Twin` 에서 확인할 수 있으며, 요금은 그 모델의 단가로 계산합니다. 다른 오류가 발생했을 때는 전환되지 않습니다.
 
-외부 모델로 전환되지 않게 하려면 `strict-local/<id>` 로 요청하세요. 이용량이 많으면 대기하지 않고 바로 `429` 를 반환합니다.
+외부 모델로 전환되지 않게 하려면 모델 이름의 `local/` 을 `strict-local/` 로 바꿔 요청하세요(예: `strict-local/qwen3.8-flash`). 이용량이 많으면 대기하지 않고 바로 `429` 를 반환합니다.
 
 `kloudchat/super-agent` 도 선택된 모델의 이용량이 많으면 외부 모델로 전환하고 `route` 에 `twinOf` 를 표시합니다. 개인정보 때문에 내부 모델로 처리하는 요청이나 내부 전용 모델이 선택된 요청은 전환되지 않습니다. `kloudchat/super-agent-strict-local` 은 항상 내부 모델만 사용합니다.
 

@@ -179,7 +179,8 @@ async def test_digests_are_made_by_a_strict_local_model_only(monkeypatch):
 
 _USERS_DDL = """
 CREATE TABLE users (
-    id TEXT PRIMARY KEY, email TEXT, password_hash TEXT, name TEXT, role TEXT, status TEXT,
+    id TEXT PRIMARY KEY, email TEXT, password_hash TEXT,
+    sessions_ended_at TEXT, name TEXT, role TEXT, status TEXT,
     monthly_credits INTEGER DEFAULT 0, credits_used INTEGER DEFAULT 0, cycle_resets_at DATETIME,
     litellm_user_id TEXT, litellm_key TEXT, litellm_key_preview TEXT,
     litellm_key_issued_at DATETIME, avatar_color TEXT, allowed_models TEXT, preferences TEXT,

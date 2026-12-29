@@ -16,9 +16,9 @@ Set the level of personal data protection, audit logging and automatic model sel
 | Process internal material with internal models only | Requests with attachments, project files or memory are processed only by internal models, and that conversation doesn't use external models from then on. If an external model was selected, one of the internal models for personal data is used instead. If none is available, the request isn't sent |
 | Web search in internal-only conversations | How web search works in internal-only conversations. "Ask every time" (default) shows the search terms and asks before sending; "Always allow (search terms only)" sends them without asking; "Disabled" blocks web search. The content of files is never sent |
 | Allow sending originals externally | Whether users can send the original text after seeing the warning. Not possible while personal data masking is on |
-| Intent filter + topics to block | Refuses matching requests without using credits and records them in the audit log |
+| Blocked words | Refuses requests that contain one of the words without using credits and records them in the audit log |
 | Idle sign-out | In minutes. 0 turns it off |
-| Conversation retention | In days. Conversation text, earlier answers and processing steps past the retention period are deleted automatically every hour. This also applies to existing conversations, and the number deleted is shown when you save. Records and usage are kept |
+| Conversation retention | In days. Conversation text, earlier answers and processing steps past the retention period are deleted automatically every hour. This also applies to existing conversations, Shortening the period asks for confirmation, then deletes at once and shows the number deleted. Records and usage are kept |
 
 If the policy can't be loaded, sending is blocked in Chat, reports and slides for safety (503).
 

@@ -23,7 +23,7 @@ The status then shows **Account required** or **No account needed**.
 
 ## What is shared
 
-- The conversation and the artifacts created in it are shared. Artifacts are shown first, followed by the conversation. Reports, slides, charts, images, audio, video and HTML look the same as in the app. A sheet is shown as a read-only table that can be downloaded, and HTML opens in an isolated frame, like the app's preview. The same scope applies to image and video files.
+- The conversation and the document that opens beside it are shared (if there are several, the one worked on most recently). The document is shown first, followed by the conversation. Share other artifacts one by one with **Share only this artifact**. Reports, slides, charts, images, audio, video and HTML look the same as in the app. A sheet is shown as a read-only table that can be downloaded, and HTML opens in an isolated frame, like the app's preview. The same scope applies to image and video files.
 - **Project files and memory aren't shared.** Files attached to the conversation are visible only where an answer quotes them.
 - **Messages you add after sharing also appear in the link.** To share only up to a certain point, revoke the link and create a new one.
 

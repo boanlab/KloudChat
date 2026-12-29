@@ -240,7 +240,7 @@ export function HistoryPage() {
           <Trash2 size={14} />
           {t('선택한 {n}개 삭제').replace('{n}', String(picked.size))}
         </Button>
-        <Button variant="danger" disabled={busy || everyone === 0} onClick={() => setConfirmAll(true)}>
+        <Button variant="danger" disabled={busy || !everyone} onClick={() => setConfirmAll(true)}>
           {t('모든 대화 삭제')}
         </Button>
       </div>

@@ -178,7 +178,8 @@ async def test_role_and_credit_changes_record_old_and_new(monkeypatch):
 _DDL = (
     """
     CREATE TABLE users (
-        id TEXT PRIMARY KEY, email TEXT, password_hash TEXT, name TEXT, role TEXT, status TEXT,
+        id TEXT PRIMARY KEY, email TEXT, password_hash TEXT,
+        sessions_ended_at TEXT, name TEXT, role TEXT, status TEXT,
         monthly_credits INTEGER DEFAULT 0, credits_used INTEGER DEFAULT 0, cycle_resets_at DATETIME,
         litellm_user_id TEXT, litellm_key TEXT, litellm_key_preview TEXT,
         litellm_key_issued_at DATETIME,

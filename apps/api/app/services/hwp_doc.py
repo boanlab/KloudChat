@@ -58,6 +58,8 @@ def blank(look: office_look.Look | None = None) -> bytes:
     """An empty A4 page in the house HWPX shapes (the theme's and template's look when given):
     one body-size paragraph."""
     tokens, page = office_look.hwpx(look)
+    # no cover to keep clear: a header typed here shows on the first page too
+    page = {"firstPageHeader": True, **(page or {})}
     data = report_export.to_hwpx("", [], tokens=tokens, page_settings=page)
     return hwpx_edit.restyle_first(data, para_pr="3", char_pr="0")
 

@@ -5,7 +5,8 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { ArtifactPanel } from '@/components/artifacts/ArtifactPanel'
 import { Composer, hasUnsentDraft } from '@/components/chat/Composer'
 import { ProposalCard } from '@/components/chat/ProposalCard'
-import { waitingCardMessageId } from '@/lib/stages'
+import { TurnProgress } from '@/components/chat/TurnProgress'
+import { doingPhrase, waitingCardMessageId } from '@/lib/stages'
 import { MessageItem } from '@/components/chat/MessageItem'
 import { ShareButton } from '@/components/share/ShareButton'
 import { TopBar } from '@/components/layout/TopBar'
@@ -462,6 +463,7 @@ export function SessionPage() {
 
   const timeline = useMemo(() => session?.messages ?? [], [session])
 
+  const asked = timeline[timeline.length - 1]
   // Outline card: transcript end while pending, above the running turn once accepted.
   const proposalAt = useMemo(() => {
     if (!session?.pending) return -1
@@ -661,66 +663,66 @@ export function SessionPage() {
         <div className="flex min-w-0 flex-1 flex-col">
           {awaitingTranscript ? (
             loadingTranscript
-          ) : session && (timeline.length > 0 || proposal) ? (
-            <>
-              <div
-                ref={scrollRef}
-                onScroll={measureFollowing}
-                className="relative min-h-0 flex-1 overflow-y-auto"
-                data-testid="transcript"
-              >
-                <CitationLayer projectId={project?.id}>
-                <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6">
-                  {/* Per-message boundary: one malformed turn loses only its bubble. */}
-                  {timeline.map((message, i) => (
-                    <Fragment key={message.id}>
-                      {i === proposalAt && proposal}
-                      <ErrorBoundary>
-                        <MessageItem
-                          message={message}
-                          sessionId={session.id}
-                          streaming={streaming && i === timeline.length - 1}
-                          last={i === timeline.length - 1}
-                        />
-                      </ErrorBoundary>
-                    </Fragment>
-                  ))}
-                  {proposalAt === timeline.length && proposal}
-                </div>
-                </CitationLayer>
-                {project && <SelectionNote projectId={project.id} sessionId={session.id} container={scrollRef} />}
-              </div>
-              {awayFromBottom && (
-                <div className="pointer-events-none relative">
-                  <button
-                    type="button"
-                    onClick={() => scrollToBottom('smooth')}
-                    aria-label={t('맨 아래로')}
-                    title={t('맨 아래로')}
-                    data-testid="scroll-to-bottom"
-                    className="pointer-events-auto absolute bottom-3 left-1/2 flex size-9 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-elevated text-muted shadow-md transition-colors hover:text-fg"
-                  >
-                    <ArrowDown size={16} />
-                  </button>
-                </div>
-              )}
-              <Composer
-                sessionId={session.id}
-                kind={kind}
-                projectId={session.projectId}
-                autoFocus
-              />
-            </>
           ) : (
             <>
-              <Intro kind={kind} sessionId={session?.id ?? sessionId ?? null} />
-              {/* URL id first: the row may not have arrived, and `null` would start a new session. */}
-              <Composer
-                sessionId={session?.id ?? sessionId ?? null}
-                kind={kind}
-                projectId={session?.projectId ?? null}
-                autoFocus
-              />
+              {timeline.length > 0 || proposal ? (
+                <>
+                  <div
+                    ref={scrollRef}
+                    onScroll={measureFollowing}
+                    className="relative min-h-0 flex-1 overflow-y-auto"
+                    data-testid="transcript"
+                  >
+                    <CitationLayer projectId={project?.id}>
+                    <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6">
+                      {/* Per-message boundary: one malformed turn loses only its bubble. */}
+                      {timeline.map((message, i) => (
+                        <Fragment key={message.id}>
+                          {i === proposalAt && proposal}
+                          <ErrorBoundary>
+                            <MessageItem
+                              message={message}
+                              sessionId={session.id}
+                              streaming={streaming && i === timeline.length - 1}
+                              last={i === timeline.length - 1}
+                            />
+                          </ErrorBoundary>
+                        </Fragment>
+                      ))}
+                      {/* Reopened mid-answer: the answer is still being written elsewhere, with no row yet. */}
+                      {streaming && !session.pending && asked?.role === 'user' && !asked.failure && (
+                        <TurnProgress
+                          sessionId={session.id}
+                          startedAt={new Date(asked.createdAt).getTime()}
+                          label={t(doingPhrase(session.kind))}
+                        />
+                      )}
+                      {proposalAt === timeline.length && proposal}
+                    </div>
+                    </CitationLayer>
+                    {project && <SelectionNote projectId={project.id} sessionId={session.id} container={scrollRef} />}
+                  </div>
+                  {awayFromBottom && (
+                    <div className="pointer-events-none relative">
+                      <button
+                        type="button"
+                        onClick={() => scrollToBottom('smooth')}
+                        aria-label={t('맨 아래로')}
+                        title={t('맨 아래로')}
+                        data-testid="scroll-to-bottom"
+                        className="pointer-events-auto absolute bottom-3 left-1/2 flex size-9 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-elevated text-muted shadow-md transition-colors hover:text-fg"
+                      >
+                        <ArrowDown size={16} />
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <Intro kind={kind} sessionId={session.id} />
+              )}
+              {/* One composer for both views: a refused first message goes back to the empty view
+                  and must keep its text and its privacy question. */}
+              <Composer sessionId={session.id} kind={kind} projectId={session.projectId} autoFocus />
             </>
           )}
         </div>
