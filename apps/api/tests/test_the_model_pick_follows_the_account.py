@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from app.models.chat import SessionKind
 from app.models.user import User
+from app.routers.sessions import _personal_pick
 from app.schemas.auth import Preferences
 
 
@@ -43,14 +45,11 @@ def test_a_surface_the_app_does_not_have_is_refused():
         Preferences.model_validate({"modelByKind": {"spreadsheet": "local/a"}})
 
 
-def test_the_sheet_surface_keeps_a_model_and_a_super_agent_pick():
-    prefs = Preferences.model_validate({"modelByKind": {"sheet": "local/a", "chat": "super"}})
-    assert prefs.model_by_kind == {"sheet": "local/a", "chat": "super"}
-    assert Preferences.model_validate({"modelByKind": {"sheet": "super_strict"}}).model_by_kind == {
-        "sheet": "super_strict"
-    }
-    with pytest.raises(ValidationError):
-        Preferences.model_validate({"modelByKind": {"image": "super"}})
+def test_a_new_conversation_starts_on_the_persons_pick():
+    user = _user(model_by_kind={"chat": "local/a"})
+    assert _personal_pick(user, SessionKind.chat) == "local/a"
+    # none picked: empty, so the surface's default answers
+    assert _personal_pick(user, SessionKind.report) == ""
 
 
 def test_an_empty_id_forgets_the_pick():

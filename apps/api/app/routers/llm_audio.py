@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from app.core.db import SessionLocal
 from app.routers import speak
 from app.routers.llm import _openai_error
-from app.services import audiogen, super_api
+from app.services import audiogen, llm_caller
 from app.services import litellm as litellm_service
 from app.services import models as model_service
 from app.services import transcribe as transcribe_service
@@ -43,8 +43,8 @@ class SpeechRequest(BaseModel):
 
 async def _caller(request: Request):
     """The key's account, or None. Uncached: a revoked key must fail at once."""
-    return await super_api.caller_of(
-        super_api.bearer_of(request.headers.get("authorization", "")), fresh=True
+    return await llm_caller.caller_of(
+        llm_caller.bearer_of(request.headers.get("authorization", "")), fresh=True
     )
 
 

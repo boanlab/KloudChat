@@ -6,7 +6,6 @@ import { PageHeader } from '@/components/ui'
 import { adminApi, errorMessage, type SystemSettings } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useT, useTIn } from '@/lib/useT'
-import { SuperAgentSection } from './settings/SuperAgentSection'
 import { BrandingSection } from './settings/BrandingSection'
 import { FeaturesSection } from './settings/FeaturesSection'
 import { MailSection } from './settings/MailSection'
@@ -23,7 +22,6 @@ const tabs = [
   { to: '/admin/system/features', label: '기능', end: false },
   { to: '/admin/system/models', label: '모델', end: false },
   { to: '/admin/system/policy', label: '정책', end: false },
-  { to: '/admin/system/routing', label: '라우팅', end: false },
   { to: '/admin/system/branding', label: '브랜딩', end: false },
   { to: '/admin/system/mail', label: '메일', end: false },
   { to: '/admin/system/signup', label: '회원 가입', end: false },
@@ -116,19 +114,6 @@ export function AdminSystemPage() {
               >
                 <ModelRolesSection settings={settings} onSaved={reload} failed={!!status.error} />
               </Group>
-            }
-          />
-          <Route
-            path="routing"
-            element={
-              <div className="space-y-5">
-                <Group
-                  title={t('모델 자동 라우팅')}
-                  description={t('질문마다 작업에 맞는 모델과 추론 강도를 자동으로 선택합니다.')}
-                >
-                  <SuperAgentSection />
-                </Group>
-              </div>
             }
           />
           <Route

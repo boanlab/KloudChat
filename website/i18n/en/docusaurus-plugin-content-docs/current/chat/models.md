@@ -26,7 +26,7 @@ The same model can also be listed separately as **External provider** when an ex
 To keep external models out of a conversation, turn on **Internal-only conversation** in the model picker. The conversation then uses internal models only and never switches to an external one, even during busy times.
 
 - You can turn it on in an existing chat, report, sheet or slides conversation. It doesn't appear on the home screen before the first message.
-- If the conversation was using an external model, it moves to the default internal model. Super Agent stays selected and answers with internal models.
+- If the conversation was using an external model, it moves to the default internal model.
 - The model list shows internal models only, labeled **Internal only**. Even if another setting names an external model, an internal model answers in this conversation.
 - You can turn it on at any time, but not off once you have received an answer. The message "Internal only can't be turned off once the conversation has started. To use external models, start a new conversation." explains why.
 
@@ -36,7 +36,7 @@ To keep external models out of a conversation, turn on **Internal-only conversat
 
 Requests never switch to an external model in these cases:
 
-- Internal-only conversations, Super Agent (internal only) conversations, and conversations using an **Internal only** model
+- Internal-only conversations, and conversations using an **Internal only** model
 - Requests with internal material, when the administrator has turned on **Process internal material with internal models only**
 - Requests with an attached image
 - Reports and slides containing personal data, which an internal model writes under **Personal data protection for external models**
@@ -53,42 +53,27 @@ Select the **ⓘ** at the end of a model's row to open its run details. Hovering
 
 The **ⓘ** below an answer (next to the provider name) shows the provider and quantization of the model that actually answered, whether the request switched to another model, and the call settings (temperature, top_p, seed, max_tokens, reasoning effort). For the system prompt, only a hash is shown, not the text. Everyone who can see the answer can see these details.
 
-## Super Agent
-
-Two entries are always at the top of the list. They're modes that apply to the conversation, not models. New chat, report, sheet and slides conversations start with Super Agent, unless the administrator set another default, you selected a model on the home screen, or the conversation's agent has its own model. If the table has no model your account can use, the entry isn't shown and new conversations start with the default model.
-
-| Entry | What it does |
-|---|---|
-| Super Agent | Determines the task type of each question (simple questions, translation and summaries, calculation, code, dashboards and charts, current facts, complex reasoning and so on) and selects a suitable model and reasoning effort. If there's personal data or internal material, it uses an internal model. |
-| Super Agent (internal only) | Selects the same way, but uses internal models only. Your questions and files are never sent outside your organization. Depending on the administrator's policy (**Web search in internal-only conversations**), web search asks you each time, sends only the search terms, or is turned off. Personal data is masked in any search terms that are sent. |
-
-Each entry shows the usual range of credits per answer. The processing details show "This answer: model · task type" and the reason for the choice. If you ask "again" or for "more detail", you get another answer with a stronger setup. Short follow-up questions in the same conversation and revisions of the same document stay with the same model.
-
-In conversations that use internal models, if you say "again" or "that's wrong", the default internal model answers again with higher reasoning effort. If the administrator has set a different internal model in the table and it doesn't respond or produces nothing for 4 minutes, the default internal model continues the answer. This is shown in the processing details, and no external model is used.
-
-Reports and slides are written by the default internal model (Qwen3.8 Flash). If a document follows a form (PowerPoint, Word, HWPX), covers many files, includes data charts or a paper's figures, or has a very long source, the same model writes it with higher reasoning effort. The processing details show the reason, as in "This answer: Qwen3.8 Flash · Complex documents · Form applied". If the administrator has limited how many of these documents run at the same time, you may see "Waiting · #n in line".
-
 ## Setting the reasoning effort {#the-reasoning-chip}
 
 Use the **Reasoning** chip to the left of the model name to choose how deeply the model reasons before it answers. It's available in Chat, Report and Slides.
 
-| Option | Super Agent | A model you selected |
-|---|---|---|
-| **Auto** (default) | Sets the reasoning effort for each question. For calculation, code, current facts, long sources and complex reasoning, a strong reasoning model answers at high effort. | Answers with the model's default reasoning. |
-| **Fast** | Answers right away without reasoning. Reports and slides keep the same writing model with reasoning turned off. Calculations and complex questions don't use a reasoning model either. If something else is needed, such as image recognition, a model that supports it is selected. | Turns reasoning off. If a model's reasoning can't be turned off, it answers at its lowest effort. |
-| **Deep** | A strong reasoning model answers at high effort. In Super Agent (internal only) and in conversations with internal material, an internal model is selected. Reports and slides keep the same writing model and use its highest effort. | Answers at the highest effort the model supports. |
+| Option | What it does |
+|---|---|
+| **Auto** (default) | Answers with the model's default reasoning. |
+| **Fast** | Turns reasoning off. If a model's reasoning can't be turned off, it answers at its lowest effort. |
+| **Deep** | Answers at the highest effort the model supports. |
 
 - Your choice is saved with the conversation. It's kept when you reopen the conversation or open it on another device. **Regenerate** answers again with the option the question was sent with.
 - If you choose an option on the home screen, it applies to new conversations you start on that screen.
 - If the selected model's reasoning can't be changed, the chip is dimmed and the model answers with **Model default**. Hover over the chip to see why.
 - The usage below an answer shows the option you chose and the effort actually used, such as "Deep · high". **Reasoning on** means reasoning was turned on for an internal model. **Model default** means no effort was specified.
-- In reports and slides, changing the reasoning effort doesn't change the writing model. The model that wrote the first version also handles revisions. If its reasoning can't be changed, the usage shows "not adjustable on this model".
+- Changing the reasoning effort doesn't change the model. If its reasoning can't be changed, the usage shows "not adjustable on this model".
 - With **Deep**, answers take longer and external models can use more credits. The difference is larger for reports and slides because they're written in several steps.
 
 ## Scope of a model selection
 
 - A model you select applies to **that conversation** only, including when you select it on the home screen before you start.
-- **Save as default** at the bottom of the model list saves the model to your account as the **default model** for that screen, such as Chat, Reports, or Slides. It applies when you sign in from another device, and you can also change it in Settings → Preferences. Super Agent and Super Agent (internal only) can be selected like any model, and new conversations then start with that entry.
+- **Save as default** at the bottom of the model list saves the model to your account as the **default model** for that screen, such as Chat, Reports, or Slides. It applies when you sign in from another device, and you can also change it in Settings → Preferences.
 - An agent conversation uses the model set for the agent. An agent without its own model (**Default model**) uses the default model for that screen.
 - If the administrator limits which models an account can use, only the allowed models are shown.
 

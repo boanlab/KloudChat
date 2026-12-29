@@ -1,8 +1,7 @@
 import type { Page } from '@playwright/test'
-import type { AnswerRunInfo, RoutingMode, SuperAgentRoute, TurnReasoning } from '../src/types'
+import type { AnswerRunInfo, TurnReasoning } from '../src/types'
 
-/** The Super Agent screens answered by fixtures: models, the picker's offer, one conversation,
- *  and a turn that answers with `route` (and `reasoning` on its line). */
+/** The chat screens answered by fixtures: models, one conversation, and a turn that answers. */
 
 export const now = '2026-11-13T00:00:00.000Z'
 export const sessionId = 'cccccccccccccccccccccccccccccccc'
@@ -32,75 +31,31 @@ export const models = [
   model('external/deep', 'Mock · Deep', 'external', 40),
 ]
 
-const defaultRules = {
-  simple: { model: 'local/flash', strictModel: 'local/flash', effort: 'none' },
-  chat: { model: 'local/flash', strictModel: 'local/flash', effort: 'none' },
-  transform: { model: 'local/flash', strictModel: 'local/flash', effort: 'none' },
-  calc: { model: 'external/deep', strictModel: 'local/flash', effort: 'high' },
-  code: { model: 'external/deep', strictModel: 'local/flash', effort: 'high' },
-  visual: { model: 'external/deep', strictModel: 'local/flash', effort: 'high', strictEffort: 'none' },
-  current: { model: 'external/deep', strictModel: 'local/flash', effort: 'none' },
-  long: { model: 'external/deep', strictModel: 'local/flash', effort: 'high' },
-  reasoning: { model: 'external/deep', strictModel: 'local/flash', effort: 'high' },
-  document: { model: 'local/flash', strictModel: 'local/flash', effort: 'default' },
-  material: { model: '', strictModel: '', effort: 'high' },
-  complex_document: { model: 'local/flash', strictModel: 'local/flash', effort: 'high' },
-  document_plan: { model: 'external/deep', strictModel: 'local/flash', effort: 'low' },
-  document_hard: { model: 'external/deep', strictModel: 'local/flash', effort: 'default' },
-  document_repair: { model: 'external/deep', strictModel: 'local/flash', effort: 'default' },
-  escalation: { model: 'external/deep', strictModel: 'local/flash', effort: 'high' },
-}
-
 export type State = {
   sessions: Record<string, unknown>[]
   /** Turns sent, as posted. */
   turns: Record<string, unknown>[]
   creates: Record<string, unknown>[]
   patches: Record<string, unknown>[]
-  governancePuts: Record<string, unknown>[]
   /** PATCH /auth/me bodies, as sent. */
   profilePatches: Record<string, unknown>[]
-  failGovernance: boolean
 }
 
 export async function mockApp(
   page: Page,
-  initial: RoutingMode = 'manual',
-  route?: SuperAgentRoute,
   modelByKind?: Record<string, string>,
   options: {
     reasoning?: TurnReasoning
     showUsage?: boolean
+    /** One conversation is already there, at `/s/${sessionId}`. */
+    opened?: boolean
     catalogue?: ReturnType<typeof model>[]
-    /** The catalogue's `defaultRoutingByKind` (설정 › 시스템 › 모델); absent: Super Agent. */
-    defaultRouting?: Record<string, 'super' | 'super_strict' | 'manual'>
-    projectStrict?: boolean
     /** What the answer says it ran on (`routing.runInfo`). */
     runInfo?: AnswerRunInfo
-    /** Step events the turn streams before its answer (as the server sends them). */
-    steps?: Record<string, unknown>[]
   } = {},
 ) {
   await page.route('**/api/**', (r) => r.abort('blockedbyclient'))
-  const state: State = { sessions: [], turns: [], creates: [], patches: [], governancePuts: [], profilePatches: [], failGovernance: false }
-  let governance: Record<string, unknown> = {
-    piiMasking: false,
-    externalDataGuard: false,
-    allowUserRawExternal: false,
-    privacySafeModelIds: [],
-    intentFilter: false,
-    blockedCategories: [],
-    retentionDays: 0,
-    idleTimeoutMinutes: 0,
-    adaptiveRoutingEnabled: false,
-    adaptiveClassifierModelId: 'local/flash',
-    adaptiveEconomyModelIds: [],
-    adaptiveQualityEnabled: false,
-    adaptiveQualityModelIds: [],
-    superAgentRules: defaultRules,
-    superAgentDefaultRules: defaultRules,
-    internalDataStrictLocal: true,
-  }
+  const state: State = { sessions: [], turns: [], creates: [], patches: [], profilePatches: [] }
   let me: Record<string, unknown> = {}
   await page.route(/\/api\/auth\/me$/, async (r) => {
     const patch = (r.request().postDataJSON() ?? {}) as { preferences?: Record<string, unknown> }
@@ -114,7 +69,7 @@ export async function mockApp(
         accessToken: 't',
         expiresIn: 3_600,
         user: me = {
-          id: 'user-1', email: 's@example.com', name: 'Super', role: 'admin', status: 'active',
+          id: 'user-1', email: 's@example.com', name: 'Admin', role: 'admin', status: 'active',
           monthlyCredits: 10_000, creditsUsed: 0, cycleResetsAt: null, avatarColor: '#64748b',
           litellmKeyPreview: null, litellmKeyIssuedAt: null,
           preferences: {
@@ -147,13 +102,6 @@ export async function mockApp(
           economyModelIds: ['local/flash'], qualityAvailable: true, qualityReason: null,
           qualityModelIds: ['external/deep'],
         },
-        ...(options.defaultRouting ? { defaultRoutingByKind: options.defaultRouting } : {}),
-        superAgent: {
-          // the default governance: a project keeps internal material strict-local
-          projectStrict: options.projectStrict ?? true,
-          default: { available: true, reason: null, estimate: { min: 0, max: 440, models: [] } },
-          strict: { available: true, reason: null, estimate: { min: 0, max: 0, models: [] } },
-        },
       },
     }),
   )
@@ -165,20 +113,6 @@ export async function mockApp(
   ]) {
     await page.route(endpoint, (r) => r.fulfill({ json: [] }))
   }
-  await page.route(/\/api\/admin\/governance$/, async (r) => {
-    if (r.request().method() === 'GET') {
-      await r.fulfill({ json: governance })
-      return
-    }
-    const payload = r.request().postDataJSON() as Record<string, unknown>
-    state.governancePuts.push(payload)
-    if (state.failGovernance) {
-      await r.fulfill({ status: 422, json: { detail: 'super_agent_strict_model_must_be_strict_local' } })
-      return
-    }
-    governance = { ...governance, ...payload }
-    await r.fulfill({ json: { ok: true, clearedMessages: 0 } })
-  })
   await page.route(/\/api\/admin\/settings$/, (r) =>
     r.fulfill({
       json: {
@@ -189,11 +123,11 @@ export async function mockApp(
       },
     }),
   )
-  const row = (mode: RoutingMode) => ({
-    id: sessionId, kind: 'chat', title: 'Super 대화', projectId: null, agentId: null, model: '',
-    routingMode: mode, artifactId: null, pinned: false, createdAt: now, updatedAt: now,
+  const row = {
+    id: sessionId, kind: 'chat', title: '대화', projectId: null, agentId: null, model: '',
+    routingMode: 'manual', artifactId: null, pinned: false, createdAt: now, updatedAt: now,
     messages: [], preview: null, messageCount: 0,
-  })
+  }
   await page.route(/\/api\/sessions(?:\?.*)?$/, async (r) => {
     if (r.request().method() === 'GET') {
       await r.fulfill({ json: state.sessions.map((s) => ({ ...s, messages: null })) })
@@ -202,7 +136,7 @@ export async function mockApp(
     const payload = r.request().postDataJSON() as Record<string, unknown>
     state.creates.push(payload)
     const created = {
-      ...row((payload.routingMode as RoutingMode) ?? 'manual'),
+      ...row,
       id: (payload.id as string | undefined) ?? sessionId,
       model: payload.model ?? '',
       reasoningMode: payload.reasoningMode ?? null,
@@ -224,13 +158,12 @@ export async function mockApp(
   await page.route('**/api/sessions/*/messages', async (r) => {
     state.turns.push(r.request().postDataJSON() as Record<string, unknown>)
     const routing = {
-      requestedModels: [route?.selectedModel ?? 'local/flash'],
-      routedModels: [route?.selectedModel ?? 'local/flash'],
-      effectiveModels: [route?.selectedModel ?? 'local/flash'],
-      actualModels: [route?.selectedModel ?? 'local/flash'],
+      requestedModels: ['local/flash'],
+      routedModels: ['local/flash'],
+      effectiveModels: ['local/flash'],
+      actualModels: ['local/flash'],
       action: 'none',
       dataBoundary: 'hybrid',
-      ...(route ? { superAgent: route } : {}),
       ...(options.reasoning ? { reasoning: options.reasoning } : {}),
       ...(options.runInfo ? { runInfo: options.runInfo } : {}),
     }
@@ -238,7 +171,7 @@ export async function mockApp(
       ...s,
       messages: [
         { id: 'u1', role: 'user', content: '안녕', attachments: [], steps: null, variants: null, usage: null, model: null, routing: null, createdAt: now },
-        { id: 'a1', role: 'assistant', content: '안녕하세요!', attachments: [], steps: options.steps?.length ? options.steps.map(({ category, ...step }) => ({ ...step, type: category, status: 'done' })) : null, variants: null, usage: { inputTokens: 3, outputTokens: 1, credits: 0 }, model: routing.actualModels[0], routing, createdAt: now },
+        { id: 'a1', role: 'assistant', content: '안녕하세요!', attachments: [], steps: null, variants: null, usage: { inputTokens: 3, outputTokens: 1, credits: 0 }, model: routing.actualModels[0], routing, createdAt: now },
       ],
       messageCount: 2,
     }))
@@ -247,7 +180,6 @@ export async function mockApp(
       headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' },
       body: [
         `data: ${JSON.stringify({ type: 'privacy_route', ...routing })}`,
-        ...(options.steps ?? []).map((step) => `data: ${JSON.stringify({ type: 'step', ...step })}`),
         'data: {"type":"delta","text":"안녕하세요!"}',
         'data: {"type":"usage","inputTokens":3,"outputTokens":1,"credits":0}',
         'data: {"type":"done"}',
@@ -255,7 +187,7 @@ export async function mockApp(
       ].join('\n'),
     })
   })
-  if (initial !== 'manual') state.sessions = [row(initial)]
+  if (options.opened) state.sessions = [row]
   return state
 }
 

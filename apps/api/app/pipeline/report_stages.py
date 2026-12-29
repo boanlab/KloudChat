@@ -34,7 +34,6 @@ from app.services import (
     diagram_render,
     diagrams,
     doc_formats,
-    doc_stages,
     doc_title,
     fact_check,
     figures,
@@ -124,29 +123,6 @@ async def _written(*args, **kwargs) -> tuple[str, dict]:
                                        "report call")
 
 
-async def _staged(bundle: Bundle, stage: str | None, build, max_tokens: int,
-                  *, writer: str | None = None) -> tuple[str, dict]:
-    """`_written` for a stage of a staged document (`doc_stages`): on the stage's upper model
-    when the turn has one (its tokens kept per stage, the returned `spent` empty), else on
-    `writer` (the writer unless told). `build(model)` makes the messages for the model asked."""
-    req = bundle.request
-    return await doc_stages.staged(
-        lambda model, messages, key, tokens: _written(model, messages, key, tokens), stage,
-        writer or req.model, build, req.api_key, max_tokens, bundle.usage)
-
-
-def _repair_complete(bundle: Bundle):
-    """`report._complete` for the repair stage's calls made with ready messages (the check
-    stages' repairs): the upper model first, the caller's model when that fails."""
-    async def complete(model: str, messages: list[dict], api_key: str,
-                       max_tokens: int) -> tuple[str, dict]:
-        return await doc_stages.staged(
-            _report()._complete, "repair", model, lambda _model: messages, api_key, max_tokens,
-            bundle.usage)
-
-    return complete
-
-
 def _searched(mat) -> bool:
     """Whether this turn's web search ran (its material is the search's, not an upload)."""
     return bool(mat.web_search and mat.research is not None and mat.research.searched)
@@ -179,7 +155,7 @@ def _usage(bundle: Bundle) -> dict[str, Any]:
     return {"type": "usage", **bundle.usage}
 
 
-#: one-pass report from the person's own material: one call, no hard sections, no unasked
+#: one-pass report from the person's own material: one call, no unasked
 #: assumption section, no lengthening. Self-hosted default; `1` forces it for all, `0` disables.
 ONE_PASS_ENV = "REPORT_ONE_PASS"
 _UNASKED_FRAME = (
@@ -472,7 +448,6 @@ class Outline(Base):
             each_rule += paper_cites.rule(paper_cites.papers_of(req.project_sources, mat.sources))
 
         async def ask(nudge: str = "") -> tuple[str, dict[str, int]]:
-            # the outline is the plan stage: the upper model when the turn has one
             prompt = report._OUTLINE_PROMPT.format(
                 ask_rule=grounding.ASK_RULE if req.may_ask else grounding.PROCEED_RULE,
                 lo=wanted or report._MIN_SECTIONS,
@@ -480,10 +455,10 @@ class Outline(Base):
                 genre=bundle.spec.genre,
                 request=prompt_request(request, 2000),
             ) + each_rule + (_UNASKED_FRAME if one_pass(bundle) else "") + nudge
-            return await doc_stages.staged(
-                report._complete, "plan", req.outline_model or req.model,
-                lambda model: _messages(bundle, prompt, model), req.api_key,
-                report.outline_tokens(most), bundle.usage)
+            planner = req.outline_model or req.model
+            return await report._complete(
+                planner, _messages(bundle, prompt, planner), req.api_key,
+                report.outline_tokens(most))
 
         try:
             text, spent = await ask()
@@ -749,10 +724,9 @@ async def _named_title(bundle: Bundle, title: str) -> str:
     report, req = _report(), bundle.request
     model = req.outline_model or req.model
     try:
-        text, spent = await doc_stages.staged(
-            report._complete, "plan", model,
-            lambda used: _messages(bundle, _TITLE_PROMPT.format(
-                request=prompt_request(req.text, 600)), used), req.api_key, 60, bundle.usage)
+        text, spent = await report._complete(
+            model, _messages(bundle, _TITLE_PROMPT.format(
+                request=prompt_request(req.text, 600)), model), req.api_key, 60)
     except _CAUGHT as exc:
         log.info("report title retry failed: %s", exc)
     else:
@@ -1087,36 +1061,23 @@ class Draft(Base):
     name = "draft"
     kind = "model"
     reads = ("request", "spec.genre", "plan", "material")
-    writes = ("document.long_form", "document.drafted", "document.hard")
+    writes = ("document.long_form", "document.drafted")
 
     async def run(self, bundle: Bundle, ctx: Context) -> AsyncIterator[dict]:
         report, req, plan = _report(), bundle.request, bundle.plan
         single = one_pass(bundle)
         long_form = report._long_form(req.text) and not single
         bundle.document.long_form = long_form
-        stages = doc_stages.CURRENT.get()
-        if (stages is not None and stages.model("hard") and len(plan.headings) > 1
-                and not single):
-            # sections the objective signals mark as hard go to the upper model, one call
-            # each (`Sections`); the writer drafts the rest
-            hard = doc_stages.hard_report_sections(list(plan.headings), _material_text(bundle))
-            bundle.document.hard = hard
-            for why in hard.values():
-                doc_stages.note_trigger(bundle.usage, "hard", why)
-            if hard:
-                log.info("report sections for the upper model: %s",
-                         {plan.headings[i]: why for i, why in hard.items()})
         if long_form:
             yield {"type": "step", "id": "draft", "label": "절별로 자세히 작성 중", "status": "done"}
             return
         yield {"type": "step", "id": "draft", "label": "초안 작성 중", "status": "running"}
         genre, sources = bundle.spec.genre, bundle.material.sources
-        ordinary = [h for i, h in enumerate(plan.headings) if i not in bundle.document.hard]
-        separate = [h for i, h in enumerate(plan.headings) if i in bundle.document.hard]
+        headings = list(plan.headings)
         try:
             draft_prompt = report._shaped(
                 report._DRAFT_PROMPT.format(
-                    outline="\n".join(f"## {h}" for h in ordinary),
+                    outline="\n".join(f"## {h}" for h in headings),
                     refs=report._refs_block(sources),
                     facts=report._FRAME_RULE if plan.frame
                     else report._facts_line(
@@ -1126,27 +1087,19 @@ class Draft(Base):
                 ),
                 genre,
             )
-            if separate:
-                draft_prompt += (
-                    "\n\nThe document's other sections are written separately by another "
-                    "writer: do not write them and do not mention that they exist. They are: "
-                    + " / ".join(separate) + ".")
             # the pages asked, shared out by section (「A4 3~5쪽」 → about 1,300자 each)
-            targets = report.section_targets(req.text, list(plan.headings))
-            mine = {n: targets[i] for n, i in enumerate(
-                i for i, _ in enumerate(plan.headings) if i not in bundle.document.hard)
-                if i in targets}
-            draft_prompt += report.length_block(mine, ordinary)
+            targets = report.section_targets(req.text, headings)
+            draft_prompt += report.length_block(targets, headings)
             draft_text, spent = await _written(
                 req.model,
                 _messages(bundle, draft_prompt, req.model),
                 req.api_key,
-                max_tokens=min(12000 if mine else 11000, max(1400 * len(ordinary),
-                                          sum(mine.values()) + 500 * len(ordinary))),
+                max_tokens=min(12000 if targets else 11000, max(
+                    1400 * len(headings), sum(targets.values()) + 500 * len(headings))),
             )
             _count(bundle, spent)
             bundle.document.drafted = report._carry_table(
-                req.text, ordinary, report._split_draft(draft_text, ordinary))
+                req.text, headings, report._split_draft(draft_text, headings))
             yield {"type": "step", "id": "draft", "label": "초안 작성 중", "status": "done"}
         except _CAUGHT as exc:
             log.warning("report draft failed, writing section by section: %s", exc)
@@ -1174,15 +1127,12 @@ class Sections(Base):
         #: Assumptions section text once written, and its position.
         assumptions: dict = {"text": "", "index": -1}
 
-        hard = bundle.document.hard
         # the pages asked, shared out by section; {} when the request sets none
         targets = report.section_targets(request, list(headings))
 
         async def write_section(index: int, section: dict, written: list[str],
-                                tokens: int = 0, stage: str | None = None):
-            """One section's call; `tokens` overrides its budget. A hard section is the hard
-            stage's (upper model); `stage="repair"` writes it again after a failed check."""
-            stage = stage or ("hard" if index in hard else None)
+                                tokens: int = 0):
+            """One section's call; `tokens` overrides its budget."""
             role = report._section_role(section["heading"], index, len(sections),
                                         "\n".join(written))
             prompt = (report._shaped(report._SECTION_PROMPT.format(
@@ -1233,8 +1183,8 @@ class Sections(Base):
                     + (f"\n\n{report.length_line(targets[index])}"
                        if index in targets and not long_form else ""))
             room = 2400 if long_form else max(1200, targets.get(index, 0) + 600)
-            return await _staged(bundle, stage, lambda model: _messages(bundle, prompt, model),
-                                 tokens or room)
+            return await _written(req.model, _messages(bundle, prompt, req.model), req.api_key,
+                                  tokens or room)
 
         #: sections no call wrote, shown as such (never a blank heading)
         failed: set[int] = set()
@@ -1267,13 +1217,10 @@ class Sections(Base):
             async with gate:
                 return await write_section(index, section, [])
 
-        # a long document starts every section; otherwise the hard sections that need nothing
-        # from the ones before them (the conclusion reads them, so it waits its turn)
         prefetched = {
             index: asyncio.ensure_future(gated(index, section))
             for index, section in enumerate(sections)
-            if section["heading"] not in drafted and index not in early
-            and (long_form or (index in hard and hard[index] != "conclusion"))
+            if long_form and section["heading"] not in drafted and index not in early
         }
 
         for index, section in enumerate(sections):
@@ -1304,8 +1251,7 @@ class Sections(Base):
                     log.warning("section %r came back as an error message; written again",
                                 section["heading"])
                     _count(bundle, spent)
-                    doc_stages.note_trigger(bundle.usage, "repair", "error_text")
-                    body, spent = await write_section(index, section, written, stage="repair")
+                    body, spent = await write_section(index, section, written)
                     if report.error_text(body, req.text):
                         raise ValueError("error message in place of the section")
                 if internal_words.has_tool_call(body):
@@ -1313,8 +1259,7 @@ class Sections(Base):
                     log.warning("section %r came back as a tool call; written again",
                                 section["heading"])
                     _count(bundle, spent)
-                    doc_stages.note_trigger(bundle.usage, "repair", "tool_call")
-                    body, spent = await write_section(index, section, written, stage="repair")
+                    body, spent = await write_section(index, section, written)
                     body = internal_words.strip_tool_calls(body)
                     if not body.strip():
                         raise ValueError("tool call in place of the section")
@@ -1329,10 +1274,8 @@ class Sections(Base):
                     log.warning("section %r stops mid-sentence; written again",
                                 section["heading"])
                     _count(bundle, spent)
-                    doc_stages.note_trigger(bundle.usage, "repair", "cut_mid_sentence")
                     again, spent = await write_section(index, section, written,
-                                                       4800 if long_form else 2400,
-                                                       stage="repair")
+                                                       4800 if long_form else 2400)
                     again = internal_words.strip_work_notes(
                         internal_words.strip_tool_calls(again), request=req.text, document=True)
                     if (again.strip() and not report.error_text(again, req.text)
@@ -1342,8 +1285,7 @@ class Sections(Base):
                     # empty, or notes only: written once more, never shipped empty
                     log.warning("section %r came back empty; written again", section["heading"])
                     _count(bundle, spent)
-                    doc_stages.note_trigger(bundle.usage, "repair", "empty")
-                    body, spent = await write_section(index, section, written, stage="repair")
+                    body, spent = await write_section(index, section, written)
                     body = internal_words.strip_work_notes(
                         internal_words.strip_tool_calls(body), request=req.text, document=True)
                     if not body.strip():
@@ -1354,11 +1296,9 @@ class Sections(Base):
                 # one more call with a much larger budget (a model's unswitchable thinking can
                 # take the whole section budget)
                 body = ""
-                doc_stages.note_trigger(bundle.usage, "repair", "failed_call")
                 try:
                     body, spent = await write_section(index, section, written,
-                                                      4800 if long_form else 3000,
-                                                      stage="repair")
+                                                      4800 if long_form else 3000)
                     body = internal_words.strip_work_notes(
                         internal_words.strip_tool_calls(body), request=req.text, document=True)
                     if report.error_text(body, req.text):
@@ -1393,14 +1333,11 @@ class Sections(Base):
             if report.placeholder_heavy(body) and any(re.search(r"\d", m or "")
                                                       for m in document_context):
                 # 「[측정값]」 cells under an attached numeric table: asked once more with the data
-                doc_stages.note_trigger(bundle.usage, "repair", "placeholders")
                 try:
-                    refilled, more = await _staged(
-                        bundle, "repair",
-                        lambda model, section=section, body=body: _messages(
-                            bundle, report._FILL_PROMPT.format(
-                                heading=section["heading"], body=body[:6000]), model),
-                        1600)
+                    refilled, more = await _written(
+                        req.model, _messages(bundle, report._FILL_PROMPT.format(
+                            heading=section["heading"], body=body[:6000]), req.model),
+                        req.api_key, 1600)
                 except _CAUGHT as exc:
                     log.info("placeholder refill of %r failed: %s", section["heading"], exc)
                 else:
@@ -1423,9 +1360,8 @@ class Sections(Base):
                 # nothing left once cleaned (its own heading alone, or all of it said before):
                 # written once more, never shipped as an empty section
                 log.warning("section %r empty once cleaned; written again", section["heading"])
-                doc_stages.note_trigger(bundle.usage, "repair", "empty_cleaned")
                 try:
-                    again, more = await write_section(index, section, written, stage="repair")
+                    again, more = await write_section(index, section, written)
                     _count(bundle, more)
                     again = richtext.detach_tables(report.unwrap_json_prose(
                         internal_words.strip_work_notes(internal_words.strip_tool_calls(again),
@@ -1440,16 +1376,13 @@ class Sections(Base):
             material = _material_text(bundle)
             if gaps := table_integrity.problems(section["content"], material):
                 # rows dropped or not adding up: written once more with the defects named
-                doc_stages.note_trigger(bundle.usage, "repair", "table_rows")
                 try:
-                    redone, more = await _staged(
-                        bundle, "repair",
-                        lambda model, section=section: _messages(
-                            bundle, report._TABLE_FIX_PROMPT.format(
-                                heading=section["heading"],
-                                problems="\n".join(f"- {g}" for g in gaps),
-                                body=section["content"][:6000]), model),
-                        1600)
+                    redone, more = await _written(
+                        req.model, _messages(bundle, report._TABLE_FIX_PROMPT.format(
+                            heading=section["heading"],
+                            problems="\n".join(f"- {g}" for g in gaps),
+                            body=section["content"][:6000]), req.model),
+                        req.api_key, 1600)
                 except _CAUGHT as exc:
                     log.info("table rewrite of %r failed: %s", section["heading"], exc)
                 else:
@@ -1514,7 +1447,7 @@ class Sections(Base):
                    "message": "보고서를 작성하지 못했습니다. 잠시 뒤 다시 시도하세요."}
             yield _usage(bundle)
             raise Stop("every section failed")
-        if (hard or long_form) and sections and _SUMMARY_HEADING.search(
+        if long_form and sections and _SUMMARY_HEADING.search(
                 str(sections[0].get("heading") or "")) and 0 not in failed:
             # summary was written before the apart-written sections: redo from the finished body
             await _summary_last(bundle, sections)
@@ -1589,10 +1522,9 @@ async def _lengthened(bundle: Bundle, sections: list[dict], targets: dict[int, i
             have=report.body_chars(content), want=targets[index], outline=outline,
             material=material)
         async with gate:
-            return await _staged(bundle, None, lambda model: _messages(bundle, prompt, model),
-                                 min(6000, targets[index] + len(content) // 2 + 800))
+            return await _written(req.model, _messages(bundle, prompt, req.model), req.api_key,
+                                  min(6000, targets[index] + len(content) // 2 + 800))
 
-    doc_stages.note_trigger(bundle.usage, "repair", "short_sections")
     replies = await asyncio.gather(*(one(i) for i in short), return_exceptions=True)
     for index, reply in zip(short, replies, strict=True):
         if isinstance(reply, BaseException):
@@ -1653,16 +1585,15 @@ async def _korean_again(bundle: Bundle, heading: str, body: str,
     given = _slip_vocabulary(bundle)
 
     async def again(i: int, slips: list[str]) -> tuple[int, str]:
-        doc_stages.note_trigger(bundle.usage, "repair", "language_slip")
         try:
-            text, spent = await _staged(
-                bundle, "repair",
+            text, spent = await _written(
+                req.model,
                 # the paragraph alone, no material: only its words change
-                lambda model: build_document_messages(
+                build_document_messages(
                     SessionKind.report, report._KOREAN_AGAIN_PROMPT.format(
                         heading=heading, words=", ".join(f"「{w}」" for w in slips[:8]),
-                        paragraph=paragraphs[i][:4000]), request=req.text, model=model),
-                min(2400, 200 + len(paragraphs[i])),
+                        paragraph=paragraphs[i][:4000]), request=req.text, model=req.model),
+                req.api_key, min(2400, 200 + len(paragraphs[i])),
             )
         except _CAUGHT as exc:
             log.info("Korean rewrite of a paragraph in %r failed: %s", heading, exc)
@@ -2531,7 +2462,7 @@ class Verify(Base):
                 _doc(bundle),
                 bundle.findings.checks,
                 # the repair stage's upper model when the turn has one
-                complete=_repair_complete(bundle),
+                complete=report._complete,
                 # a strong writer's sentences are repaired by the writer, never a weaker model
                 model=req.reviser,
                 api_key=req.api_key,
@@ -2558,7 +2489,7 @@ class Verify(Base):
             try:
                 bundle.document.sections, unfixed, spent = await verify.repair(
                     _doc(bundle), [dataclasses.replace(f, auto=True) for f in disputed],
-                    complete=_repair_complete(bundle), model=req.reviser, api_key=req.api_key)
+                    complete=report._complete, model=req.reviser, api_key=req.api_key)
                 _count(bundle, spent, planner=True)
                 kept = {(f.section, f.sentence) for f in unfixed}
                 still = [f for f in still if f not in disputed
@@ -2581,7 +2512,7 @@ class Verify(Base):
                 bundle.document.sections, unfixed, spent = await verify.repair(
                     _doc(bundle), [bound_repair(f, bound[id(f)]) if id(f) in bound
                                    else dataclasses.replace(f, auto=True) for f in confirmed],
-                    complete=_repair_complete(bundle), model=req.reviser, api_key=req.api_key,
+                    complete=report._complete, model=req.reviser, api_key=req.api_key,
                     clean=lambda s: units.fix_written_sums(units.fix_written_arithmetic(s)))
                 _count(bundle, spent, planner=True)
                 kept = {(f.section, f.sentence) for f in unfixed}
@@ -2699,14 +2630,12 @@ class FormatAmend(Base):
                 sections[index] = {**sections[index],
                                    "content": content.rstrip() + "\n\n" + amendment.append}
             else:
-                doc_stages.note_trigger(bundle.usage, "repair", f"format:{amendment.code}")
                 try:
-                    amended, spent = await _staged(
-                        bundle, "repair",
-                        lambda _model, amendment=amendment, content=content: [
+                    amended, spent = await _written(
+                        req.model, [
                             {"role": "user", "content": report._AMEND_PROMPT.format(
                                 instruction=amendment.instruction, content=content)}],
-                        min(9000, 2 * len(content) + 1500))
+                        req.api_key, min(9000, 2 * len(content) + 1500))
                     _count(bundle, spent)
                     amended = richtext.detach_tables(report.unwrap_json_prose(amended)).strip()
                     if report.only_added(content, amended):

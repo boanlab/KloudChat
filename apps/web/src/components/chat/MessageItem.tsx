@@ -9,7 +9,6 @@ import {
   Download,
   FileType,
   Flag,
-  Gauge,
   Loader2,
   FileStack,
   Paperclip,
@@ -50,7 +49,6 @@ import { copyText } from '@/lib/clipboard'
 import { PinNoteButton } from '@/components/shelf/PinNoteButton'
 import { useT } from '@/lib/useT'
 import { tokenTotals } from '@/lib/usage'
-import { superRouteLabel } from '@/lib/superAgent'
 import { EgressDetails } from './EgressDetails'
 import { RunDetails } from './RunDetails'
 import { reasoningLine } from '@/lib/reasoning'
@@ -409,7 +407,7 @@ function MessageItemInner({
   const fallback = routing?.fallback
   const showRouting = Boolean(
     routing && ((routing.action && routing.action !== 'none') || actualModelChanged ||
-      routing.costRouting || routing.superAgent || fallback || routing.searchConsent),
+      routing.costRouting || fallback || routing.searchConsent),
   )
   const messageBoundary = answerBoundary(model, routing, { localOnly: sessionLocalOnly })
 
@@ -596,14 +594,6 @@ function MessageItemInner({
 
   const costRoute = routing?.costRouting
   const costRouteDisplay = costRoute ? costRoutePresentation(costRoute, models, t) : null
-  const superRoute = routing?.superAgent
-  const superRouteDisplay = superRoute
-    ? superRouteLabel(
-        superRoute,
-        (id) => models.find((model) => model.id === id)?.label ?? id,
-        t,
-      )
-    : null
   const linked = (message.artifactIds ?? [])
     .map((id) => artifacts.find((a) => a.id === id))
     .filter((a) => a !== undefined)
@@ -622,7 +612,6 @@ function MessageItemInner({
   const routingBadges = routing
     ? [
         costRoute && costRouteDisplay,
-        superRouteDisplay,
         requestProtectionText,
         messageBoundary,
         routing.toolOutputMasked,
@@ -679,16 +668,6 @@ function MessageItemInner({
                 className="max-w-full whitespace-normal! [overflow-wrap:anywhere]"
               >
                 {costRouteDisplay.label}
-              </Badge>
-            )}
-            {superRouteDisplay && (
-              <Badge
-                tone="accent"
-                title={superRouteDisplay.title}
-                className="max-w-full whitespace-normal! [overflow-wrap:anywhere]"
-              >
-                <Gauge size={11} />
-                {superRouteDisplay.label}
               </Badge>
             )}
             {requestProtectionText && (

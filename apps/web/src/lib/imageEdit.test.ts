@@ -43,9 +43,9 @@ describe('editBlock with a strict-local model that only edits', () => {
     expect(editBlock({ ...base, session: { kind: 'chat', model: chatInside.id } })).toBeNull()
   })
 
-  it('offers the edit in a Super Agent strict conversation', () => {
+  it('offers the edit in a local-only conversation', () => {
     expect(
-      editBlock({ ...base, session: { kind: 'chat', model: chatOutside.id, routingMode: 'super_strict' } }),
+      editBlock({ ...base, session: { kind: 'chat', model: chatOutside.id, localOnly: true } }),
     ).toBeNull()
   })
 

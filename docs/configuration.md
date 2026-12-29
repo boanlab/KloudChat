@@ -47,13 +47,13 @@ authorizes raw, masked or strict-local egress.
 | Deployment | `CORS_ORIGINS`, `COOKIE_SECURE`, `COOKIE_DOMAIN`, `REFRESH_COOKIE_NAME`, `KCHAT_TRUSTED_PROXIES`, `KCHAT_WEB_PORT`, `KCHAT_API_URL` | Network, proxy and cookie security: they depend on how the host is exposed. |
 | Deployment | `FILE_STORAGE_DIR`, `MAX_UPLOAD_MB`, `STORAGE_RECLAIM_AT`, `GEOIP_DATABASE` | Storage paths and what the volume can hold (the upload limit must agree with the proxy's body limit). |
 | Deployment | `JWT_ALGORITHM`, `ACCESS_TOKEN_TTL_MIN`, `REFRESH_TOKEN_TTL_DAYS`, `REFRESH_GRACE_SEC`, `LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_MIN`, `ARGON2_TIME_COST`, `ARGON2_MEMORY_COST`, `ARGON2_PARALLELISM` | Sign-in mechanics, tuned to the host's CPU and the threat model, not a product choice. |
-| Deployment | `CHAT_TIMEOUT_SEC`, `CHAT_STALL_SEC`, `TURN_DRAIN_SEC`, `COMPLEX_DOCUMENT_SLOTS`, `COMPLEX_DOCUMENT_WAIT_SEC`, `COMPLEX_DOCUMENT_CALL_SEC`, `TOOL_TIMEOUT_SEC`, `MAX_TOOL_HOPS`, `TITLE_TIMEOUT_SEC`, `AGENT_DRAFT_TIMEOUT_SEC`, `LITELLM_TIMEOUT_SEC`, `LITELLM_PROBE_TIMEOUT_SEC`, `AUTO_ROUTING_CLASSIFIER_TIMEOUT_SEC`, `FILE_CONTEXT_CHARS`, `DEFAULT_CONTEXT_WINDOW`, `WEB_SEARCH_RESULTS`, `WEB_SEARCH_SCRAPE` | Timeouts and per-turn load, set by how fast the GPU nodes and the search backend are. |
+| Deployment | `CHAT_TIMEOUT_SEC`, `CHAT_STALL_SEC`, `TURN_DRAIN_SEC`, `TOOL_TIMEOUT_SEC`, `MAX_TOOL_HOPS`, `TITLE_TIMEOUT_SEC`, `AGENT_DRAFT_TIMEOUT_SEC`, `LITELLM_TIMEOUT_SEC`, `LITELLM_PROBE_TIMEOUT_SEC`, `AUTO_ROUTING_CLASSIFIER_TIMEOUT_SEC`, `FILE_CONTEXT_CHARS`, `DEFAULT_CONTEXT_WINDOW`, `WEB_SEARCH_RESULTS`, `WEB_SEARCH_SCRAPE` | Timeouts and per-turn load, set by how fast the GPU nodes and the search backend are. |
 | Deployment | `SANDBOX_IN_BOUNDARY`, `SELF_HOSTED_THINKING_MODELS`, `OCR_VISION_MODEL`, `KNOWLEDGE_DIGEST_MODEL`, `SKILL_DRAFTS`, `TIMEZONE` | Facts about the infrastructure: whether the sandbox is inside the boundary, which served models think unless told not to, which served vision model reads pages best when the administrator picked **Auto**, which strict-local model writes the per-file digests of project material (only a strict-local one is ever used; empty: code digests only), whether this is an evaluation instance, the install's time zone. |
 | Deployment | `CREDITS_PER_USD`, `LITELLM_BUDGET_HEADROOM` | Accounting constants (shown read-only under **System settings › Proxy**). |
 | Deployment | `PERF_*` | Performance monitoring: mounts and thresholds of this host. |
 | Product, seeded once | `DEFAULT_CHAT_MODEL`, `DEFAULT_REPORT_MODEL`, `DEFAULT_SLIDES_MODEL`, `DEFAULT_SHEET_MODEL`, `DEFAULT_IMAGE_MODEL`, `DEFAULT_AUDIO_MODEL`, `SELF_HOSTED_CHAT_THINKING`, `EXTERNAL_CHAT_THINKING` | **System settings › Model** (`models.*`, `thinking.*` in `system_settings`). The environment seeds a fresh install once. |
 | Product, seeded once | `DEFAULT_MONTHLY_CREDITS` | **System settings › Sign-up** (`credits.default_monthly`). Seeded once the same way. |
-| Product, environment as fallback | `ADAPTIVE_ROUTING_DEFAULT`, `ADAPTIVE_CLASSIFIER_MODEL_DEFAULT`, `ADAPTIVE_ECONOMY_MODELS_DEFAULT`, `ADAPTIVE_QUALITY_DEFAULT`, `ADAPTIVE_QUALITY_MODELS_DEFAULT`, `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | **System settings › Routing** and **System settings › Policy** (`governance` row). The environment only fills the row when it is first created. |
+| Product, environment as fallback | `ADAPTIVE_ROUTING_DEFAULT`, `ADAPTIVE_CLASSIFIER_MODEL_DEFAULT`, `ADAPTIVE_ECONOMY_MODELS_DEFAULT`, `ADAPTIVE_QUALITY_DEFAULT`, `ADAPTIVE_QUALITY_MODELS_DEFAULT`, `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | The `governance` row (**System settings › Policy**, and `PUT /admin/governance` for the Auto lanes). The environment only fills the row when it is first created. |
 | Product, environment as fallback | `BRAND_NAME`, `SIGNUP_MODE`, `SMTP_HOST` … `SMTP_FROM` | **System settings › Branding / Signup / Mail**. A stored value wins; with none stored the environment applies. |
 | Product, admin screen only | enabled surfaces, OCR on/off, reading mode, vision model, page limit, contact address, signup domains and verification, logo, governance policies | No environment variable. |
 
@@ -163,23 +163,11 @@ it when nobody is mid-turn):
 | `KCHAT_DEFAULT_MONTHLY_CREDITS` | `DEFAULT_MONTHLY_CREDITS` | `500000` | First-install seed of **System settings › Sign-up › Monthly credits for new accounts**, which then decides. Assigned at approval unless the administrator overrides it. 1 credit = $0.00001, so 500,000 ≈ $5/month. |
 | `KCHAT_DEFAULT_CHAT_MODEL` | `DEFAULT_CHAT_MODEL` | `local/qwen3.8-flash` | First-install seed of **System settings › Model › Default chat model** (as are the four rows below). Absent from the catalogue (or outside an account's allowlist) → the first allowed chat model in catalogue order; price never picks a default. |
 | `KCHAT_DEFAULT_REPORT_MODEL` / `KCHAT_DEFAULT_SLIDES_MODEL` | `DEFAULT_REPORT_MODEL` / `DEFAULT_SLIDES_MODEL` | `local/qwen3.8-27b` | Per-surface defaults for Report and Slides; documents keep the larger model while chat uses the faster one. Empty falls back to the chat default. |
-| `KCHAT_DEFAULT_SHEET_MODEL` | `DEFAULT_SHEET_MODEL` | empty | Default model of the Sheet surface; empty follows the chat default. A new sheet conversation starts on Super Agent unless a model is picked (**System settings › Routing** sets the start mode). |
+| `KCHAT_DEFAULT_SHEET_MODEL` | `DEFAULT_SHEET_MODEL` | empty | Default model of the Sheet surface; empty follows the chat default. |
 | `KCHAT_DEFAULT_IMAGE_MODEL` | `DEFAULT_IMAGE_MODEL` | `bytedance-seed/seedream-5-0-flash` | Default picture model, for the image surface and for pictures in reports and decks. The picture models are whatever the gateway's catalogue lists; one that does not honour an aspect ratio is offered square only (`imagegen.aspects_for`). Absent from the catalogue → pictures are unavailable until an administrator picks one (`409 default_image_model_unset`); outside an account's allowlist → the first picture model it may use. A strict-local conversation never uses it: see [Governance](#governance-system-settings--policy-adminsystempolicy). |
 | `KCHAT_DEFAULT_AUDIO_MODEL` | `DEFAULT_AUDIO_MODEL` | `local/qwen3-tts` | The Audio surface's default. Absent from the catalogue → audio is unavailable until an administrator picks one (`409 default_audio_model_unset`). |
 
-### Super Agent and Auto
-
-Super Agent has no switch: the model picker always lists **Super Agent** and **Super Agent
-(strict-local)** first on chat, report, sheet and slides, and a new conversation there starts on
-the surface's default from **System settings › Model** (see [Model](#model)). An entry whose class
-table has no model an account may use is shown as unavailable only while a conversation is
-on it; a new conversation then starts on the surface's model. **System settings › Routing** holds its
-classifier (`adaptive_classifier_model_id`, a live zero-cost strict-local model) and the
-class table (`super_agent_rules`, the admin's changes to `super_agent.DEFAULT_RULES`; see
-docs/architecture.md, "Super Agent"). A `super` pick must be a chat model the gateway
-serves; a `super_strict` pick must be strict-local. The API setting
-`api_super_agent_enabled` (**System settings › Features**, on unless set to `0`) lists the
-`kloudchat/super-agent` model ids on the `/llm` proxy.
+### Auto
 
 The two Auto lanes (`adaptive_routing_enabled`, `adaptive_economy_model_ids`,
 `adaptive_quality_enabled`, `adaptive_quality_model_ids`) are accepted by the API but not
@@ -310,12 +298,7 @@ effect only when added to the `api` service's `environment:`.
 | `CHAT_TIMEOUT_SEC` | `900` | A tool-using turn on a large local model runs for minutes. |
 | `CHAT_STALL_SEC` | `180` | The longest gap allowed between two chunks of a streamed model reply; a stream that stops sending is given up here instead of at `CHAT_TIMEOUT_SEC`. Time to the first token counts, so keep it above a long prompt's prefill. |
 | `TURN_DRAIN_SEC` | `120` | At shutdown, how long answers in progress may still finish, counted from SIGTERM; the rest are stored as interrupted and their conversations freed. Keep it, plus about 20 s, under the container's `stop_grace_period` (150 s in `docker-compose.yml`) and in step with uvicorn's `--timeout-graceful-shutdown`. |
-| `COMPLEX_DOCUMENT_SLOTS` | `0` | How many complex document turns (Super Agent's `complex_document` row: a form followed, many source files, a chart or paper-figure deck, a long source) may run at once on a self-hosted model, across all API replicas (Postgres advisory locks). `0` (the default) is no cap. Set it when the row names a slow self-hosted model that chat shares (a single server with few sequences). |
-| `COMPLEX_DOCUMENT_WAIT_SEC` | `120` | How long such a turn waits in line (「대기 중 · n번째」) before the `document` row's model writes it instead. |
 | `DOCUMENT_SECTION_CONCURRENCY` | `4` | How many sections of a long report are written at the same time (at least 1). A higher value stops helping once the model node is saturated by several people writing at once. |
-| `COMPLEX_DOCUMENT_CALL_SEC` | `480` | How long one whole-answer call of a report or deck on the complex row's model may take before the `document` row's model is asked instead. |
-| `DOCUMENT_HARD_SHARE` / `DOCUMENT_DECK_HARD_SHARE` | `0.5` / `0.3` | The most a report's sections, or a deck's content slides, the upper model may write; the writer keeps the rest. A deck's charts carry its numbers, so fewer slides need the upper model. |
-| `DOCUMENT_UPPER_CALLS` | `3` | Upper-model calls of a deck's hard and repair stages; a deck needing more has the rest done by the writer. |
 | `TOOL_TIMEOUT_SEC` | `300` | Per-tool ceiling. `MAX_TOOL_HOPS` is what bounds the turn. |
 | `RESEARCH_TIMEOUT_SEC` | `1800` | Deep-research modes that take 5 to 30 minutes (`detailed_research`, `generate_report`). |
 | `MAX_TOOL_HOPS` | `8` | Model↔tool round trips per turn; past eight a model is usually in a retry loop. The last hop runs without tools so the turn still ends in an answer. |
@@ -329,7 +312,7 @@ effect only when added to the `api` service's `environment:`.
 | `CREDITS_PER_USD` | `100000` | The single exchange rate. Adjust this when provider prices move, rather than re-cutting everyone's allowance. |
 | `LITELLM_BUDGET_HEADROOM` | `0.2` | How far above the KloudChat allowance the proxy-side budget sits. A backstop that sits exactly on the limit fires first, blocking someone with a number no screen shows them. |
 | `ARGON2_TIME_COST` / `ARGON2_MEMORY_COST` / `ARGON2_PARALLELISM` | `3` / `65536` / `4` | `memory_cost` is in KiB. |
-| `ADAPTIVE_CLASSIFIER_MODEL_DEFAULT` | `local/qwen3.8-flash` | The Auto classifier of a fresh governance row; once an administrator saves **System settings › Routing**, the saved value wins. |
+| `ADAPTIVE_CLASSIFIER_MODEL_DEFAULT` | `local/qwen3.8-flash` | The Auto classifier of a fresh governance row; a value saved through `PUT /admin/governance` wins. |
 | `WEB_SEARCH_RESULTS` / `WEB_SEARCH_SCRAPE` | `5` / `3` | Each scrape is a page fetch; this trades answer quality against turn latency. |
 | `APP_BASE_URL` | — | Origin used to build password reset links. Never taken from the request `Host`, which is attacker-controlled. |
 | `TIMEZONE` | `Asia/Seoul` | IANA name. The service time zone: the date given to the model on every turn, the monthly credit refill (the 1st at its midnight), the daily usage bars, and every date the web app prints or groups by (sent to the browser in `/auth/config`, whatever the browser's own zone). Every timestamp in the database stays UTC. Set through `KCHAT_TIMEZONE`. |
@@ -341,7 +324,7 @@ effect only when added to the `api` service's `environment:`.
 | `FILE_STORAGE_DIR` | `/srv/data/files` | Where uploads and generated media are written. Mount it, or a container rebuild loses every picture. |
 | `SELF_HOSTED_CHAT_THINKING` | `false` | First-install seed of **System settings › Model**'s thinking switch. Whether self-hosted chat models may think before answering. Off sends `enable_thinking: false` to the models named below. Set through `KCHAT_SELF_HOSTED_CHAT_THINKING`. |
 | `SELF_HOSTED_THINKING_MODELS` | `qwen3.8-flash` | Comma-separated name fragments of self-hosted models that think unless told not to. Set through `KCHAT_SELF_HOSTED_THINKING_MODELS`. |
-| `SELF_HOSTED_THINKING_BUDGET_LOW`, `SELF_HOSTED_THINKING_BUDGET_HIGH` | `500`, `2000` | The thinking-token cap (`thinking_token_budget`, passed through the gateway to vLLM) sent with `enable_thinking: true` to those models when the routed effort is `low`, or `high` and deeper. Without a cap a thinking call can run many times longer. `0` sends no cap. Models that do not think by default are unaffected. |
+| `SELF_HOSTED_THINKING_BUDGET_HIGH` | `2000` | The thinking-token cap (`thinking_token_budget`, passed through the gateway to vLLM) sent with `enable_thinking: true` to those models when **깊게** (Deep) is picked. Without a cap a thinking call can run many times longer. `0` sends no cap. Models that do not think by default are unaffected. |
 | `SELF_HOSTED_PRESENCE_PENALTY_MODELS` / `SELF_HOSTED_PRESENCE_PENALTY` | `qwen3.8-27b` / `1.0` | Comma-separated name fragments of self-hosted models that are sent this `presence_penalty`. |
 | `SELF_HOSTED_PROMPT_CACHE_ORDER` | `false` | Whether self-hosted writers get the cache-ordered system prompt (fixed blocks first, architecture § Prompt caching) that external models always get. Turn it on only when the vLLM serving them has prefix caching on; with it off the order buys nothing. |
 | `CONNECTOR_TOOLS_EAGER_MAX` | `6` | A connector with more enabled tools than this sends them to the model by name only, with a `load_tools` step that brings the schemas it asks for (architecture § Prompt caching); fewer go out whole every hop. |
@@ -514,47 +497,26 @@ audio), and whether self-hosted and external models think before answering. Chat
 one (`422 model_audio_required`); report, sheet and slides
 left empty follow the chat default. Price never picks a default.
 
-Chat, report, slides and sheet also offer **Super Agent** and **Super Agent (strict-local)**,
-listed first; Super Agent is the default for all four
-(`system_settings` `routing.chat`, `routing.report`, `routing.slides`, `routing.sheet`: `super`,
-`super_strict`, `manual`, or empty for report, slides and sheet to follow chat; unset means
-`super`). A new conversation starts in that mode unless the person picked a model or a Super Agent
-entry for that surface (home screen or Settings › Preferences) or its agent has its own model; a project conversation where
-internal material stays strict-local starts on `super_strict`. With a Super Agent entry
-chosen, the model last chosen for the surface stays stored as the fallback a turn uses when
-the class table has nothing usable. An agent saved with no model follows its surface's
-default. Helper work (titles, memories, running summaries, `run_code` programs, tie-breaks) has no
-model setting of its own: it runs on the Super Agent table's self-hosted rows, which may hand
-over to their twin when saturated on a turn that may leave; a strict-local
+A new conversation starts on the model the person picked for that surface (**Save as
+default** or Settings › Preferences), its agent's own model, or this default. An agent saved
+with no model follows its surface's default. Helper work (titles, memories, running summaries, `run_code` programs, tie-breaks) has no
+model setting of its own: it runs on the first self-hosted model among the chat, report and slides
+defaults, then Flash, then 27B, which may hand over to its twin when saturated on a turn that
+may leave; a strict-local
 turn uses the strict view of the same `local/` model (no twin fallback). A saved model the gateway no longer serves stays
 selectable as it is, marked unavailable, and is not swapped silently.
 
-### Routing
-
-Super Agent's classifier and class table — see
-[Super Agent and Auto](#super-agent-and-auto). The table includes the document
-rows: the model that writes reports and slides, the one for complex documents,
-and the one for outlines, hard parts and repairs (empty: the writer does them).
-
 #### Which model does what
 
-Defaults of a fresh install (Super Agent's built-in table, `super_agent.DEFAULT_RULES`; the
-second model is the row's strict-local column):
+Defaults of a fresh install:
 
 | Work | Model | Set by |
 | --- | --- | --- |
-| Everyday chat, rewriting, code (`simple`, `chat`, `transform`, `code` rows) | `local/qwen3.8-flash` | **System settings › Routing** |
-| Calculation, charts and dashboards, current events, long input, hard reasoning (`calc`, `visual`, `current`, `long`, `reasoning`) | `deepseek/deepseek-v4.1-flash` / `local/qwen3.8-flash` | **System settings › Routing** |
-| Report and deck writing (`document`, `complex_document`) | `local/qwen3.8-flash` | **System settings › Routing** |
-| Outline and storyline (`document_plan`) | `z-ai/glm-5.3-flash` / `local/qwen3.8-flash` | **System settings › Routing**; empty: the writer |
-| Hard sections or slides, and repairs (`document_hard`, `document_repair`) | `z-ai/glm-5.3` / `local/qwen3.8-flash` | **System settings › Routing**; empty: the writer |
-| After 「다시」, 「더 자세히」 or an empty answer (`escalation`) | `deepseek/deepseek-v4.1-flash` / `local/qwen3.8-flash` | **System settings › Routing** |
-| Super Agent classifier | `local/qwen3.8-flash` (strict) | **System settings › Routing › Classifier model** |
-| Titles, memories, running summary | the `simple` row's self-hosted model | **System settings › Routing**; an outside model there is skipped |
-| `run_code` file programs | the `code` row's self-hosted model, then Flash, then 27B | **System settings › Routing** |
+| Chat, and sheets while their default is empty | `local/qwen3.8-flash` | **System settings › Model** |
+| Reports and slides, outline to repairs | `local/qwen3.8-27b` | **System settings › Model** |
+| Titles, memories, running summary, `run_code` programs, tie-breaks | the first self-hosted model among the chat, report and slides defaults, then Flash, then 27B | — |
 | Missing-information questions judged against the material | the conversation's model when strict-local, else the first strict-local model | — |
 | Re-reading scanned pages, video frames | `local/qwen3.8-flash` (strict) | **System settings › Features › Text recognition (OCR)** |
-| A fixed model (picked by the person, or a surface default in manual mode) | chat `local/qwen3.8-flash`; report and slides `local/qwen3.8-27b` | **System settings › Model** |
 
 Helper work runs only on self-hosted models. A hybrid one may hand a call over to its
 OpenRouter twin when KloudLLM refuses it as saturated (429 `local_saturated`), and only on a
@@ -659,7 +621,7 @@ policies below:
   boundary. When enabled, matching content on its way to an external, hybrid or
   unknown-boundary model is always masked and raw external delivery cannot be
   enabled. A turn that stays on strict-local models — a strict-local model the
-  person picked, a Super Agent strict-local conversation, or a turn moved
+  person picked, an internal-only conversation, or a turn moved
   strict-local by **internal material on strict-local** — reads the prompt,
   attachments, history and material as given, and its answer keeps the values
   the person gave. The only thing that leaves such a turn is a web search query,

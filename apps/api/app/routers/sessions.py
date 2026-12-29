@@ -107,13 +107,10 @@ from app.services import (
     chart_code,
     check_skills,
     code_file_save,
-    complex_turn,
     conversation_summary,
-    coverage,
     date_rules,
     deck_export,
     design_templates,
-    doc_stages,
     docx_doc,
     docx_edit,
     elk_layout,
@@ -127,6 +124,7 @@ from app.services import (
     gap_questions,
     governance,
     grounding,
+    helper_models,
     hwp_doc,
     hwpx_edit,
     hwpx_form,
@@ -136,7 +134,6 @@ from app.services import (
     index_cleanup,
     lint,
     message_links,
-    model_health,
     model_tier,
     ocr_jobs,
     office_claims,
@@ -165,10 +162,8 @@ from app.services import (
     skill_specs,
     skill_turn,
     source_selection,
-    start_mode,
     starter,
     stop_signal,
-    super_agent,
     table_pivots,
     thinking,
     usage_fields,
@@ -1121,10 +1116,7 @@ async def _media_boundary(
     """The chat turn's egress rules for media calls, without the decision dialog."""
     policy = await _require_egress_policy()
     current = model_service.find(_session_models(session, catalogue), session.model or "")
-    # a Super Agent strict-local conversation keeps its pictures inside whatever model it last held
-    if session.local_only or (current is not None and _strict_model(current)) or (
-        session.routing_mode == RoutingMode.super_strict
-    ):
+    if session.local_only or (current is not None and _strict_model(current)):
         return _MediaBoundary(True, text, "strict_session", [])
     if policy.internal_data_strict_local and _internal_data_present(
         session, None, await _opened_files(db, session), await _history(db, session.id)
@@ -1276,16 +1268,23 @@ async def _audit_media_boundary(
 _widens_boundary = adaptive_routing.widens_boundary
 
 _AUTO_MODES = frozenset({RoutingMode.auto, RoutingMode.auto_quality})
-#: Super Agent entries (`super_agent`); offered on the same surfaces as Auto.
-_SUPER_MODES = frozenset({RoutingMode.super, RoutingMode.super_strict})
-#: every routed (not model-pinned) mode
-_ROUTED_MODES = _AUTO_MODES | _SUPER_MODES
 #: Surfaces whose writer an Auto lane may choose (`_document_route`).
 _AUTO_KINDS = frozenset(
     {SessionKind.chat, SessionKind.report, SessionKind.slides, SessionKind.sheet}
 )
 #: kinds whose picked skills stay on for later turns (a plan's approval included)
 _STANDING_KINDS = frozenset({SessionKind.chat, SessionKind.report, SessionKind.slides})
+
+
+def _personal_pick(user: User, kind: SessionKind) -> str:
+    """The model this person picked for new conversations of `kind`, or "" (pictures and audio
+    name theirs per request)."""
+    if kind not in _AUTO_KINDS:
+        return ""
+    prefs = user.preferences if isinstance(user.preferences, dict) else {}
+    picks = prefs.get("model_by_kind") or prefs.get("modelByKind") or {}
+    value = picks.get(kind.value) if isinstance(picks, dict) else None
+    return value if isinstance(value, str) else ""
 
 
 def _planner_model(
@@ -1340,8 +1339,8 @@ async def _rescue_model(
 ) -> dict | None:
     """Rescue writer for an empty or announced-only answer: the other self-hosted model, else None.
 
-    Read from the model roles (chat, report, slides), the Super Agent's helper pick, else the
-    outline model; an external writer gets the chat model."""
+    Read from the helper models (the surfaces' internal defaults), else the outline model;
+    an external writer gets the chat model."""
     roles = await settings_store.model_roles()
     if not str(writer.get("id") or "").startswith("local/"):
         if strict_local or not roles.chat or roles.chat == writer.get("id"):
@@ -1352,11 +1351,7 @@ async def _rescue_model(
     def bare(model_id: str) -> str:
         return model_id.split("/", 1)[-1]
 
-    helper = super_agent.helper_models(
-        super_agent.normalise_rules((await governance.current()).super_agent_rules),
-        super_agent.HELPER_CODE_ROW, strict=strict_local)
-    for wanted in (roles.chat, roles.report, roles.slides, *helper,
-                   (outline or {}).get("id")):
+    for wanted in (*helper_models.ranked(roles), (outline or {}).get("id")):
         if not wanted or not str(wanted).startswith("local/") or (
                 bare(str(wanted)) == bare(str(writer["id"]))):
             continue
@@ -1369,13 +1364,12 @@ async def _rescue_model(
 
 
 async def _enrichment_model(writer: dict, *, strict_local: bool, disable_fallbacks: bool) -> dict:
-    """Catalogue row for titles and memory extraction: the Super Agent's helper pick (internal
-    only; as strict-local on a strict-local turn), else the writer."""
+    """Catalogue row for titles and memory extraction: a helper model (internal only; as
+    strict-local on a strict-local turn), else the writer."""
     if disable_fallbacks:
         return writer
-    rules = super_agent.normalise_rules((await governance.current()).super_agent_rules)
     catalogue = await model_service.list_models()
-    for wanted in super_agent.helper_models(rules, strict=strict_local):
+    for wanted in helper_models.ranked(await settings_store.model_roles()):
         if wanted == writer["id"]:
             return writer
         found = model_service.find(catalogue["models"], wanted)
@@ -1399,21 +1393,6 @@ async def _require_auto_quality_model(user: User, model_id: str | None) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="auto_quality_model_required",
         )
-
-
-async def _project_super_mode(user: User) -> RoutingMode:
-    """A new project conversation on Super Agent: project material is internal, so where the
-    admin keeps internal material strict-local it starts on `super_strict` (when that entry
-    has models this person may use); otherwise on `super`."""
-    policy = await governance.current()
-    if not policy.internal_data_strict_local:
-        return RoutingMode.super
-    catalogue = await model_service.list_models()
-    allowed = set(user.allowed_models or [])
-    rules = super_agent.normalise_rules(policy.super_agent_rules)
-    if super_agent.estimate(rules, catalogue["models"], strict=True, allowed=allowed):
-        return RoutingMode.super_strict
-    return RoutingMode.super
 
 
 def _cost_routing(
@@ -1602,346 +1581,22 @@ async def _resolve_cost_routing(
 
 def _stored_reasoning(mode: str | None) -> str | None:
     """The reasoning chip as the conversation keeps it: None for `auto`."""
-    return mode if mode in (super_agent.FAST, super_agent.DEEP) else None
+    return mode if mode in (reasoning_service.FAST, reasoning_service.DEEP) else None
 
 
 def _turn_reasoning_fields(
-    mode: str,
-    model: dict,
-    super_route: dict[str, Any] | None,
-    rescue: dict | None = None,
-    rescue_effort: str = "default",
-    fallback: dict | None = None,
-    fallback_effort: str | None = None,
+    mode: str, model: dict,
 ) -> tuple[dict[str, dict[str, Any]] | None, dict[str, Any]]:
     """`(fields by model, note)`: reasoning fields for `thinking.TURN_REASONING` (None keeps the
-    deployment's) and the answer line's note (`routing.reasoning`).
-
-    Super Agent's effort comes from its route; a hand-picked model takes the chip's effort where
-    steerable. A 빠르게 or 깊게 the writer cannot act on is marked `unsupported`."""
-    if super_route is not None:
-        fields = _super_reasoning(model, str(super_route.get("effort") or "default"), rescue,
-                                  rescue_effort, fallback, fallback_effort)
-    else:
-        effort = super_agent.manual_effort(mode, model)
-        wanted = super_agent.reasoning_fields(str(model["id"]), effort, model)
-        fields = {str(model["id"]): wanted} if wanted else None
-    note: dict[str, Any] = {
-        "mode": mode,
-        "effort": super_agent.applied_effort((fields or {}).get(str(model["id"]))),
-    }
-    if mode != super_agent.AUTO and not reasoning_service.controllable(
+    deployment's) and the answer line's note (`routing.reasoning`). A 빠르게 or 깊게 the writer
+    cannot act on is marked `unsupported`."""
+    wanted = reasoning_service.chip_fields(mode, model)
+    note: dict[str, Any] = {"mode": mode, "effort": reasoning_service.applied_effort(wanted)}
+    if mode != reasoning_service.AUTO and not reasoning_service.controllable(
             str(model["id"]), model.get("reasoning")):
         # the chip asked for something this model cannot do: the line says so, not a level
         note["unsupported"] = True
-    return fields, note
-
-
-def _super_history(history: list[Message]) -> tuple[tuple[str, str, dict | None], ...]:
-    """History as the Super Agent router reads it; a failed answer reads as empty."""
-    return tuple(
-        (
-            message.role.value,
-            "" if message.failure is not None else (message.content or ""),
-            message.routing if isinstance(message.routing, dict) else None,
-        )
-        for message in history
-    )
-
-
-def _super_reasoning(
-    model: dict, effort: str, rescue: dict | None, rescue_effort: str,
-    fallback: dict | None = None, fallback_effort: str | None = None,
-) -> dict[str, dict[str, Any]] | None:
-    """Effort fields by model for `agent.TURN_REASONING`; None keeps the deployment's.
-
-    The writer's fallback (`_super_fallback`) uses the writer's effort, or `fallback_effort`."""
-    fields: dict[str, dict[str, Any]] = {}
-    for row, level in ((fallback, fallback_effort or effort), (rescue, rescue_effort),
-                       (model, effort)):
-        if row is not None and (wanted := super_agent.reasoning_fields(
-                str(row["id"]), level, row)):
-            fields[str(row["id"])] = wanted
-    return fields or None
-
-
-def _super_rescue(
-    route: dict[str, Any], *, policy, user: User, catalogue: list[dict], writer: dict,
-    strict_local: bool,
-) -> tuple[dict | None, str]:
-    """Who rewrites an answer the routed writer left empty or cut: the table's escalation row,
-    inside the turn's boundary; `(None, …)` when that is the writer itself."""
-    rules = super_agent.normalise_rules(policy.super_agent_rules)
-    chosen, _ = super_agent.pick(
-        rules, super_agent.ESCALATION_CLASS,
-        _allowed_models(user, catalogue, kind=SessionKind.chat.value), kind="chat",
-        strict=strict_local or route.get("mode") == super_agent.SUPER_STRICT,
-        allowed=set(user.allowed_models or []), needs_tools=True,
-        skip=model_health.unhealthy(),
-    )
-    if chosen is None or chosen["id"] == writer["id"] or _widens_boundary(chosen, writer):
-        return None, "default"
-    if route.get("reasoningMode") == super_agent.FAST:
-        # 빠르게: the rescue writes without reasoning too
-        return chosen, "none"
-    return chosen, rules[super_agent.ESCALATION_CLASS]["effort"]
-
-
-def _super_fallback(
-    route: dict[str, Any] | None, *, user: User, catalogue: list[dict], writer: dict,
-    strict_local: bool, needs_tools: bool, rules_raw: Any = None,
-    kind: str = SessionKind.chat.value,
-) -> dict | None:
-    """Who carries a strict-local Super Agent turn on, in the same turn, when its writer fails
-    (refused, unreachable, a broken stream, nothing shown within its patience): the first
-    strict fallback when the writer is another model; never one that may leave."""
-    if route is None:
-        return None
-    if route.get("row") == super_agent.COMPLEX_CLASS:
-        # a complex document turn: the `document` row's model behind the complex row's, inside
-        # the turn's boundary (the strict column for a strict-local turn)
-        rules = super_agent.normalise_rules(rules_raw)
-        found = super_agent.complex_fallback(
-            rules, _allowed_models(user, catalogue, kind=kind), writer, kind=kind,
-            strict=strict_local or route.get("mode") == super_agent.SUPER_STRICT,
-            allowed=set(user.allowed_models or []), needs_tools=needs_tools,
-            skip=model_health.unhealthy(),
-        )
-        return found if found is None or not _widens_boundary(found, writer) else None
-    if not strict_local or kind != SessionKind.chat.value:
-        return None
-    return super_agent.strict_fallback(
-        _allowed_models(user, catalogue, kind=SessionKind.chat.value), writer, kind="chat",
-        allowed=set(user.allowed_models or []), needs_tools=needs_tools,
-        skip=model_health.unhealthy(),
-    )
-
-
-async def _material_present(
-    db: AsyncSession, user: User, session: ChatSession, attachments: list[str] | None
-) -> bool:
-    """Whether a turn works over internal material: a non-picture attachment, or what
-    `search_knowledge` searches here (`_knowledge_shelf`)."""
-    if attachments:
-        found = (
-            await db.exec(
-                select(StoredFile.id).where(
-                    StoredFile.user_id == user.id,
-                    col(StoredFile.id).in_(list(attachments)),
-                    or_(StoredFile.text != "", ~col(StoredFile.mime).startswith("image/")),
-                ).limit(1)
-            )
-        ).first()
-        if found is not None:
-            return True
-    shelf, _ = await _knowledge_shelf(db, user, session, None)
-    return bool(shelf)
-
-
-def _first_document_route(history: list[Message]) -> dict[str, Any] | None:
-    """The route note of this document session's first version: its revisions keep its writer
-    (and its row: a complex document stays complex)."""
-    for message in history:
-        route = (message.routing or {}).get("superAgent") if message.routing else None
-        if isinstance(route, dict) and route.get("selectedModel"):
-            return route
-    return None
-
-
-def _first_document_model(history: list[Message]) -> str | None:
-    """The model that wrote this document session's first version: its revisions keep it."""
-    route = _first_document_route(history)
-    return str(route["selectedModel"]) if route else None
-
-
-async def _super_route(
-    *,
-    db: DbSession,
-    user: User,
-    session: ChatSession,
-    policy,
-    catalogue: list[dict],
-    default: dict,
-    history: list[Message],
-    content: str,
-    kind: SessionKind,
-    web_search: bool | str | None,
-    attachments: list[str] | None,
-    tool_bound: bool,
-    pictures: bool = False,
-    reasoning_mode: str = super_agent.AUTO,
-    doc: super_agent.DocSignals | None = None,
-) -> tuple[dict, dict[str, Any], str]:
-    """Super Agent turn: `(model, route note, effort)`.
-
-    Rules first; the short-payload classifier only when they cannot tell, never with personal
-    data. `super_strict`, internal material and personal data pick from the strict-local
-    column. The reasoning chip (`reasoning_mode`) steers row and effort (`super_agent.steer`).
-    `doc`: a document turn's signals (`super_agent.complexity`); a complex one moves to the
-    `complex_document` row, and revisions keep the first version's row."""
-    mode = str(getattr(session.routing_mode, "value", session.routing_mode))
-    rules = super_agent.normalise_rules(policy.super_agent_rules)
-    allowed = set(user.allowed_models or [])
-    #: a document conversation's office-file turn is a document turn whatever its surface
-    turn = super_agent.Turn(
-        text=content,
-        kind=session.kind.value if doc is not None else kind.value,
-        history=_super_history(history),
-        web_search=web_search if web_search in (True, "auto") else False,
-        attachments=bool(attachments),
-        pictures=pictures,
-        tool_bound=tool_bound,
-        context_bytes=adaptive_routing.estimated_context_tokens(
-            [content, *(m.content or "" for m in history)]
-        ),
-    )
-    decision = super_agent.classify(turn)
-    router_sources = {"current_input": content,
-                      "conversation_history": [m.content for m in history]}
-    # a pasted paper's authors' contact emails are the paper's, not the person's data
-    personal = super_agent.personal_for_routing(
-        governance.findings(router_sources, legacy=policy.pii_masking),
-        {"current_input": [content], "conversation_history": [m.content or "" for m in history]},
-    )
-    internal = _kept_inside(policy, session, None, attachments, history)
-    strict = mode == super_agent.SUPER_STRICT or bool(personal) or internal
-    #: a column where the material row names a model: whether this turn works over files
-    material = bool(
-        kind is SessionKind.chat
-        and rules[super_agent.MATERIAL_CLASS]["strictModel" if strict else "model"]
-        and await _material_present(db, user, session, attachments)
-    )
-    #: writers that failed lately (`model_health`): passed over, so no one waits on them
-    # with the month's credits spent, the free models still answer
-    skip = model_health.unhealthy() | {
-        str(m["id"]) for m in catalogue if not has_headroom(user, m)}
-    classified: super_agent.Classified | None = None
-    classifier_id: str | None = None
-    # 깊게 goes to the escalation row whatever the class: nothing for the classifier to decide
-    if decision.ambiguous and not personal and reasoning_mode != super_agent.DEEP:
-        classifier_id = str(policy.adaptive_classifier_model_id or "") or rules["simple"][
-            "strictModel"]
-        classifier = model_service.find(catalogue, classifier_id)
-        if adaptive_routing.classifier_is_usable(classifier, allowed_model_ids=allowed):
-            api_key = litellm_service.user_key(user) or await litellm_service.ensure_key(user)
-            if db.is_modified(user):
-                db.add(user)
-                await db.commit()
-            if api_key:
-                classified = await super_agent.classify_with_model(
-                    turn, model_id=classifier_id, user_id=user.id, api_key=api_key
-                )
-            if (
-                classified is not None
-                and classified.confidence >= super_agent.CLASSIFIER_MIN_CONFIDENCE
-            ):
-                # the classifier knows `code` only: code that draws data is `visual`
-                decision = super_agent.visual_class(super_agent.Decision(
-                    classified.task_class, "classifier", "classified",
-                    confidence=classified.confidence, signals=decision.signals,
-                ))
-    complex_reasons: list[str] = []
-    first_route = _first_document_route(history) if doc is not None else None
-    if first_route is not None:
-        # a revision keeps the first version's writer, and so its row
-        if first_route.get("row") == super_agent.COMPLEX_CLASS:
-            complex_reasons = list(first_route.get("complexSignals") or ["form"])
-    else:
-        complex_reasons = super_agent.complexity(doc)
-    row_class, effort = super_agent.steer(rules, decision, reasoning_mode, material=material,
-                                          strict=strict, complex_doc=bool(complex_reasons))
-    complex_row = row_class == super_agent.COMPLEX_CLASS
-    if not complex_row:
-        complex_reasons = []
-    needs_tools = (decision.task_class not in ("simple", "transform", "document") or tool_bound
-                   or row_class == super_agent.MATERIAL_CLASS
-                   or (kind is SessionKind.chat and doc is not None))
-    chosen: dict | None = None
-    how = "rule"
-    sticky_id = (
-        _first_document_model(history) if decision.task_class == "document"
-        else str((super_agent._previous_route(turn.history) or {}).get("selectedModel") or "")
-        if decision.source == "sticky" else None
-    ) if row_class == decision.task_class else None
-    if complex_row and first_route is not None:
-        sticky_id = str(first_route["selectedModel"])
-    checks = dict(kind=kind.value, strict=strict, allowed=allowed,
-                  context_bytes=turn.context_bytes, needs_tools=needs_tools,
-                  needs_vision=pictures)
-    if (row_class == super_agent.ESCALATION_CLASS and row_class != decision.task_class
-            and reasoning_mode == super_agent.DEEP):
-        # the escalation row's own model, inside the turn's boundary; where it cannot answer
-        # this turn (not served, not this surface's), the class's own pick at effort high
-        rule = rules[super_agent.ESCALATION_CLASS]
-        candidate = model_service.find(catalogue, rule["strictModel" if strict else "model"])
-        if candidate is not None and candidate["id"] not in skip and super_agent.usable_for(
-                candidate, **checks):
-            chosen, how = candidate, "rule"
-        else:
-            row_class = decision.task_class
-    if sticky_id:
-        # a document's revisions, and a short follow-up, stay on the same model
-        candidate = model_service.find(catalogue, sticky_id)
-        if sticky_id not in skip and super_agent.usable_for(candidate, **checks):
-            chosen, how = candidate, "sticky"
-    complex_wanted = (rules[super_agent.COMPLEX_CLASS]["strictModel" if strict else "model"]
-                      if complex_row else "")
-    if chosen is None:
-        chosen, how = super_agent.pick(
-            rules, row_class, catalogue, kind=kind.value, strict=strict,
-            allowed=allowed, context_bytes=turn.context_bytes, needs_tools=needs_tools,
-            needs_vision=pictures, default=default, skip=skip,
-        )
-        if complex_row and how != "rule":
-            # the complex row's model cannot write this turn (failed lately, not served, too
-            # small a window): the `document` row's model does, not the table's fallback list
-            complex_row, complex_reasons = False, []
-            row_class = decision.task_class if decision.task_class == "document" else "document"
-            effort = effort if reasoning_mode != super_agent.AUTO else rules["document"]["effort"]
-            chosen, how = super_agent.pick(
-                rules, row_class, catalogue, kind=kind.value, strict=strict,
-                allowed=allowed, context_bytes=turn.context_bytes, needs_tools=needs_tools,
-                needs_vision=pictures, default=default, skip=skip,
-            )
-    if chosen is None and strict and mode != super_agent.SUPER_STRICT:
-        # no strict-local model here: privacy routing decides on the ordinary pick
-        chosen, how = super_agent.pick(
-            rules, row_class, catalogue, kind=kind.value, strict=False,
-            allowed=allowed, context_bytes=turn.context_bytes, needs_tools=needs_tools,
-            needs_vision=pictures, default=default,
-        )
-    if chosen is None and strict:
-        # never a model that may leave: no answer rather than an outside one
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="strict_local_unavailable"
-        )
-    if chosen is None:
-        # nothing in the table serves here: the surface default answers, as a manual pick
-        chosen, how = default, "default"
-    tools = (
-        "none"
-        if decision.task_class == "simple" and not tool_bound and not attachments
-        and web_search is not True
-        else "full"
-    )
-    route = super_agent.route_metadata(
-        mode=mode, decision=decision, selected=chosen, effort=effort, how=how,
-        classified=classified, classifier_model=classifier_id if classified else None,
-        tools=tools, complex_reasons=complex_reasons,
-    )
-    if reasoning_mode != super_agent.AUTO:
-        route["reasoningMode"] = reasoning_mode
-    if row_class != decision.task_class:
-        # row the chip or material moved the turn to (the class stays the request's)
-        route["row"] = row_class
-    wanted = complex_wanted if (complex_wanted and not complex_row) else (
-        rules.get(row_class) or {}).get("strictModel" if strict else "model")
-    if wanted and wanted in skip and chosen["id"] != wanted:
-        # the row's model failed lately: the pick went past it rather than wait on it
-        route["skipped"] = wanted
-    if strict and mode != super_agent.SUPER_STRICT:
-        route["strictReason"] = "personal_data" if personal else "internal_data"
-    return chosen, route, effort
+    return ({str(model["id"]): wanted} if wanted else None), note
 
 
 def _apply_effective_model(routing: dict[str, Any], model: dict) -> dict[str, Any]:
@@ -1997,12 +1652,9 @@ def _document_stays_inside(
     history: list[Message],
 ) -> bool:
     """Whether a report or deck runs on strict-local models only (`_document_route`), so nothing is
-    masked.
-
-    A Super Agent writer is the table's pick, not the picked model: only its strict entry counts."""
+    masked."""
     return bool(
-        (session.routing_mode not in _SUPER_MODES and _strict_model(model))
-        or session.routing_mode == RoutingMode.super_strict
+        _strict_model(model)
         or _kept_inside(policy, session, blocks, attachments, history)
     )
 
@@ -2169,154 +1821,6 @@ def _brings_material(content: str) -> bool:
     return len(pasted_material(content or "")) >= 1500
 
 
-async def _document_signals(
-    db: AsyncSession, user: User, session: ChatSession, *, request: str,
-    attachments: list[str] | None, turn_forms: form_files.TurnForms | None,
-    output_format: str | None,
-) -> super_agent.DocSignals:
-    """What a document turn's complexity is read from (`super_agent.complexity`): the form it
-    follows, the source files it works from and their size, whether it asks about each, and
-    the tool-heavy deck asks (a native chart over an attached table, a paper's own figures)."""
-    kinds = set(_form_kinds_of(session.kind, output_format, request))
-    if session.kind is SessionKind.report:
-        if _report_output(output_format or "", request) == "hwp":
-            kinds.add("hwpx")
-        opened = await db.get(Artifact, session.artifact_id) if session.artifact_id else None
-        if opened is not None:
-            kinds.add({ArtifactKind.hwp: "hwpx", ArtifactKind.docx: "docx"}.get(opened.kind, ""))
-    elif session.kind is SessionKind.slides and session.artifact_id:
-        opened = await db.get(Artifact, session.artifact_id)
-        if opened is not None and opened.kind is ArtifactKind.pptx:
-            kinds.add("pptx")
-    slots = session.form_files or {}
-    agent = await db.get(WorkspaceAgent, session.agent_id) if session.agent_id else None
-    project = await db.get(Project, session.project_id) if session.project_id else None
-    forms = []
-    for kind in sorted(kinds - {""}):
-        saved = slots.get(kind) != "" and (
-            (agent is not None and (agent.form_files or {}).get(kind))
-            or (project is not None and (project.form_files or {}).get(kind)))
-        if kind in ((turn_forms.forms if turn_forms else None) or {}) or slots.get(kind) or saved:
-            forms.append(kind)
-    rows: list[StoredFile] = []
-    if attachments:
-        rows = list((await db.exec(select(StoredFile).where(
-            col(StoredFile.id).in_(list(attachments)), StoredFile.user_id == user.id))).all())
-    shelf, _ = await _knowledge_shelf(db, user, session, None)
-    names = {name for name, _text, _url in shelf}
-    sources = len(names) + sum(1 for row in rows if row.name not in names
-                               and (row.text or not (row.mime or "").startswith("image/")))
-    chars = sum(len(text) for _name, text, _url in shelf) + sum(
-        len(row.text or "") for row in rows if row.name not in names)
-    deck = session.kind is SessionKind.slides
-    has_pdf = any(n.lower().endswith(".pdf") for n in names) or any(
-        r.name.lower().endswith(".pdf") or (r.mime or "").lower() == "application/pdf"
-        for r in rows)
-    return super_agent.DocSignals(
-        forms=tuple(forms), sources=sources, source_chars=chars,
-        asks_each=coverage.asks_each(_ask_of(request)),
-        chart_data=bool(deck and deck_service._CHART_WORDS.search(_ask_of(request))
-                        and _table_attachments(rows)),
-        paper_figures=bool(deck and has_pdf and _ASKS_FIGURES.search(_ask_of(request))),
-    )
-
-
-def _document_stage_ids(
-    *, user: User, policy, session: ChatSession, catalogue: list[dict], writer: dict,
-    strict: bool,
-) -> dict[str, str]:
-    """The upper model of each stage of a staged report or deck (`doc_stages`), from the
-    Super Agent table's `document_plan`, `document_hard` and `document_repair` rows in the
-    turn's column. A stage with no usable model is left out: the writer does it."""
-    rules = super_agent.normalise_rules(policy.super_agent_rules)
-    allowed, skip = set(user.allowed_models or []), model_health.unhealthy()
-    found: dict[str, str] = {}
-    for stage in doc_stages.STAGES:
-        picked = super_agent.stage_pick(
-            rules, stage, catalogue, kind=session.kind.value, strict=strict, allowed=allowed,
-            writer=writer, skip=skip)
-        if picked is not None:
-            found[stage] = str(picked["id"])
-    return found
-
-
-async def _document_super_route(
-    *,
-    db: DbSession,
-    user: User,
-    session: ChatSession,
-    policy,
-    catalogue: list[dict],
-    model: dict,
-    blocks,
-    attachments: list[str] | None,
-    history: list[Message],
-    request: str,
-    reasoning_mode: str = super_agent.AUTO,
-    doc: super_agent.DocSignals | None = None,
-    personal_data: bool = False,
-) -> tuple[dict, bool, dict[str, Any] | None] | JSONResponse:
-    """Super Agent's document writer: the table's document model, kept for the whole revision
-    chain; strict-local for the strict entry, internal material or personal data.
-    `personal_data` (the guard's findings in the material too): a pick that may leave moves to
-    its own strict view, else stays as picked for the caller to mask."""
-    usable = _allowed_models(user, catalogue, kind=session.kind.value)
-    chosen, route, _effort = await _super_route(
-        db=db, user=user, session=session, policy=policy, catalogue=usable, default=model,
-        history=history, content=request, kind=session.kind, web_search=False,
-        attachments=attachments, tool_bound=False, reasoning_mode=reasoning_mode, doc=doc,
-    )
-    strict = _strict_model(chosen)
-    kept_inside = not strict and _kept_inside(policy, session, blocks, attachments, history)
-    if not strict and personal_data and not kept_inside and (
-            view := _strict_twin(chosen, catalogue, set(user.allowed_models or []))):
-        route = {**route, "boundaryModel": view["id"], "strictReason": "personal_data"}
-        if stage_ids := _document_stage_ids(user=user, policy=policy, session=session,
-                                            catalogue=usable, writer=view, strict=True):
-            route["stages"] = stage_ids
-        return view, True, {
-            **_personal_strict_routing(chosen, view), "superAgent": route}
-    if kept_inside:
-        # project knowledge or design blocks only show up here: the twin, as for a manual pick
-        twin = _strict_twin(chosen, catalogue, set(user.allowed_models or []))
-        if twin is None:
-            return JSONResponse(
-                status_code=status.HTTP_409_CONFLICT,
-                content={
-                    "detail": "internal_data_requires_strict_local",
-                    "action": "internal_data_requires_strict_local",
-                    "requestedModels": [chosen.get("id")],
-                    "safeModels": [],
-                    "findings": [],
-                    "policyVersion": governance.POLICY_VERSION,
-                    "detectorVersion": governance.DETECTOR_VERSION,
-                },
-            )
-        route = {**route, "boundaryModel": twin["id"], "strictReason": "internal_data"}
-        if stage_ids := _document_stage_ids(user=user, policy=policy, session=session,
-                                            catalogue=usable, writer=twin, strict=True):
-            route["stages"] = stage_ids
-        return twin, True, {
-            "action": "internal_strict_local",
-            "requestedModels": [chosen.get("id")],
-            "routedModels": [twin.get("id")],
-            "effectiveModels": [twin.get("id")],
-            "dataBoundary": twin.get("dataBoundary") or "self_hosted",
-            "superAgent": route,
-        }
-    # personal data or internal material (`strictReason`) and the strict entry keep every stage
-    # in the strict column, as they keep the writer
-    if stage_ids := _document_stage_ids(
-            user=user, policy=policy, session=session, catalogue=usable, writer=chosen,
-            strict=strict or session.routing_mode == RoutingMode.super_strict
-            or bool(route.get("strictReason"))):
-        route["stages"] = stage_ids
-    note: dict[str, Any] = {"superAgent": route}
-    if chosen.get("id") != model.get("id"):
-        note = {**_substitution_routing(model, chosen), "action": "none", "superAgent": route}
-    return chosen, strict, note
-
-
 async def _document_route(
     *,
     db: DbSession,
@@ -2329,21 +1833,12 @@ async def _document_route(
     attachments: list[str] | None,
     history: list[Message],
     request: str,
-    reasoning_mode: str = super_agent.AUTO,
-    doc: super_agent.DocSignals | None = None,
     personal_data: bool = False,
 ) -> tuple[dict, bool, dict[str, Any] | None] | JSONResponse:
     """Report/deck writer, strict-local flag, route note; internal → strict-local twin.
     `personal_data` under the guard: the writer's own strict view (never its OpenRouter twin),
     else the caller masks."""
     allowed = set(user.allowed_models or [])
-    if session.routing_mode in _SUPER_MODES:
-        return await _document_super_route(
-            db=db, user=user, session=session, policy=policy, catalogue=catalogue,
-            model=model, blocks=blocks, attachments=attachments, history=history,
-            request=request, reasoning_mode=reasoning_mode, doc=doc,
-            personal_data=personal_data,
-        )
     if personal_data and not _strict_model(model) and not _kept_inside(
             policy, session, blocks, attachments, history) and (
             view := _strict_twin(model, catalogue, allowed)):
@@ -3503,7 +2998,7 @@ async def create_session(payload: SessionCreate, user: CurrentUser, db: DbSessio
             agent.catalog_key or "") in starter.draft_agents():
         # in evaluation: admins only
         raise HTTPException(status_code=404, detail="agent_not_found")
-    if payload.routing_mode in _ROUTED_MODES and payload.kind not in _AUTO_KINDS:
+    if payload.routing_mode in _AUTO_MODES and payload.kind not in _AUTO_KINDS:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="auto_routing_chat_only",
@@ -3518,16 +3013,9 @@ async def create_session(payload: SessionCreate, user: CurrentUser, db: DbSessio
     routing_mode = payload.routing_mode
     model = payload.model or ""
     if routing_mode is None:
-        # nobody picked: the surface's start (Super Agent unless the admin fixed a model);
-        # an agent's own model keeps the conversation on it
-        if agent is not None and agent.model:
-            routing_mode = RoutingMode.manual
-        else:
-            routing_mode, model = await start_mode.starting_mode(
-                payload.kind, user, project_id=payload.project_id, fixed_model=model
-            )
-    elif routing_mode == RoutingMode.super and payload.project_id:
-        routing_mode = await _project_super_mode(user)
+        routing_mode = RoutingMode.manual
+        if not model and not (agent is not None and agent.model):
+            model = _personal_pick(user, payload.kind)
     session = ChatSession(
         **({"id": payload.id} if payload.id else {}),
         user_id=user.id,
@@ -3781,19 +3269,13 @@ async def handoff_session(
     )
     by_id = {row.id: row for row in carried}
     # the document starts as any new one would; an agent's own model keeps it on that model
-    handoff_mode = RoutingMode.manual
-    handoff_model = ""
-    if agent is None or not agent.model:
-        handoff_mode, handoff_model = await start_mode.starting_mode(
-            kind, user, project_id=source.project_id
-        )
+    handoff_model = "" if agent is not None and agent.model else _personal_pick(user, kind)
     target = ChatSession(
         user_id=user.id,
         kind=kind,
         project_id=source.project_id,
         agent_id=source.agent_id,
         model=handoff_model,
-        routing_mode=handoff_mode,
         local_only=source.local_only,
         internal_data=source.internal_data,
     )
@@ -4045,7 +3527,7 @@ async def patch_session(session_id: str, payload: SessionPatch, user: CurrentUse
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="auto_is_not_a_model_id",
         )
-    if changes.get("routing_mode") in _ROUTED_MODES and session.kind not in _AUTO_KINDS:
+    if changes.get("routing_mode") in _AUTO_MODES and session.kind not in _AUTO_KINDS:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="auto_routing_chat_only",
@@ -5626,9 +5108,6 @@ async def _settle_plan_turn(
         usage.get("outlineInputTokens", 0),
         usage.get("outlineOutputTokens", 0),
     )
-    if (stages := doc_stages.CURRENT.get()) is not None:
-        # the staged outline: the upper model's tokens at its own price
-        credits += doc_stages.credits(usage, stages.rows, charge_for_tokens)
     # calls a saturated model's twin answered, on ledger lines of their own
     twin_bill = await saturation.charges(usage, charge_for_tokens)
     total = credits + sum(paid for _, paid in twin_bill)
@@ -6170,7 +5649,7 @@ async def _send_message(
                     else None),
                 # reasoning chip in force when asked
                 "reasoning": turn_options.get("reasoning")
-                if turn_options.get("reasoning") in super_agent.REASONING_MODES
+                if turn_options.get("reasoning") in reasoning_service.REASONING_MODES
                 else payload.reasoning,
             }
         )
@@ -6275,24 +5754,12 @@ async def _send_message(
     #: the composer's reasoning chip: this turn's, else the conversation's (a visitor's turn is
     #: always `auto`)
     reasoning_mode = (
-        super_agent.AUTO if published is not None
-        else payload.reasoning or session.reasoning_mode or super_agent.AUTO
+        reasoning_service.AUTO if published is not None
+        else payload.reasoning or session.reasoning_mode or reasoning_service.AUTO
     )
     if published is None and payload.reasoning is not None:
         # kept on the conversation like its model: the next turn and a reload start from it
         session.reasoning_mode = _stored_reasoning(payload.reasoning)
-    #: Super Agent picks this turn's model (`_super_route`). A report or deck screen always
-    #: sends its model (`streamReport`, `streamDeck`), so the conversation's mode decides there.
-    super_turn = bool(
-        kind is SessionKind.chat
-        and session.routing_mode in _SUPER_MODES
-        and (
-            payload.model is None
-            or session.kind in (SessionKind.report, SessionKind.slides, SessionKind.sheet)
-        )
-        and published is None
-    )
-
     # a template pick starts nothing; `""` still clears a stored one
     if payload.render_template_id == "":
         session.render_template_id = None
@@ -6402,34 +5869,9 @@ async def _send_message(
                 status_code=status.HTTP_409_CONFLICT, detail="search_consent_stale"
             )
 
-    #: the Super Agent route note for this turn (its effort is `super_route["effort"]`)
-    super_route: dict[str, Any] | None = None
     #: what makes the turn internal: files sent, and files the conversation's documents came from
     internal_files = [*(payload.attachments or []),
                       *(await _opened_files(db, session) if published is None else [])]
-    if super_turn:
-        model, super_route, _effort = await _super_route(
-            db=db,
-            user=user,
-            session=session,
-            policy=policy,
-            catalogue=usable,
-            default=model,
-            history=history,
-            content=content,
-            kind=kind,
-            web_search=payload.web_search,
-            attachments=internal_files,
-            tool_bound=bool(payload.activated_skill_ids or session.agent_id),
-            reasoning_mode=reasoning_mode,
-            # a report or deck written as an office file runs here as a chat turn
-            doc=(await _document_signals(
-                db, user, session, request=content, attachments=payload.attachments,
-                turn_forms=turn_forms, output_format=payload.output_format)
-                 if session.kind in (SessionKind.report, SessionKind.slides) else None),
-        )
-        requested_model = model
-
     # ownership before privacy assembly
     rows, attachment_meta = await _owned_attachments(db, user, payload.attachments)
     for meta in attachment_meta or []:
@@ -6565,8 +6007,6 @@ async def _send_message(
     #: the one the pre-read and the chapter count read: open beside the chat, else the
     #: conversation's only one; several and none open, none (the tools ask which)
     office_target: Artifact | None = None
-    #: a document is open or asked for: its tools are the turn's work, however short the ask
-    document_tools = False
     #: the turn fills the person's 한글 form in place (`hwpx_form`)
     form_turn = False
     office_look_wire: dict | None = None
@@ -6600,7 +6040,6 @@ async def _send_message(
             # the conversation's web report or deck, edited in place
             office_open["deck" if web_edit.kind is ArtifactKind.deck else "report"] = True
             office_target = office_target or web_edit
-        document_tools = any(office_open.values())
         skill_shelf = [] if published is not None else await _skill_shelf(
             db, user, agent=agent_row,
             exclude={*active_skill_ids, *((agent_row.active_skill_ids or []) if agent_row else [])}
@@ -6851,12 +6290,7 @@ async def _send_message(
         decided = await _document_route(
             db=db, user=user, session=session, policy=policy, catalogue=catalogue_models,
             model=model, blocks=workspace.blocks, attachments=internal_files,
-            history=history, request=route_request, reasoning_mode=reasoning_mode,
-            personal_data=document_personal,
-            doc=(await _document_signals(
-                db, user, session, request=route_request, attachments=payload.attachments,
-                turn_forms=turn_forms, output_format=payload.output_format)
-                 if session.routing_mode in _SUPER_MODES else None),
+            history=history, request=route_request, personal_data=document_personal,
         )
         if isinstance(decided, JSONResponse):
             return decided
@@ -7299,80 +6733,9 @@ async def _send_message(
     # helper calls a twin answers during this turn: their tokens billed at the twin's price
     saturation.open_ledger()
 
-    if super_route is not None and privacy_resolution is not None:
-        if model["id"] != super_route["selectedModel"]:
-            # privacy routing moved the turn (strict twin, safe model)
-            super_route = {**super_route, "boundaryModel": model["id"]}
-        privacy_resolution.routing = {**privacy_resolution.routing, "superAgent": super_route}
-        if (super_route.get("tools") == "none" and not calculation_required
-                and not forced_tool and not document_tools and not active_skill_ids):
-            # a simple turn needs no tools: the shorter tool-free envelope, as Auto's economy;
-            # one owed a search, a document or a picked skill keeps them
-            tools = []
-            tool_definitions = []
-            messages = envelope(wire_history, economy=True)
-            routed_down = True
-
-    super_rescue, rescue_effort = (
-        _super_rescue(super_route, policy=policy, user=user, catalogue=catalogue_models,
-                      writer=model, strict_local=strict_local or pictures_inside)
-        if super_route is not None else (None, "default")
-    )
-    #: the Super Agent route of a document turn is in its routing note
-    document_route = (document_routing or {}).get("superAgent") if kind is not SessionKind.chat \
-        else None
-    turn_route = super_route if super_route is not None else document_route
-    complex_turn_route = bool(turn_route and turn_route.get("row") == super_agent.COMPLEX_CLASS)
-    #: who carries the turn on when its writer fails mid-turn: a strict-local chat turn's
-    #: strict fallback, a complex document turn's `document` row model
-    writer_fallback = (
-        _super_fallback(turn_route, user=user, catalogue=catalogue_models, writer=model,
-                        strict_local=strict_local or pictures_inside, needs_tools=bool(tools),
-                        rules_raw=policy.super_agent_rules, kind=kind.value)
-        if kind is SessionKind.chat or complex_turn_route else None
-    )
-    #: the fallback of a complex document thinks as the `document` row says, the chip steering
-    fallback_effort = (
-        {super_agent.FAST: "none", super_agent.DEEP: super_agent.HIGHEST}.get(
-            reasoning_mode,
-            super_agent.rule_effort(
-                super_agent.normalise_rules(policy.super_agent_rules)["document"], strict_local))
-        if complex_turn_route else None
-    )
-    #: the writer's reasoning fields and the answer line's note (the chip, the route's effort)
-    turn_reasoning, reasoning_note = _turn_reasoning_fields(
-        reasoning_mode, model, turn_route, super_rescue, rescue_effort, writer_fallback,
-        fallback_effort,
-    )
-    #: the staged document's upper models (`doc_stages`): none for a chat turn, a model picked
-    #: by hand or a turn whose route found no usable upper model
-    stage_models = doc_stages.StageModels()
-    if kind is not SessionKind.chat and document_route:
-        stage_models = doc_stages.from_ids(document_route.get("stages"), catalogue_models,
-                                           strict=strict_local)
-        stage_rules = super_agent.normalise_rules(policy.super_agent_rules)
-        for stage, model_id in stage_models.ids.items():
-            # a strict-local model comes from the strict column
-            level = super_agent.stage_effort(
-                stage_rules, stage, reasoning_mode,
-                stage_models.rows[model_id].get("strictLocal") is True)
-            if level == "default" and "deepseek" in model_id and model_id.startswith("local/"):
-                # a self-hosted DeepSeek thinks by default, at a length that eats a stage's
-                # short answer budget: its stages are sent the lowest level unless the row says
-                level = "low"
-            stage_models.fields[stage] = super_agent.reasoning_fields(
-                model_id, level, stage_models.rows[model_id])
-    doc_stages.CURRENT.set(stage_models or None)
-    if complex_turn_route:
-        # the turn's slot and fallback; its stream takes the slot first (`_survive_disconnect`)
-        complex_turn.PLAN.set(complex_turn.Plan(
-            primary=model["id"], fallback=writer_fallback["id"] if writer_fallback else None,
-            surface="chat" if kind is SessionKind.chat else "document",
-            korean=agent_service._writes_korean(content, []),
-            queued=str(model["id"]).startswith("local/")))
-    else:
-        complex_turn.PLAN.set(None)
-    if reasoning_note != {"mode": super_agent.AUTO, "effort": "default"}:
+    #: the writer's reasoning fields and the answer line's note
+    turn_reasoning, reasoning_note = _turn_reasoning_fields(reasoning_mode, model)
+    if reasoning_note != {"mode": reasoning_service.AUTO, "effort": "default"}:
         # 자동 with nothing sent: no note to show
         if privacy_resolution is not None:
             privacy_resolution.routing = {**privacy_resolution.routing,
@@ -7457,8 +6820,8 @@ async def _send_message(
         # turn answers (or skips) the chat agent's gap card
         session.pending = None
     # request models are turn-only; lasting choices via session settings API
-    if payload.model is None and not super_turn:
-        # substitute is turn-only; a Super Agent pick is the turn's, not the session's
+    if payload.model is None:
+        # substitute is turn-only
         if revoked_model is None:
             session.model = requested_model["id"]
     if published is None and _internal_data_present(
@@ -7494,18 +6857,6 @@ async def _send_message(
         if privacy_resolution and privacy_resolution.routing
         else None
     )
-    if super_route is not None:
-        db.add(AuditEvent(
-            actor_id=user.id,
-            action="routing.super",
-            target=session.id,
-            detail=super_agent.ROUTER_VERSION,
-            event_metadata=dict(
-                (privacy_resolution.routing or {}).get("superAgent") or super_route
-                if privacy_resolution else super_route
-            ),
-            ip=client_ip(request),
-        ))
     if cost_route:
         routing_audit = AuditEvent(
             actor_id=user.id,
@@ -8167,11 +7518,9 @@ async def _send_message(
                 ),
                 # an answer the writer left empty or only announced: the other local model
                 # writes it once more
-                rescue=super_rescue or await _rescue_model(
+                rescue=await _rescue_model(
                     user=user, catalogue=catalogue_models, writer=model,
                     strict_local=strict_local or pictures_inside, outline=outline_model),
-                # a strict-local writer that fails mid-turn: the strict fallback carries it on
-                writer_fallback=writer_fallback,
                 # a saturated `local/` writer of a turn that may leave: its OpenRouter twin
                 twin_writer=None if pictures_inside else _twin_writer(
                     user, model, catalogue_models),
@@ -8386,13 +7735,10 @@ async def _settle_stopped_document(*, session_id: str, user_id: str, model: dict
     """A report or deck stopped before storing: no artifact, the question marked stopped, tokens
     so far billed."""
     # each model's tokens at its price; a part that spent nothing costs nothing
-    doc_stages.whole_turn(usage)
     spent = [(model, usage.get("inputTokens", 0), usage.get("outputTokens", 0)),
              (outline_model or model, usage.get("outlineInputTokens", 0),
               usage.get("outlineOutputTokens", 0))]
     credits = sum(charge_for_tokens(row, i, o) for row, i, o in spent if i or o)
-    if (stages := doc_stages.CURRENT.get()) is not None:
-        credits += doc_stages.credits(usage, stages.rows, charge_for_tokens)
     twin_bill = await saturation.charges(usage, charge_for_tokens)
     try:
         async with SessionLocal() as db:
@@ -8452,69 +7798,12 @@ async def _heartbeat(events: AsyncIterator[str]) -> AsyncIterator[str]:
 def _survive_disconnect(events: AsyncIterator[str]) -> AsyncIterator[str]:
     """Turn response: survives a departed reader, heartbeats while silent, route record first;
     owns the request's turn claim from here (kept fresh, released at the end)."""
-    if (plan := complex_turn.PLAN.get()) is not None and plan.queued and complex_turn.capped():
-        # a complex document turn on the self-hosted server takes one of its few slots first
-        claimed = _TURN_CLAIM.get()
-        events = _with_slot(plan, events, claimed[0] if claimed else None)
     if (record := _ROUTE.get()) is not None:
         _ROUTE.set(None)
         events = _routed(record, events)
     claim = _TURN_CLAIM.get()
     _TURN_CLAIM.set(None)
     return _heartbeat(_detached(events, claim))
-
-
-#: what a document pipeline's first real output is: the long think is over
-_DOCUMENT_OUTPUT = frozenset({"section", "slide", "delta", "artifact", "report", "text", "done",
-                              "error"})
-
-
-async def _with_slot(plan: complex_turn.Plan, events: AsyncIterator[str],
-                     session_id: str | None = None) -> AsyncIterator[str]:
-    """Holds a complex document turn until it has a slot (「대기 중 · n번째」), runs it, and gives
-    the slot back however it ends. A report or deck pipeline then shows 「깊이 생각하는 중」
-    until its first output (a chat turn's own loop shows it)."""
-    thinking_open = False
-    # the stop button reaches a turn still in line; the turn registers its own once it runs
-    stopping = asyncio.Event()
-    if session_id:
-        _watch_stop(session_id, stopping)
-    try:
-        async for step in _until_stopped(complex_turn.wait_for_slot(plan), stopping):
-            yield chat_service.sse(step)
-        if session_id:
-            _unwatch_stop(session_id, stopping)
-        if stopping.is_set():
-            await events.aclose()
-            async for chunk in _settle_stopped_document(
-                    session_id=session_id or "", user_id="", model={"id": ""},
-                    outline_model=None, usage={}, reason="document.plan"):
-                yield chunk
-            return
-        if plan.surface == "document" and not plan.use_fallback and plan.fallback:
-            thinking_open = True
-            yield chat_service.sse({
-                "type": "step", "category": "thinking", "id": "writer-thinking",
-                "label": "깊이 생각하는 중", "status": "running",
-                "detail": (
-                    f"{plan.primary} 모델은 문서를 작성하기 전에 오래 생각합니다(보통 1~3분). "
-                    f"응답하지 않으면 {plan.fallback} 모델이 이어서 작성합니다" if plan.korean else
-                    f"{plan.primary} thinks at length before it writes (usually 1–3 minutes). "
-                    f"If it doesn't respond, {plan.fallback} takes over")})
-        async for event in events:
-            if thinking_open:
-                try:
-                    kind = json.loads(event.removeprefix("data: ")).get("type")
-                except ValueError:
-                    kind = None
-                if kind in _DOCUMENT_OUTPUT:
-                    thinking_open = False
-                    yield chat_service.sse({
-                        "type": "step", "category": "thinking", "id": "writer-thinking",
-                        "label": "깊이 생각하는 중", "status": "done"})
-            yield event
-    finally:
-        await complex_turn.release(plan)
 
 
 async def _detached(events: AsyncIterator[str],
@@ -8788,8 +8077,6 @@ async def _answer_turn(
     calculation_handoff: dict | None = None,
     #: model that writes an empty or announced-only answer once more (`agent.run_turn`)
     rescue: dict | None = None,
-    #: strict-local model that carries the turn on when the writer fails (`agent.run_turn`)
-    writer_fallback: dict | None = None,
     #: OpenRouter twin of a `local/` writer, answering when KloudLLM refuses it as saturated
     twin_writer: dict | None = None,
     calculation_expression: str | None = None,
@@ -8862,20 +8149,11 @@ async def _answer_turn(
     actual_model = model["id"]
     #: the asked model failed over and LiteLLM's fallback answered (`fallback_watch.record`)
     fallback: dict | None = None
-    #: the writer that failed mid-turn before `writer_fallback` carried the turn on
+    #: the writer that failed mid-turn before its twin carried the turn on
     failed_writer: dict | None = None
     server_abstention = False
     tool_result_answer = False
     length_check: dict | None = None
-    plan = complex_turn.PLAN.get()
-    if (plan is not None and plan.use_fallback and writer_fallback is not None
-            and model["id"] == plan.primary):
-        # no slot in time (`complex_turn.wait_for_slot`): the fallback writes the whole turn
-        model, writer_fallback = writer_fallback, None
-        actual_model = model["id"]
-        if isinstance(note := (routing or {}).get("superAgent"), dict):
-            routing = {**routing, "superAgent": {
-                **note, "fallbackModel": model["id"], "fallbackReason": "queue"}}
 
     # set by the stop button, not a closed socket
     stopping = asyncio.Event()
@@ -8988,8 +8266,6 @@ async def _answer_turn(
                     if calculation_handoff is not None else {}
                 ),
                 **({"rescue_model": rescue["id"]} if rescue is not None else {}),
-                **({"fallback_model": writer_fallback["id"]}
-                   if writer_fallback is not None else {}),
                 **({"twin_model": twin_writer["id"]} if twin_writer is not None else {}),
                 **(
                     {"calculation_expression": calculation_expression}
@@ -9071,18 +8347,6 @@ async def _answer_turn(
                 fallback = fallback_watch.record(failed_writer, model["id"], listed, 1)
                 routing = {**(routing or {}), "fallback": fallback}
                 yield chat_service.sse({"type": "privacy_route", **routing})
-                continue
-            elif event["type"] == "writer_fallback" and writer_fallback is not None:
-                # the strict-local writer failed: the fallback writes the rest; tokens either
-                # spent stay on its own ledger line (`model:<id>:` counters)
-                failed_writer, model = model, writer_fallback
-                actual_model = model["id"]
-                route = (routing or {}).get("superAgent")
-                if isinstance(route, dict):
-                    routing = {**routing, "superAgent": {
-                        **route, "fallbackModel": model["id"],
-                        "fallbackReason": str(event.get("reason") or "failed")}}
-                yield chat_service.sse({"type": "privacy_route", **(routing or {})})
                 continue
             elif event["type"] == "fallback_route":
                 try:
@@ -10149,7 +9413,6 @@ async def _deck_save(work: PipelineBundle) -> AsyncIterator[dict]:
     research_log = (work.wire.get("research") or {}).get("research")
     research_log = dict(research_log) if research_log is not None else None
     written = deck_service.filled(slides)
-    doc_stages.whole_turn(usage)
     #: helper calls a twin answered (`saturation` ledger), each at the twin's price
     twin_bill = [(row, spent) for row, spent in await saturation.charges(usage, charge_for_tokens)
                  if spent] if written else []
@@ -10164,9 +9427,6 @@ async def _deck_save(work: PipelineBundle) -> AsyncIterator[dict]:
             usage.get("outlineInputTokens", 0),
             usage.get("outlineOutputTokens", 0),
         )
-        # a staged deck's upper-model tokens, each stage at its own model's price
-        + (doc_stages.credits(usage, stage_rows.rows, charge_for_tokens)
-           if (stage_rows := doc_stages.CURRENT.get()) is not None else 0)
     )
     saved: dict[str, Any] = {"artifactId": None, "credits": credits, "messageId": None}
     async with SessionLocal() as db:
@@ -10257,9 +9517,7 @@ async def _deck_save(work: PipelineBundle) -> AsyncIterator[dict]:
                     usage={**usage, "credits": credits},
                     model=model["id"],
                     steps=_prelude_steps(skills_event, context_steps) or None,
-                    # a staged deck's stages and self-hosted share (`routing.runInfo`)
-                    routing=doc_stages.with_run_info(
-                        routing, usage, model["id"], (outline_model or {}).get("id", "")),
+                    routing=routing,
                 )
                 db.add(message)
                 settle(

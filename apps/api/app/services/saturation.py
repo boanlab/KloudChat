@@ -9,8 +9,8 @@ never on a strict-local one or a call asking `disable_fallbacks`. Twin refused: 
 (`twin_model`), with a step the person sees.
 
 Twin tokens are the twin's, at its price: with a turn ledger open (`open_ledger`), a twin's
-JSON answer has its `usage` moved into the ledger (the caller sees none, so neither the
-self-hosted model's counters nor `doc_stages` count it as house-run) and `moved_into` puts
+JSON answer has its `usage` moved into the ledger (the caller sees none, so the
+self-hosted model's counters do not hold it) and `moved_into` puts
 them on the usage as `model:<twin>:` counters, billed at that model's price.
 """
 

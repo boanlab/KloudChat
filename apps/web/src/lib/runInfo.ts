@@ -71,16 +71,6 @@ export function answerRows(run: AnswerRunInfo, modelLabel: (id: string) => strin
   if (run.provider) rows.push({ label: t('답변 제공자'), value: run.provider })
   rows.push(...declaredRows(run, t))
   rows.push({ label: t('다른 모델로 전환됨'), value: run.fallback ? t('예') : t('아니요') })
-  if (typeof run.selfHostedShare === 'number') {
-    rows.push({ label: t('내부 모델 사용 비율'), value: `${Math.round(run.selfHostedShare * 100)}%` })
-  }
-  const stageName: Record<string, string> = { plan: '개요', hard: '어려운 부분', repair: '내용 수정' }
-  for (const s of run.stages ?? []) {
-    rows.push({
-      label: t(stageName[s.stage] ?? s.stage),
-      value: `${modelLabel(s.model)} · ${t.n('{n}회', s.calls)} · ${formatTokens(s.inputTokens + s.outputTokens)} tokens`,
-    })
-  }
   const c = run.call ?? {}
   const settings: [string, number | string | undefined][] = [
     ['temperature', c.temperature],

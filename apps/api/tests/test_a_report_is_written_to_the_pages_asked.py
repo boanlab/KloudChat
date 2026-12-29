@@ -7,7 +7,7 @@ import pytest
 
 from app.pipeline import report_stages
 from app.pipeline.bundle import Bundle, Request
-from app.services import calc, doc_stages, report
+from app.services import calc, report
 
 ASK = ("아래 자료로 사내 메신저 도입 검토 보고서를 써 줘. 대표이사 결재용이고 A4 3~5쪽 분량.\n"
        "- 후보 3개: A. '팀링크' 연 2,496만 원, B. '온톡 비즈' 연 1,716만 원")
@@ -55,13 +55,6 @@ def _bundle() -> Bundle:
     bundle.plan.headings = list(HEADINGS)
     bundle.usage = {"inputTokens": 0, "outputTokens": 0}
     return bundle
-
-
-@pytest.fixture(autouse=True)
-def _no_stages():
-    doc_stages.CURRENT.set(None)
-    yield
-    doc_stages.CURRENT.set(None)
 
 
 @pytest.mark.asyncio

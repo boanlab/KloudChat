@@ -141,7 +141,6 @@ _SETTING_SECTION: dict[str, str] = {
     "brand_name": "branding",
     "contact_email": "branding",
     "enabled_kinds": "features",
-    "api_super_agent_enabled": "features",
     "tools_base_url": "tools",
     "tools_search_url": "tools",
     "tools_fetch_url": "tools",
@@ -197,9 +196,6 @@ async def _ocr_settings(values: dict[str, str]) -> dict:
 
 async def _check_ocr(payload: SystemSettingsIn) -> None:
     """OCR guard: pages only to strict-local vision models."""
-    if payload.api_super_agent_enabled is not None and (
-            payload.api_super_agent_enabled.strip() not in ("0", "1")):
-        raise HTTPException(status_code=422, detail="api_super_agent_enabled_invalid")
     if payload.ocr_enabled is not None and payload.ocr_enabled.strip() not in ("", "0", "1"):
         raise HTTPException(status_code=422, detail="ocr_enabled_invalid")
     if payload.ocr_mode is not None and payload.ocr_mode.strip() not in ("", *ocr.MODES):
@@ -226,14 +222,6 @@ _MODEL_ROLE_FIELDS: tuple[tuple[str, str, str, bool], ...] = (
     ("model_image", settings_store.MODEL_IMAGE, "image", False),
     ("model_audio", settings_store.MODEL_AUDIO, "audio", False),
 )
-
-#: fields whose value may also be a Super Agent start (`settings_store.ROUTING_CHAT`)
-_ROUTED_ROLE_FIELDS: dict[str, str] = {
-    "model_chat": "chat",
-    "model_report": "report",
-    "model_slides": "slides",
-    "model_sheet": "sheet",
-}
 
 #: required only while the catalogue offers one: an instance without them has nothing to pick
 _REQUIRED_WHEN_OFFERED = frozenset({"model_audio"})
@@ -274,11 +262,11 @@ async def _model_role_settings() -> dict:
     """모델 section: in-force choice and options per job."""
     roles = await settings_store.model_roles()
     return {
-        # chat, report, slides and sheet: `super`, `super_strict`, a model id, or "" (follow chat)
-        "chat": roles.surface_default("chat"),
-        "report": roles.surface_default("report"),
-        "slides": roles.surface_default("slides"),
-        "sheet": roles.surface_default("sheet"),
+        # report, slides and sheet: "" follows chat
+        "chat": roles.chat,
+        "report": roles.report,
+        "slides": roles.slides,
+        "sheet": roles.sheet,
         "image": roles.image,
         "audio": roles.audio,
         "selfHostedThinking": roles.self_hosted_thinking,
@@ -300,10 +288,10 @@ async def _check_model_roles(payload: SystemSettingsIn) -> None:
         in_force = settings_store.model_roles_from(stored)
         choices = _model_choices(await model_service.list_models())
         current = {
-            settings_store.MODEL_CHAT: in_force.surface_default("chat"),
-            settings_store.MODEL_REPORT: in_force.surface_default("report"),
-            settings_store.MODEL_SLIDES: in_force.surface_default("slides"),
-            settings_store.MODEL_SHEET: in_force.surface_default("sheet"),
+            settings_store.MODEL_CHAT: in_force.chat,
+            settings_store.MODEL_REPORT: in_force.report,
+            settings_store.MODEL_SLIDES: in_force.slides,
+            settings_store.MODEL_SHEET: in_force.sheet,
             settings_store.MODEL_IMAGE: in_force.image,
             settings_store.MODEL_AUDIO: in_force.audio,
         }
@@ -313,8 +301,6 @@ async def _check_model_roles(payload: SystemSettingsIn) -> None:
                     raise HTTPException(status_code=422, detail=f"{field}_required")
                 continue
             if value == current[key]:
-                continue
-            if field in _ROUTED_ROLE_FIELDS and value in settings_store.SUPER_START_MODES:
                 continue
             if value not in {model["id"] for model in choices[role]}:
                 raise HTTPException(status_code=422, detail=f"{field}_invalid")
@@ -388,7 +374,6 @@ async def get_settings(admin: AdminUser, db: DbSession):
             "verificationActive": signup.verification,
         },
         "enabledKinds": await settings_store.enabled_kinds(),
-        "apiSuperAgentEnabled": await settings_store.api_super_agent_enabled(),
         "tools": {
             "toolsBaseUrl": values.get(settings_store.TOOLS_BASE_URL, ""),
             "features": [
@@ -447,7 +432,6 @@ async def put_settings(
     for field, key in (
         ("brand_name", settings_store.BRAND_NAME),
         ("enabled_kinds", settings_store.ENABLED_KINDS),
-        ("api_super_agent_enabled", settings_store.API_SUPER_AGENT_ENABLED),
         ("kloudllm_base_url", settings_store.KLOUDLLM_BASE_URL),
         ("tools_base_url", settings_store.TOOLS_BASE_URL),
         ("tools_search_url", settings_store.TOOLS_SEARCH_URL),
@@ -460,11 +444,7 @@ async def put_settings(
         ("ocr_mode", settings_store.OCR_MODE),
         ("ocr_vision_model", settings_store.OCR_VISION_MODEL),
         ("ocr_max_pages", settings_store.OCR_MAX_PAGES),
-        *(
-            (field, key)
-            for field, key, _role, _optional in _MODEL_ROLE_FIELDS
-            if field not in _ROUTED_ROLE_FIELDS
-        ),
+        *((field, key) for field, key, _role, _optional in _MODEL_ROLE_FIELDS),
         ("thinking_self_hosted", settings_store.THINKING_SELF_HOSTED),
         ("thinking_external", settings_store.THINKING_EXTERNAL),
         ("default_monthly_credits", settings_store.CREDITS_DEFAULT_MONTHLY),
@@ -485,24 +465,6 @@ async def put_settings(
             await settings_store.put(db, key, value.strip(), admin.id)
             before[field] = before_stored.get(key, "")
             after[field] = value.strip()
-
-    # chat, report, slides, sheet: a Super Agent start keeps the stored model as the fallback;
-    # a model (or "" to follow chat) fixes the start to that model
-    in_force_before = settings_store.model_roles_from(before_stored)
-    for field, kind in _ROUTED_ROLE_FIELDS.items():
-        value = getattr(payload, field)
-        if value is None:
-            continue
-        value = value.strip()
-        model_key = dict((f, k) for f, k, _r, _o in _MODEL_ROLE_FIELDS)[field]
-        if value in settings_store.SUPER_START_MODES:
-            start = value
-        else:
-            start = "" if value == "" and kind != "chat" else "manual"
-            await settings_store.put(db, model_key, value, admin.id)
-        await settings_store.put(db, settings_store.ROUTING_KEYS[kind], start, admin.id)
-        before[field] = in_force_before.surface_default(kind)
-        after[field] = value
 
     # moved fields only; screens save whole sections
     changes = audit_service.diff(before, after)

@@ -133,9 +133,8 @@ accounts, so they cannot be used to reset a forgotten password later.
 Finish in the UI, from the account menu's **System settings** (시스템 설정): the
 KloudLLM gateway address and app key under **Proxy**, the tools gateway address
 under **Features › Integrations › Tools gateway**, and use each field's
-connection test. Then check **Model** (each surface's default) and **Routing**
-(Super Agent's classifier and model table) against the models the gateway
-actually serves.
+connection test. Then check **Model** (each surface's default) against the
+models the gateway actually serves.
 
 ## TLS and reverse proxy
 
@@ -329,9 +328,15 @@ A `strict-local/<id>` name saved by an earlier version becomes `local/<id>`.
 Conversations that used one stay internal-only (「내부 전용」). Agents, defaults
 and preferences keep the model but not the restriction: when that model is full
 and has an outside twin, a turn whose content may leave can be answered outside.
-To keep a conversation inside, turn on 「내부 전용」 in it; to keep every turn of
-a surface inside, start it with 「Super Agent (내부 전용)」 in
-**시스템 설정 › 모델**.
+To keep a conversation inside, turn on 「내부 전용」 in it.
+
+A conversation on Super Agent becomes an ordinary one: it keeps its stored model,
+or the surface's default when it has none, and one on Super Agent (내부 전용)
+stays internal-only. A Super Agent start, whether the administrator's or a
+person's own, is replaced by the surface's default model; **new** conversations
+are internal-only only when 「내부 전용」 is turned on in them. Check
+**시스템 설정 › 모델** after the upgrade. API callers of `kloudchat/super-agent`
+must name a model.
 
 ### Restarting the API without cutting answers
 

@@ -19,7 +19,7 @@ from test_an_image_edit_sends_the_source_and_keeps_it import (
     _png,
 )
 
-from app.models.chat import ChatSession, RoutingMode, SessionKind
+from app.models.chat import ChatSession, SessionKind
 from app.models.governance import Governance
 from app.models.user import User
 from app.routers import sessions
@@ -151,25 +151,25 @@ async def test_a_strict_local_conversation_edits_on_the_inside_editor(inside):
 
 
 @pytest.mark.asyncio
-async def test_a_super_agent_strict_conversation_keeps_the_picture_inside(inside):
+async def test_a_local_only_conversation_keeps_the_picture_inside(inside):
     async with inside.db() as db:
         # Super Agent turns leave the conversation's model as it was: an outside one here
-        db.add(ChatSession(id="s-super", user_id="me", kind=SessionKind.chat,
-                           model=OUTSIDE_CHAT["id"], routing_mode=RoutingMode.super_strict))
+        db.add(ChatSession(id="s-inside", user_id="me", kind=SessionKind.chat,
+                           model=OUTSIDE_CHAT["id"], local_only=True))
         await db.commit()
-    rows = await _edit(inside, "s-super", model=EDITOR["id"], source_artifact_id="a-made")
+    rows = await _edit(inside, "s-inside", model=EDITOR["id"], source_artifact_id="a-made")
     assert [call["model"] for call in inside.calls] == [EDIT_ONLY]
     assert rows[0].data["model"] == EDIT_ONLY
 
 
 @pytest.mark.asyncio
-async def test_a_super_agent_strict_conversation_without_an_editor_is_refused(stack):
+async def test_a_local_only_conversation_without_an_editor_is_refused(stack):
     async with stack.db() as db:
-        db.add(ChatSession(id="s-super", user_id="me", kind=SessionKind.chat,
-                           model=OUTSIDE_CHAT["id"], routing_mode=RoutingMode.super_strict))
+        db.add(ChatSession(id="s-inside", user_id="me", kind=SessionKind.chat,
+                           model=OUTSIDE_CHAT["id"], local_only=True))
         await db.commit()
     with pytest.raises(HTTPException) as refused:
-        await _edit(stack, "s-super", model=EDITOR["id"], source_artifact_id="a-made")
+        await _edit(stack, "s-inside", model=EDITOR["id"], source_artifact_id="a-made")
     assert refused.value.status_code == 409
     assert refused.value.detail == "image_edit_strict_local"
     assert stack.calls == []

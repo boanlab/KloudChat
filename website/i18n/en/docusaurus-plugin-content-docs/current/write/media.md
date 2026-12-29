@@ -30,7 +30,7 @@ Models that support editing are marked **Can edit images** in the model list. Ex
 
 When you edit with an external model, the original image is sent to that model. These images are never sent to external models and can be edited only by an internal model:
 
-- Images in internal-only and Super Agent (internal only) conversations
+- Images in internal-only conversations
 - Images created with an internal model
 - Images you uploaded, when the administrator has turned on **Process internal material with internal models only**
 

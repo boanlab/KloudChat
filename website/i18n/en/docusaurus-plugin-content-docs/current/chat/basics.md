@@ -15,7 +15,7 @@ On the home screen, select **Chat**, enter a request and press `Enter`. The answ
 | Element | Details |
 |---|---|
 | Answered · Web search · … | The steps taken to generate the answer. For reports and slides, it shows what was done instead, such as "Wrote the report". Expand it to see steps such as using attachments, earlier attachments, applying personalization, referring to memory, searching the web, reading documents, running code and searching files. Files that were only partly used or couldn't be read also appear here. |
-| Processing details badge | Shows the model Super Agent selected and why, whether personal data was masked, and which model actually answered. On mobile, it collapses to "Processing details (n)". |
+| Processing details badge | Shows whether personal data was masked and which model actually answered. On mobile, it collapses to "Processing details (n)". |
 | Usage | Shows the model name, input and output tokens, and credits. Free models are marked **Free**. You can hide this in Settings → Preferences. |
 | Sources | When a web search runs, numbers such as `[1]` appear in the text, with a list of sources below. |
 

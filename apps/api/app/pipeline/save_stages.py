@@ -12,7 +12,7 @@ from app.pipeline import marks as doc_marks
 from app.pipeline import registry
 from app.pipeline.bundle import Bundle
 from app.pipeline.stage import Base, Context
-from app.services import captions, doc_stages, office_finish, output_language, saturation
+from app.services import captions, office_finish, output_language, saturation
 
 log = logging.getLogger("app.routers.sessions")
 
@@ -311,7 +311,6 @@ class ReportSave(Base):
                            "heading": section.get("heading"), "content": english, "done": True}
         bundle.document.sections = sections
         written = [s for s in sections if (s.get("content") or "").strip()]
-        doc_stages.whole_turn(usage)
         # a twin that answered a saturated helper call, at the twin's own price
         twin_bill = await saturation.charges(usage, host.charge_for_tokens) if written else []
         twin_credits = sum(paid for _, paid in twin_bill)
@@ -325,9 +324,6 @@ class ReportSave(Base):
                 usage.get("outlineInputTokens", 0),
                 usage.get("outlineOutputTokens", 0),
             )
-            # a staged report's upper-model tokens, each stage at its own model's price
-            + (doc_stages.credits(usage, stage_rows.rows, host.charge_for_tokens)
-               if (stage_rows := doc_stages.CURRENT.get()) is not None else 0)
         )
         saved: dict[str, Any] = {"artifactId": None, "credits": credits, "messageId": None}
         async with host.SessionLocal() as db:
@@ -421,10 +417,7 @@ class ReportSave(Base):
                         model=model["id"],
                         steps=host._prelude_steps(turn.get("skills_event"),
                                                   turn.get("context_steps")) or None,
-                        # a staged report's stages and self-hosted share (`routing.runInfo`)
-                        routing=doc_stages.with_run_info(
-                            turn.get("routing"), usage, model["id"],
-                            (outline_model or {}).get("id", "")),
+                        routing=turn.get("routing"),
                     )
                     db.add(message)
                     host.settle(

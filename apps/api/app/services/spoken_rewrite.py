@@ -11,7 +11,7 @@ import re
 import httpx
 
 from app.core.config import settings
-from app.services import governance, saturation, settings_store, super_agent, usage_fields
+from app.services import helper_models, saturation, settings_store, usage_fields
 
 log = logging.getLogger(__name__)
 
@@ -52,11 +52,9 @@ def limit_for(source: str) -> int:
     return min(600, max(120, int(len(source) * 1.5) + 60))
 
 
-async def models_for(strict: bool = True) -> list[str]:
+async def models_for() -> list[str]:
     """Self-hosted (`local/`) helper models, best first; a direct `local/` call never leaves."""
-    policy = await governance.current()
-    rules = super_agent.normalise_rules(policy.super_agent_rules)
-    return super_agent.helper_models(rules, strict=strict)
+    return helper_models.ranked(await settings_store.model_roles())
 
 
 async def rewrite(

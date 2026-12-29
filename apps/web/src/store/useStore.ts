@@ -1,5 +1,4 @@
 import type { FormKind, FormRole, OpenArtifact, UploadProgress, WebSearchSetting } from '@/lib/api'
-import { startingMode } from '@/lib/superAgent'
 import { withAccountPicks } from '@/lib/modelPicks'
 import { forgetStoredDraft, purgeStoredDrafts } from '@/lib/drafts'
 import { findUnsent, forgetUnsent, keepUnsent, purgeUnsent, unsentId } from '@/lib/unsentSessions'
@@ -161,16 +160,6 @@ function queueSessionPersistence(sessionId: string, persist: () => Promise<void>
 }
 
 const noop = () => {}
-
-/** An entry the catalogue did not send. */
-const NO_SUPER_OFFER = { available: false, reason: 'no_models' as const, estimate: null }
-
-/** Before the catalogue answers: entries not known yet. */
-const NO_SUPER_AGENT: NonNullable<ModelCatalogue['superAgent']> = {
-  default: { available: false, reason: null, estimate: null },
-  strict: { available: false, reason: null, estimate: null },
-  pending: true,
-}
 
 /** Marks a session as having a turn in flight, with the abort for that turn. */
 function beginRun(set: Set, sessionId: string, abort: () => void = noop) {
@@ -385,10 +374,6 @@ interface State {
   /** Strict-local picture model the server uses when the person picked none. */
   strictImageDefault: string
   autoRouting: ModelCatalogue['autoRouting']
-  /** Super Agent entries; `pending` until the catalogue answers. */
-  superAgent: NonNullable<ModelCatalogue['superAgent']>
-  /** How a new chat, report, slides or sheet conversation starts (설정 › 시스템 › 모델). */
-  defaultRouting: NonNullable<ModelCatalogue['defaultRoutingByKind']>
   loadModels: () => Promise<void>
 
   // ── session / generation ──────────────────────────────────────────────
@@ -400,8 +385,6 @@ interface State {
   setModel: (kind: SessionKind, id: string) => void
   /** Forgets the home-screen pick for a surface: its new conversations start on the admin default. */
   clearModelPick: (kind: SessionKind) => void
-  /** Saves a Super Agent entry as the surface's account-wide start. */
-  pickSuperEntry: (kind: SessionKind, entry: 'super' | 'super_strict') => void
   /** One remembered model per av mode; `modelByKind.av` mirrors the current mode's. */
   /** Changes one conversation's model; the surface default is left alone. */
   setSessionModel: (sessionId: string, modelId: string) => Promise<void>
@@ -586,8 +569,7 @@ interface State {
   refreshConfig: () => Promise<void>
   /** Chat is always among them. */
   enabledKinds: SessionKind[]
-  /** Super Agent is callable as a model on the API. */
-  apiSuperAgent: boolean
+
   avOptions: {
     durationSec: number
     audioKind: 'narration' | 'music'
@@ -980,25 +962,6 @@ function turnReasoning(get: Get, sessionId: string): ReasoningMode {
   return get().sessions.find((c) => c.id === sessionId)?.reasoningMode ?? 'auto'
 }
 
-/** The mode a new conversation starts in (`startingMode`), from this store's state. */
-export function startingRoutingMode(
-  s: Pick<State, 'superAgent' | 'user' | 'defaultRouting' | 'agents'>,
-  kind: SessionKind,
-  agentId?: string | null,
-  projectId?: string | null,
-): Session['routingMode'] {
-  const agent = agentId ? s.agents.find((a) => a.id === agentId) : undefined
-  return startingMode({
-    kind,
-    // an agent not loaded yet is taken to fix its model: the server decides
-    agentModel: agentId ? (agent ? agent.model : 'unknown') : null,
-    superAgent: s.superAgent,
-    homePick: s.user?.preferences.modelByKind?.[kind],
-    defaultRouting: s.defaultRouting,
-    projectId,
-  })
-}
-
 /** The model a media turn is sent with, honouring the conversation's own pick. */
 function pickedModel(
   s: Pick<State, 'sessions' | 'agents' | 'modelByKind'>,
@@ -1206,7 +1169,6 @@ export const useStore = create<State>((set, get) => ({
             set({
               brand: c.brand,
               enabledKinds: (c.enabledKinds ?? ['chat']) as SessionKind[],
-              apiSuperAgent: Boolean(c.apiSuperAgentEnabled),
               idleTimeoutMinutes: c.idleTimeoutMinutes ?? 0,
               dictationEnabled: Boolean(c.dictationEnabled),
               passwordMinLength: c.password?.minLength ?? DEFAULT_PASSWORD_MIN,
@@ -1393,8 +1355,6 @@ export const useStore = create<State>((set, get) => ({
   artifactsFailed: false,
   litellmAvailable: true,
   strictImageDefault: '',
-  superAgent: NO_SUPER_AGENT,
-  defaultRouting: {},
   autoRouting: {
     enabled: false,
     available: false,
@@ -1523,17 +1483,11 @@ export const useStore = create<State>((set, get) => ({
         defaultModelByKind,
         strictImageDefault,
         autoRouting,
-        superAgent,
-        defaultRoutingByKind,
       } = await modelsApi.list()
       set((s) => ({
         models: live,
         litellmAvailable,
         strictImageDefault: strictImageDefault ?? '',
-        superAgent: superAgent
-          ? { default: superAgent.default, strict: superAgent.strict, projectStrict: superAgent.projectStrict ?? false }
-          : { default: NO_SUPER_OFFER, strict: NO_SUPER_OFFER },
-        defaultRouting: defaultRoutingByKind ?? {},
         autoRouting: autoRouting ?? {
           enabled: false,
           available: false,
@@ -1594,12 +1548,6 @@ export const useStore = create<State>((set, get) => ({
           ? { user: { ...s.user, preferences: { ...s.user.preferences, modelByKind: picks } } }
           : {}),
       }
-    }),
-  pickSuperEntry: (kind, entry) =>
-    set((s) => {
-      const picks = { ...accountPicks(s.user?.preferences.modelByKind), [kind]: entry }
-      if (s.user) rememberOnAccount({ modelByKind: picks })
-      return s.user ? { user: { ...s.user, preferences: { ...s.user.preferences, modelByKind: picks } } } : {}
     }),
   clearModelPick: (kind) =>
     set((s) => {
@@ -1818,7 +1766,7 @@ export const useStore = create<State>((set, get) => ({
       id: unsentId(), kind, title: tr('새 작업'), projectId, agentId, pipelineId: null,
       // A session model outranks the agent's, so an agent that pins one gets none here.
       model: model ?? (agent?.model ? '' : (state.modelByKind[kind] ?? '')),
-      routingMode: routingMode ?? startingRoutingMode(state, kind, agentId, projectId),
+      routingMode: routingMode ?? 'manual',
       // the home screen's chip goes with the conversation it starts
       reasoningMode: state.reasoningPick[kind] && state.reasoningPick[kind] !== 'auto'
         ? state.reasoningPick[kind] : null,
@@ -2557,7 +2505,6 @@ export const useStore = create<State>((set, get) => ({
     set({
       brand: c.brand,
       enabledKinds: (c.enabledKinds ?? ['chat']) as SessionKind[],
-      apiSuperAgent: Boolean(c.apiSuperAgentEnabled),
       idleTimeoutMinutes: c.idleTimeoutMinutes ?? 0,
       dictationEnabled: Boolean(c.dictationEnabled),
       passwordMinLength: c.password?.minLength ?? DEFAULT_PASSWORD_MIN,
@@ -2607,7 +2554,6 @@ export const useStore = create<State>((set, get) => ({
   },
   passwordMinLength: DEFAULT_PASSWORD_MIN,
   enabledKinds: ['chat', 'report', 'slides'],
-  apiSuperAgent: false,
   avOptions: {
     durationSec: 30,
     audioKind: 'narration',
@@ -3462,7 +3408,6 @@ function toStep(raw: Record<string, unknown>): Step {
     estimatedTokens: raw.estimatedTokens as number | undefined,
     summarisedTurns: raw.summarisedTurns as number | undefined,
     summarised: raw.summarised as boolean | undefined,
-    queuePosition: typeof raw.queuePosition === 'number' ? raw.queuePosition : undefined,
   }
   // Stored labels are Korean; rebuilt here in the current language from the structured fields.
   return { ...step, ...retold(step) }
@@ -3479,10 +3424,6 @@ function named(names: string[], more: '외 {n}건' | '외 {n}개'): string {
 }
 
 function retold(step: Step): Partial<Step> {
-  if (step.queuePosition !== undefined) {
-    // a complex document turn in line for the in-house server's few slots
-    return { label: tr('대기 중 · {n}번째').replace('{n}', String(step.queuePosition)) }
-  }
   if (step.summarisedTurns !== undefined) {
     // Older rows carry only the label; the flag is authoritative when present.
     const summarised = step.summarised ?? !step.label.includes('생략')

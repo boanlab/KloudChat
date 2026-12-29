@@ -69,7 +69,7 @@ async def _spoken(payload: SpeakRequest, catalogue: dict, api_key: str) -> tuple
     if time.monotonic() < _rewrite_paused_until:
         return payload.text, 0, ""
     try:
-        for wanted in await spoken_rewrite.models_for(strict=True):
+        for wanted in await spoken_rewrite.models_for():
             helper = model_service.find(catalogue["models"], wanted)
             if helper is None or "chat" not in (helper.get("kinds") or []):
                 continue

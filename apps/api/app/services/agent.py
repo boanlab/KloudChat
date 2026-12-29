@@ -444,7 +444,7 @@ def _starved(hop: Any) -> bool:
 
 #: rescuer rewrite limit (s); above `_FALLBACK_PATIENCE` so the own model still gets a try
 _RESCUE_PATIENCE = 300.0
-#: seconds a writer with a fallback may stay silent on one call before the fallback takes over
+#: seconds a rescuer may stay silent before the turn's own model is asked
 _FALLBACK_PATIENCE = 240.0
 
 
@@ -467,11 +467,6 @@ async def _first_within(
         await iterator.aclose()
 
 
-def _fallback_reason(exc: BaseException) -> str:
-    """`timeout` | `busy` (the gateway's concurrency gate) | `error`."""
-    if isinstance(exc, TimeoutError):
-        return "timeout"
-    return "busy" if model_health.busy_refusal(str(exc)) else "error"
 #: a rewrite this short, from this much gathered material, that stops mid-sentence is cut
 _THIN_CHARS = 200
 _THIN_RESULTS = 2000
@@ -1916,9 +1911,6 @@ async def run_turn(
     material_given: bool = False,
     #: self-hosted rewriter of an empty, cut or announce-only answer; billed as `model:<id>:*Tokens`
     rescue_model: str | None = None,
-    #: strict-local takeover when `model` fails (refused, unreachable, broken stream, silent past
-    #: `_FALLBACK_PATIENCE`); `writer_fallback` event, earlier tokens to `model:<id>:*Tokens`
-    fallback_model: str | None = None,
     #: A turned-on skill searches deep (`process.deep_search`): twice the searches, as a
     #: document's research does.
     deep_search: bool = False,
@@ -2113,8 +2105,6 @@ async def run_turn(
     loop_penalty: float | None = None
     #: A dropped stream (connection closed mid-answer) is asked once more.
     transport_retried = False
-    #: the long-thinking note of a writer with a fallback: shown, then closed
-    thinking_shown = thinking_done = False
     #: Successful code-run outputs; refused-code flag.
     code_outputs: list[str] = []
     code_refused = False
@@ -2207,7 +2197,6 @@ async def run_turn(
             stream_kwargs["force_tool"] = force_tool
             post_preflight_force_sent = True
         running_preset = hop < len(preset_calls) and not closing
-        watched = False
         if running_preset:
             # Trusted presets: no model argument guessing.
             name, arguments = preset_calls[hop]
@@ -2217,43 +2206,26 @@ async def run_turn(
                 post_preflight_force_sent = True
         else:
             model_attempted = True
-            #: a writer with a fallback is timed until it shows something
-            watched = bool(fallback_model) and hop_model == model and fallback_model != model
             #: a `local/` writer whose OpenRouter twin may carry the turn on when it is refused
-            twinned = (bool(twin_model) and not watched and hop_model == model
+            twinned = (bool(twin_model) and hop_model == model
                        and twin_model != model and not strict_local and not disable_fallbacks)
-            if watched and not thinking_shown:
-                thinking_shown = True
-                yield {"type": "step", "category": "thinking", "id": "writer-thinking",
-                       "label": "깊이 생각하는 중", "status": "running",
-                       "detail": _note(
-                           f"{model} 모델은 답변하기 전에 오래 생각합니다(보통 1~2분). "
-                           f"{int(_FALLBACK_PATIENCE)}초 안에 답변이 시작되지 않으면 "
-                           f"{fallback_model} 모델이 이어서 작성합니다",
-                           f"{model} thinks at length before it answers (usually 1–2 minutes). "
-                           f"If nothing appears within {int(_FALLBACK_PATIENCE)} seconds, "
-                           f"{fallback_model} takes over", reply_korean)}
             queued = False
             try:
-                async for kind, value in _first_within(_stream_once(
+                async for kind, value in _stream_once(
                     hop_model,
                     conversation,
                     hop_tools,
                     ctx.user_id,
                     ctx.api_key,
                     **stream_kwargs,
-                    # a writer someone may take over from hands over at once instead of
+                    # a writer its twin may take over from hands over at once instead of
                     # waiting for a saturated self-hosted model to have room
-                    wait_saturated=not (twinned or watched),
-                ), _FALLBACK_PATIENCE if watched else None):
+                    wait_saturated=not twinned,
+                ):
                     if queued and kind != "waiting":
                         queued = False
                         yield {"type": "step", "category": "thinking", "id": "writer-queue",
                                "label": "대기 후 답변 시작", "status": "done"}
-                    if thinking_shown and not thinking_done:
-                        thinking_done = True
-                        yield {"type": "step", "category": "thinking", "id": "writer-thinking",
-                               "label": "깊이 생각하는 중", "status": "done"}
                     if kind == "delta":
                         if not hop_text and answer_text and _GLUED.search(answer_text[-1]) \
                                 and value[:1].strip():
@@ -2269,47 +2241,32 @@ async def run_turn(
                                "label": "이용량이 많아 대기 중", "status": "running"}
                     else:
                         acc = value
-            except (ChatStreamError, TimeoutError) as exc:
-                if (twinned and isinstance(exc, ChatStreamError) and not hop_text
+            except ChatStreamError as exc:
+                if (twinned and not hop_text
                         and str(exc).startswith(f"upstream_429: {SATURATED}")):
                     # KloudLLM refused the `local/` writer as saturated: its OpenRouter twin
-                    # answers (the turn was prepared for outside)
-                    fallback_model, twin_model, watched = twin_model, None, True
-                if watched:
-                    # failed writer: the fallback takes over; writer benched (`model_health`)
-                    reason = _fallback_reason(exc)
+                    # answers (the turn was prepared for outside); the writer is benched as a
+                    # rescuer meanwhile (`model_health`)
                     skipped_for = model_health.mark_failed(model, str(exc))
-                    log.warning("%s failed (%s: %s); %s carries the turn on, %s skipped %ds",
-                                model, reason, type(exc).__name__, fallback_model, model,
-                                skipped_for)
-                    if hop_text and not preflight_tool and not freshness_request:
-                        del answer_text[len(answer_text) - len(hop_text) :]
-                        yield {"type": "retract", "text": "".join(hop_text)}
+                    log.warning("%s is full; %s carries the turn on, %s skipped %ds",
+                                model, twin_model, model, skipped_for)
                     for key in ("inputTokens", "outputTokens"):
                         counter = f"model:{model}:{key}"
                         usage[counter] = usage.get(counter, 0) + usage[key]
                         usage[key] = 0
                     usage_fields.add_cached(usage, usage, f"model:{model}:{usage_fields.CACHED}")
                     usage.pop(usage_fields.CACHED, None)
-                    failed_writer, model = model, str(fallback_model)
-                    fallback_model = None
+                    failed_writer, model = model, str(twin_model)
+                    twin_model = None
                     yield {"type": "writer_fallback", "from": failed_writer, "to": model,
-                           "reason": reason}
+                           "reason": "busy"}
                     yield {"type": "step", "category": "thinking", "id": "writer-thinking",
                            "label": "다른 모델로 이어서 작성", "status": "done",
                            "detail": _note(
-                               f"{failed_writer} 모델이 " + {
-                                   "timeout": f"{int(_FALLBACK_PATIENCE)}초 동안 답변하지 않아",
-                                   "busy": "이용량이 많아 응답할 수 없어",
-                               }.get(reason, "응답하지 못해") + (
-                                   f" {model} 모델이 이어서 작성합니다"),
-                               f"{failed_writer} " + {
-                                   "timeout": f"didn't respond for "
-                                              f"{int(_FALLBACK_PATIENCE)} seconds",
-                                   "busy": "was too busy to respond",
-                               }.get(reason, "failed") + f", so {model} took over",
+                               f"{failed_writer} 모델이 이용량이 많아 응답할 수 없어 "
+                               f"{model} 모델이 이어서 작성합니다",
+                               f"{failed_writer} was too busy to respond, so {model} took over",
                                reply_korean)}
-                    thinking_done = True
                     continue
                 if hop_model == model:
                     # a gateway saying the model server is down counts as a drop too
@@ -2328,8 +2285,6 @@ async def run_turn(
                 # Hand-off failure → note, not error.
                 log.info("calculation hand-off to %s failed: %s", hop_model, exc)
                 acc = _Accumulator()
-            if watched:
-                model_health.mark_ok(hop_model)
         assert acc is not None
         last_hop = acc
         if not running_preset:

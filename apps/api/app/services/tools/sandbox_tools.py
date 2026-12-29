@@ -13,11 +13,11 @@ from app.core.config import settings
 from app.services import (
     file_schema,
     governance,
+    helper_models,
     sandbox,
     saturation,
     settings_store,
     skill_packages,
-    super_agent,
     thinking,
 )
 from app.services.tools.base import Tool, ToolContext, ToolResult
@@ -62,10 +62,9 @@ class CodeModelError(RuntimeError):
     """Code model unreachable or unusable."""
 
 
-def code_models(strict_local: bool) -> list[str]:
-    """Writer then fallback: the Super Agent's `code` row, internal (`local/`) only."""
-    rules = super_agent.cached_rules()
-    return super_agent.helper_models(rules, super_agent.HELPER_CODE_ROW, strict=strict_local)[:2]
+def code_models() -> list[str]:
+    """Writer then fallback, internal (`local/`) only."""
+    return helper_models.ranked()[:2]
 
 
 _FENCE_OPEN = r"```(?:python|py)?[ \t]{0,8}\n"
@@ -413,7 +412,7 @@ async def run_code(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     if not task:
         return ToolResult(content="오류: task 가 비었습니다. 무엇을 할지 한국어로 적으세요.", failed=True)
     await governance.current()  # refreshes `code_models` inputs
-    models = code_models(ctx.strict_local)
+    models = code_models()
     if not models:
         return ToolResult(content="오류: 코드를 쓸 모델이 설정되지 않았습니다.", failed=True)
     client = await sandbox.client()

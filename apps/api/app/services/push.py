@@ -24,7 +24,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core import db as core_db
 from app.core import logs
 from app.core.config import settings
-from app.models.chat import ChatSession, Message, RoutingMode
+from app.models.chat import ChatSession, Message
 from app.models.push import PUSH_EVENTS, PushSent, PushSubscription
 from app.models.settings import SystemSetting
 from app.models.user import User, UserStatus, utcnow
@@ -179,7 +179,7 @@ def _internal_titles(user: User) -> bool:
 
 async def session_is_internal(db: AsyncSession, session: ChatSession) -> bool:
     """Strict-local or internal material anywhere in the conversation."""
-    if session.project_id or session.routing_mode == RoutingMode.super_strict:
+    if session.project_id:
         return True
     if session.local_only or session.internal_data:
         return True

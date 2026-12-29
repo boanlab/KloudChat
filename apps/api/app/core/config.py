@@ -114,23 +114,8 @@ class Settings(BaseSettings):
     research_timeout_sec: float = 1800.0
     max_tool_hops: int = 8
     chat_stall_sec: int = 180
-    #: Concurrent complex document turns on a self-hosted complex-row model, across replicas;
-    #: the rest wait. 0: no cap.
-    complex_document_slots: int = 0
-    #: Upper-model share of a report's sections (`doc_stages`); the writer keeps the rest.
-    document_hard_share: float = 0.5
-    #: Same share for a deck's content slides; lower since code charts carry the numbers.
-    document_deck_hard_share: float = 0.3
-    #: Upper-model calls (batched slides each) per deck's hard and repair stages; the writer
-    #: does the rest.
-    document_upper_calls: int = 3
     #: Concurrent section writes of a long report (`report_stages`).
     document_section_concurrency: int = Field(default=4, ge=1)
-    #: Slot wait before the `document` row's model takes the turn.
-    complex_document_wait_sec: float = 120.0
-    #: Per-call ceiling (a section, a slide batch) on the complex row's model before fallback to
-    #: the `document` row's model.
-    complex_document_call_sec: float = 480.0
     #: Shutdown drain for running turns, then stored as interrupted. Keep ~20 s under
     #: docker-compose.yml `stop_grace_period`.
     turn_drain_sec: int = 120
@@ -206,8 +191,7 @@ class Settings(BaseSettings):
     self_hosted_chat_thinking: bool = False
     #: Name fragments that get `enable_thinking: false`; others untouched.
     self_hosted_thinking_models: str = "qwen3.8-flash"
-    #: `thinking_token_budget` with `enable_thinking: true`, by effort (low / high+); 0: no cap.
-    self_hosted_thinking_budget_low: int = 500
+    #: `thinking_token_budget` with `enable_thinking: true`; 0: no cap.
     self_hosted_thinking_budget_high: int = 2000
     #: Self-hosted name fragments sent `presence_penalty` (Qwen's advice against repetition
     #: loops).

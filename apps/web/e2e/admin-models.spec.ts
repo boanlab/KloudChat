@@ -108,38 +108,38 @@ test('the administrator decides which model does which job', { tag: '@phone' }, 
   // The report default follows the chat default until one is chosen.
   const report = card.getByRole('combobox', { name: /^보고서 기본 모델/ })
   await expect(report).toHaveValue('')
-  // Chat, report, slides and sheet list the two Super Agent entries first; report and slides may follow chat.
+  // Report, slides and sheet may follow chat; chat always names a model.
   await expect(report.locator('option')).toHaveText([
-    'Super Agent', 'Super Agent (내부 전용)', '챗 기본 모델 사용', 'Qwen · 27B', 'Qwen · Flash', 'OpenAI · GPT',
+    '챗 기본 모델 사용', 'Qwen · 27B', 'Qwen · Flash', 'OpenAI · GPT',
   ])
   const chat = card.getByRole('combobox', { name: /^챗 기본 모델/ })
   await expect(chat.locator('option')).toHaveText([
-    'Super Agent', 'Super Agent (내부 전용)', 'Qwen · 27B', 'Qwen · Flash', 'OpenAI · GPT',
+    'Qwen · 27B', 'Qwen · Flash', 'OpenAI · GPT',
   ])
   await expect(card.getByRole('combobox', { name: /^슬라이드 기본 모델/ }).locator('option').first())
-    .toHaveText('Super Agent')
-  // The sheet default follows chat until one is chosen, and offers Super Agent like the others.
+    .toHaveText('챗 기본 모델 사용')
+  // The sheet default follows chat until one is chosen.
   const sheet = card.getByRole('combobox', { name: /^시트 기본 모델/ })
   await expect(sheet).toHaveValue('')
-  await expect(sheet.locator('option').first()).toHaveText('Super Agent')
+  await expect(sheet.locator('option').first()).toHaveText('챗 기본 모델 사용')
   // The picture default is always a named model: no empty choice.
   await expect(card.getByRole('combobox', { name: /^이미지 기본 모델/ }).locator('option')).toHaveText(['Google · Image'])
-  // Helper work has no model of its own: it runs on the Super Agent's models.
+  // Helper work has no model of its own: it runs on the internal defaults.
   await expect(card.getByRole('combobox', { name: /^(제목·기억·요약|코드 작성)/ })).toHaveCount(0)
 
   await report.selectOption('local/qwen3.8-flash')
-  await chat.selectOption('super_strict')
+  await chat.selectOption('openai/gpt-x')
   await card.getByRole('switch', { name: '내부 모델 추론 사용' }).click()
   await card.getByRole('button', { name: '저장' }).click()
   await expect(card.getByText('저장했습니다')).toBeVisible()
   expect(puts.at(-1)).toEqual({
-    modelChat: 'super_strict', modelReport: 'local/qwen3.8-flash', modelSlides: 'local/qwen3.8-27b', modelSheet: '',
+    modelChat: 'openai/gpt-x', modelReport: 'local/qwen3.8-flash', modelSlides: 'local/qwen3.8-27b', modelSheet: '',
     modelImage: 'google/img', modelAudio: '',
     thinkingSelfHosted: '1', thinkingExternal: '0',
   })
   await expect(card.getByRole('switch', { name: '내부 모델 추론 사용' }))
     .toHaveAttribute('aria-checked', 'true')
-  await expect(chat).toHaveValue('super_strict')
+  await expect(chat).toHaveValue('openai/gpt-x')
 
   // The card fits a phone width.
   const box = await card.boundingBox()

@@ -1,5 +1,5 @@
 """Reasoning effort as `/llm` callers see it: per-model levels, and no-reasoning asks made
-answerable.
+answerable; and the composer's reasoning chip as request fields.
 
 Levels come from LiteLLM `model_info` (`kloudllm_reasoning_*`, written from the OpenRouter catalogue
 by KloudLLM's config generator).
@@ -8,6 +8,16 @@ by KloudLLM's config generator).
 from __future__ import annotations
 
 from typing import Any
+
+from app.core.config import settings
+
+#: The composer's reasoning chip (`SendMessage.reasoning`), per conversation: `auto` leaves the
+#: deployment's setting; `fast` turns reasoning off (its lowest level where it cannot be off);
+#: `deep` asks for the model's highest level.
+AUTO = "auto"
+FAST = "fast"
+DEEP = "deep"
+REASONING_MODES: tuple[str, ...] = (AUTO, FAST, DEEP)
 
 #: Effort names from least to most; OpenRouter maps a name a model lacks to a near one.
 ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
@@ -69,3 +79,51 @@ def settle(body: dict[str, Any], reasoning: dict[str, Any] | None) -> bool:
         body["reasoning_effort"] = low
         changed = True
     return changed
+
+
+def chip_fields(mode: str, model: dict[str, Any]) -> dict[str, Any]:
+    """Request fields the chip asks of `model`; {} keeps the deployment's setting (`auto`, or a
+    model whose reasoning cannot be steered)."""
+    from app.services import thinking
+
+    model_id = str(model.get("id") or "")
+    levels = model.get("reasoning")
+    if mode not in (FAST, DEEP) or not controllable(model_id, levels):
+        return {}
+    deep = mode == DEEP
+    if model_id.startswith("local/"):
+        if "deepseek" in model_id:
+            return {"chat_template_kwargs": {"thinking": deep}}
+        if not deep:
+            return thinking.template_switch(model_id)
+        fields = thinking.template_switch_on(model_id)
+        if fields and settings.self_hosted_thinking_budget_high > 0:
+            # vLLM caps the thinking at this many tokens, then closes it and answers
+            fields["thinking_token_budget"] = settings.self_hosted_thinking_budget_high
+        return fields
+    offered = list((levels or {}).get("efforts") or [])
+    if deep:
+        return {"reasoning": {"effort": offered[-1] if offered else "high"}}
+    if (levels or {}).get("mandatory") and offered:
+        return {"reasoning": {"effort": offered[0]}}
+    return thinking.switch(model_id)
+
+
+def applied_effort(fields: dict[str, Any] | None) -> str:
+    """What `fields` ask of the model, for the answer's line: a level (`high`, `low`, …),
+    `on` (a self-hosted thinking switch), `none`, or `default` (nothing sent: the
+    deployment's own setting)."""
+    if not fields:
+        return "default"
+    asked = fields.get("reasoning")
+    if isinstance(asked, dict):
+        if asked.get("enabled") is False:
+            return "none"
+        if isinstance(asked.get("effort"), str):
+            return asked["effort"]
+    template = fields.get("chat_template_kwargs")
+    if isinstance(template, dict):
+        switch = template.get("enable_thinking", template.get("thinking"))
+        if isinstance(switch, bool):
+            return "on" if switch else "none"
+    return "default"

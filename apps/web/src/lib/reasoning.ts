@@ -1,5 +1,4 @@
-import type { ModelInfo, ReasoningMode, RoutingMode, SessionKind, TurnReasoning } from '@/types'
-import { isSuperMode } from '@/lib/superAgent'
+import type { ReasoningMode, SessionKind, TurnReasoning } from '@/types'
 
 /** The chip's three choices, in menu order. */
 export const REASONING_MODES: readonly ReasoningMode[] = ['auto', 'fast', 'deep']
@@ -10,29 +9,16 @@ export const REASONING_LABEL: Record<ReasoningMode, string> = {
   deep: '깊게',
 }
 
-/** What each choice does, under Super Agent and on a model picked by hand. */
-export const REASONING_HINT: Record<'super' | 'manual', Record<ReasoningMode, string>> = {
-  super: {
-    auto: '질문마다 Super Agent가 추론 강도를 정합니다.',
-    fast: '추론 없이 바로 답변합니다.',
-    deep: '추론에 강한 모델이 깊이 생각한 뒤 답변합니다.',
-  },
-  manual: {
-    auto: '모델에 설정된 기본 추론 강도로 답변합니다.',
-    fast: '추론을 끄거나 가장 낮은 강도로 답변합니다.',
-    deep: '이 모델에서 가장 높은 추론 강도로 답변합니다.',
-  },
+/** What each choice does. */
+export const REASONING_HINT: Record<ReasoningMode, string> = {
+  auto: '모델에 설정된 기본 추론 강도로 답변합니다.',
+  fast: '추론을 끄거나 가장 낮은 강도로 답변합니다.',
+  deep: '이 모델에서 가장 높은 추론 강도로 답변합니다.',
 }
 
 /** Where the chip shows: the surfaces whose composer sends a written turn. */
 export function offersReasoning(kind: SessionKind): boolean {
   return kind === 'chat' || kind === 'report' || kind === 'slides'
-}
-
-/** Whether the chip can change anything: always for Super Agent, for a hand-picked model only if its reasoning is steerable. */
-export function reasoningSteerable(mode: RoutingMode | undefined, model: ModelInfo | undefined): boolean {
-  if (isSuperMode(mode)) return true
-  return model?.reasoningControl === true
 }
 
 /** 「깊게 · high」: the chip and the level the writer was sent, for the answer's line. */
