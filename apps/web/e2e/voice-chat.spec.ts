@@ -92,7 +92,6 @@ async function stub(page: Page, { withVoice, silent = false }: { withVoice: bool
       litellmAvailable: true, defaultChatModel: 'fixture/model',
       defaults: { chat: 'fixture/model' }, defaultModelByKind: withVoice ? { av: qwen.id } : {},
       models: [model('fixture/model', ['chat', 'report', 'slides']), ...(withVoice ? [qwen] : [])],
-      autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] },
     } })
   })
   await page.route('**/api/transcriptions', (route) => {

@@ -287,7 +287,7 @@ test('내용 감사 — 붙여넣은 것, 두 번 누른 것, 만료된 것', as
     await page.waitForTimeout(900)
     checks++
     // Dialog closed, or navigated within the workspace.
-    if (!/\/artifacts|\/$/.test(new URL(page.url()).pathname + '/')) {
+    if (!/\/files|\/$/.test(new URL(page.url()).pathname + '/')) {
       note('back-button', '아티팩트 미리보기', '/artifacts',
         '뒤로가기가 화면 밖으로 데려간다')
     }

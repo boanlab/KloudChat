@@ -14,7 +14,7 @@ const MODES: { value: 'open' | 'approval' | 'closed'; label: string; note: strin
   {
     value: 'open',
     label: '바로 사용',
-    note: '가입하면 바로 기본 월 크레딧으로 사용할 수 있습니다.',
+    note: '가입 즉시 기본 월 크레딧으로 사용합니다.',
   },
   {
     value: 'closed',
@@ -95,7 +95,7 @@ export function SignupSection({
           {MODES.map((row) => (
             <label
               key={row.value}
-              className="flex cursor-pointer items-start gap-3 rounded-control border border-line px-3 py-2.5"
+              className="flex cursor-pointer items-start gap-3 rounded-control border border-line px-3 py-2.5 max-sm:flex-wrap"
             >
               <input
                 type="radio"
@@ -107,9 +107,9 @@ export function SignupSection({
                 }}
                 className="mt-1 size-4 accent-[var(--accent)]"
               />
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 max-sm:basis-3/4">
                 <span className="text-base font-medium">{t(row.label)}</span>
-                <span className="ml-2 text-sm text-muted">{t(row.note)}</span>
+                <span className="ml-2 text-sm text-muted max-sm:mt-0.5 max-sm:ml-0 max-sm:block">{t(row.note)}</span>
               </span>
               {stored.mode === row.value && stored.modeSource === 'environment' && (
                 <Badge title={t('SIGNUP_MODE 환경 변수의 값입니다. 여기서 선택한 값이 우선 적용됩니다.')}>
@@ -151,7 +151,7 @@ export function SignupSection({
           />
           <span className="min-w-0 flex-1">
             <span className="text-base font-medium">{t('가입한 이메일로 확인 메일 보내기')}</span>
-            <span className="ml-2 text-sm text-muted">
+            <span className="ml-2 text-sm text-muted max-sm:mt-0.5 max-sm:ml-0 max-sm:block">
               {t('메일의 링크를 눌러야 가입이 완료됩니다. 승인 방식에서는 그다음 관리자 승인을 기다립니다.')}
             </span>
           </span>
@@ -205,7 +205,7 @@ export function SignupSection({
           {t('저장')}
         </Button>
         <span className="text-sm text-muted">
-          {t('바로 적용됩니다. 기존 계정에는 영향을 주지 않습니다.')}
+          {t('새로 가입하는 계정부터 적용됩니다.')}
         </span>
       </div>
     </div>

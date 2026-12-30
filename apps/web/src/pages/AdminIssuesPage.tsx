@@ -277,7 +277,7 @@ function IssueDetailView({ id }: { id: string }) {
                 <Badge>{t(KIND_LABEL[detail.kind])}</Badge>
                 <span className="text-sm text-faint">{formatDateTime(detail.createdAt)}</span>
               </div>
-              <h1 className="text-lg font-semibold">
+              <h1 className="text-lg font-semibold max-sm:text-base">
                 {detail.reporter ? `${detail.reporter.name} · ${detail.reporter.email}` : t('알 수 없는 사용자')}
               </h1>
               <p data-testid="issue-body" className="whitespace-pre-wrap rounded-card border border-line bg-panel p-3 text-base [overflow-wrap:anywhere]">{detail.body}</p>

@@ -124,7 +124,7 @@ async def test_a_strict_local_conversation_without_a_local_narrator_is_refused(m
     # the session's own model is not in the catalogue: the boundary falls back to the policy
     monkeypatch.setattr(
         sessions, "_media_boundary",
-        lambda db, session, catalogue, text: _strict(text),
+        lambda db, session, catalogue, text, **_: _strict(text),
     )
     with pytest.raises(HTTPException) as err:
         await go()

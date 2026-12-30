@@ -1,5 +1,5 @@
 import { BASE_URL } from '@/lib/api'
-import type { ModelInfo, RoutingMode, SessionKind } from '@/types'
+import type { ModelInfo, SessionKind } from '@/types'
 import { sessionView } from '@/lib/localOnly'
 
 /** The picture 「이미지 수정」 starts from; the composer of `sessionId` carries it. */
@@ -67,7 +67,6 @@ export function editBlock({
     | {
         kind: SessionKind
         model?: string | null
-        routingMode?: RoutingMode
         /** A local-only conversation is kept inside like a strict-local one. */
         localOnly?: boolean
         projectId?: string | null
@@ -90,7 +89,11 @@ export function editBlock({
   // kept inside, the server picks the strict-local editor itself, whatever picture model is picked
   const insideEditor = editors.some(inside)
   const strictSession = !!sessionView(current, session)?.strictLocal || !!session?.localOnly
-  const strictTurn = strictSession && session?.kind !== 'image'
+  // An outside model's own drawing goes back out as its prompt did, unless the chat holds internal material.
+  const drawnOutside = !!madeBy && models.find((m) => m.id === madeBy)?.strictLocal === false && !internal &&
+    session?.kind === 'chat' && !session.localOnly && !session.projectId &&
+    !(session.messages ?? []).some((m) => (m.attachments?.length ?? 0) > 0)
+  const strictTurn = strictSession && session?.kind !== 'image' && !drawnOutside
   if (madeBy && models.find((m) => m.id === madeBy)?.strictLocal) {
     return insideEditor ? null : { reason: t('내부 모델로 만든 이미지는 외부 모델로 수정할 수 없습니다.'), switchTo: null }
   }

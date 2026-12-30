@@ -16,7 +16,7 @@ import {
   Select,
   Textarea,
 } from '@/components/ui'
-import { BulkBar, PickBox, useBulkSelect } from '@/components/ui/BulkSelect'
+import { BulkBar, PickBox, SelectToggle, useBulkSelect } from '@/components/ui/BulkSelect'
 import { ListSearch, NoMatch } from '@/components/ui/ListSearch'
 import { ListPager } from '@/components/ui/ListPager'
 import { pageOf, usePaging } from '@/lib/usePaging'
@@ -144,6 +144,7 @@ export function ProjectsPage() {
               <option value="name">{t('이름순')}</option>
               <option value="chats">{t('대화 많은 순')}</option>
             </Select>
+            <SelectToggle pick={pick} className="ml-auto" />
           </div>
           <BulkBar
             count={pick.count}
@@ -165,12 +166,12 @@ export function ProjectsPage() {
                 className="cursor-pointer p-4 transition-colors hover:border-line-strong hover:bg-elevated"
               >
                 <div className="flex items-start gap-3">
-                  <PickBox
+                  {pick.boxes && <PickBox
                     checked={pick.picked.has(p.id)}
                     onChange={() => pick.toggle(p.id)}
                     label={t('{name} 선택').replace('{name}', p.name)}
-                    className="mt-2.5"
-                  />
+                    className="mt-0.5"
+                  />}
                   <span className="grid size-9 shrink-0 place-items-center rounded-card bg-elevated text-lg">
                     {p.emoji}
                   </span>
@@ -203,7 +204,6 @@ export function ProjectsPage() {
         open={open}
         onClose={() => setOpen(false)}
         title={t('새 프로젝트')}
-        description={t('이 프로젝트의 모든 대화에 적용할 지침을 설정합니다.')}
         footer={
           <>
             <Button onClick={() => setOpen(false)}>{t('취소')}</Button>

@@ -88,16 +88,16 @@ test.describe('leaving unsaved edits', () => {
     await hwpEdit(page, '이동 전 편집')
     await expect(header(page).getByText('저장 안 됨')).toBeVisible()
 
-    await page.getByRole('link', { name: '아티팩트' }).first().click()
+    await page.getByRole('link', { name: '파일함' }).first().click()
     await expect(asked(page)).toBeVisible()
     await asked(page).getByRole('button', { name: '취소' }).click()
     await expect(page).toHaveURL(new RegExp(`/s/${sessionId}`))
     await expect(header(page).getByText('저장 안 됨')).toBeVisible()
 
-    await page.getByRole('link', { name: '아티팩트' }).first().click()
+    await page.getByRole('link', { name: '파일함' }).first().click()
     await asked(page).getByRole('button', { name: '저장', exact: true }).click()
-    await expect(page).toHaveURL(/\/artifacts$/)
-    await expect(page.getByText('아직 아티팩트가 없습니다')).toBeVisible()
+    await expect(page).toHaveURL(/\/files$/)
+    await expect(page.getByRole('heading', { level: 1, name: '파일함' })).toBeVisible()
     expect(state.saves).toEqual([{ expected: '1', size: expect.any(Number) }])
   })
 
@@ -242,7 +242,7 @@ test.describe('phone and retries', () => {
       .toContainText(`document.hwpx 1쪽 ${hwpx.length}`)
     await expect(header(page).getByRole('button', { name: '저장' })).toHaveCount(0)
     await expect(panel(page).getByTestId('office-read-only'))
-      .toHaveText('휴대폰에서는 읽기만 할 수 있습니다. 수정이 필요하면 대화에서 에이전트에게 요청하세요.')
+      .toHaveText('읽기 전용입니다. 수정은 대화로 요청하세요.')
     expect(await panel(page).locator('[data-hwp-panel] iframe').evaluate((f) => (f as HTMLElement).inert))
       .toBe(true)
     // what the drawing carried that could run is gone
@@ -273,7 +273,7 @@ test.describe('phone and retries', () => {
           : hit?.tagName === 'IFRAME' ? 'editor' : hit?.tagName ?? 'nothing'
     })
     await expect(panel(page).getByTestId('office-read-only'))
-      .toHaveText('휴대폰에서는 읽기만 할 수 있습니다. 수정이 필요하면 대화에서 에이전트에게 요청하세요.')
+      .toHaveText('읽기 전용입니다. 수정은 대화로 요청하세요.')
     await expect(panel(page).locator('[data-hwp-cover]')).toBeVisible()
     await expect.poll(tapped).not.toBe('editor')
     release()

@@ -3,9 +3,9 @@ import { splitSentences } from './sentences'
 
 describe('splitSentences', () => {
   it('splits after a sentence end and keeps each sentence whole', () => {
-    expect(splitSentences('닫혔거나 주소가 올바르지 않습니다. 구성원에게만 열린 챗봇이면 로그인해야 합니다.')).toEqual([
+    expect(splitSentences('닫혔거나 주소가 올바르지 않습니다. 구성원에게만 열린 문서이면 로그인해야 합니다.')).toEqual([
       '닫혔거나 주소가 올바르지 않습니다.',
-      '구성원에게만 열린 챗봇이면 로그인해야 합니다.',
+      '구성원에게만 열린 문서이면 로그인해야 합니다.',
     ])
   })
 

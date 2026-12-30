@@ -176,7 +176,7 @@ export function FilePreview({ row, onClose, start }: { row: FileRow | null; onCl
                   .replace('{version}', String(latest.version))
                   .replace('{when}', relativeTime(latest.updatedAt))
                 : phone
-                  ? t('휴대폰에서는 읽기만 할 수 있습니다. 수정하려면 대화에서 에이전트에게 요청하세요.')
+                  ? t('읽기 전용입니다. 수정은 대화로 요청하세요.')
                   : t('편집하면 새 대화의 편집기에서 사본이 열립니다. 이 파일은 변경되지 않습니다.')}
             </p>
           )}

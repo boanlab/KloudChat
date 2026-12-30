@@ -15,7 +15,7 @@ export const SOURCE_KIND_LABELS: Record<SourceKind, string> = {
   file: '파일',
   web: '웹페이지',
   text: '텍스트',
-  note: '메모',
+  note: '노트',
   video: '동영상',
   audio: '녹음',
 }

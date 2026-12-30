@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Loader2, Plus, ShieldCheck, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ListSearch } from '@/components/ui/ListSearch'
 import { Button } from '@/components/ui'
@@ -28,7 +28,6 @@ export function SourcesPanel({
   const setDraft = useStore((s) => s.setDraft)
   const addProjectFile = useStore((s) => s.addProjectFile)
   const [sources, setSources] = useState<ShelfSource[] | null>(null)
-  const [strict, setStrict] = useState(true)
   const [off, setOff] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
@@ -43,7 +42,6 @@ export function SourcesPanel({
     try {
       const [listing, selection] = await Promise.all([shelfApi.sources(projectId), shelfApi.selection(sessionId)])
       setSources(listing.sources)
-      setStrict(listing.strictLocal)
       setOff(new Set(selection.off))
     } catch (err) {
       setError(errorMessage(err, t('자료를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')))
@@ -108,12 +106,6 @@ export function SourcesPanel({
         </Button>
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
-        {strict && (
-          <p className="flex items-start gap-1.5 text-xs text-muted">
-            <ShieldCheck size={13} className="mt-0.5 shrink-0 text-success" />
-            {t('이 자료는 내부 모델로만 처리합니다.')}
-          </p>
-        )}
         <div className="flex flex-wrap items-center gap-1.5">
           <ListSearch value={query} onChange={setQuery} label={t('자료 검색')} className="w-full" />
           <Button size="sm" variant="ghost" disabled={!total || used === total} onClick={() => void store(new Set())}>

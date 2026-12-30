@@ -6,13 +6,9 @@ import importlib.util
 import json
 from pathlib import Path
 
-import pytest
 import sqlalchemy as sa
-from fastapi import HTTPException
 
 from app.models.chat import SessionKind
-from app.models.user import User
-from app.routers import workspace as ws
 from app.services import design, design_brief, style_spec
 
 
@@ -48,15 +44,6 @@ def test_a_theme_written_out_reads_back_to_the_same_look():
         "#334155", "#111827", "serif", "minimal")
     assert "제목은 명사구로 쓴다." in text and "이모지를 쓰지 않는다" in text
     assert design_brief.of(text).image_style == "muted photography"
-
-
-async def test_themes_are_no_longer_made_or_changed():
-    me = User(email="me@example.com", name="나", password_hash="x")
-    for call in (ws.create_design(None, me), ws.patch_design("d1", None, me),
-                 ws.extract_design(None, me)):
-        with pytest.raises(HTTPException) as refused:
-            await call
-        assert refused.value.status_code == 410 and refused.value.detail == "themes_retired"
 
 
 # ── the move ───────────────────────────────────────────────────────────

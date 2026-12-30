@@ -77,7 +77,7 @@ async def is_pristine(db: AsyncSession, artifact: Artifact, *, tab: str | None =
     if session is None or session.user_id != artifact.user_id:
         return False
     if (
-        session.title_set_by_user or session.pinned or session.publication_id
+        session.title_set_by_user or session.pinned
         or session.pending or session.summary or session.pipeline_id
         or session.project_id != artifact.project_id
         or session.artifact_id not in (None, artifact.id)

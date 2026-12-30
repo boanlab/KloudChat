@@ -243,7 +243,7 @@ test.describe('설정 › 알림', () => {
     await page.goto('/settings/notifications')
     await expect(page.getByTestId('notify-device-state')).toHaveText('이 기기에서는 알림이 꺼져 있습니다.')
     // an admin-only event is not offered to a member
-    await expect(page.getByText('챗봇 공유 승인 요청')).toHaveCount(0)
+    await expect(page.getByText('공유 승인 요청')).toHaveCount(0)
     await expect(page.getByRole('switch', { name: '작업 완료' })).toBeChecked()
     await expect(page.getByRole('switch', { name: '문의 답변' })).toBeChecked()
     await page.getByRole('switch', { name: '문의 답변' }).click()

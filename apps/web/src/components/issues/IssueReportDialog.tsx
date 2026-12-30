@@ -169,7 +169,6 @@ function IssueForm() {
       open
       onClose={close}
       title={t('문의·신고')}
-      description={t('오류를 신고하거나, 기능을 요청하거나, 궁금한 점을 문의하세요.')}
       width="max-w-xl"
       footer={
         <>

@@ -5,7 +5,7 @@ export const SHELF_NAMES = {
   sources: '자료',
   guide: '자료 안내',
   studio: '스튜디오',
-  notes: '메모함',
+  notes: '노트',
 } as const
 
 export type StudioKind =

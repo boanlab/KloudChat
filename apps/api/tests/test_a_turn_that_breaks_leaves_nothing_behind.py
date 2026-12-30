@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine
@@ -12,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models.chat import ChatSession, SessionKind
 from app.pipeline.bundle import Bundle, Part, Request
-from app.routers import sessions, user_pipelines, workspace
+from app.routers import sessions, user_pipelines
 from app.services import credits, files, governance, mcp, sandbox
 from app.services.tools import registry
 
@@ -57,17 +56,6 @@ def test_internal_material_is_remembered_after_the_project_is_left() -> None:
     assert sessions._internal_data_present(session, None, None, [])
     session.internal_data = False
     assert not sessions._internal_data_present(session, None, None, [])
-
-
-def test_an_edit_saved_during_a_fact_check_is_kept() -> None:
-    read = {"id": "a", "content": "처음"}
-    artifact = SimpleNamespace(data={"sections": [{"id": "a", "content": "고친 글"}]})
-    assert workspace._with_note(artifact, "sections", "a", read, {"claims": []}) is False
-    assert artifact.data == {"sections": [{"id": "a", "content": "고친 글"}]}
-    artifact.data = {"sections": [dict(read), {"id": "b", "content": "다른 절 수정"}]}
-    assert workspace._with_note(artifact, "sections", "a", read, {"claims": []}) is True
-    assert artifact.data["sections"][0]["factCheck"] == {"claims": []}
-    assert artifact.data["sections"][1]["content"] == "다른 절 수정"
 
 
 def test_a_resumed_run_is_masked_before_it_leaves() -> None:

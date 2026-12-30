@@ -7,7 +7,7 @@ from __future__ import annotations
 #: the feature as a whole (working name)
 SHELF = {"ko": "지식 서가", "en": "Knowledge shelf"}
 STUDIO = {"ko": "스튜디오", "en": "Studio"}
-NOTES = {"ko": "메모함", "en": "Notes"}
+NOTES = {"ko": "노트", "en": "Notes"}
 
 #: studio outputs by kind
 KINDS: dict[str, dict[str, str]] = {

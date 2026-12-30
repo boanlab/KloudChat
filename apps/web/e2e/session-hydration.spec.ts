@@ -38,7 +38,7 @@ async function fixture(page: Page, testInfo: TestInfo, kind: Kind, agent = false
   let detailCalls = 0
   let delayOther = false
   const row = {
-    id, title: `Original ${kind}`, kind, model: 'fixture/model', routingMode: 'manual',
+    id, title: `Original ${kind}`, kind, model: 'fixture/model',
     projectId: null, agentId: agent ? 'fixture-agent' : null, artifactId: null, pinned: false,
     messages: [], messageCount: 0, made: null, createdAt: at, updatedAt: at,
   }
@@ -76,7 +76,7 @@ async function fixture(page: Page, testInfo: TestInfo, kind: Kind, agent = false
         dataBoundary: 'external', creditCost: 1, inputCreditCost: 1, supportsTools: true,
         contextWindow: 64000 })), defaultChatModel: 'fixture/model',
       defaults: { chat: 'fixture/model', report: 'fixture/model', slides: 'fixture/model' },
-      litellmAvailable: false, autoRouting: { enabled: false, available: false },
+      litellmAvailable: false,
     } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: {
       monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000,
@@ -104,7 +104,6 @@ async function fixture(page: Page, testInfo: TestInfo, kind: Kind, agent = false
       const data = request.postDataJSON()
       writes.push({ method, path, data })
       if (typeof data.model === 'string') row.model = data.model
-      if (typeof data.routingMode === 'string') row.routingMode = data.routingMode
       return route.fulfill({ json: row })
     }
     if (method === 'POST' && path === `/sessions/${id}/handoff`) {
@@ -147,7 +146,6 @@ async function fixture(page: Page, testInfo: TestInfo, kind: Kind, agent = false
     list, detail, agents, otherDetail, seenList, seenDetail, writes, unexpected,
     setStatus: (next: number) => { status = next },
     setSessionModel: (model: string) => { row.model = model },
-    setRoutingMode: (mode: 'auto' | 'auto_quality') => { row.routingMode = mode },
     omitListing: () => { listing = [] },
     delayOther: () => { delayOther = true },
     detailCalls: () => detailCalls,
@@ -366,7 +364,7 @@ for (const kind of ['report', 'slides'] as const) {
       await page.getByRole('menuitemradio', { name: /^Fixture/ }).click()
       await expect.poll(() => state.writes.length).toBe(1)
       expect(state.writes[0]).toEqual({ method: 'PATCH', path: `/sessions/${id}`,
-        data: { model: 'fixture/model', routingMode: 'manual' } })
+        data: { model: 'fixture/model' } })
       await expect(page.getByRole('button', { name: 'Fixture', exact: true })).toBeVisible()
       await page.reload()
       await expect(page.getByRole('button', { name: 'Fixture', exact: true })).toBeVisible()
@@ -376,31 +374,6 @@ for (const kind of ['report', 'slides'] as const) {
       await expect.poll(() => state.writes.length).toBe(2)
       expect(state.writes[1]).toMatchObject({ method: 'POST', path: `/sessions/${id}/messages`,
         data: { model: 'fixture/model' } })
-      expect(state.unexpected).toEqual([])
-    } finally {
-      state.release()
-    }
-  })
-}
-
-for (const mode of ['auto', 'auto_quality'] as const) {
-  test(`${mode}: a saved Auto ceiling remains visible while Agent loads`, async ({ page }, info) => {
-    const state = await fixture(page, info, 'chat', true)
-    try {
-      state.setRoutingMode(mode)
-      state.list.release()
-      state.detail.release()
-      await page.goto(`/s/${id}`)
-      const label = `Auto · ${mode === 'auto' ? '비용 절약' : '품질 우선'} · Fixture`
-      await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible()
-      state.agents.release()
-      await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible()
-      const composer = page.getByLabel('프롬프트 입력')
-      await composer.fill('두 문장으로 설명해줘.')
-      await composer.press('Enter')
-      await expect.poll(() => state.writes.length).toBe(1)
-      expect(state.writes[0]).toMatchObject({ method: 'POST', path: `/sessions/${id}/messages` })
-      expect((state.writes[0].data as { model?: string }).model).toBeUndefined()
       expect(state.unexpected).toEqual([])
     } finally {
       state.release()

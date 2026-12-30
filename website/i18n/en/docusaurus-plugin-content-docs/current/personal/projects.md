@@ -17,11 +17,10 @@ In the sidebar, go to **Projects** → New project, then enter a name, a descrip
 | Tab | Function |
 |---|---|
 | Work | Start new work in this project, and add existing conversations to the project or remove them. |
-| Knowledge | Add files, and add addresses as **Web sources**. A web source keeps the content as it was when you added it. You can see the number of tokens in each file and how much of the context it uses, view the recognized content, download the original and delete files. Files that aren't included in meaning-based search yet are marked **Not indexed**. Select **Index now** to index them again. For a few seconds after you delete a file, you can restore it with **Undo** at the bottom of the screen. |
+| Knowledge | Has **Sources** and **Notes**. Under Sources, you can add files, and add addresses as **Web sources**. A web source keeps the content as it was when you added it. You can see the number of tokens in each file and how much of the context it uses, view the recognized content, download the original and delete files. Files that aren't included in meaning-based search yet are marked **Not indexed**. Select **Index now** to index them again. For a few seconds after you delete a file, you can restore it with **Undo** at the bottom of the screen. Under Notes, keep answers and your own text, and turn them into sources. |
 | Studio | Creates a study guide, FAQ, briefing, timeline, glossary, mind map, quiz or flashcards from the sources you select. See [Knowledge shelf](./knowledge-shelf.md). |
-| Notes | Collects answers, selected passages and notes you write yourself. You can also turn notes into sources. |
+| Memory | What the AI refers to in every conversation of this project. Conclusions an agent saves while working are also kept here. |
 | Skills | Skills you select with **Choose skills** appear first in this project's composer. |
-| Memory | Memory shared at the project level. Conclusions an agent saves as a shared note are also kept here. |
 
 ## How knowledge is used {#how-knowledge-is-delivered}
 

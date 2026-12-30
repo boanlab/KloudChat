@@ -130,7 +130,7 @@ for (const kind of ['hwp', 'docx', 'pptx'] as const) {
     await openPreview(page, kind)
     await drawn[kind](page)
     const dialog = dialogOf(page, kind)
-    await expect(dialog.getByTestId('file-edit-note')).toContainText('휴대폰에서는 읽기만 할 수 있습니다')
+    await expect(dialog.getByTestId('file-edit-note')).toContainText('읽기 전용입니다. 수정은 대화로 요청하세요.')
     const box = (await preview(page, kind).boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)

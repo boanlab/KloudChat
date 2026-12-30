@@ -46,7 +46,6 @@ export function FileBoxPicker({
       open={open}
       onClose={close}
       title={t('파일함에서 선택')}
-      description={t('올렸거나 만든 파일을 이 메시지에 첨부합니다.')}
       width="max-w-2xl"
       footer={
         <>

@@ -9,7 +9,7 @@ export function Snippet({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className="group relative">
-      <pre className="overflow-x-auto rounded-control border border-line bg-elevated px-3 py-2.5 text-sm leading-relaxed">
+      <pre className="overflow-x-auto rounded-control border border-line bg-elevated px-3 py-2.5 phone:pt-10 text-sm leading-relaxed">
         <code className="font-mono">{text}</code>
       </pre>
       <Button
@@ -17,7 +17,7 @@ export function Snippet({ text }: { text: string }) {
         size="icon"
         aria-label={t('복사')}
         title={t('명령을 클립보드에 복사합니다')}
-        className="absolute top-1.5 right-1.5 opacity-60 transition-opacity hover:opacity-100 focus:opacity-100"
+        className="absolute top-1.5 right-1.5 bg-elevated opacity-60 phone:opacity-100 transition-opacity hover:opacity-100 focus:opacity-100"
         onClick={async () => {
           if (!(await copyText(text))) return
           setCopied(true)

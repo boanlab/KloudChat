@@ -15,9 +15,7 @@ test('에이전트로 시작하면 그 에이전트가 화면의 주어가 된�
   await expect(page).toHaveURL(/\/s\/[0-9a-f]{32}/, { timeout: 30_000 })
 
   // Wait for the conversation to draw: until then the only `h1` is the agent list's.
-  await expect(page.getByText('이 에이전트의 지침에 따라 답변합니다', { exact: false })).toBeVisible({
-    timeout: 20_000,
-  })
+  await expect(page.locator('textarea[data-composer]')).toBeVisible({ timeout: 20_000 })
 
   // The heading and the top bar agree on the name.
   const heading = page.getByRole('heading', { level: 1 })

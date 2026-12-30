@@ -7,9 +7,10 @@ import io
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
+import hwpx_reader
 import pytest
 
-from app.services import deck_export, hangul, hwpx_import, lint, report_export, richtext
+from app.services import deck_export, hangul, lint, report_export, richtext
 
 #: Enough to interleave, small enough to stay quick.
 _MANY = 24
@@ -109,8 +110,8 @@ def test_reading_two_dozen_hwpx_files_at_once_reads_two_dozen_documents() -> Non
         )
     )
 
-    def read(index: int) -> hwpx_import.Document:
-        return hwpx_import.read(files[index])
+    def read(index: int) -> hwpx_reader.Document:
+        return hwpx_reader.read(files[index])
 
     for index, document in enumerate(_spread(read)):
         assert document.title == f"{_mark(index)}번 문서"

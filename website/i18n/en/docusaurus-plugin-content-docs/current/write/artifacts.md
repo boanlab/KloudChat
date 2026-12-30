@@ -4,7 +4,7 @@ title: Artifacts
 
 # Artifacts
 
-An artifact is something created in a conversation. The **Artifacts** screen in the sidebar lists items you can view or run directly: HTML pages, code files, charts and diagrams. Reports, slides and sheets (web, HWP, Word, PowerPoint, Excel) are under **Working documents** in [Files](../chat/files#files), and generated images and audio are under **Generated**. Short code blocks in an answer aren't saved as separate artifacts. You can copy and run them in the conversation.
+An artifact is something created in a conversation. The **Artifacts** tab in **Files** lists items you can view or run directly: HTML pages, code files, charts and diagrams. Reports, slides and sheets (web, HWP, Word, PowerPoint, Excel) are under **Working documents** in [Files](../chat/files#files), and generated images and audio are under **Generated**. Short code blocks in an answer aren't saved as separate artifacts. You can copy and run them in the conversation.
 
 ![Artifact gallery](/img/guide/artifacts.png)
 
@@ -32,4 +32,4 @@ PDFs keep the selected appearance exactly. DOCX and PPTX files prioritize an edi
 
 ## Gallery
 
-See the full list under **Artifacts** in the sidebar. The tabs are **All**, **HTML**, **Code files**, **Chart** and **Diagrams**, each with a count. You can search by title. Select a column heading (**Title**, **Type**, **Versions**, **Last edited**) to sort by it, and select it again to reverse the order. On a phone, use the sort field and the arrow button above the list. Select a title to open it in a panel on this screen. **Open original conversation** takes you to the conversation where it was created. Deleting an artifact also deletes its version history, but the conversation is kept.
+See the full list under **Files** → **Artifacts** in the sidebar. The type chips are **All**, **HTML**, **Code files**, **Chart** and **Diagrams**, each with a count. Types with no items aren't shown. You can search by title. Select a column heading (**Title**, **Type**, **Versions**, **Last edited**) to sort by it, and select it again to reverse the order. On a phone, use the sort field and the arrow button above the list. Select a title to open it in a panel on this screen. **Open original conversation** takes you to the conversation where it was created. Deleting an artifact also deletes its version history, but the conversation is kept.

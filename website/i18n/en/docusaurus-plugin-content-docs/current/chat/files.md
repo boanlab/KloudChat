@@ -4,7 +4,7 @@ title: Attaching files
 
 # Attaching files
 
-Attach files from **+** → **Attach files or photos** in the composer, and the model answers based on their content. You can attach several files at once, drag and drop them, or paste them in. The Image and Audio screens don't support attachments.
+Attach files from **+** → **Attach files or photos** in the composer, and the model answers based on their content. You can attach several files at once, drag and drop them, or paste them in. **Create image** and **Create audio** don't use attached files.
 
 ![A conversation answered from an attached document](/img/guide/chat-with-file.png)
 
@@ -31,13 +31,14 @@ The Report and Slides screens don't carry over attachments from earlier requests
 
 ## Files
 
-**Files** in the left menu lists all the files in your account, on three tabs.
+**Files** in the left menu lists all the files in your account, on four tabs.
 
 - **Uploaded files**: files you attached to conversations or uploaded to projects
-- **Generated**: images and audio generated in conversations, and downloadable files such as code run results (CSV and so on). PDF, HWPX, DOCX or PPTX files exported from a report and image files of charts and diagrams aren't listed here. The documents are under **Working documents**, and charts and diagrams are on the [Artifacts](../write/artifacts) screen.
 - **Working documents**: all reports and slides (web reports, web slides, HWP, Word and PowerPoint)
+- **Generated**: images and audio generated in conversations, and downloadable files such as code run results (CSV and so on). PDF, HWPX, DOCX or PPTX files exported from a report and image files of charts and diagrams aren't listed here. The documents are under **Working documents**, and charts and diagrams are under **Artifacts**.
+- **Artifacts**: HTML pages, code files, charts and diagrams created in conversations. [Artifacts](../write/artifacts)
 
-Each item shows its size, when it was uploaded, and the conversation or project it belongs to. Select a column heading (Name, Size, Uploaded) to sort by it, and select it again to reverse the order. On a phone, use the sort field and the arrow button above the list. The sort order is kept when you refresh. You can search for files by name, download them, and delete one file or a selection. Deleting a project file also removes it from the project.
+Each item shows its size, when it was uploaded, and the conversation or project it belongs to. Select a column heading (Name, Size, Uploaded) to sort by it, and select it again to reverse the order. On a phone, use the sort field and the arrow button above the list, and open `…` on an item to preview, download or delete it. To delete several items, select **Select** first. The sort order is kept when you refresh. You can search for files by name, download them, and delete one file or a selection. Deleting a project file also removes it from the project.
 
 To use the same material in a new chat, report or slides, attach the file from **+** → **Choose from Files** in the composer. The file isn't uploaded again, so there's no wait.
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { switchToEnglish } from './helpers'
 import { shellRead } from './shell-mocks'
 
 const sessionId = 'calculator-answer-origin'
@@ -17,14 +18,7 @@ const privacy = {
   action: 'mask_external', dataBoundary: 'external', detectorVersion: 'fixture-detector',
   findingCounts: [{ category: 'email', source: 'memory', count: 1 }],
 }
-const priorRoute = {
-  mode: 'auto_quality', decision: 'kept_quality', reasonCode: 'low_complexity',
-  requestedModel: 'fixture/quality', selectedModel: 'fixture/quality',
-  classifierVersion: 'fixture-router', classifierModel: 'fixture/classifier',
-  classifierInputTokens: 44, classifierOutputTokens: 9,
-}
-
-/** All API responses are fixtures; a prior classifier is not answer-model generation. */
+/** All API responses are fixtures. */
 async function mockAnswer(
   page: Page, saved: boolean, generated = false, live = true,
   fixture?: { prompt: string; answer: string; step: string },
@@ -47,7 +41,7 @@ async function mockAnswer(
   ]
   const row = {
     id: sessionId, title: '계산 오류 확인', kind: 'chat', model: 'fixture/quality',
-    routingMode: 'auto_quality', projectId: null, agentId: null, artifactId: null, pinned: false,
+    projectId: null, agentId: null, artifactId: null, pinned: false,
     messages: saved ? messages : [], messageCount: saved ? 2 : 0, createdAt: now, updatedAt: now,
   }
   await page.route('**/api/**', async (route) => {
@@ -75,8 +69,6 @@ async function mockAnswer(
         strictLocal: false, privacyOnly: false, creditCost: 0, inputCreditCost: 0,
         supportsTools: true, supportsVision: false, contextWindow: 64000,
       }],
-      autoRouting: { enabled: true, available: true, reason: null, economyModelIds: [],
-        qualityEnabled: true, qualityAvailable: true, qualityModelIds: ['fixture/quality'] },
     })
     if (path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (path === '/sessions' && request.method() === 'GET') {
@@ -96,7 +88,6 @@ async function mockAnswer(
           headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' },
           body: [
             { type: 'privacy_route', ...privacy },
-            { type: 'model_route', ...priorRoute },
             { type: 'step', id: 'h1_0', label: stepLabel, status: 'error' },
             ...(!generated ? [{ type: 'tool_result_answer', ...origin }] : []),
             { type: 'delta', text: responseText },
@@ -173,7 +164,7 @@ for (const viewport of [
       }
       await page.reload()
       await assertToolAnswer(page)
-      await page.getByRole('button', { name: '언어 전환 · EN', exact: true }).click()
+      await switchToEnglish(page)
       await expect(page.getByText('Calculator result · Can\'t divide by zero', { exact: true })).toBeVisible()
       await expect(page.getByText('No answer model used · 0 in · 0 out · Answer: 0 credits', { exact: true })).toBeVisible()
       expect(state.requests.map((request) => request.content)).toEqual(mode === 'saved' ? [] : [prompt])

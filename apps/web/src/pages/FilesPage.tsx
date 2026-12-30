@@ -1,6 +1,7 @@
 import { Download, Eye, FolderOpen, Trash2, Upload } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { ArtifactGallery } from '@/components/artifacts/ArtifactGallery'
 import { ArtifactModal } from '@/components/artifacts/ArtifactModal'
 import { FILE_SORT_FIELDS, FileBoxFilter, FileColumns, FileLine } from '@/components/files/FileBoxList'
 import { PhoneSort, useUrlSort } from '@/components/files/ListSort'
@@ -10,7 +11,8 @@ import { WorkingDocs } from '@/components/files/WorkingDocs'
 import { PageBody } from '@/components/layout/AppShell'
 import { TopBar } from '@/components/layout/TopBar'
 import { Button, Card, ConfirmDialog, EmptyState, PageHeader, ReloadNotice } from '@/components/ui'
-import { BulkBar, PickBox, useBulkSelect } from '@/components/ui/BulkSelect'
+import { BulkBar, PickBox, SelectToggle, useBulkSelect } from '@/components/ui/BulkSelect'
+import { RowActions } from '@/components/ui/RowActions'
 import { ListPager } from '@/components/ui/ListPager'
 import { ApiError, downloadFile, errorMessage, filesApi, type FileRow } from '@/lib/api'
 import { uploadFailure } from '@/lib/failures'
@@ -24,10 +26,10 @@ import { fileSrc, isPicture, type ImageEditSource } from '@/lib/imageEdit'
 import { useStore } from '@/store/useStore'
 
 /** 파일함: the documents worked on (「작업 문서」, `?tab=working`), the pictures, sound, video and
- *  other files conversations made (「만든 파일」, `?tab=made`) and the files the person gave
- *  (「올린 파일」). `?doc=<id>` opens a web report or web slides with no conversation. */
+ *  other files conversations made (「만든 파일」, `?tab=made`), pages, code, charts and diagrams
+ *  (「아티팩트」, `?tab=artifacts`) and the files the person gave (「올린 파일」). `?doc=<id>` opens a web report or web slides with no conversation. */
 const tabOf = (asked: string | null): FileBoxTab =>
-  asked === 'working' ? 'working' : asked === 'made' ? 'generated' : 'upload'
+  asked === 'working' || asked === 'artifacts' ? asked : asked === 'made' ? 'generated' : 'upload'
 
 /** The model of the image conversation a picture was made in. */
 function imageSessionModel(sessions: { id: string; kind: string; model?: string | null }[], id: string | null) {
@@ -38,10 +40,13 @@ function imageSessionModel(sessions: { id: string; kind: string; model?: string 
 export function FilesPage() {
   const t = useT()
   const [params, setParams] = useSearchParams()
-  const [tab, setTab] = useState<FileBoxTab>(tabOf(params.get('tab')))
+  const tab = tabOf(params.get('tab'))
+  const setTab = (next: FileBoxTab) =>
+    setParams(next === 'upload' ? {} : { tab: next === 'generated' ? 'made' : next }, { replace: true })
   // a working document with no conversation, opened in its panel here
   const docId = params.get('doc')
-  const origin = tab === 'working' ? 'upload' : tab
+  const artifacts = tab === 'artifacts'
+  const origin = tab === 'working' || artifacts ? 'upload' : tab
   const working = tab === 'working'
   const [query, setQuery] = useState('')
   // column sorting, kept in the address; the server sorts every file, not the page held
@@ -56,7 +61,7 @@ export function FilesPage() {
   const [previewing, setPreviewing] = useState<FileRow | null>(null)
   const [error, setError] = useState<string | null>(null)
   // 「/files?open=<id>&t=<seconds>」: a link into a file (a video at a moment) opens its preview
-  const opening = params.get('open')
+  const opening = artifacts ? null : params.get('open')
   const at = Number(params.get('t'))
   const start = opening && Number.isFinite(at) && at > 0 ? at : undefined
   useEffect(() => {
@@ -71,7 +76,12 @@ export function FilesPage() {
   }, [opening, t])
   const closePreview = () => {
     setPreviewing(null)
-    if (opening) setParams({}, { replace: true })
+    if (!opening) return
+    setParams((current) => {
+      const out = new URLSearchParams(current)
+      for (const key of ['open', 't']) out.delete(key)
+      return out
+    }, { replace: true })
   }
   const shown = box.rows
   const pick = useBulkSelect(shown)
@@ -155,7 +165,6 @@ export function FilesPage() {
       <PageBody>
         <PageHeader
           title={t('파일함')}
-          description={t('작업 문서, 올린 파일, 만든 파일을 한곳에서 관리합니다.')}
           action={
             <>
               <input
@@ -198,15 +207,15 @@ export function FilesPage() {
           onOrigin={(next) => {
             setTab(next)
             pick.clear()
-            setParams(next === 'upload' ? {} : { tab: next === 'generated' ? 'made' : 'working' }, { replace: true })
           }}
           query={query}
           onQuery={setQuery}
         />
         {working && <WorkingDocs query={query} onCount={noteWorking} />}
-        {!working && box.failed && <ReloadNotice empty={shown.length === 0} onRetry={() => void box.load()} />}
+        {artifacts && <ArtifactGallery query={query} />}
+        {!working && !artifacts && box.failed && <ReloadNotice empty={shown.length === 0} onRetry={() => void box.load()} />}
         {error && <p className="pt-3 text-base text-danger">{error}</p>}
-        {!working && (
+        {!working && !artifacts && (
         <div className="pt-4">
           {box.loading ? (
             <ListSkeleton />
@@ -241,6 +250,7 @@ export function FilesPage() {
                 fields={FILE_SORT_FIELDS.map((f) => (f.id === 'created' && origin === 'generated' ? { ...f, label: '만든 날짜' } : f))}
                 sort={sort}
                 onSort={sort.set}
+                trailing={<SelectToggle pick={pick} />}
               />
               <Card role="table" aria-label={origin === 'upload' ? t('올린 파일') : t('만든 파일')} className="px-3 py-1">
                 <FileColumns sort={sort} onSort={sort.click} made={origin === 'generated'} />
@@ -250,7 +260,7 @@ export function FilesPage() {
                     columns
                     row={row}
                     onOpen={() => setPreviewing(row)}
-                    lead={
+                    lead={pick.boxes &&
                       <PickBox
                         checked={pick.picked.has(row.id)}
                         onChange={() => pick.toggle(row.id)}
@@ -258,7 +268,7 @@ export function FilesPage() {
                       />
                     }
                     actions={
-                      <>
+                      <RowActions name={row.name} picking={pick.selecting}>
                         {isPicture(row.name, row.mime) && (
                           <ImageEditAction
                             sessionId={row.sessionId}
@@ -304,7 +314,7 @@ export function FilesPage() {
                         >
                           <Trash2 size={14} />
                         </Button>
-                      </>
+                      </RowActions>
                     }
                   />
                 ))}

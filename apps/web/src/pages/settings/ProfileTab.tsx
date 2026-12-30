@@ -48,7 +48,7 @@ function ProfileFields() {
                 setSaved(false)
                 setNameError(null)
               }}
-              className="w-64"
+              className="w-64 max-sm:w-full"
             />
           </Field>
           <div className="flex items-center gap-2 pt-7">
@@ -93,7 +93,7 @@ export function ProfileTab() {
             <Badge>{t('가입')} {user && formatDate(user.createdAt)}</Badge>
           </div>
         </div>
-        <div className="text-right">
+        <div className="text-right max-sm:w-full max-sm:border-t max-sm:border-line max-sm:pt-3 max-sm:text-left">
           <p className="text-xs text-faint">{t('남은 크레딧')}</p>
           <p className="text-lg font-semibold tabular-nums">{remaining.toLocaleString()}</p>
           <p className="text-xs text-faint">{t('월 {n} 크레딧 중').replace('{n}', user?.monthlyCredits.toLocaleString() ?? '0')}</p>

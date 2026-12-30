@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import httpx
+from chat_world import ask, world  # noqa: F401 — the fixture
 from sqlmodel import select
-from test_publishing import _ask, _publish, world  # noqa: F401 — the fixture
 
 from app.models.chat import Message, Role
 from app.models.user import AuditEvent
@@ -82,8 +82,7 @@ async def test_a_fallback_answer_is_marked_and_audited(world, monkeypatch):  # n
 
     monkeypatch.setattr(agent_service, "run_turn", failed_over)
     monkeypatch.setattr(sessions.model_service, "list_models", listed)
-    pub = await _publish(world)
-    sid, _stream = await _ask(world, pub["slug"], "휴학은 언제까지 신청해요?")
+    sid, _stream = await ask(world, "휴학은 언제까지 신청해요?")
     async with world.local() as db:
         answer = (await db.exec(select(Message).where(
             Message.session_id == sid, Message.role == Role.assistant))).one()
@@ -93,19 +92,14 @@ async def test_a_fallback_answer_is_marked_and_audited(world, monkeypatch):  # n
             AuditEvent.action == "model.fallback"))).all()
         assert len(audited) == 1 and audited[0].severity == "warn"
         assert audited[0].target == sid and audited[0].actor_id == "owner"
-        assert audited[0].event_metadata["publicationId"] == pub["id"]
 
 
-async def test_a_bot_answers_in_its_agents_language(world):  # noqa: F811
+async def test_a_turn_answers_in_its_agents_language(world):  # noqa: F811
     async with world.local() as db:
         agent = await db.get(Agent, "agent-1")
         agent.output_language = "en"
         db.add(agent)
         await db.commit()
-    pub = await _publish(world)
-    async with world.local() as db:
-        snaps = (await db.exec(select(Agent).where(Agent.snapshot_of == "agent-1"))).all()
-        assert [s.output_language for s in snaps] == ["en"]
-    await _ask(world, pub["slug"], "휴학은 언제까지 신청해요?")
+    await ask(world, "휴학은 언제까지 신청해요?")
     (call,) = world.calls
     assert "This agent writes in English" in str(call["messages"])

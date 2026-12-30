@@ -408,7 +408,8 @@ def test_overflowing_text_stays_at_the_floor_and_its_slides_are_reported():
         # PowerPoint's own shrink only, never a written scale under the floor
         for fit in slide._element.iter(qn("a:normAutofit")):
             assert fit.get("fontScale") is None
-    over = deck_export.overflowing_slides("패턴", slides)
+    over: list[dict] = []
+    deck_export.to_pptx("패턴", slides, overflow=over)
     named = {entry["slideId"] for entry in over}
     assert {"swot", "checklist", "cards-3"} <= named
     for entry in over:
@@ -420,7 +421,9 @@ def test_overflowing_text_stays_at_the_floor_and_its_slides_are_reported():
          **json.loads(p.example.replace("{{", "{").replace("}}", "}"))}
         for p in slide_patterns.PATTERNS if p.shape != "chart"
     ]
-    assert deck_export.overflowing_slides("패턴", examples) == []
+    left: list[dict] = []
+    deck_export.to_pptx("패턴", examples, overflow=left)
+    assert left == []
 
 
 def test_a_list_rule_keeps_clear_of_the_rows_text():
@@ -456,26 +459,6 @@ def test_a_web_deck_on_a_template_has_no_master_bullet_under_a_plain_line():
     for words in ("하나", "둘"):
         props = _paragraphs_with(data, words)[0]._p.find(qn("a:pPr"))
         assert props.find(qn("a:buChar")) is not None and props.find(qn("a:buNone")) is None
-
-
-async def test_the_deck_overflow_route_reports_the_editors_slides(monkeypatch):
-    from types import SimpleNamespace
-
-    from app.models.workspace import ArtifactKind
-    from app.routers import workspace
-
-    artifact = SimpleNamespace(kind=ArtifactKind.deck, title="덱", data={"slides": []})
-
-    async def own(*_args):
-        return artifact
-
-    monkeypatch.setattr(workspace, "_own", own)
-    long = "아주 긴 설명 " * 80
-    slides = [{"id": "s1", "layout": "swot", "title": "분석",
-               "items": [["강점", long], ["약점", long], ["기회", long], ["위협", long]]}]
-    found = await workspace.deck_overflow("a1", workspace.DeckOverflowIn(slides=slides), None, None)
-    assert [row["slideId"] for row in found] == ["s1"]
-    assert await workspace.deck_overflow("a1", workspace.DeckOverflowIn(), None, None) == []
 
 
 def test_a_blank_deck_never_shrinks_a_box_when_a_line_is_added():

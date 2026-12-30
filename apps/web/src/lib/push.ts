@@ -3,12 +3,11 @@ import { pushApi } from './api'
 import type { Preferences, PushEvent } from '@/types'
 import { currentLang } from './i18n'
 
-/** Settings order; on by default for job results, shared conversations and the credit warning. */
-export const PUSH_EVENTS: PushEvent[] = ['job_done', 'job_failed', 'shared', 'review', 'decided', 'issue', 'credits']
+/** Settings order; on by default for job results and the credit warning. */
+export const PUSH_EVENTS: PushEvent[] = ['job_done', 'job_failed', 'review', 'decided', 'issue', 'credits']
 export const PUSH_DEFAULTS: Record<PushEvent, boolean> = {
   job_done: true,
   job_failed: true,
-  shared: true,
   review: true,
   decided: true,
   issue: true,

@@ -1,13 +1,12 @@
-"""A person's own templates: made in the editor, picked, shared, and stored as text."""
+"""A person's template, left from the retired editor, becomes an agent of theirs once."""
 
 from __future__ import annotations
 
 import pytest
-from fastapi import HTTPException
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
-from sqlmodel import SQLModel
+from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.chat import ChatSession, Message
@@ -21,8 +20,7 @@ from app.models.workspace import (
     UserPipeline,
     UserTemplate,
 )
-from app.routers import user_templates as router
-from app.services import design_templates, user_templates
+from app.services import design_templates, doc_formats, process_settings, user_templates
 
 
 @pytest.fixture
@@ -53,66 +51,74 @@ async def _people(db):
     return me, other
 
 
-def _payload(**over) -> router.TemplateIn:
-    draft = user_templates.draft_of(design_templates.get("doc-minutes"))
-    return router.TemplateIn(**{**draft, **over})
-
-
-async def _stored(db, owner: User, **over) -> UserTemplate:
-    """A template as stored by the retired editor."""
+async def _stored(db, owner, **over) -> UserTemplate:
+    """A template with the shipped 회의록's fields, as the editor stored them."""
+    shipped = design_templates.get("doc-minutes")
+    fmt = doc_formats.BY_ID[shipped.doc_format]
     row = UserTemplate(owner_id=owner.id, **{
-        **user_templates.clean(_payload(name="우리 회의록").model_dump()), **over})
+        "name": "우리 회의록", "description": shipped.description,
+        "instructions": shipped.instructions, "checklist": shipped.checklist,
+        "genre": shipped.genre, "example_prompt": "회의 메모를 정리해 줘.",
+        "doc_format": {"label": fmt.label, "fields": list(fmt.fields),
+                       "numbering": fmt.numbering},
+        "check_skills": list(shipped.check_skills),
+        "questions": [dict(q) for q in shipped.questions],
+        "process": process_settings.stored_form(dict(shipped.process)), "body_face": "serif",
+        **over})
     db.add(row)
     await db.commit()
     await db.refresh(row)
     return row
 
 
-async def test_templates_are_no_longer_made_or_changed(db):
-    me, _ = await _people(db)
-    row = await _stored(db, me)
-    for call in (
-        router.create_template(_payload(name="새 것"), me),
-        router.update_template(user_templates.template_id(row), _payload(name="고침"), me),
-        router.upload_form(user_templates.template_id(row), me, file=None),
-    ):
-        with pytest.raises(HTTPException) as refused:
-            await call
-        assert refused.value.status_code == 410 and refused.value.detail == "templates_retired"
+def _local(db):
+    return lambda: AsyncSession(db.bind, expire_on_commit=False)
+
+
+async def _agents(db) -> list[Agent]:
+    async with _local(db)() as fresh:
+        return list((await fresh.exec(select(Agent).order_by(Agent.slug))).all())
 
 
 async def test_a_template_becomes_an_agent_with_its_format_questions_checks_and_process(db):
-    me, other = await _people(db)
-    row = await _stored(db, me, body_face="serif", example_prompt="회의 메모를 정리해 줘.")
-    listed = await router.list_templates(me, db)
-    assert [t["name"] for t in listed["mine"]] == ["우리 회의록"]
-
-    made = await router.template_to_agent(user_templates.template_id(row), me, db)
-    agent = await db.get(Agent, made.id)
+    me, _ = await _people(db)
+    row = await _stored(db, me)
+    process = row.process
+    assert await user_templates.move_to_agents(_local(db)) == 1
+    (agent,) = await _agents(db)
     shipped = design_templates.get("doc-minutes")
     assert (agent.owner_id, agent.kinds, agent.surface) == (me.id, ["report"], "report")
-    assert agent.doc_format == "minutes"
+    assert agent.name == "우리 회의록" and agent.doc_format == "minutes"
     assert [q["id"] for q in agent.gap_questions] == [q["id"] for q in shipped.questions]
     assert agent.check_skills == list(shipped.check_skills)
-    assert agent.process_settings == row.process
+    assert agent.process_settings == process
     assert agent.design_brief == "본문은 명조."
     assert agent.starters == ["회의 메모를 정리해 줘."]
     assert shipped.instructions.strip()[:40] in agent.system_prompt
-    # the template stays; a second conversion gets its own handle
-    again = await router.template_to_agent(user_templates.template_id(row), me, db)
-    assert again.slug != made.slug and await db.get(UserTemplate, row.id) is not None
-    # only the owner converts
-    with pytest.raises(HTTPException) as refused:
-        await router.template_to_agent(user_templates.template_id(row), other, db)
-    assert refused.value.status_code == 404
+    # the row stays for what was made with it, and is moved once
+    async with _local(db)() as fresh:
+        assert (await fresh.get(UserTemplate, row.id)).agent_id == agent.id
+    assert await user_templates.move_to_agents(_local(db)) == 0
+    assert len(await _agents(db)) == 1
+
+
+async def test_one_its_owner_already_made_into_an_agent_is_not_doubled(db):
+    me, other = await _people(db)
+    row = await _stored(db, me)
+    db.add(Agent(owner_id=me.id, slug="우리-회의록", **user_templates.agent_fields(row)))
+    # another person's agent of the same handle is no obstacle, nor is it theirs
+    await _stored(db, other)
+    await db.commit()
+    assert await user_templates.move_to_agents(_local(db)) == 1
+    assert sorted(a.owner_id for a in await _agents(db)) == sorted([me.id, other.id])
 
 
 async def test_a_template_of_its_own_format_carries_it_in_the_instructions(db):
     me, _ = await _people(db)
-    row = await _stored(db, me, doc_format={"label": "현장 점검표", "fields": ["점검일", "점검자"],
-                                            "numbering": "korean"})
-    made = await router.template_to_agent(user_templates.template_id(row), me, db)
-    agent = await db.get(Agent, made.id)
+    await _stored(db, me, doc_format={"label": "현장 점검표", "fields": ["점검일", "점검자"],
+                                      "numbering": "korean"})
+    await user_templates.move_to_agents(_local(db))
+    (agent,) = await _agents(db)
     assert agent.doc_format is None
     assert "문서 이름: 현장 점검표" in agent.system_prompt
     assert "점검일, 점검자" in agent.system_prompt

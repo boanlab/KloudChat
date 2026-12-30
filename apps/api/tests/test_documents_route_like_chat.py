@@ -1,8 +1,8 @@
-"""Report and deck turns routed like chat: strict-local internal material, the Auto lane."""
+"""Report and deck turns routed like chat: strict-local internal material."""
 
 import pytest
 
-from app.models.chat import ChatSession, RoutingMode, SessionKind
+from app.models.chat import ChatSession, SessionKind
 from app.models.governance import Governance
 from app.models.user import User
 from app.routers import sessions
@@ -22,9 +22,9 @@ EXTERNAL = _model("vendor/big", dataBoundary="external")
 USER = User(id="u-doc", email="person@example.test", password_hash="hash", name="Person")
 
 
-def _session(kind=SessionKind.report, mode=RoutingMode.manual) -> ChatSession:
+def _session(kind=SessionKind.report) -> ChatSession:
     return ChatSession(
-        id="s-doc", user_id=USER.id, kind=kind, model=HYBRID["id"], routing_mode=mode
+        id="s-doc", user_id=USER.id, kind=kind, model=HYBRID["id"]
     )
 
 
@@ -51,36 +51,6 @@ async def test_internal_material_with_no_strict_model_is_refused():
         request="첨부로 써 줘",
     )
     assert out.status_code == 409
-
-
-@pytest.mark.asyncio
-async def test_an_auto_document_without_internal_material_goes_through_the_lane(monkeypatch):
-    calls = {}
-
-    async def lane(**kwargs):
-        calls.update(kwargs)
-        return EXTERNAL, {"mode": "auto_quality", "decision": "routed"}
-
-    monkeypatch.setattr(sessions, "_resolve_cost_routing", lane)
-    model, strict, note = await sessions._document_route(
-        db=None, user=USER, session=_session(SessionKind.slides, RoutingMode.auto_quality),
-        policy=Governance(internal_data_strict_local=True), catalogue=[HYBRID, STRICT, EXTERNAL],
-        model=HYBRID, blocks=[], attachments=None, history=[], request="양자 컴퓨팅 동향 발표",
-    )
-    assert model["id"] == "vendor/big" and not strict
-    assert note == {"costRouting": {"mode": "auto_quality", "decision": "routed"}}
-    assert calls["quality_model"]["id"] == "local/qwen"
-    # A manual session is left on the model it chose.
-    model, _, note = await sessions._document_route(
-        db=None, user=USER, session=_session(), policy=Governance(internal_data_strict_local=True),
-        catalogue=[HYBRID, STRICT, EXTERNAL], model=HYBRID, blocks=[], attachments=None,
-        history=[], request="보고서",
-    )
-    assert model["id"] == "local/qwen" and note is None
-
-
-def test_auto_is_accepted_for_reports_and_decks():
-    assert {SessionKind.report, SessionKind.slides} <= sessions._AUTO_KINDS
 
 
 @pytest.mark.asyncio

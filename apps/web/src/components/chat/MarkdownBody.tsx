@@ -302,7 +302,7 @@ export function MarkdownBody({
   return (
     <div
       className={cn(
-        'text-md leading-[1.7] break-words phone:text-[1rem] phone:leading-[1.7]',
+        'text-md leading-[1.7] break-words phone:text-[17px] phone:leading-[1.7]',
         className,
       )}
     >

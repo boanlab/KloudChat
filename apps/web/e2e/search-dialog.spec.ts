@@ -248,8 +248,10 @@ test('50 compact rows a page; page and words live in the address', { tag: '@phon
   await expect(pager(page).getByRole('button', { name: '다음 페이지' })).toBeDisabled()
 
   // Selecting is per page.
-  await page.getByRole('button', { name: '이 페이지 모두 선택' }).click()
-  await expect(page.getByRole('button', { name: '선택한 20개 삭제' })).toBeEnabled()
+  const phone = viewport(testInfo) === 'phone'
+  if (phone) await page.getByRole('button', { name: '선택', exact: true }).click()
+  await page.getByRole('button', { name: phone ? '모두 선택' : '이 페이지 모두 선택' }).click()
+  await expect(page.getByRole('button', { name: phone ? '20개 삭제' : '선택한 20개 삭제' })).toBeEnabled()
   await page.getByRole('button', { name: '선택 해제' }).click()
 
   // 이전 and the browser's back button.

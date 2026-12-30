@@ -34,7 +34,7 @@ If you ask "Please make it 20 slides", the slides are rewritten with a new struc
 The model you choose on the home screen is saved to your account and used on all your devices. A model you choose during a conversation applies only to that conversation. Check the default model for each screen under Settings → Preferences.
 
 ### I turned web search off but it comes back in a new conversation
-The search mode applies to each request, so it resets to **Auto** in a new conversation. Only the on or off setting of MCP servers is kept for the whole account.
+The search mode applies to each request, so it resets to **Auto** in a new conversation. Only the on or off setting of connections is kept for the whole account.
 
 ### The person I sent a share link to can't open it
 Links created for **Anyone with an account** can be opened only after signing in. To share with someone outside, create the link again for **Anyone with the link**. Links you've revoked, or whose conversation you've deleted, can't be opened.
@@ -46,4 +46,4 @@ Reports are written section by section and slides one by one. Generation continu
 Credits are the unit of model usage. Models marked **Free** don't use credits. [Usage and conversation history](personal/usage-history#credits)
 
 ### Can administrators see my conversations?
-There's no administrator screen for viewing conversation content. Administrators can see a conversation in only three cases. The first is a copy you send under [Feedback and issues](personal/issues) with **Share this conversation with administrators** selected. The second is a conversation with a chatbot shared with "Anyone with the link" or "Anyone", which they can open to look into abuse after entering a reason (recorded in the audit log). The third is a share link. Otherwise, they see only usage and sign-in history.
+There's no administrator screen for viewing conversation content. Administrators can see a conversation in only two cases. The first is a copy you send under [Feedback and issues](personal/issues) with **Share this conversation with administrators** selected. The second is a share link. Otherwise, they see only usage and sign-in history.

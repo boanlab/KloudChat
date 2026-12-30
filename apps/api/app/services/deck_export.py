@@ -1226,7 +1226,7 @@ class _List:
 def _autofit(frame) -> None:
     """`a:normAutofit` on the frame: text written whole at its floor that still overflows
     its box is shrunk by PowerPoint as a last resort (the deck reports it,
-    `overflowing_slides`, for the editor to move or split)."""
+    `to_pptx(overflow=)`)."""
     body = frame._txBody.find(qn("a:bodyPr"))
     for child in list(body):
         if child.tag in (qn("a:noAutofit"), qn("a:spAutoFit"), qn("a:normAutofit")):
@@ -1241,7 +1241,7 @@ def _autofit(frame) -> None:
         body.append(fit)
 
 
-#: per export, each scene's text that did not fit at its floor (`overflowing_slides`)
+#: per export, each scene's text that did not fit at its floor (`to_pptx(overflow=)`)
 _OVERFLOW: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar(
     "deck_export_overflow", default=None
 )
@@ -3028,17 +3028,6 @@ def columns_of(data: dict, bullets: list[str]) -> list[list[str]]:
     return _columns_of(data, bullets, str(data.get("layout") or "two-column"))
 
 
-def overflowing_slides(
-    title: str, slides: list[dict], *, tokens: dict[str, str] | None = None, template: str = ""
-) -> list[dict]:
-    """Slides whose text does not fit even at the type scale's floor in the .pptx layout.
-
-    Returns `[{slideId, index, what: [texts]}]`, `index` counting written slides from 0."""
-    overflow: list[dict] = []
-    to_pptx(title, slides, tokens=tokens, template=template, overflow=overflow)
-    return overflow
-
-
 def _build_pptx(
     title: str,
     slides: list[dict],
@@ -3819,7 +3808,7 @@ def _build_pptx(
                     list_top, list_room = body_top, room
                 for column in columns:
                     # PowerPoint draws them at this size whatever their length: lines past the
-                    # box run over the footer, so the slide is reported (`overflowing_slides`)
+                    # box run over the footer, so the slide is reported (`overflow`)
                     lines = sum(len(_wrap(text, measure, drawn, span - 26) or [""])
                                 for text in column)
                     if lines * line_pt + max(0, len(column) - 1) * gap_pt > list_room + 0.5:

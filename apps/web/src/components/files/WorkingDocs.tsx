@@ -3,12 +3,14 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ReuseItems } from '@/components/artifacts/ResultActions'
 import { Badge, Button, Card, ConfirmDialog, Dropdown, EmptyState, Input, Modal, ReloadNotice } from '@/components/ui'
-import { BulkBar, PickBox, useBulkSelect } from '@/components/ui/BulkSelect'
+import { BulkBar, PickBox, SelectToggle, useBulkSelect } from '@/components/ui/BulkSelect'
+import { RowActions } from '@/components/ui/RowActions'
 import { RelTime } from '@/components/ui/RelTime'
 import { ListPager } from '@/components/ui/ListPager'
 import { ListSkeleton } from '@/components/ui/Skeleton'
 import { artifactsApi, errorMessage, workingDocsApi, type WorkingDocRow, type WorkingKind, type WorkingSort } from '@/lib/api'
 import { ColumnHeader, PhoneSort, useUrlSort, type SortField } from './ListSort'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
 import { cn } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
@@ -97,6 +99,7 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
   const sort = useUrlSort(SORT_FIELDS, { field: 'updated', dir: 'desc' })
   const docs = useWorkingDocs(true, kind, query, sort.field, sort.dir)
   const pick = useBulkSelect(docs.rows)
+  const phone = useMediaQuery('(max-width: 40rem)')
   const openInEditor = useOpenInEditor()
   const [opening, setOpening] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -165,7 +168,7 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
     <div data-testid="working-docs">
       {/* A phone puts the order under the format chips, so the chips keep the row's width. */}
       <div className="mt-3 flex flex-col gap-2">
-        <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t('형식')}>
+        <div className="flex min-w-0 gap-1.5 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none] sm:flex-wrap" role="group" aria-label={t('형식')}>
           {[{ kind: null, label: '모든 형식' }, ...WORKING_KINDS.map((k) => ({ kind: k.kind, label: KIND_LABEL[k.kind] }))].map((row) => (
             <button
               key={row.kind ?? 'all'}
@@ -176,7 +179,7 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                 pick.clear()
               }}
               className={cn(
-                'h-8 rounded-full border px-3 text-sm transition-colors',
+                'h-8 shrink-0 rounded-full border px-3 text-sm whitespace-nowrap transition-colors',
                 kind === row.kind
                   ? 'border-accent bg-accent-soft text-accent'
                   : 'border-line text-muted hover:bg-elevated hover:text-fg',
@@ -189,7 +192,7 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
             </button>
           ))}
         </div>
-        <PhoneSort fields={SORT_FIELDS} sort={sort} onSort={sort.set} />
+        <PhoneSort fields={SORT_FIELDS} sort={sort} onSort={sort.set} trailing={<SelectToggle pick={pick} />} />
       </div>
       {docs.failed && <ReloadNotice onRetry={() => void docs.load()} />}
       {error && <p role="alert" className="pt-3 text-base text-danger">{error}</p>}
@@ -237,12 +240,12 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                   role="row"
                   className={cn('flex flex-wrap items-center gap-x-2 border-b border-line px-1 py-2 last:border-b-0 sm:flex-nowrap', GRID)}
                 >
-                  <div role="cell" className="flex items-center">
-                    <PickBox
+                  <div role="cell" className={cn('flex items-center', !pick.boxes && 'sr-only')}>
+                    {pick.boxes && <PickBox
                       checked={pick.picked.has(row.id)}
                       onChange={() => pick.toggle(row.id)}
                       label={t('{name} 선택').replace('{name}', row.title)}
-                    />
+                    />}
                   </div>
                   <div role="cell" className="flex min-w-0 flex-1 items-center gap-2">
                   <KindGlyph kind={row.kind} />
@@ -271,7 +274,8 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                     v{row.version}
                   </div>
                   <div role="cell" className="text-sm text-muted max-sm:hidden"><RelTime iso={row.updatedAt} /></div>
-                  <div role="cell" className="flex shrink-0 items-center justify-end max-sm:-mt-1 max-sm:basis-full">
+                  <div role="cell" className="flex shrink-0 items-center justify-end">
+                    <RowActions name={row.title || t('제목 없는 문서')} picking={pick.selecting}>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -293,7 +297,7 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                         <MessageSquare size={14} />
                       </Button>
                     ) : (
-                      <span className="size-8 shrink-0" aria-hidden />
+                      <span className="size-8 shrink-0 max-sm:hidden" aria-hidden />
                     )}
                     <Button
                       variant="ghost"
@@ -304,7 +308,7 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                     >
                       <Download size={14} />
                     </Button>
-                    {(row.kind === 'report' || row.kind === 'deck') ? (
+                    {(row.kind === 'report' || row.kind === 'deck') ? (phone ? <ReuseItems artifact={row as unknown as Artifact} /> :
                       <Dropdown
                         align="right"
                         trigger={() => (
@@ -317,7 +321,7 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                       </Dropdown>
                     ) : (
                       // Placeholder keeping icon columns aligned.
-                      <span className="size-8 shrink-0" aria-hidden />
+                      <span className="size-8 shrink-0 max-sm:hidden" aria-hidden />
                     )}
                     <Button
                       variant="ghost"
@@ -335,11 +339,12 @@ export function WorkingDocs({ query, onCount }: { query: string; onCount: (n: nu
                       variant="ghost"
                       size="icon"
                       aria-label={t('{name} 삭제').replace('{name}', row.title)}
-                      title={t('이 문서를 삭제할까요?')}
+                      title={t('삭제')}
                       onClick={() => setConfirming(row)}
                     >
                       <Trash2 size={14} />
                     </Button>
+                    </RowActions>
                   </div>
                 </div>
               ))}

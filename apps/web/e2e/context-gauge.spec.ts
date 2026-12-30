@@ -162,7 +162,7 @@ test('a conversation not sent yet is counted as a new one, not asked for by its 
   await page.addInitScript((id) => {
     const row = {
       id, kind: 'report', title: '새 작업', projectId: 'p-lectures', agentId: null, pipelineId: null,
-      model: '', routingMode: 'manual', reasoningMode: null,
+      model: '', reasoningMode: null,
       createdAt: '2026-10-09T07:00:00.000Z', updatedAt: '2026-10-09T07:00:00.000Z', pinned: false,
       messages: [], preview: null, messageCount: 0, made: null, artifactId: null, pending: null,
       skillIds: [], renderTemplateId: null, unsent: true,

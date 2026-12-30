@@ -204,7 +204,7 @@ def draft_args(args: dict[str, Any]) -> dict[str, Any] | None:
 
 def _overflow_problem(args: dict[str, Any]) -> str:
     """Which slides' text runs past its place even at the smallest type, laid out as the file
-    will be (`deck_export.overflowing_slides`), or ``: a slide of long bullets beside a
+    will be (`deck_export.to_pptx(overflow=)`), or ``: a slide of long bullets beside a
     figure, or five long questions, otherwise ends over the footer."""
     found: list[dict] = []
     slides = [{key: value for key, value in slide.items() if key != "image"}

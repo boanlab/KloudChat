@@ -119,7 +119,7 @@ for (const [name, content] of Object.entries(documents)) {
           await expect(frame.locator('#count')).toHaveText('1')
           expect(await frame.locator('html').evaluate(() => location.href)).toBe('about:srcdoc#details')
         }
-        await expect(page).toHaveURL(/\/artifacts$/)
+        await expect(page).toHaveURL(/\/files\?tab=artifacts$/)
 
         const downloaded = page.waitForEvent('download')
         await dialog.getByRole('button', { name: '내려받기', exact: true }).click()

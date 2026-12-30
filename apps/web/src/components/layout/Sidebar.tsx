@@ -1,18 +1,19 @@
-import { ArrowRight, Bot, Boxes, FolderMinus, FolderOpen, Layers, MoreHorizontal, Pencil, Pin, PinOff, Plus, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { ArrowRight, Bot, Boxes, FolderMinus, FolderOpen, MoreHorizontal, Pencil, Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { DeleteFilesChoice, useSessionFileCount } from '@/components/files/DeleteFilesChoice'
 import { ConfirmDialog, Dropdown, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui'
 import { kindMeta } from '@/lib/kinds'
-import { useBotAttention } from '@/lib/publishing'
 import { isMac } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { dayBucket, type DayBucket } from '@/lib/days'
 import { useStore } from '@/store/useStore'
 import type { Project, Session } from '@/types'
+import { usePhoneDrawer } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
 import { AccountMenu, AccountMenuCompact } from './AccountMenu'
 import { Brand } from './Brand'
+import { DisplayControls } from './DisplayControls'
 import { openSearch } from './SearchDialog'
 
 const rowBase =
@@ -34,9 +35,7 @@ interface NavRow {
 
 const workspaceNav: NavRow[] = [
   { to: '/projects', label: '프로젝트', icon: Boxes },
-  { to: '/artifacts', label: '아티팩트', icon: Layers },
   { to: '/files', label: '파일함', icon: FolderOpen },
-  { to: '/customize', label: '사용자 지정', icon: SlidersHorizontal },
 ]
 
 function SessionRow({
@@ -124,12 +123,18 @@ function SessionRow({
               open && 'opacity-100',
             )}
             aria-label={t('{title} 메뉴').replace('{title}', session.title)}
-            title={t('이 대화의 이름 바꾸기·고정·삭제')}
+            title={t('이 대화의 고정·이름 바꾸기·삭제')}
           >
             <MoreHorizontal size={14} />
           </button>
         )}
       >
+        <MenuItem
+          icon={session.pinned ? <PinOff size={14} /> : <Pin size={14} />}
+          onClick={onTogglePin}
+        >
+          {session.pinned ? t('고정 해제') : t('고정')}
+        </MenuItem>
         <MenuItem
           icon={<Pencil size={14} />}
           onClick={() => {
@@ -138,12 +143,6 @@ function SessionRow({
           }}
         >
           {t('이름 바꾸기')}
-        </MenuItem>
-        <MenuItem
-          icon={session.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-          onClick={onTogglePin}
-        >
-          {session.pinned ? t('고정 해제') : t('고정')}
         </MenuItem>
         {projects.length > 0 && (
           <>
@@ -183,8 +182,6 @@ export function Sidebar() {
   const navigate = useNavigate()
   const t = useT()
   const brand = useStore((s) => s.brand)
-  // My bots with news: a pause, an admin decision.
-  const botNews = useBotAttention((s) => s.bots)
   const {
     sessions,
     projects,
@@ -233,6 +230,7 @@ export function Sidebar() {
   )
 
 
+  const phoneDrawer = usePhoneDrawer()
   const rail = useStore((s) => s.sidebar) === 'rail'
 
   const used = user?.creditsUsed ?? 0
@@ -276,7 +274,12 @@ export function Sidebar() {
   return (
     <aside aria-label={t('사이드바')} className="flex h-full w-[268px] shrink-0 flex-col border-r border-line bg-sidebar transition-[width] duration-300">
       <div className="flex items-center gap-2 px-3 py-3">
-        <Brand name={brand.name} logo={brand.logo} />
+        <div className="min-w-0 flex-1 overflow-hidden"><Brand name={brand.name} logo={brand.logo} /></div>
+        {phoneDrawer && (
+          <div className="flex shrink-0 items-center [&>button]:w-8 [&>button]:px-0 [&>button_span]:sr-only">
+            <DisplayControls />
+          </div>
+        )}
       </div>
 
       <div className="px-3 pb-2">
@@ -290,7 +293,7 @@ export function Sidebar() {
         >
           <Search size={14} className="shrink-0" aria-hidden />
           <span className="min-w-0 flex-1 truncate">{t('검색')}</span>
-          <kbd className="shrink-0 font-sans text-xs text-faint">{isMac() ? '⌘K' : 'Ctrl K'}</kbd>
+          <kbd className="shrink-0 font-sans text-xs text-faint phone:hidden">{isMac() ? '⌘K' : 'Ctrl K'}</kbd>
         </button>
       </div>
 
@@ -315,14 +318,6 @@ export function Sidebar() {
           >
             <Icon size={15} />
             {t(label)}
-            {to === '/customize' && botNews > 0 && (
-              <span
-                aria-label={t.n('확인할 챗봇 {n}개', botNews)}
-                className="ml-auto rounded-control bg-accent px-1.5 text-xs font-medium text-white"
-              >
-                {botNews}
-              </span>
-            )}
           </NavLink>
         ))}
       </nav>

@@ -62,7 +62,7 @@ Documents show a citation number for each sentence, and numbers that aren't in t
 
 ## Notes
 
-Keep notes on the project's **Notes** tab.
+On the project's **Knowledge** tab, select **Notes** to manage the text you've collected. A note isn't used in answers until you make it a source.
 
 - Select the note button below an answer to save the whole answer, or select text in an answer and then **Save to Notes** to save only that part. You can also write one yourself with **New note**.
 - When you **edit** a note, select **Save** (Ctrl+S) to keep your changes. If you close it without saving, you can choose Save, Discard or Cancel. If the note was already saved somewhere else, you can download your edits and load the latest version.

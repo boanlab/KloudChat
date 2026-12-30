@@ -19,6 +19,16 @@ describe('editBlock', () => {
     expect(editBlock({ ...base, madeBy: inside.id })?.reason).toContain('내부 모델로 만든 이미지')
   })
 
+  it('lets a chat on an internal model edit what an outside model drew, until internal material joins it', () => {
+    const chat = model('local/chat', { kinds: ['chat'], modality: 'chat', strictLocal: true })
+    const inChat = { ...base, models: [...base.models, chat], madeBy: editor.id }
+    const session = { kind: 'chat' as const, model: chat.id }
+    expect(editBlock({ ...inChat, session })).toBeNull()
+    for (const held of [{ localOnly: true }, { projectId: 'p1' }, { messages: [{ attachments: [{}] }] }]) {
+      expect(editBlock({ ...inChat, session: { ...session, ...held } })?.reason).toContain('내부 전용 대화')
+    }
+  })
+
   it('names a drawing-only model without a nested parenthesis', () => {
     const block = editBlock({ ...base, modelId: inside.id })
     expect(block?.reason).toBe('이 모델(Z Image Turbo)은 이미지 생성만 지원합니다.')

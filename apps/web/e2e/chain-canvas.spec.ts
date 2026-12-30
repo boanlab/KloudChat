@@ -124,7 +124,7 @@ async function fixture(page: Page, testInfo: TestInfo, { withMade = false } = {}
     if (method === 'GET' && path === '/models') return route.fulfill({ json: { models: [{ id: 'fixture/base', label: 'Fixture',
       name: 'Fixture', vendor: 'Fixture', provider: 'fixture', kinds: ['chat', 'report'], modality: 'chat', dataBoundary: 'external',
       creditCost: 1, inputCreditCost: 1, supportsTools: true, contextWindow: 64000 }], defaultChatModel: 'fixture/base',
-      litellmAvailable: false, autoRouting: { enabled: false, available: false } } })
+      litellmAvailable: false } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
     if (method === 'GET' && path === '/sessions') return route.fulfill({ json: [] })
     if (method === 'GET' && path === '/agents') return route.fulfill({ json: agents })

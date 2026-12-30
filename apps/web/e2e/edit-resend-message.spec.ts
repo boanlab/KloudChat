@@ -61,7 +61,7 @@ async function fixture(page: Page, info: TestInfo, options: {
     message(`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb${index + 1}`, 'assistant', answers[index]),
   ])
   const source = { id: sourceId, title: '원본 대화', kind: 'chat', model: 'fixture/model',
-    routingMode: 'manual', projectId: null, agentId: null, artifactId: null, pinned: false,
+    projectId: null, agentId: null, artifactId: null, pinned: false,
     messages, messageCount: messages.length, made: null, createdAt: at, updatedAt: at }
   const other = { ...source, id: otherId, title: '다른 대화', messages: [], messageCount: 0 }
   const rows = new Map<string, typeof source>([[sourceId, source], [otherId, other]])
@@ -121,7 +121,7 @@ async function fixture(page: Page, info: TestInfo, options: {
         provider: 'fixture', kinds: ['chat'], modality: 'chat', dataBoundary: 'external',
         creditCost: 1, inputCreditCost: 1, supportsTools: true, contextWindow: 64000 }],
       defaultChatModel: 'fixture/model', defaults: { chat: 'fixture/model' },
-      litellmAvailable: true, autoRouting: { enabled: false, available: false },
+      litellmAvailable: true,
     } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: {
       monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000,

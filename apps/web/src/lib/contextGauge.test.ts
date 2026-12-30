@@ -21,8 +21,6 @@ const base: ContextUsage = {
   summarisedMessages: 0,
   headroom: 100_000,
   lastTurn: null,
-  routed: false,
-  routedBasis: null,
 }
 
 describe('the context gauge', () => {

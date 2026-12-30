@@ -94,23 +94,6 @@ def describe(pipe: registry.Pipeline, attached: tuple[str, ...] = (),
     }
 
 
-@router.get("/pipelines")
-async def list_pipelines(user: CurrentUser):
-    return [{"name": p.name, "formats": list(p.formats), "agents": list(p.agents),
-             "flows": [f for f in _FLOWS if p.flow(f)]}
-            for p in registry.pipelines().values()]
-
-
-@router.get("/pipelines/{name}")
-async def get_pipeline(name: str, user: CurrentUser):
-    try:
-        pipe = registry.pipeline(name)
-    except KeyError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                            detail="pipeline_not_found") from None
-    return describe(pipe)
-
-
 def pipeline_for_agent(key: str | None, doc_format: str | None, surface: str | None
                        ) -> registry.Pipeline:
     """Agent's pipeline: bound format's, else agent-named, else surface default."""

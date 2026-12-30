@@ -544,12 +544,11 @@ export function ConnectorsPage({
 
   return (
     <>
-      <PageFrame title={t('MCP 서버')} embedded={embedded}>
+      <PageFrame title={t('서비스 연결')} embedded={embedded}>
         {!hubFrame && (
         <PageHeader
           embedded={embedded}
-          title={t('MCP 서버')}
-          description={t('MCP 서버를 연결해 외부 시스템을 도구로 사용합니다.')}
+          title={t('서비스 연결')}
           action={
             <Button variant="primary" onClick={() => setAdding(true)}>
               <Plus size={16} />
@@ -563,7 +562,7 @@ export function ConnectorsPage({
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: 'installed', label: t('내 MCP 서버'), count: installed.length },
+            { id: 'installed', label: t('내 서비스'), count: installed.length },
             { id: 'catalog', label: tHub('탐색'), count: catalog.filter((e) => !e.installed).length },
           ]}
         />}
@@ -571,7 +570,7 @@ export function ConnectorsPage({
         {workspaceFailed && <ReloadNotice onRetry={() => void loadWorkspace()} />}
 
         {!hubFrame && !empty && (
-          <ListSearch value={query} onChange={setQuery} label={t('MCP 서버 검색')} className="mt-4" />
+          <ListSearch value={query} onChange={setQuery} label={t('서비스 검색')} className="mt-4" />
         )}
 
         <div className="space-y-6 pt-4">
@@ -580,8 +579,8 @@ export function ConnectorsPage({
           ) : empty ? (
             <EmptyState
               icon={<Plug size={18} />}
-              title={tab === 'installed' ? t('설치한 MCP 서버가 없습니다') : t('추가할 서버가 없습니다')}
-              description={t('스토어에서 필요한 서버를 추가하거나 MCP 서버 주소를 직접 등록하세요.')}
+              title={tab === 'installed' ? t('연결한 서비스가 없습니다') : t('추가할 서비스가 없습니다')}
+              description={t('목록에서 필요한 서비스를 추가하거나 MCP 서버 주소를 직접 등록하세요.')}
             />
           ) : tab === 'installed' ? (
             <>
@@ -590,7 +589,7 @@ export function ConnectorsPage({
               allPicked={pick.allPicked}
               onToggleAll={pick.toggleAll}
               onClear={pick.clear}
-              title={t('MCP 서버')}
+              title={t('서비스 연결')}
               note={t('저장된 인증 정보도 함께 삭제됩니다.')}
               onDelete={async () => {
                 await deleteMany('connectors', pick.ids)
@@ -614,7 +613,7 @@ export function ConnectorsPage({
                   ))}
             </div>
             {installedList.length === 0 && <NoMatch />}
-            <ListPager paging={installedPaging} total={installedList.length} label={t('연결한 MCP 서버 페이지')} />
+            <ListPager paging={installedPaging} total={installedList.length} label={t('연결한 서비스 페이지')} />
             </>
           ) : (
             <>
@@ -624,7 +623,7 @@ export function ConnectorsPage({
               ))}
             </div>
             {catalogList.length === 0 && <NoMatch />}
-            <ListPager paging={catalogPaging} total={catalogList.length} label={t('MCP 서버 목록 페이지')} />
+            <ListPager paging={catalogPaging} total={catalogList.length} label={t('서비스 목록 페이지')} />
             </>
           )}
         </div>
@@ -675,7 +674,7 @@ export function ConnectorsPage({
             )}
             {current?.byDefault && (
               <p className="mr-auto text-sm text-muted">
-                {t('기본 제공 MCP 서버는 제거할 수 없습니다. 사용하지 않으려면 끄세요.')}
+                {t('기본 제공 서비스는 제거할 수 없습니다. 사용하지 않으려면 끄세요.')}
               </p>
             )}
             <Button onClick={() => setDetail(null)}>{t('닫기')}</Button>
@@ -754,7 +753,7 @@ export function ConnectorsPage({
 
             <p className="flex items-start gap-2 rounded-control border border-line bg-elevated px-3 py-2.5 text-sm text-muted">
               <CircleAlert size={14} className="mt-0.5 shrink-0 text-faint" />
-              {t('MCP 서버가 반환한 내용에 포함된 지시는 실행하지 않습니다.')}
+              {t('연결한 서비스가 반환한 내용에 포함된 지시는 실행하지 않습니다.')}
             </p>
 
             {/* Only a server the person added is theirs to share. */}

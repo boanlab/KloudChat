@@ -133,16 +133,6 @@ export function waitingCardMessageId(session: Session | undefined): string | nul
   return last.run.stages.some((s) => s.status === 'waiting') ? last.id : null
 }
 
-export const FLOW_LABEL: Record<string, string> = {
-  pre: '시작 전 확인',
-  plan: '구성 작성',
-  write: '작성',
-  make: '만들기',
-  revise: '내용 수정',
-  finish: '답변 마무리',
-  export: '내보내기',
-}
-
 /** Korean for the finding codes the check stages report; unknown codes show as they are. */
 export const FINDING_LABEL: Record<string, string> = {
   ungrounded_value: '자료에 없는 값',

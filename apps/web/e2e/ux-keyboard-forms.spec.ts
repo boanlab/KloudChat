@@ -29,7 +29,7 @@ function model(id: string, name: string, extra: Record<string, unknown> = {}) {
 
 function session(id: string, title: string) {
   return {
-    id, kind: 'chat', title, model: 'local/qwen3.8-27b', routingMode: 'manual', projectId: null, agentId: null,
+    id, kind: 'chat', title, model: 'local/qwen3.8-27b', projectId: null, agentId: null,
     artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false, messageCount: 0,
     createdAt: at, updatedAt: at, messages: [], preview: null, made: null,
   }
@@ -103,7 +103,6 @@ async function app(page: Page, testInfo: TestInfo, { signedIn = true, signupMode
         model('local/qwen3.8-27b-inside', 'Qwen3.8 27b (strict-local)', { strictLocal: true, dataBoundary: 'self_hosted' }),
         ...Array.from({ length: 16 }, (_, i) => model(`vendor/model-${i}`, `Vendor Model ${i}`)),
       ],
-      autoRouting: { enabled: false, available: false, qualityAvailable: false, reason: null, qualityReason: null, economyModelIds: [] },
     })
     if (method === 'GET' && path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (method === 'GET' && path === '/sessions') return json([session(chatId, '대한민국 수도'), session('c0000000000000000000000000000002', '출장비 정산')])
@@ -267,14 +266,14 @@ test('admin credits: a bad value keeps the dialog open with the reason; 0 asks a
   expect(state.problems).toEqual([])
 })
 
-test('정지 asks first and says the person\'s bots stop too', async ({ page }, testInfo) => {
+test('정지 asks first and says what stops', async ({ page }, testInfo) => {
   const state = await app(page, testInfo)
   await page.goto('/admin/users')
   const row = page.getByRole('row').filter({ hasText: 'kim@example.test' })
   await row.getByRole('button', { name: '김민지 관리 메뉴' }).click()
   await page.getByRole('menuitem', { name: '김민지 정지', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '김민지님의 계정을 정지할까요?' })
-  await expect(dialog).toContainText('공유한 챗봇도 중지됩니다')
+  await expect(dialog).toContainText('키도 사용할 수 없습니다')
   await dialog.getByRole('button', { name: '취소' }).click()
   expect(state.suspended).toEqual([])
   await row.getByRole('button', { name: '김민지 관리 메뉴' }).click()
@@ -303,7 +302,7 @@ test('the model menu marks the pick as a radio and offers no Auto the administra
   await page.goto(`/s/${chatId}`)
   const trigger = page.getByRole('button', { name: 'Qwen · Qwen3.8 27b (local)' }).last()
   await expect(trigger).toBeVisible({ timeout: 15_000 })
-  if (phone(testInfo)) await expect(trigger).toContainText(/27b\s*· 로컬/)
+  if (phone(testInfo)) await expect(trigger.getByTestId('model-phone-label')).toHaveText('Qwen3.8 27b')
   await trigger.click()
   const menu = page.getByRole('menu')
   await expect(menu.getByText(/Auto · /)).toHaveCount(0)
@@ -450,7 +449,7 @@ test.describe('phone drawer', { tag: '@phone' }, () => {
   })
 })
 
-test.describe('iPhone top bar', { tag: '@phone' }, () => {
+test.describe('iPhone top bar and drawer', { tag: '@phone' }, () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) >= 640, 'the icon-only top bar is the phone layout')
   test.use({
     userAgent:
@@ -460,8 +459,15 @@ test.describe('iPhone top bar', { tag: '@phone' }, () => {
   test('앱 설치 is an icon that stays inside its button, clear of the language button', async ({ page }, testInfo) => {
     const state = await app(page, testInfo)
     await page.goto(`/s/${chatId}`)
+    // The bar holds the conversation; app and display controls are in the drawer.
+    const header = page.locator('header')
+    await expect(header.getByRole('button', { name: '새 대화' })).toBeVisible({ timeout: 15_000 })
+    await expect(header.getByRole('button', { name: /^언어 전환|^화면 모드|^앱 설치/ })).toHaveCount(0)
+    await header.getByRole('button', { name: '사이드바 열기·닫기' }).click()
     const install = page.getByRole('button', { name: '앱 설치' })
-    await expect(install).toBeVisible({ timeout: 15_000 })
+    await expect(install).toBeVisible()
+    // Measured once the drawer has slid in.
+    await expect.poll(async () => (await page.getByRole('dialog', { name: '탐색' }).boundingBox())?.x).toBe(0)
     const language = page.getByRole('button', { name: /^언어 전환/ })
     const [a, b] = [(await install.boundingBox())!, (await language.boundingBox())!]
     // Its label is for screen readers only; nothing spills over the next button.

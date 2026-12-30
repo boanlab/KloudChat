@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_domain: str | None = None
 
-    #: KloudLLM gateway: LiteLLM at `/litellm`, GPU metrics at `/metrics`. Admin screen
+    #: KloudLLM gateway: LiteLLM at `/litellm`. Admin screen
     #: overrides. `BACKEND_BASE_URL` accepted as an alias.
     kloudllm_base_url: str = Field(
         default="", validation_alias=AliasChoices("KLOUDLLM_BASE_URL", "BACKEND_BASE_URL")
@@ -106,8 +106,6 @@ class Settings(BaseSettings):
     #: 「에이전트로 저장」 distillation ceiling, separate from title's.
     agent_draft_timeout_sec: float = 45.0
     guide_base_url: str = "https://boanlab.github.io/KloudChat"
-    #: Strict-local complexity classifier ceiling; timeout → quality.
-    auto_routing_classifier_timeout_sec: float = 8.0
     # Per-tool ceiling; max_tool_hops bounds the turn.
     tool_timeout_sec: float = 300.0
     #: Deep research modes that take 5-30 minutes (`detailed_research`, `generate_report`).
@@ -199,12 +197,6 @@ class Settings(BaseSettings):
     self_hosted_presence_penalty: float = 1.0
     #: Internal-material strict-local default; tests turn it off for fake catalogues.
     internal_data_strict_local_default: bool = True
-    #: Fresh governance-row defaults; lists comma-separated.
-    adaptive_routing_default: bool = True
-    adaptive_classifier_model_default: str = "local/qwen3.8-flash"
-    adaptive_economy_models_default: str = "local/qwen3.8-flash"
-    adaptive_quality_default: bool = True
-    adaptive_quality_models_default: str = "deepseek/deepseek-v4.1-flash,z-ai/glm-5.3-flash"
     #: External equivalent via OpenRouter `reasoning`; refusing providers remembered.
     external_chat_thinking: bool = False
 

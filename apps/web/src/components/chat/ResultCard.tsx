@@ -62,8 +62,7 @@ export function ResultCard({ artifact, version }: { artifact: Artifact; version?
   const checks: DownloadCheck[] = exportChecks(artifact).map((check) => ({
     label: t(check.label).replace('{count}', String(check.count)).replace('{n}', String(check.count)),
     icon: <ShieldQuestion size={14} />,
-    onClick: () =>
-      openArtifactAt(artifact.id, typeof check.target === 'number' ? { slide: check.target } : { pane: 'review' }),
+    onClick: () => openArtifactAt(artifact.id),
   }))
   const followedForm = artifact.kind === 'pptx' || artifact.kind === 'docx' || artifact.kind === 'hwp' || artifact.kind === 'xlsx' ? artifact.form : undefined
   return (
@@ -73,7 +72,7 @@ export function ResultCard({ artifact, version }: { artifact: Artifact; version?
         size="sm"
         variant="primary"
         aria-label={t('{name} 열기').replace('{name}', artifact.title)}
-        onClick={() => openArtifactAt(artifact.id, older ? { version } : {})}
+        onClick={() => openArtifactAt(artifact.id, older ? version : undefined)}
       >
         <PanelRight size={14} />
         {t('열기')}

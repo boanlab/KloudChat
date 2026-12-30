@@ -31,8 +31,6 @@ export interface ContextUsage {
   headroom: number
   lastTurn: { inputTokens: number; model?: string | null } | null
   /** The model is chosen per turn (Auto); the window is the last answering model's or the default's. */
-  routed: boolean
-  routedBasis: 'last' | 'default' | null
 }
 
 // `context.estimate_tokens`: deliberately high, CJK 0.7 and the rest 0.3 tokens a character.

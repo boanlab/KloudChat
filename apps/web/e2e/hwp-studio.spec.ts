@@ -28,7 +28,7 @@ async function fixture(page: Page) {
     data: { format: 'hwpx', size: hwpx.length, text: '' },
   }
   const session = {
-    id: sessionId, title: '연수 공문', kind: 'chat', model: 'fixture/base', routingMode: 'manual',
+    id: sessionId, title: '연수 공문', kind: 'chat', model: 'fixture/base',
     projectId: null, agentId: null, artifactId: null, pinned: false, messages: [],
     messageCount: 0, made: null, createdAt: at, updatedAt: at,
   }
@@ -50,8 +50,7 @@ async function fixture(page: Page) {
       brand: { name: 'KloudChat', logo: '' }, enabledKinds: ['chat'],
       privacy: { externalDataGuard: false }, passwordResetEnabled: false, dictationEnabled: false,
     })
-    if (path === '/models') return json({ models: [], defaultChatModel: '', litellmAvailable: false,
-      autoRouting: { enabled: false, available: false } })
+    if (path === '/models') return json({ models: [], defaultChatModel: '', litellmAvailable: false })
     if (path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (path === '/sessions' && method === 'GET') return json([session])
     if (path === `/sessions/${sessionId}`) return json(session)

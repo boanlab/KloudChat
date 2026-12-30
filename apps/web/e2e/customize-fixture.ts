@@ -2,11 +2,9 @@ import type { Page, TestInfo } from '@playwright/test'
 import { shellRead } from './shell-mocks'
 import { readFileSync } from 'node:fs'
 
-/** What `/user-templates/catalogue` and `/user-templates/start/doc-minutes` send, made by the API
- * itself (`user_templates.catalogue`, `draft_of`). */
+/** What `/user-templates/catalogue` sends, made by the API itself (`user_templates.catalogue`). */
 const templateFixture = JSON.parse(readFileSync(new URL('./template-fixture.json', import.meta.url), 'utf8')) as {
   catalogue: Record<string, unknown>
-  startMinutes: Record<string, unknown>
 }
 
 /** Fixture data for the 「사용자 지정」 hub. Writes are recorded in `calls`; anything unmocked lands in `unexpected`. */
@@ -177,12 +175,6 @@ const templates = [
     description: '사업을 10장으로 소개합니다.', descriptionEn: 'Ten slides.', fills: [], fillsEn: [], checks: [], hasPreview: false, slideCount: 0 },
 ]
 
-/** A person's template as `/design-templates` lists it beside the shipped ones. */
-function asDesignTemplate(row: Record<string, unknown>) {
-  return { id: row.id, kind: 'document', surface: 'report', name: row.name, nameEn: '', category: row.category || '내 템플릿',
-    categoryEn: '', description: row.description ?? '', descriptionEn: '', fills: row.fills ?? [], fillsEn: [], checks: [],
-    examplePrompt: '', examplePromptEn: '', formFormat: '', hasPreview: false, slideCount: 0, user: true, mine: true }
-}
 
 const designs = [
   { id: 'd1', name: '학과 공식 문서', description: '남색 강조', tokens: { accent: '#1f3a8a', ink: '#111111', muted: '#666666', font: 'serif' },
@@ -221,7 +213,7 @@ export const installedConnectors = [
 export function conversationRows(n: number) {
   return Array.from({ length: n }, (_, i) => ({
     id: `c${String(i).padStart(31, '0')}`, kind: 'chat', title: `대화 ${i + 1}`, projectId: null, agentId: null,
-    model: 'fixture/base', routingMode: 'manual', artifactId: null, pending: null, skillIds: [], renderTemplateId: null,
+    model: 'fixture/base', artifactId: null, pending: null, skillIds: [], renderTemplateId: null,
     pinned: i === 0, createdAt: at, updatedAt: new Date(Date.parse(at) - i * 60_000).toISOString(), messages: null,
     preview: null, messageCount: 0, made: null,
   }))
@@ -241,7 +233,6 @@ export async function hubFixture(page: Page, testInfo: TestInfo, { emptyMine = f
   const store = [...storeSkills, ...(hiddenSkill ? [{ ...hiddenSkillRow, id: 'k9999999999999999999999999999999', ownerId: 'admin', ownerName: '관리자', official: true, installed: true, installs: 3, visibility: 'org' }] : [])]
     .map((s) => ({ ...s }))
   let sessions: Record<string, unknown>[] = conversationRows(conversations)
-  let userTemplates: Record<string, unknown>[] = []
   // The person's servers, changed by installing, sharing and removing, as the server would.
   let connectorRows: Record<string, unknown>[] = [...connectors]
   let storeRows: Record<string, unknown>[] = connectorStore.map((e) => ({ ...e }))
@@ -273,7 +264,7 @@ export async function hubFixture(page: Page, testInfo: TestInfo, { emptyMine = f
     if (method === 'GET' && path === '/models') return json({ models: [{ id: 'fixture/base', label: 'Fixture', name: 'Fixture',
       vendor: 'Fixture', provider: 'fixture', kinds: ['chat', 'report', 'slides'], modality: 'chat', dataBoundary: 'external',
       creditCost: 1, inputCreditCost: 1, supportsTools: true, contextWindow: 64000 }], defaultChatModel: 'fixture/base',
-      litellmAvailable: false, autoRouting: { enabled: false, available: false } })
+      litellmAvailable: false })
     if (method === 'GET' && path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     // A slow server: the hub's lists answer late.
     if (listDelayMs && method === 'GET' && ['/agents', '/skills', '/skills/store'].includes(path)) {
@@ -284,24 +275,8 @@ export async function hubFixture(page: Page, testInfo: TestInfo, { emptyMine = f
     if (method === 'GET' && path === '/skills/store') return json(store)
     if (method === 'GET' && path === '/tools') return json(tools)
     if (method === 'GET' && path === '/designs') return json(designs)
-    if (method === 'GET' && path === '/design-templates') return json([...templates, ...userTemplates.map(asDesignTemplate)])
-    // A person's templates (`/user-templates`): the editor's catalogue as the server makes it.
+    if (method === 'GET' && path === '/design-templates') return json(templates)
     if (method === 'GET' && path === '/user-templates/catalogue') return json(templateFixture.catalogue)
-    if (method === 'GET' && path === '/user-templates') return json({ mine: userTemplates, shared: [] })
-    if (method === 'GET' && path.startsWith('/user-templates/start/')) return json(templateFixture.startMinutes)
-    if (method === 'POST' && path === '/user-templates') {
-      const row = { ...body, id: 'ut-00000000-0000-0000-0000-000000000001', formName: '', hasForm: false, mine: true, ownerName: '', updatedAt: at }
-      userTemplates = [row as Record<string, unknown>]
-      return json(row, 201)
-    }
-    if (method === 'GET' && /^\/user-templates\/[^/]+$/.test(path)) {
-      const row = userTemplates.find((r) => path.endsWith(String(r.id)))
-      return row ? json(row) : json({ detail: 'template_not_found' }, 404)
-    }
-    if (method === 'PUT' && /^\/user-templates\/[^/]+$/.test(path)) {
-      userTemplates = userTemplates.map((r) => (path.endsWith(String(r.id)) ? { ...r, ...body } : r))
-      return json(userTemplates.find((r) => path.endsWith(String(r.id))))
-    }
     if (method === 'GET' && path === '/admin/settings') return json(null, 404)
     if (method === 'GET' && path === '/user-pipelines') return json(emptyMine ? [] : myPipelines)
     if (method === 'GET' && path === '/user-pipelines/catalogue') return json({ maxSteps: 12, skills: [], checks: [], human: [
@@ -342,7 +317,7 @@ export async function hubFixture(page: Page, testInfo: TestInfo, { emptyMine = f
     }
     if (method === 'POST' && path === '/sessions') {
       const row = { id: newSessionId, kind: body.kind, title: '새 대화', projectId: null, agentId: body.agentId ?? null,
-        model: 'fixture/base', routingMode: 'manual', artifactId: null, pending: null, skillIds: [], renderTemplateId: null,
+        model: 'fixture/base', artifactId: null, pending: null, skillIds: [], renderTemplateId: null,
         pinned: false, createdAt: at, updatedAt: at, messages: null, preview: null, messageCount: 0, made: null }
       sessions = [row]
       return json(row, 201)

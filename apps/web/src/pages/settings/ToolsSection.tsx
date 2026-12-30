@@ -147,9 +147,9 @@ export function ToolsSection({
           const probe = probes[feature.key]
           const inherited = feature.source !== 'database'
           return (
-            <div key={feature.key} className="rounded-control border border-border p-3">
-              <div className="mb-2 flex items-center gap-2">
-                <span className="text-base font-medium">{t(feature.label)}</span>
+            <div key={feature.key} className="rounded-control border border-line p-3">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <span className="text-base font-medium whitespace-nowrap">{t(feature.label)}</span>
                 <Badge>{t(SOURCE_LABEL[feature.source])}</Badge>
                 {probe && (
                   <span
@@ -162,8 +162,9 @@ export function ToolsSection({
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 max-sm:flex-wrap max-sm:justify-end">
                 <Input
+                  className="max-sm:basis-full"
                   value={overrides[feature.key] ?? ''}
                   onChange={(e) =>
                     setOverrides((o) => ({ ...o, [feature.key]: e.target.value }))

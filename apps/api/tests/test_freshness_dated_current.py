@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 from test_freshness_runtime import _capture_normal_route, _events, _RouteDb
 from test_privacy import _external_model, _patch_guard_dependencies, _request
 
-from app.models.chat import ChatSession, Message, RoutingMode
+from app.models.chat import ChatSession, Message
 from app.models.user import User
 from app.routers import sessions
 from app.schemas.chat import SendMessage
@@ -55,11 +55,10 @@ def test_dated_snapshot_does_not_hide_another_present_request(prompt):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", list(RoutingMode))
-async def test_current_year_request_gets_a_best_effort_model_answer(monkeypatch, mode):
+async def test_current_year_request_gets_a_best_effort_model_answer(monkeypatch):
     user = User(email="synthetic@example.test", password_hash="hash", name="Synthetic")
     model = {**_external_model("synthetic/qwen"), "supportsTools": True}
-    session = ChatSession(user_id=user.id, model=model["id"], routing_mode=mode)
+    session = ChatSession(user_id=user.id, model=model["id"])
     await _patch_guard_dependencies(monkeypatch, session=session, models=[model], blocks=[])
     captured = _capture_normal_route(monkeypatch)
 

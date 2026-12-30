@@ -1,9 +1,8 @@
-import { Bot, Check, Globe, Loader2, Lock, MessageCircle, Plus } from 'lucide-react'
+import { Bot, Check, Globe, Loader2, MessageCircle, Plus } from 'lucide-react'
 import { createElement, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { PickBox } from '@/components/ui/BulkSelect'
 import { kindMeta } from '@/lib/kinds'
-import { shareBadge } from '@/lib/publishing'
 import { useT } from '@/lib/useT'
 import { cn } from '@/lib/utils'
 import { STATUS_LABEL, itemMeta, type HubItem } from './hubItems'
@@ -69,7 +68,6 @@ export function ItemCard({
   const t = useT()
   const navigate = useNavigate()
   const [busy, setBusy] = useState<'try' | 'add' | null>(null)
-  const [lockOpen, setLockOpen] = useState(false)
   const name = t(item.name)
   const open = () => {
     if (item.to) navigate(item.to)
@@ -121,7 +119,7 @@ export function ItemCard({
         </p>
         {item.summary && <p className="mt-0.5 line-clamp-2 text-base text-muted" title={t(item.summary)}>{t(item.summary)}</p>}
         <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-faint">
-          <span>{itemMeta(item, view, t)}</span>
+          {itemMeta(item, view, t) && <span>{itemMeta(item, view, t)}</span>}
           {/* Phone: status here, name keeps the width. */}
           {view === 'mine' && (
             <span className={cn('rounded-full border px-1.5 text-xs sm:hidden', pillTone[item.status])}>
@@ -133,20 +131,6 @@ export function ItemCard({
               {t('숨김')}
             </span>
           )}
-          {view === 'mine' && item.agent?.publication && (
-            <Link
-              to={`/customize/publications/${item.agent.publication.id}`}
-              onClick={(e) => e.stopPropagation()}
-              data-testid="item-share-badge"
-              title={t('공유 관리 화면으로 이동')}
-              className={cn(
-                'inline-flex items-center rounded-full border px-1.5 text-xs hover:underline',
-                item.agent.publication.reviewState === 'pending' ? pillTone.review : pillTone.on,
-              )}
-            >
-              {shareBadge(item.agent.publication, t)}
-            </Link>
-          )}
           {item.shared && view === 'mine' && (
             <span className="inline-flex items-center gap-0.5 text-success">
               <Globe size={11} aria-hidden />
@@ -156,7 +140,7 @@ export function ItemCard({
         </p>
       </div>
       {/* Phone: a row of its own under the name, buttons with their words. */}
-      <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:flex-wrap max-sm:justify-end" onClick={(e) => e.stopPropagation()}>
+      <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:flex-wrap max-sm:justify-end max-sm:[&_svg]:hidden" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           aria-label={t('{name} 바로 사용').replace('{name}', name)}
@@ -197,44 +181,6 @@ export function ItemCard({
             >
               <Check size={15} aria-hidden />
               <span className="sm:hidden">{t('추가됨')}</span>
-            </span>
-          ) : item.bot && !item.bot.copyable ? (
-            // Locked bot: answers on its page only; no copy, no instructions. The reason opens by
-            // keyboard and touch too, not only on hover.
-            <span className="relative">
-              <button
-                type="button"
-                title={t('만든 사람이 복사를 허용하지 않아 바로 사용만 할 수 있습니다.')}
-                aria-label={t('{name} 복사할 수 없음').replace('{name}', name)}
-                aria-expanded={lockOpen}
-                aria-controls={lockOpen ? `lock-${item.key}` : undefined}
-                data-testid="bot-copy-locked"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setLockOpen((v) => !v)
-                }}
-                onBlur={() => setLockOpen(false)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && lockOpen) {
-                    e.stopPropagation()
-                    setLockOpen(false)
-                  }
-                }}
-                className="flex h-8 min-w-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-control border border-line text-sm text-faint hover:bg-elevated max-sm:px-2.5"
-              >
-                <Lock size={14} aria-hidden />
-                <span className="sm:hidden">{t('복사할 수 없음')}</span>
-              </button>
-              {lockOpen && (
-                <span
-                  id={`lock-${item.key}`}
-                  role="note"
-                  data-testid="bot-copy-locked-reason"
-                  className="absolute top-full right-0 z-20 mt-1 w-56 rounded-control border border-line bg-panel px-3 py-2 text-sm text-fg shadow-float"
-                >
-                  {t('만든 사람이 복사를 허용하지 않아 바로 사용만 할 수 있습니다.')}
-                </span>
-              )}
             </span>
           ) : (
             <button

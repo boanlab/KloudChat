@@ -15,5 +15,15 @@ export function useMediaQuery(query: string) {
   return matches
 }
 
+/** The `phone` variant of index.css, for markup that differs and not only its style. */
+export const usePhone = () => useMediaQuery('(pointer: coarse) and (max-width: 64rem), (max-width: 40rem)')
+
 /** Below 1024px the sidebar and the artifact panel become overlays. */
 export const useNarrowLayout = () => useMediaQuery('(max-width: 1023px)')
+
+/** A phone whose sidebar is the overlay drawer. */
+export function usePhoneDrawer() {
+  const phone = usePhone()
+  const narrow = useNarrowLayout()
+  return phone && narrow
+}

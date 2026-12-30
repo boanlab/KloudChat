@@ -6,14 +6,14 @@ import dataclasses
 import re
 from typing import Any
 
+from sqlmodel import col, select
+
 from app.services import design_templates, doc_formats
 
 PREFIX = design_templates.USER_PREFIX
 NUMBERINGS = ("decimal", "roman", "korean", "official", "none")
 HEADS = ("cover", "header", "memo", "press", "paper", "draft")
 LISTS = ("", "gaejo")
-VISIBILITIES = ("private", "org")
-BODY_FACES = ("", "design")
 
 MAX_FILLS = 6
 MAX_FIELDS = 10
@@ -64,66 +64,6 @@ def _format(raw: Any) -> dict[str, Any]:
     return {"label": label, "fields": list(dict.fromkeys(fields)), "numbering": numbering,
             "head": head, "lists": lists, "closing": bool(data.get("closing")),
             "subtitle": bool(data.get("subtitle"))}
-
-
-def clean(payload: dict[str, Any]) -> dict[str, Any]:
-    """Validated row fields from the editor payload; raises TemplateError."""
-    from app.services import (
-        check_skills,
-        gap_questions,
-        process_settings,
-        skill_packages,
-    )
-
-    name = plain(payload.get("name"), _LIMITS["name"])
-    if not name:
-        raise TemplateError("template_name", "템플릿 이름을 입력하세요.")
-    fills = [plain(f, _LIMITS["fill"]) for f in payload.get("fills") or [] if plain(f, 1)]
-    if len(fills) > MAX_FILLS:
-        raise TemplateError("template_fills", f"채울 항목은 {MAX_FILLS}개까지 추가할 수 있습니다.")
-    checks = [str(k) for k in payload.get("check_skills") or []]
-    for key in checks:
-        package = skill_packages.package_for(key)
-        if package is None or not package.stage:
-            raise TemplateError("template_check_skill",
-                                f"알 수 없는 검사 스킬입니다: 「{key[:40]}」")
-    options = [str(k) for k in payload.get("check_options") or []]
-    if unknown := [k for k in options if k not in check_skills.CHECK_OPTIONS]:
-        raise TemplateError("template_check_option",
-                            f"알 수 없는 근거 확인 설정입니다: 「{unknown[0][:40]}」")
-    face = str(payload.get("body_face") or "")
-    if face not in BODY_FACES:
-        raise TemplateError("template_body_face", "본문 서체 설정을 선택하세요.")
-    visibility = str(payload.get("visibility") or "private")
-    if visibility not in VISIBILITIES:
-        raise TemplateError("template_visibility", "공개 범위를 선택하세요.")
-    try:
-        questions = gap_questions.clean(payload.get("questions") or [])
-    except gap_questions.QuestionError as exc:
-        raise TemplateError(exc.code, str(exc)) from exc
-    try:
-        process = process_settings.clean(payload.get("process") or {})
-    except process_settings.ProcessError as exc:
-        raise TemplateError(exc.code, str(exc)) from exc
-    return {
-        "name": name,
-        "description": plain(payload.get("description"), _LIMITS["description"]),
-        "category": plain(payload.get("category"), _LIMITS["category"]),
-        "fills": list(dict.fromkeys(fills)),
-        "example_prompt": plain(payload.get("example_prompt"), _LIMITS["example_prompt"],
-                                lines=True),
-        "instructions": plain(payload.get("instructions"), _LIMITS["instructions"], lines=True),
-        "checklist": plain(payload.get("checklist"), _LIMITS["checklist"], lines=True),
-        "genre": plain(payload.get("genre"), _LIMITS["genre"], lines=True),
-        "doc_format": _format(payload.get("doc_format")),
-        "cover_page": bool(payload.get("cover_page")),
-        "body_face": face,
-        "check_skills": list(dict.fromkeys(checks)),
-        "check_options": list(dict.fromkeys(options)),
-        "questions": questions,
-        "process": process_settings.stored_form(process),
-        "visibility": visibility,
-    }
 
 
 def template_id(row) -> str:
@@ -232,49 +172,74 @@ async def load(db, user_id: str, ids) -> None:
         await usable(db, user_id, template)
 
 
-def wire(row, *, viewer_id: str, owner_name: str = "") -> dict[str, Any]:
-    from app.services import process_settings
+def agent_fields(row) -> dict[str, Any]:
+    """Agent fields from a template; writing rules, genre and checklist become instructions."""
+    from app.services import doc_formats
 
-    mine = row.owner_id == viewer_id
+    fmt = dict(row.doc_format or {})
+    label = str(fmt.get("label") or "").strip()
+    format_id = next((f.id for f in doc_formats.FORMATS if label and f.label == label
+                      and f.id not in doc_formats.RETIRED), None)
+    parts = [f"# {row.name}"]
+    if row.description.strip():
+        parts.append(row.description.strip())
+    if row.instructions.strip():
+        parts.append("## 쓰는 법\n" + row.instructions.strip())
+    if row.genre.strip():
+        parts.append("## 문서의 결\n" + row.genre.strip())
+    if format_id is None and fmt:
+        head = ", ".join(str(f) for f in fmt.get("fields") or [] if str(f).strip())
+        lines = [f"- 문서 이름: {label}"] if label else []
+        if head:
+            lines.append(f"- 머리에 적을 칸: {head}")
+        if fmt.get("numbering"):
+            lines.append(f"- 번호: {fmt['numbering']}")
+        if lines:
+            parts.append("## 문서 형식\n" + "\n".join(lines))
+    if row.checklist.strip():
+        parts.append("## 다 쓴 뒤 확인할 것\n" + row.checklist.strip())
+    brief = {"serif": "본문은 명조.", "gothic": "본문은 고딕."}.get(row.body_face, "")
     return {
-        "id": template_id(row), "name": row.name, "description": row.description,
-        "category": row.category, "fills": list(row.fills or []),
-        "examplePrompt": row.example_prompt,
-        "instructions": row.instructions if mine else "",
-        "checklist": row.checklist if mine else "", "genre": row.genre if mine else "",
-        "docFormat": _format(row.doc_format or {}), "coverPage": row.cover_page,
-        "bodyFace": row.body_face, "checkSkills": list(row.check_skills or []),
-        "checkOptions": list(row.check_options or []),
-        "questions": [dict(q) for q in row.questions or []],
-        "process": process_settings.stored_form(process_settings.stored(row.process or {})),
-        "formName": row.form_name, "hasForm": bool(row.form_text),
-        "visibility": row.visibility, "mine": mine, "ownerName": owner_name,
-        "updatedAt": row.updated_at.isoformat() if row.updated_at else None,
+        "name": row.name[:120], "description": row.description,
+        "system_prompt": "\n\n".join(parts)[:24_000],
+        "kinds": ["report"], "surface": "report", "doc_format": format_id,
+        "gap_questions": [dict(q) for q in row.questions or []] or None,
+        "process_settings": dict(row.process) if row.process else None,
+        "check_skills": list(row.check_skills or []) or None,
+        "check_options": {key: True for key in row.check_options or []} or None,
+        "starters": [row.example_prompt.strip()] if row.example_prompt.strip() else [],
+        "design_brief": brief,
     }
 
 
-def draft_of(template: design_templates.DesignTemplate) -> dict[str, Any]:
-    """Shipped 서식 as editor fields (all of them)."""
-    from app.services import process_settings
+async def move_to_agents(session_local) -> int:
+    """Every template not yet moved becomes a private agent of its owner's; the row stays for the
+    documents and conversations made with it. A row is taken once across replicas."""
+    from app.models.workspace import Agent, UserTemplate
+    from app.routers.workspace import _slug
 
-    fmt = (doc_formats.BY_ID.get(template.doc_format) if template.doc_format else None)
-    return {
-        "name": template.name, "description": template.description,
-        "category": template.category, "fills": list(template.fills),
-        "example_prompt": template.example_prompt, "instructions": template.instructions,
-        "checklist": template.checklist, "genre": template.genre,
-        "doc_format": {
-            "label": fmt.label, "fields": list(fmt.fields), "numbering": fmt.numbering,
-            "head": fmt.head, "lists": fmt.lists, "closing": fmt.closing,
-            "subtitle": fmt.subtitle} if fmt is not None else {},
-        "cover_page": template.cover_page,
-        "body_face": "design" if template.body_face_from_design else "",
-        "check_skills": list(template.check_skills),
-        "check_options": list(template.check_options),
-        "questions": [dict(q) for q in template.questions],
-        "process": process_settings.stored_form(dict(template.process)),
-        "visibility": "private",
-    }
+    moved = 0
+    async with session_local() as db:
+        rows = (await db.exec(select(UserTemplate).where(col(UserTemplate.agent_id).is_(None))
+                              .order_by(UserTemplate.id).with_for_update(skip_locked=True))).all()
+        for row in rows:
+            made = agent_fields(row)
+            mine = (await db.exec(select(Agent).where(Agent.owner_id == row.owner_id))).all()
+            # already made into an agent by its owner, unchanged since
+            agent = next((a for a in mine if a.system_prompt == made["system_prompt"]), None)
+            if agent is None:
+                taken, base, n = {a.slug for a in mine}, _slug(made["name"]), 2
+                slug = base
+                while slug in taken:
+                    slug, n = f"{base}-{n}", n + 1
+                agent = Agent(owner_id=row.owner_id, slug=slug, **made)
+                db.add(agent)
+                await db.flush()
+                moved += 1
+            row.agent_id = agent.id
+            db.add(row)
+        await db.commit()
+    return moved
 
 
 def catalogue() -> dict[str, Any]:
@@ -296,5 +261,5 @@ def catalogue() -> dict[str, Any]:
 
 
 __all__ = ["HEADS", "LISTS", "NUMBERINGS", "PREFIX", "TemplateError", "accessible", "build",
-           "catalogue", "clean", "doc_format_of", "draft_of", "ensure", "is_user", "plain",
-           "load", "readable", "row_id", "template_id", "usable", "wire"]
+           "agent_fields", "catalogue", "doc_format_of", "ensure", "is_user", "load",
+           "move_to_agents", "plain", "readable", "row_id", "template_id", "usable"]

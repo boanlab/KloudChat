@@ -119,7 +119,7 @@ async function adminFixture(page: Page, info: TestInfo): Promise<Fixture> {
     if (method === 'GET' && path === '/auth/config') return json({ brand: { name: 'KloudChat', logo: '' },
       enabledKinds: ['chat'], privacy: { externalDataGuard: true }, passwordResetEnabled: false, dictationEnabled: false })
     if (method === 'GET' && path === '/models') return json({ litellmAvailable: true, defaultChatModel: 'local/a',
-      models: MODELS, autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] } })
+      models: MODELS })
     if (method === 'GET' && path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (method === 'GET' && path === '/admin/perf/overview') return json(overview())
     if (method === 'GET' && path === '/admin/usage') return json(USAGE)
@@ -388,7 +388,7 @@ test('a report started from a project shows the home screen chips and sends the 
     skillIds: [], designSystemId: null, renderTemplates: { report: 'tpl-report' }, updatedAt: '2026-10-09T07:00:00.000Z',
   }
   const empty = {
-    id, kind: 'report', title: '새 대화', model: 'fixture/model', routingMode: 'manual', projectId: 'p1', agentId: null,
+    id, kind: 'report', title: '새 대화', model: 'fixture/model', projectId: 'p1', agentId: null,
     artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false, messageCount: 0,
     createdAt: '2026-10-09T07:00:00.000Z', updatedAt: '2026-10-09T07:00:00.000Z', messages: [], preview: null, made: null,
   }
@@ -402,7 +402,7 @@ test('a report started from a project shows the home screen chips and sends the 
   })
   await page.goto(`/s/${id}`)
   // The new subtitle and the same 형식 chip as the home screen; no template picker.
-  await expect(page.getByText('한글·Word 파일로 작성합니다', { exact: false })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('한글·Word 파일로 작성하고', { exact: false })).toBeVisible({ timeout: 15_000 })
   const format = page.getByRole('button', { name: /^형식/ })
   await expect(format).toContainText('한글')
   await expect(page.getByTestId('template-chip')).toHaveCount(0)
@@ -420,7 +420,7 @@ test('an empty slides session reopened later (an agent\'s start) offers the same
   const { unexpected } = await composerFixture(page, info, { skills: false, connectors: false })
   const id = 'c0000000000000000000000000000078'
   const empty = {
-    id, kind: 'slides', title: '새 대화', model: 'fixture/model', routingMode: 'manual', projectId: null,
+    id, kind: 'slides', title: '새 대화', model: 'fixture/model', projectId: null,
     agentId: `a${'1'.repeat(32)}`, artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false,
     messageCount: 0, createdAt: '2026-10-09T07:00:00.000Z', updatedAt: '2026-10-09T07:00:00.000Z', messages: [],
     preview: null, made: null,
@@ -442,7 +442,7 @@ test('the outline card shows the report\'s file and sends a changed one with the
   const { unexpected, sends } = await composerFixture(page, info, { skills: false, agents: false, connectors: false })
   const id = 'c0000000000000000000000000000079'
   const waiting = {
-    id, kind: 'report', title: '실적 보고서', model: 'fixture/model', routingMode: 'manual', projectId: null, agentId: null,
+    id, kind: 'report', title: '실적 보고서', model: 'fixture/model', projectId: null, agentId: null,
     artifactId: null, skillIds: [], renderTemplateId: null, pinned: false, messageCount: 1,
     createdAt: '2026-10-09T07:00:00.000Z', updatedAt: '2026-10-09T07:00:00.000Z', preview: null, made: null,
     messages: [{ id: 'm0000000000000000000000000000079', role: 'user', content: '3분기 실적 보고서', attachments: [],
@@ -474,7 +474,7 @@ test('handing a chat to a report asks which file and carries it to the first tur
   const reportId = 'r0000000000000000000000000000080'
   const at = '2026-10-09T07:00:00.000Z'
   const row = (id: string, kind: string, messages: unknown[]) => ({
-    id, kind, title: '에이전트 대화', model: 'fixture/model', routingMode: 'manual', projectId: null, agentId,
+    id, kind, title: '에이전트 대화', model: 'fixture/model', projectId: null, agentId,
     artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false, messageCount: messages.length,
     createdAt: at, updatedAt: at, messages, preview: null, made: null,
   })
@@ -504,7 +504,7 @@ test('handing a chat to a report asks which file and carries it to the first tur
   expect(unexpected).toEqual([])
 })
 
-test('the artifacts page has tabs for pages, code files, charts and diagrams only, and asks by section', async ({ page }, info) => {
+test('the 아티팩트 tab has chips for pages, code files, charts and diagrams only, and asks by section', async ({ page }, info) => {
   const { unexpected } = await composerFixture(page, info, { skills: false, agents: false, connectors: false })
   const asked: (string | null)[] = []
   await page.route('**/api/artifacts/gallery*', (route) => {
@@ -512,16 +512,15 @@ test('the artifacts page has tabs for pages, code files, charts and diagrams onl
     return route.fulfill({ json: { items: [], total: 0, next: null, counts: { html: 2, code: 1, chart: 3, diagram: 0 } } })
   })
   await page.goto('/artifacts')
-  const tabs = page.getByRole('tablist').first().getByRole('tab')
-  await expect(tabs).toHaveText([/^전체\s*6/, /^HTML\s*2/, /^코드 파일\s*1/, /^차트\s*3/, /^도식\s*0/], { timeout: 15_000 })
+  const kinds = page.getByRole('group', { name: '종류' })
+  // a kind with nothing in it has no chip
+  await expect(kinds.getByRole('button')).toHaveText([/^전체\s*6/, /^HTML\s*2/, /^코드 파일\s*1/, /^차트\s*3/], { timeout: 15_000 })
   for (const gone of ['보고서', '슬라이드', '이미지', '오디오', '동영상']) {
-    await expect(page.getByRole('tab', { name: new RegExp(`^${gone}`) })).toHaveCount(0)
+    await expect(kinds.getByRole('button', { name: new RegExp(`^${gone}`) })).toHaveCount(0)
   }
-  await page.getByRole('tab', { name: /^차트/ }).click()
+  await kinds.getByRole('button', { name: /^차트/ }).click()
   await expect.poll(() => asked.at(-1)).toBe('chart')
   await expect(page).toHaveURL(/kind=chart/)
-  await page.getByRole('tab', { name: /^도식/ }).click()
-  await expect.poll(() => asked.at(-1)).toBe('diagram')
   await expect(page.getByText('일치하는 아티팩트가 없습니다')).toBeVisible()
   expect(unexpected).toEqual([])
 })

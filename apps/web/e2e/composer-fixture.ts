@@ -85,7 +85,7 @@ const connector = {
 function sessionRow(id: string, kind: string, messages: Record<string, unknown>[] = []) {
   return {
     id, kind, title: kind === 'chat' ? '지원 사업 공고 정리' : '새 대화', model: 'fixture/model',
-    routingMode: 'manual', projectId: null, agentId: null, artifactId: null, pending: null, skillIds: [],
+    projectId: null, agentId: null, artifactId: null, pending: null, skillIds: [],
     renderTemplateId: null, pinned: false, messageCount: messages.length, createdAt: at, updatedAt: at,
     messages, preview: null, made: null,
   }
@@ -129,6 +129,8 @@ export async function composerFixture(
   const origin = new URL(String(testInfo.project.use.baseURL)).origin
   const unexpected: string[] = []
   const sends: SentTurn[] = []
+  /** Pictures asked for (`POST /sessions/:id/images`). */
+  const pictures: SentTurn[] = []
   const created: Record<string, unknown>[] = []
   /** Deletes the app sent, as 「METHOD /path?query」. */
   const deletes: string[] = []
@@ -160,6 +162,7 @@ export async function composerFixture(
     })()
 
     if (path === '/auth/refresh') return json({ accessToken: 'fixture-only', expiresIn: 3600, user })
+    if (method === 'GET' && path === '/auth/me') return json(user)
     if (method === 'GET' && path === '/auth/config') return json({
       brand: { name: 'KloudChat', logo: '' }, enabledKinds: [...kinds],
       privacy: { externalDataGuard: false }, passwordResetEnabled: false, dictationEnabled: false,
@@ -173,7 +176,6 @@ export async function composerFixture(
         model('fixture/local', '로컬 모델', ['chat'], { strictLocal: true, dataBoundary: 'strict_local' }),
         model('fixture/image', '그림 모델', ['image'], { modality: 'image', creditPerImage: 4, supportsTools: false }),
       ],
-      autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] },
     })
     if (method === 'GET' && path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (method === 'GET' && path === '/skills') return json(skills
@@ -237,6 +239,26 @@ export async function composerFixture(
         { type: 'delta', text: '확인했습니다.' },
         { type: 'usage', inputTokens: 4, outputTokens: 4, credits: 0 }, { type: 'done' },
       ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') })
+    }
+    const pictureMatch = path.match(/^\/sessions\/([^/]+)\/images$/)
+    if (pictureMatch && method === 'POST') {
+      pictures.push({ path, body })
+      const row = rows.get(pictureMatch[1])
+      const stamp = () => `m${String(next++).padStart(31, '0')}`
+      const failed = String(body.prompt).includes('실패')
+      const made = { id: `p${String(next++).padStart(31, '0')}`, kind: 'image', title: body.prompt, version: 1,
+        sessionId: pictureMatch[1], projectId: null, createdAt: at, updatedAt: at,
+        data: { kind: 'image', prompt: body.prompt, aspect: '1:1', width: 64, height: 64, style: '자동',
+          model: 'fixture/image', src: `data:image/png;base64,${TINY_PNG}` } }
+      const routing = { media: 'image' }
+      if (row) {
+        const messages = [...((row.messages as unknown[] | undefined) ?? []),
+          { id: stamp(), role: 'user', content: body.prompt, routing, createdAt: at, ...(failed ? { failure: 'no_answer' } : {}) },
+          ...(failed ? [] : [{ id: stamp(), role: 'assistant', content: '', artifactIds: [made.id], routing,
+            model: 'fixture/image', usage: { credits: 4 }, createdAt: at }])]
+        Object.assign(row, { messages, messageCount: messages.length })
+      }
+      return failed ? json({ detail: 'image_failed' }, 502) : json([made])
     }
     if (method === 'GET' && path === '/files/page') {
       // The file box: origin, name search and a page at a time, as the server answers them.
@@ -303,5 +325,5 @@ export async function composerFixture(
     unexpected.push(`${method} ${path}`)
     return json({ detail: 'Unmocked fixture request' }, 501)
   })
-  return { unexpected, sends, created, deletes }
+  return { unexpected, sends, pictures, created, deletes }
 }

@@ -1691,7 +1691,7 @@ async def share_note(args: dict, ctx: ToolContext) -> ToolResult:
     where = "이 프로젝트의 모든 대화와 에이전트" if ctx.project_id else "이 대화의 다음 요청"
     return ToolResult(
         content=(
-            f"'{title}' 을 공유 메모에 남겼습니다. {where}가 다음 요청부터 이 내용을 "
+            f"'{title}' 을 메모리에 저장했습니다. {where}가 다음 요청부터 이 내용을 "
             "함께 받습니다. 사용자에게는 무엇을 남겼는지 한 줄로 알려 주세요."
         ),
         detail=title,
@@ -1701,7 +1701,7 @@ async def share_note(args: dict, ctx: ToolContext) -> ToolResult:
 SHARE_NOTE = Tool(
     name="share_note",
     description=(
-        "다음 단계나 다른 에이전트가 이어받아야 할 결론을 공유 메모에 남깁니다. "
+        "다음 단계나 다른 에이전트가 이어받아야 할 결론을 메모리에 저장합니다. "
         "프로젝트 안에서는 그 프로젝트의 모든 대화와 에이전트가, 프로젝트 밖에서는 "
         "이 대화의 다음 요청이 이 내용을 자동으로 받습니다. "
         "조사 결과, 확정된 사실, 정해진 방침, 다음 사람이 지켜야 할 제약처럼 "
@@ -1734,8 +1734,8 @@ SHARE_NOTE = Tool(
         "required": ["title", "body"],
     },
     run=share_note,
-    label="공유 메모 작성 중",
-    title="공유 메모",
+    label="메모리에 저장하는 중",
+    title="메모리에 저장",
     read_only=False,
     wants_context=True,
 )

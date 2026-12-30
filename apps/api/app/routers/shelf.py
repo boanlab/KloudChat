@@ -1,6 +1,6 @@
 """지식 서가: a project's sources with their guides and per-conversation switches, the source
 viewer's passage lookup, the studio (outputs, quizzes, flashcards) and the
-project's notes (메모함)."""
+project's notes (노트)."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ async def _project(db: DbSession, user: User, project_id: str) -> Project:
 
 async def _session(db: DbSession, user: User, session_id: str) -> ChatSession:
     session = await db.get(ChatSession, session_id)
-    if session is None or session.user_id != user.id or session.publication_id:
+    if session is None or session.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session_not_found")
     return session
 

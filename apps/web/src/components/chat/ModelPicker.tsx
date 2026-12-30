@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Cpu,
   Eye,
-  Gauge,
   Save,
   Shield,
   ShieldCheck,
@@ -17,12 +16,14 @@ import { useState, type ReactNode } from 'react'
 import { sessionView, selfHosted } from '@/lib/localOnly'
 import { errorCode, errorMessage } from '@/lib/api'
 import { refusalSentence } from '@/lib/failures'
-import { Badge, Dropdown, useMenuClose } from '@/components/ui'
+import { Dropdown, useMenuClose } from '@/components/ui'
 import { InfoButton, InfoPanel, useInfoPanel } from '@/components/ui/InfoPanel'
 import { hasRunDetail, modelRows, runChip } from '@/lib/runInfo'
+import { REASONING_HINT, REASONING_LABEL, REASONING_MODES } from '@/lib/reasoning'
+import { usePhone } from '@/lib/useMediaQuery'
 import { cn, formatTokens } from '@/lib/utils'
 import { effectiveModelId, useStore } from '@/store/useStore'
-import type { ModelInfo, RoutingMode, SessionKind } from '@/types'
+import type { ModelInfo, ReasoningMode, SessionKind } from '@/types'
 import { useT } from '@/lib/useT'
 
 /** Price label in the modality's own unit; text models quote both directions. */
@@ -61,10 +62,11 @@ function boundary(
 }
 
 /** A model row with its ⓘ: the row selects, the ⓘ only opens the run details beneath it. */
-function ModelRow({ m, children }: { m: ModelInfo; children: ReactNode }) {
+function ModelRow({ m, phone, children }: { m: ModelInfo; phone: boolean; children: ReactNode }) {
   const t = useT()
   const panel = useInfoPanel()
-  const detail = hasRunDetail(m)
+  // A phone's one-line row has no details.
+  const detail = !phone && hasRunDetail(m)
   return (
     <div ref={panel.wrap} className="relative" data-testid="model-row">
       <div className="flex items-start">
@@ -88,12 +90,7 @@ function ModelRow({ m, children }: { m: ModelInfo; children: ReactNode }) {
   )
 }
 
-type Lane = {
-  mode: RoutingMode
-  title: string
-  available: boolean
-  blurb: string
-}
+type ReasoningControl = { value: ReasoningMode; onChange: (mode: ReasoningMode) => void }
 
 export function ModelPicker({
   kind,
@@ -103,12 +100,13 @@ export function ModelPicker({
   onBusyChange,
   homePick = false,
   onStartWithModel,
+  reasoning,
 }: {
   kind: SessionKind
   /** When set, the picker reads and writes this session's model. */
   sessionId?: string | null
-  /** `field` styles the trigger as a form control (settings). */
-  variant?: 'toolbar' | 'field'
+  /** `field` styles the trigger as a form control (settings); `menu` is the list alone, inside another menu. */
+  variant?: 'toolbar' | 'field' | 'menu'
   /** Accessible name prefix for the field variant. */
   label?: string
   /** Reports an in-flight selection so a turn does not race it. */
@@ -117,9 +115,12 @@ export function ModelPicker({
   homePick?: boolean
   /** Starts the conversation on a picked model (chat, report, slides before one exists). */
   onStartWithModel?: (modelId: string) => void | Promise<void>
+  /** Reasoning effort, offered under the models; absent where the model has no such control. */
+  reasoning?: ReasoningControl
 }) {
   const t = useT()
   const field = variant === 'field'
+  const phone = usePhone()
   const [selectionPending, setSelectionPending] = useState(false)
   const {
     models,
@@ -127,12 +128,10 @@ export function ModelPicker({
     agents,
     setModel,
     setSessionModel,
-    setSessionRoutingMode,
     setSessionLocalOnly,
     sessions,
     modelsLoading,
     litellmAvailable,
-    autoRouting,
     user,
     setNotice,
   } = useStore()
@@ -151,19 +150,17 @@ export function ModelPicker({
   const current = usable.find((m) => m.id === currentId)
   const active = current ?? usable[0]
   // A picture or av surface without the admin's default: none chosen, said so (never the first or cheapest).
-  const noDefault = !current && (kind === 'image' || kind === 'av')
+  const noDefault = !current && !session?.localOnly && (kind === 'image' || kind === 'av')
   const routedSurface = kind === 'chat' || kind === 'report' || kind === 'slides' || kind === 'sheet'
   // the switch shows where a conversation can keep to self-hosted models
   const localOnlyOffer = Boolean(sessionId) && !field && routedSurface &&
     usable.some((m) => selfHosted(m))
-  const autoLane = kind === 'chat' && session?.routingMode !== 'manual' ? session?.routingMode : undefined
-  const autoActive = autoLane === 'auto' || autoLane === 'auto_quality'
-  const unresolvedAgentModel = !autoActive &&
+  const unresolvedAgentModel =
     (kind === 'chat' || kind === 'report' || kind === 'slides' || kind === 'sheet') &&
     Boolean(session?.agentId && !session.model && !agents.some((agent) => agent.id === session.agentId))
   // What this conversation would start on, and what the saved personal default is: a pick in a
   // conversation is that conversation's only, so 「기본값으로 저장」 is how it becomes the default.
-  const choice = autoActive || unresolvedAgentModel || noDefault ? undefined : current?.id
+  const choice = unresolvedAgentModel || noDefault ? undefined : current?.id
   const savedStart = user?.preferences.modelByKind?.[kind] ?? modelByKind[kind]
   const offerSaveDefault = !field && routedSurface && Boolean(user) && !session?.agentId &&
     Boolean(choice) && choice !== savedStart
@@ -200,14 +197,61 @@ export function ModelPicker({
     : noDefault
       ? t('기본 모델 없음 · 모델 선택')
       : active.label
-  const triggerText = autoActive
-      ? `${autoLane === 'auto_quality' ? t('Auto · 품질 우선') : t('Auto · 비용 절약')} · ${modelLabel}`
-      : modelLabel
+  const triggerText = modelLabel
+
+  const menu = (
+    <ModelMenu
+      phone={phone}
+      inner={variant === 'menu'}
+      reasoning={reasoning}
+      usable={usable}
+      active={active}
+      unresolvedAgentModel={unresolvedAgentModel || noDefault}
+      litellmAvailable={litellmAvailable}
+      selectionPending={selectionPending}
+      localOnly={localOnlyOffer ? {
+        on: Boolean(session?.localOnly),
+        // off only before the first turn: earlier turns were never masked
+        locked: Boolean(session?.localOnly) && (session?.messageCount ?? 0) > 0,
+        toggle: (on: boolean) => persistSelection(async () => {
+          await setSessionLocalOnly(sessionId!, on)
+          // an outside model would be refused inside: move to the local default the picker shows
+          if (on && localDefault && currentId && currentId !== localDefault &&
+            !selfHosted(models.find((m) => m.id === currentId))) {
+            await setSessionModel(sessionId!, localDefault)
+          }
+        }),
+      } : undefined}
+      onSaveDefault={offerSaveDefault && choice ? () => setModel(kind, choice) : undefined}
+      onPick={(id) => {
+        // Keyed off `sessionId`, not the session row: the list can lag behind the URL.
+        return persistSelection(() => {
+          if (field) return setModel(kind, id)
+          // Chat/report/slides picks belong to the conversation; the saved default is unchanged
+          if (routedSurface) {
+            if (sessionId) return setSessionModel(sessionId, id)
+            if (onStartWithModel) return onStartWithModel(id)
+            return
+          }
+          // a picture or clip made in a chat: the chat's own model stays as it is
+          if (session && session.kind !== kind) return setModel(kind, id)
+          // the home screen's unsent picture or av conversation: the pick is also this surface's start
+          if (homePick) setModel(kind, id)
+          if (sessionId) return setSessionModel(sessionId, id)
+          if (!homePick) setModel(kind, id)
+        })
+      }}
+    />
+  )
+  if (variant === 'menu') return menu
+  const effort = reasoning && reasoning.value !== 'auto' ? t(REASONING_LABEL[reasoning.value]) : null
 
   return (
     <Dropdown
       align={field ? 'left' : 'right'}
       matchTrigger={field}
+      sheet={phone}
+      label={t('모델')}
       className={
         field
           ? 'min-w-0'
@@ -219,8 +263,9 @@ export function ModelPicker({
           disabled={selectionPending}
           aria-busy={selectionPending}
           // The full name, also where a phone shows the short one.
-          aria-label={label ? `${label}: ${modelLabel}` : triggerText}
+          aria-label={label ? `${label}: ${modelLabel}` : effort ? `${triggerText} · ${t('추론')}: ${effort}` : triggerText}
           title={!field ? triggerText : undefined}
+          data-reasoning={reasoning?.value}
           className={cn(
             'flex h-9 items-center gap-1.5 rounded-control text-base font-medium transition-colors',
             field
@@ -229,114 +274,63 @@ export function ModelPicker({
                   open ? 'border-accent' : 'border-line hover:border-line-strong',
                 )
               : cn(
-                  'min-w-0 px-2.5',
+                  'min-w-0 px-2.5 phone:px-1 phone:text-sm',
                   open ? 'bg-elevated text-fg' : 'text-muted hover:bg-elevated hover:text-fg',
                 ),
           )}
         >
           <span className="flex min-w-0 items-center gap-1.5">
-            {autoActive ? <Gauge size={14} /> : <Cpu size={14} />}
+            <span className={cn('shrink-0', !field && 'phone:hidden')}><Cpu size={14} /></span>
             <span className={cn('truncate', !field && 'max-w-[220px] phone:hidden')}>{triggerText}</span>
             {!field && (
               // A phone keeps what tells models apart; the menu has the full name.
-              <span className="hidden min-w-[120px] items-baseline gap-1 phone:flex" data-testid="model-phone-label">
-                {unresolvedAgentModel || noDefault ? (
-                  <span className="truncate">{modelLabel}</span>
-                ) : (
-                  (() => {
-                    const { core, place } = phoneModelParts(active, t)
-                    return (
-                      <>
-                        {autoActive && <span className="shrink-0">Auto ·</span>}
-                        {/* The name gives way at its end; where it runs stays. */}
-                        <span className="min-w-0 truncate">{core}</span>
-                        {place && <span className="shrink-0 text-faint">· {place}</span>}
-                      </>
-                    )
-                  })()
-                )}
+              <span className="hidden min-w-0 truncate phone:block" data-testid="model-phone-label">
+                {unresolvedAgentModel || noDefault
+                  ? modelLabel
+                  : phoneModelParts(active, t).core}
               </span>
             )}
           </span>
-          <ChevronDown size={14} className="shrink-0 text-faint" />
+          {/* Only a changed effort is named. */}
+          {effort && <span className="shrink-0 text-accent" data-testid="model-effort">{effort}</span>}
+          {/* A phone's row gives the room to the name. */}
+          <ChevronDown size={14} className={cn('shrink-0 text-faint', !field && 'phone:hidden')} />
         </button>
       )}
     >
-      <ModelMenu
-        usable={usable}
-        active={active}
-        unresolvedAgentModel={unresolvedAgentModel || noDefault}
-        autoLane={autoLane}
-        autoRouting={autoRouting}
-        litellmAvailable={litellmAvailable}
-        selectionPending={selectionPending}
-        localOnly={localOnlyOffer ? {
-          on: Boolean(session?.localOnly),
-          // off only before the first turn: earlier turns were never masked
-          locked: Boolean(session?.localOnly) && (session?.messageCount ?? 0) > 0,
-          toggle: (on: boolean) => persistSelection(async () => {
-            await setSessionLocalOnly(sessionId!, on)
-            // an outside model would be refused inside: move to the local default the picker shows
-            if (on && localDefault && !autoActive && currentId && currentId !== localDefault &&
-              !selfHosted(models.find((m) => m.id === currentId))) {
-              await setSessionModel(sessionId!, localDefault)
-            }
-          }),
-        } : undefined}
-        onSaveDefault={offerSaveDefault && choice ? () => setModel(kind, choice) : undefined}
-        onAuto={(mode) => {
-          return persistSelection(() => {
-            if (sessionId) return setSessionRoutingMode(sessionId, mode)
-          })
-        }}
-        onPick={(id) => {
-          // Keyed off `sessionId`, not the session row: the list can lag behind the URL.
-          return persistSelection(() => {
-            if (field) return setModel(kind, id)
-            // Chat/report/slides picks belong to the conversation; the saved default is unchanged
-            if (routedSurface) {
-              if (sessionId) return setSessionModel(sessionId, id)
-              if (onStartWithModel) return onStartWithModel(id)
-              return
-            }
-            // the home screen's unsent picture or av conversation: the pick is also this surface's start
-            if (homePick) setModel(kind, id)
-            if (sessionId) return setSessionModel(sessionId, id)
-            if (!homePick) setModel(kind, id)
-          })
-        }}
-      />
+      {menu}
     </Dropdown>
   )
 }
 
 /** Menu body; split out so it can call `useMenuClose` inside the Dropdown context. */
 function ModelMenu({
+  phone,
   usable,
   active,
   unresolvedAgentModel,
-  autoLane,
-  autoRouting,
   litellmAvailable,
   selectionPending,
-  onAuto,
   onPick,
   onSaveDefault,
   localOnly,
+  reasoning,
+  inner,
 }: {
+  phone: boolean
   usable: ModelInfo[]
   active: ModelInfo
   unresolvedAgentModel: boolean
-  autoLane: RoutingMode | undefined
-  autoRouting: ReturnType<typeof useStore.getState>['autoRouting']
   litellmAvailable: boolean
   selectionPending: boolean
-  onAuto: (mode: RoutingMode) => void | Promise<void>
   onPick: (id: string) => void | Promise<void>
   /** Saves the current choice as the surface's personal default; absent when it already is. */
   onSaveDefault?: () => void
   /** The conversation's 「내부 전용」 switch; absent where it does not apply. */
   localOnly?: { on: boolean; locked: boolean; toggle: (on: boolean) => void | Promise<void> }
+  reasoning?: ReasoningControl
+  /** Inside another menu, which does the scrolling. */
+  inner?: boolean
 }) {
   const t = useT()
   const closeMenu = useMenuClose()
@@ -351,77 +345,12 @@ function ModelMenu({
     map.set(vendor, [...(map.get(vendor) ?? []), m])
     return map
   }, new Map<string, ModelInfo[]>())]
-  const autoReason =
-    autoRouting.reason === 'classifier_unavailable'
-      ? t('내부 분류 모델을 사용할 수 없습니다.')
-      : autoRouting.reason === 'no_economy_models'
-        ? t('사용할 수 있는 절약 모델이 없습니다.')
-        : t('관리자가 Auto 비용 절약을 켜지 않았습니다.')
-  const qualityReason =
-    autoRouting.qualityReason === 'classifier_unavailable'
-      ? t('내부 분류 모델을 사용할 수 없습니다.')
-      : autoRouting.qualityReason === 'no_quality_models'
-        ? t('관리자가 사용할 상위 모델을 지정하지 않았습니다.')
-        : t('관리자가 Auto 품질 우선을 켜지 않았습니다.')
-  const lanes: Lane[] = [
-    {
-      mode: 'auto',
-      title: t('Auto · 비용 절약'),
-      available: autoRouting.available,
-      blurb: autoRouting.available
-        ? t('간단한 질문에는 절약 모델을 사용합니다.')
-        : autoReason,
-    },
-    {
-      mode: 'auto_quality',
-      title: t('Auto · 품질 우선'),
-      available: autoRouting.qualityAvailable,
-      blurb: autoRouting.qualityAvailable
-        ? t('복잡한 요청에만 상위 모델을 사용합니다. 데이터 전송 범위는 현재 모델보다 넓어지지 않습니다.')
-        : qualityReason,
-    },
-  ]
-  // an Auto lane shows only while selected
-  const offeredLanes = lanes.filter((lane) => autoLane === lane.mode)
   return (
-    <>
-      {offeredLanes.length > 0 && (
-        <div className="border-b border-line p-1.5" role="group" aria-label={t('Auto')}>
-          {offeredLanes.map((lane) => (
-            <button
-              key={lane.mode}
-              type="button"
-              role="menuitemradio"
-              aria-checked={autoLane === lane.mode}
-              disabled={!lane.available || selectionPending}
-              onClick={() => {
-                void onAuto(lane.mode)
-                closeMenu()
-              }}
-              className="flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              <span className="mt-0.5 w-4 shrink-0 text-accent">
-                {autoLane === lane.mode ? <Check size={14} /> : <Gauge size={14} />}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-base font-semibold">{lane.title}</span>
-                  <Badge tone={lane.available ? 'success' : 'neutral'}>
-                    {lane.available ? t('사용 가능') : t('사용 불가')}
-                  </Badge>
-                </span>
-                <span className="mt-0.5 block text-sm text-muted">{lane.blurb}</span>
-                <span className="mt-1 block truncate text-xs text-faint">
-                  {lane.mode === 'auto_quality' ? t('현재 모델') : t('품질 모델')}: {unresolvedAgentModel ? t('에이전트 기본 모델') : active.label}
-                </span>
-
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+    // In the phone's sheet only the list scrolls: the switches under it stay in reach.
+    <div className={cn(phone && !inner && 'flex max-h-[calc(var(--app-height,100dvh)*0.8-3rem)] flex-col')}>
+      <div className={cn(phone && !inner && 'min-h-0 flex-1 overflow-y-auto')}>
       <div className="px-2.5 pt-2 pb-1 text-xs font-semibold tracking-wide text-faint uppercase">
-        {offeredLanes.length > 0 ? t('모델 직접 선택') : t('모델')}
+        {t('모델')}
       </div>
       {usable.length > SEARCHABLE_FROM && (
         <div className="px-1.5 pb-1">
@@ -453,7 +382,7 @@ function ModelMenu({
       )}
       {groups.map(([vendor, rows]) => (
         <div key={vendor}>
-          {groups.length > 1 && (
+          {groups.length > 1 && !phone && (
             <div className="px-2.5 pt-2 pb-0.5 text-2xs font-semibold tracking-wide text-faint uppercase">
               {vendor}
             </div>
@@ -463,7 +392,7 @@ function ModelMenu({
             const free = m.creditCost === 0 && m.inputCreditCost === 0
             const chip = runChip(m, t)
             return (
-        <ModelRow key={m.id} m={m}>
+        <ModelRow key={m.id} m={m} phone={phone}>
         <button
           type="button"
           role="menuitemradio"
@@ -478,6 +407,15 @@ function ModelMenu({
           <span className="mt-0.5 w-4 shrink-0 text-accent">
             {!unresolvedAgentModel && m.id === active.id && <Check size={14} />}
           </span>
+          {phone ? (
+            <span className="flex min-w-0 flex-1 items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate text-base font-medium">{m.name || m.label}</span>
+              <span className="shrink-0 text-xs text-faint">
+                {[phoneModelParts(m, t).place, free && m.modality !== 'image' && m.modality !== 'audio' && t('무료')]
+                  .filter(Boolean).join(' · ')}
+              </span>
+            </span>
+          ) : (
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
               {/* Under a vendor heading the row shows the bare name; `label` includes the vendor. */}
@@ -515,12 +453,41 @@ function ModelMenu({
               )}
             </span>
           </span>
+          )}
         </button>
         </ModelRow>
             )
           })}
         </div>
       ))}
+      </div>
+      <div className="shrink-0">
+      {reasoning && (
+        <div className="mt-1 flex items-center gap-3 border-t border-line px-2.5 pt-2.5 pb-1" role="group" aria-label={t('추론')} data-testid="reasoning-modes">
+          <span className="flex-1 text-base font-medium">{t('추론')}</span>
+          <span className="flex gap-0.5 rounded-control bg-elevated p-0.5">
+            {REASONING_MODES.map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="menuitemradio"
+                aria-checked={mode === reasoning.value}
+                title={t(REASONING_HINT[mode])}
+                onClick={() => {
+                  reasoning.onChange(mode)
+                  closeMenu()
+                }}
+                className={cn(
+                  'h-8 rounded-control px-3 text-sm transition-colors',
+                  mode === reasoning.value ? 'bg-panel font-medium text-fg shadow-sm' : 'text-muted hover:text-fg',
+                )}
+              >
+                {t(REASONING_LABEL[mode])}
+              </button>
+            ))}
+          </span>
+        </div>
+      )}
       {localOnly && (
         <div className="mt-1 border-t border-line p-1.5">
           <button
@@ -540,7 +507,7 @@ function ModelMenu({
                 {localOnly.on ? t('내부 전용 켜짐') : t('내부 전용 대화')}
               </span>
               <span className="mt-0.5 block text-sm text-muted">
-                {t('내부 모델만 사용하며, 외부 모델로 전환되지 않습니다.')}
+                {t('내부 모델만 사용하고 외부로 전환하지 않습니다.')}
               </span>
             </span>
           </button>
@@ -563,13 +530,14 @@ function ModelMenu({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-base font-medium">{t('기본값으로 저장')}</span>
-              <span className="mt-0.5 block text-sm text-muted">
+              <span className="mt-0.5 block text-sm text-muted phone:hidden">
                 {t('새 대화를 현재 선택한 모델로 시작합니다.')}
               </span>
             </span>
           </button>
         </div>
       )}
-    </>
+      </div>
+    </div>
   )
 }

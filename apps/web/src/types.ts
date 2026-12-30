@@ -170,8 +170,6 @@ export interface ModelInfo {
 
 /** `av` is the audio surface (narration and music). */
 export type SessionKind = 'chat' | 'report' | 'slides' | 'image' | 'av' | 'sheet'
-/** The picked model answers under `manual`; `auto`/`auto_quality` are not offered. */
-export type RoutingMode = 'manual' | 'auto' | 'auto_quality'
 
 /** The composer's reasoning chip, kept per conversation and sent with each turn: `auto` leaves
  *  the model's configured default, `fast` turns reasoning off, `deep` asks for
@@ -257,7 +255,6 @@ export interface Session {
   pipelineId?: string | null
   model: string
   /** Under `auto`, `model` is the quality ceiling. */
-  routingMode: RoutingMode
   /** Keeps to self-hosted (`local/`) models, no twin fallback; off only before the first turn. */
   localOnly?: boolean
   /** The composer's reasoning chip; absent or null is `auto`. */
@@ -310,25 +307,9 @@ export interface Preferences {
   uiLanguage?: '' | 'ko' | 'en'
 }
 
-export type PushEvent = 'job_done' | 'job_failed' | 'shared' | 'review' | 'decided' | 'issue' | 'credits'
+export type PushEvent = 'job_done' | 'job_failed' | 'review' | 'decided' | 'issue' | 'credits'
 
 export type PrivacyAction = 'route_strict_local' | 'mask_external' | 'send_raw_external'
-
-export interface CostRouting {
-  mode: 'auto' | 'auto_quality'
-  decision: 'routed' | 'kept_quality' | 'bypassed' | 'classifier_unavailable'
-  reasonCode: string
-  requestedModel: string
-  selectedModel: string
-  executedModel?: string
-  classifierVersion: string
-  complexity?: 'low' | 'high' | 'uncertain'
-  confidence?: number
-  classifierModel?: string
-  classifierInputTokens?: number
-  classifierOutputTokens?: number
-  estimatedCreditsSaved?: number
-}
 
 /** One turn's content as it left for an outside model: masked text only, never an original. */
 export interface EgressRecord {
@@ -360,7 +341,6 @@ export interface PrivacyRouting {
   toolOutputMasked?: number
   toolOutputFindings?: { category: string; source: string; count: number }[]
   initialAction?: PrivacyAction | 'strict_local' | 'internal_strict_local' | 'none'
-  costRouting?: CostRouting
   /** What this answer ran on: provider, quantization, fallback, call settings (`services/run_info`). */
   runInfo?: AnswerRunInfo
   /** What an outside model was sent once personal data was masked (`_egress_record`). */
@@ -705,7 +685,12 @@ export interface Message {
   error?: string
   /** Server-recorded end state; `error` wins while this tab is live. `no_answer` sits on the question, `interrupted` on the partial reply. */
   failure?: 'no_answer' | 'interrupted' | 'stopped'
+  /** Set on both halves of a picture or audio turn: what it made, so a retry makes the same. */
+  media?: MediaTurn
 }
+
+/** What a media turn makes; `image_edit` changes a given picture. */
+export type MediaTurn = 'image' | 'image_edit' | 'av'
 
 /* ── artifacts ──────────────────────────────────────────────────────── */
 
@@ -789,7 +774,6 @@ export interface ReportSection {
   format?: 'markdown'
   /** Rendered mermaid diagrams keyed by source hash; the browser renders and posts them, the exporters read them. */
   diagrams?: Record<string, string>
-  factCheck?: FactCheck
 }
 
 /** Design values every renderer and exporter reads. Always complete on the wire. */
@@ -880,19 +864,6 @@ export interface ChartArtifact extends ArtifactBase {
   sourceFile: string
 }
 
-/** Per-claim verification result. */
-export interface FactCheck {
-  status: 'unchecked' | 'checking' | 'done'
-  claims: {
-    id: string
-    text: string
-    verdict: 'supported' | 'unsupported' | 'uncertain'
-    note: string
-    /** Required for `supported`/`unsupported`; without it the server downgrades to `uncertain`. */
-    sourceUrl?: string
-  }[]
-}
-
 export interface Slide {
   id: string
   /** Layout supported by `deck._LAYOUTS`. */
@@ -947,7 +918,6 @@ export interface Slide {
   body?: string
   notes?: string
   accent?: string
-  factCheck?: FactCheck
   /** Text size as a multiple of the template's; `deck_export` applies the same. */
   textScale?: number
   /** Content a layout change could not show (text lines, a chart); restored when a later layout has room. */
@@ -1323,16 +1293,6 @@ export interface MemoryEntry {
 /** Web search per turn: 자동 (server decides), 항상, 끔. */
 export type WebSearchMode = 'auto' | 'on' | 'off'
 
-/** What an agent's card and page say of its published bot: where it is open or asked to open. */
-export interface AgentPublication {
-  id: string
-  slug: string
-  status: string
-  visibility: 'internal' | 'link' | 'external'
-  requestedVisibility: '' | 'internal' | 'link' | 'external'
-  reviewState: '' | 'pending' | 'rejected'
-}
-
 export interface Agent {
   /** Shared agents are read-only to everyone but the owner. */
   ownerId: string
@@ -1357,11 +1317,11 @@ export interface Agent {
   guide: string
   /** 담당 부서·연락처: said as written when the material does not answer the question. */
   contact?: string
-  /** The owner's published bot of this agent (공유 챗봇): its dashboard id, address and state. */
-  publication?: AgentPublication | null
   starters: string[]
   /** `sealed`: copies run the author's prompt without being able to read it. */
   shareMode: 'open' | 'sealed'
+  /** Others are answered from its files too, without seeing them. */
+  shareKnowledge: boolean
   /** Prompt is absent here and read from the original at run time. */
   sealed: boolean
   /** null inherits; [] denies all; values form a hard allowlist. */
@@ -1400,6 +1360,8 @@ export interface Agent {
   hasKnowledge: boolean
   /** Another's shared agent with files: they stay with its owner, so it answers without them here. */
   withheldKnowledge?: boolean
+  /** Another's shared agent, or a copy of one, answering from its owner's files. */
+  lentKnowledge?: boolean
   /** Own sealed original: others' copies that stop when it is no longer shared. */
   sealedCopies?: number
   /** Own sealed copy whose original is gone or no longer shared. */

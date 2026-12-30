@@ -4,75 +4,20 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.core.deps import AdminUser, CurrentUser, DbSession
-from app.services import adaptive_routing, governance
+from app.core.deps import AdminUser, CurrentUser
 from app.services import models as model_service
-from app.services.credits import refill_due
 
 router = APIRouter(tags=["models"])
 
 
 async def _catalogue_for_user(user: CurrentUser, *, force: bool = False):
-    """Allowlist-filtered catalogue plus auto-routing availability."""
+    """The catalogue as the account's allowlist leaves it."""
     catalogue = (
         await model_service.list_models(force=True) if force else await model_service.list_models()
     )
     allowed = set(user.allowed_models or [])
-    visible = [m for m in catalogue["models"] if not allowed or m["id"] in allowed]
-    policy = await governance.current()
-    by_id = {model["id"]: model for model in catalogue["models"]}
-    classifier_id = policy.adaptive_classifier_model_id
-    classifier_ok = adaptive_routing.classifier_is_usable(
-        by_id.get(classifier_id or ""), allowed_model_ids=allowed
-    )
-    economy_ids = [
-        model_id
-        for model_id in list(policy.adaptive_economy_model_ids or [])[:3]
-        if adaptive_routing.economy_is_baseline_usable(
-            by_id.get(model_id), allowed_model_ids=allowed
-        )
-    ]
-    # coarse check; per-turn decision in `quality_candidates`
-    quality_ids = [
-        model_id
-        for model_id in list(policy.adaptive_quality_model_ids or [])[:3]
-        if model_id in by_id
-        and (not allowed or model_id in allowed)
-        and "chat" in by_id[model_id].get("kinds", [])
-    ]
-    if not policy.adaptive_routing_enabled:
-        reason = "disabled"
-    elif not classifier_ok:
-        reason = "classifier_unavailable"
-    elif not economy_ids:
-        reason = "no_economy_models"
-    else:
-        reason = None
-    return {
-        **catalogue,
-        "models": visible,
-        "autoRouting": {
-            "enabled": policy.adaptive_routing_enabled,
-            "available": bool(policy.adaptive_routing_enabled and classifier_ok and economy_ids),
-            "reason": reason,
-            "classifierModelId": classifier_id if classifier_ok else None,
-            "economyModelIds": economy_ids,
-            # upgrade lane: shared classifier, own candidate list
-            "qualityAvailable": bool(
-                policy.adaptive_quality_enabled and classifier_ok and quality_ids
-            ),
-            "qualityReason": (
-                "disabled"
-                if not policy.adaptive_quality_enabled
-                else "classifier_unavailable"
-                if not classifier_ok
-                else "no_quality_models"
-                if not quality_ids
-                else None
-            ),
-            "qualityModelIds": quality_ids,
-        },
-    }
+    return {**catalogue,
+            "models": [m for m in catalogue["models"] if not allowed or m["id"] in allowed]}
 
 
 @router.get("/models")
@@ -96,10 +41,3 @@ async def credits(user: CurrentUser):
         "creditsRemaining": user.credits_remaining,
         "cycleResetsAt": user.cycle_resets_at,
     }
-
-
-@router.post("/credits/refill")
-async def run_refill(admin: AdminUser, db: DbSession):
-    """Manual trigger for the monthly credit reset."""
-    count = await refill_due(db)
-    return {"refilled": count}

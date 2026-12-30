@@ -142,7 +142,7 @@ async def test_a_writer_that_calls_the_calculator_never_hands_off(monkeypatch):
 
 @pytest.mark.parametrize("strict", [False, True])
 async def test_the_turn_bills_both_models_and_names_both_on_its_line(monkeypatch, strict):
-    user, session, _, _, added = _database(monkeypatch)
+    user, session, added = _database(monkeypatch)
     prefix = "local/"
     writer = {"id": prefix + "qwen3.8-27b", "label": "27B", "dataBoundary": "self_hosted",
               "kinds": ["chat"], "inputCreditCost": 10, "creditCost": 20,
@@ -190,7 +190,7 @@ async def test_the_turn_bills_both_models_and_names_both_on_its_line(monkeypatch
 async def test_a_helper_call_a_twin_answered_is_billed_at_the_twins_price(monkeypatch):
     from app.services import saturation
 
-    user, session, _, _, added = _database(monkeypatch)
+    user, session, added = _database(monkeypatch)
     writer = {"id": "local/qwen3.8-27b", "label": "27B", "dataBoundary": "hybrid",
               "kinds": ["chat"], "inputCreditCost": 10, "creditCost": 20, "strictLocal": False}
     twin = {"id": "qwen/qwen3.8-27b", "label": "Twin", "dataBoundary": "external",

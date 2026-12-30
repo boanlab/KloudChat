@@ -78,14 +78,6 @@ export function px(pt: number): number {
   return Math.round((pt * 4) / 3 * 100) / 100
 }
 
-/** `--doc-<name>` in px and `--doc-leading-<name>`. */
-export function docVariables(): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const [name, pt] of Object.entries(TYPE)) out[`--doc-${name}`] = `${px(pt)}px`
-  for (const [name, ratio] of Object.entries(LEADING)) out[`--doc-leading-${name}`] = `${ratio}`
-  return out
-}
-
 /** Stacks for the stored `font` token; exporters pick matching faces. */
 export const FAMILIES = {
   gothic: "'Pretendard', 'Pretendard Variable', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif",

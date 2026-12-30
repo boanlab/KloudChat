@@ -22,7 +22,7 @@ function FileGlyph({ row }: { row: FileRow }) {
   return <FileIcon {...props} />
 }
 
-/** 올린 파일 / 만든 파일 (and, in the file box itself, 작업 문서) tabs and the search over them. */
+/** 올린 파일 / 만든 파일 (and, in the file box itself, 작업 문서 / 아티팩트) tabs and the search over them. */
 export function FileBoxFilter<T extends FileBoxTab>({
   counts,
   origin,
@@ -37,14 +37,15 @@ export function FileBoxFilter<T extends FileBoxTab>({
   onOrigin: (next: T) => void
   query: string
   onQuery: (next: string) => void
-  /** The 「작업 문서」 tab too: the file box page, not a picker. */
+  /** The 「작업 문서」 and 「아티팩트」 tabs too: the file box page, not a picker. */
   working?: boolean
 }) {
   const t = useT()
   const tabs = [
     { id: 'upload', label: t('올린 파일'), count: counts.upload },
-    { id: 'generated', label: t('만든 파일'), count: counts.generated },
     ...(working ? [{ id: 'working', label: t('작업 문서'), count: counts.working }] : []),
+    { id: 'generated', label: t('만든 파일'), count: counts.generated },
+    ...(working ? [{ id: 'artifacts', label: t('아티팩트') }] : []),
   ] as { id: T; label: string; count?: number }[]
   return (
     <>
@@ -53,8 +54,8 @@ export function FileBoxFilter<T extends FileBoxTab>({
         <Input
           value={query}
           onChange={(e) => onQuery(e.target.value)}
-          aria-label={t('파일 검색')}
-          placeholder={origin === 'working' ? t('문서 제목으로 검색') : t('파일 이름으로 검색')}
+          aria-label={origin === 'artifacts' ? t('아티팩트 검색') : t('파일 검색')}
+          placeholder={origin === 'artifacts' ? t('제목으로 검색') : origin === 'working' ? t('문서 제목으로 검색') : t('파일 이름으로 검색')}
           className="pl-8"
         />
       </div>
@@ -135,7 +136,6 @@ export function FileLine({
     <p className="truncate text-base font-medium max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]" title={row.name}>{row.name}</p>
   )
   return (
-    // A phone moves the controls under the name, so the name keeps the row's width.
     <div
       data-testid="file-row"
       {...(columns ? { role: 'row' } : {})}
@@ -164,7 +164,7 @@ export function FileLine({
         </>
       )}
       {actions && (
-        <div {...cell} className="flex shrink-0 items-center justify-end max-sm:-mt-1 max-sm:basis-full">
+        <div {...cell} className="flex shrink-0 items-center justify-end">
           {actions}
         </div>
       )}

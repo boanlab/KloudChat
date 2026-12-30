@@ -25,8 +25,7 @@ async function signedOutApp(page: Page, testInfo: TestInfo, kinds = ['chat']) {
     if (path === '/auth/me') return route.fulfill({ json: member })
     if (path === '/auth/config') return route.fulfill({ json: { brand: { name: 'KloudChat', logo: '' },
       enabledKinds: kinds, privacy: { externalDataGuard: false }, passwordResetEnabled: false, dictationEnabled: false } })
-    if (path === '/models') return route.fulfill({ json: { models: [], defaultChatModel: '', litellmAvailable: false,
-      autoRouting: { enabled: false, available: false } } })
+    if (path === '/models') return route.fulfill({ json: { models: [], defaultChatModel: '', litellmAvailable: false } })
     if (path === '/credits') return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
     if (path === '/artifacts/counts') return route.fulfill({ json: { counts: {}, total: 0 } })
     if (method === 'GET') return route.fulfill({ json: [] })
@@ -52,5 +51,5 @@ test('the surfaces this workspace switched on show on home right after signing i
   await page.getByRole('textbox', { name: /^비밀번호/ }).fill('long-enough-password')
   await page.getByRole('button', { name: '로그인', exact: true }).last().click()
   await expect(page.getByRole('group', { name: '만들 항목' }).getByRole('button'))
-    .toHaveText(['챗', '보고서', '슬라이드', '이미지', '오디오'])
+    .toHaveText(['챗', '보고서', '슬라이드'])
 })

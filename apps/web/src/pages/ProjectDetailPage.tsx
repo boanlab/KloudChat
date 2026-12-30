@@ -25,7 +25,7 @@ import {
 } from '@/components/ui'
 import { ApiError, downloadFile, errorMessage } from '@/lib/api'
 import { currentLang } from '@/lib/i18n'
-import { PROJECT_EMOJIS, kindMeta, kindOrder } from '@/lib/kinds'
+import { PROJECT_EMOJIS, isMediaKind, kindMeta, kindOrder } from '@/lib/kinds'
 import { memoryTypeLabel } from '@/lib/memoryTypes'
 import { cn, formatTokens } from '@/lib/utils'
 import { MediaDialog } from '@/components/files/MediaPlayer'
@@ -41,6 +41,7 @@ import { useStore } from '@/store/useStore'
 import { startFailure, uploadFailure } from '@/lib/failures'
 import type { MemoryEntry, Session } from '@/types'
 import { useMarkUnsaved } from '@/lib/unsaved'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
 import { ProjectSearchConsent } from '@/components/projects/ProjectSearchConsent'
 import { ProjectFormFiles } from '@/components/projects/ProjectFormFiles'
@@ -57,7 +58,7 @@ import { SourceGuide } from '@/components/shelf/SourceGuide'
 import { StudioTab } from '@/components/shelf/StudioTab'
 import type { Translator } from '@/lib/useT'
 
-type Tab = 'sessions' | 'knowledge' | 'studio' | 'notes' | 'skills' | 'memory'
+type Tab = 'sessions' | 'knowledge' | 'studio' | 'skills' | 'memory'
 
 /** Closes the menu on pick. */
 function EmojiGrid({ onPick }: { onPick: (emoji: string) => void }) {
@@ -82,10 +83,11 @@ function EmojiGrid({ onPick }: { onPick: (emoji: string) => void }) {
 
 /** Mirrors server delete: knowledge files, notes and studio items go; sessions detached, artifacts stay. */
 const DELETE_SCOPE =
-  '되돌릴 수 없습니다. 지침, 지식 파일, 메모함, 스튜디오 항목이 삭제됩니다. 대화와 아티팩트는 삭제되지 않습니다.'
+  '되돌릴 수 없습니다. 지침, 지식 파일, 노트, 스튜디오 항목이 삭제됩니다. 대화와 아티팩트는 삭제되지 않습니다.'
 
 export function ProjectDetailPage() {
   const t = useT()
+  const phone = useMediaQuery('(max-width: 40rem)')
   const { projectId } = useParams()
   const navigate = useNavigate()
   const {
@@ -113,6 +115,7 @@ export function ProjectDetailPage() {
   // Scanned files read in the background; rows follow the pages.
   useOcrProgress(project?.files ?? [], refreshProjectFile)
   const [tab, setTab] = useState<Tab>('sessions')
+  const [shelf, setShelf] = useState<'sources' | 'notes'>('sources')
   const [instructions, setInstructions] = useState(project?.instructions ?? '')
   const [dirty, setDirty] = useState(false)
   const [savingInstructions, setSavingInstructions] = useState(false)
@@ -397,7 +400,7 @@ export function ProjectDetailPage() {
             >
               <MenuLabel>{t('무엇을 만들까요?')}</MenuLabel>
               {kindOrder
-                .filter((k) => enabledKinds.includes(k))
+                .filter((k) => enabledKinds.includes(k) && !isMediaKind(k))
                 .map((k) => {
                   const meta = kindMeta[k]
                   const KindIcon = meta.icon
@@ -537,9 +540,8 @@ export function ProjectDetailPage() {
             { id: 'sessions', label: t('작업'), count: projectSessions.length },
             { id: 'knowledge', label: t('지식'), count: project.files.length },
             { id: 'studio', label: t(SHELF_NAMES.studio) },
-            { id: 'notes', label: t(SHELF_NAMES.notes) },
-            { id: 'skills', label: t('스킬'), count: projectSkills.length },
             { id: 'memory', label: t('메모리'), count: projectMemories.length },
+            { id: 'skills', label: t('스킬'), count: projectSkills.length },
           ]}
         />
 
@@ -549,9 +551,6 @@ export function ProjectDetailPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-dashed border-line-strong px-4 py-3">
                 <div className="min-w-[min(100%,16rem)] flex-1">
                   <p className="text-base font-medium">{t('기존 대화 가져오기')}</p>
-                  <p className="text-sm text-muted">
-                    {t('다른 대화를 이 프로젝트로 옮깁니다.')}
-                  </p>
                 </div>
                 <BringSession projectId={project.id} />
               </div>
@@ -618,6 +617,25 @@ export function ProjectDetailPage() {
           )}
 
           {tab === 'knowledge' && (
+            // The two halves of a project's knowledge: files it cites, and what the person keeps.
+            <div className="mb-3 inline-flex gap-0.5 rounded-control bg-elevated p-0.5" role="group" aria-label={t('지식 보기')}>
+              {([['sources', SHELF_NAMES.sources], ['notes', SHELF_NAMES.notes]] as const).map(([id, name]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={shelf === id}
+                  onClick={() => setShelf(id)}
+                  className={cn(
+                    'h-8 rounded-control px-3 text-sm transition-colors',
+                    shelf === id ? 'bg-panel font-medium text-fg shadow-sm' : 'text-muted hover:text-fg',
+                  )}
+                >
+                  {t(name)}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === 'knowledge' && shelf === 'sources' && (
             <div className="relative space-y-3" {...knowledgeDrop.handlers}>
               {knowledgeDrop.over && (
                 <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-card border-2 border-dashed border-accent bg-accent-soft/90 text-base font-medium text-accent">
@@ -646,7 +664,7 @@ export function ProjectDetailPage() {
                     void addKnowledgeFiles(picked)
                   }}
                 />
-                <div className="flex flex-wrap justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2 max-sm:w-full max-sm:gap-1.5 max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1.5">
                   <Button size="sm" onClick={() => setPasting(true)}>
                     <Plus size={14} />
                     {t('텍스트')}
@@ -687,7 +705,7 @@ export function ProjectDetailPage() {
                     <Sparkles size={15} className="shrink-0 text-accent" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-base font-medium">{withNames(t('프로젝트 전체 {guide}'), t)}</span>
-                      <span className="block text-sm text-muted">{t('자료 요약과 질문 예시입니다. 질문을 선택하면 입력창에 추가됩니다.')}</span>
+                      <span className="block text-sm text-muted">{t('자료 요약과 질문 예시를 보여 줍니다.')}</span>
                     </span>
                   </button>
                   {projectGuide && (
@@ -748,7 +766,7 @@ export function ProjectDetailPage() {
                         ) : null
                       })()}
                     </span>
-                    <span className="flex shrink-0 items-center gap-1 max-sm:ml-auto" data-testid="knowledge-actions">
+                    <span className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:flex-wrap max-sm:justify-end max-sm:gap-0 max-sm:[&_button]:px-1.5" data-testid="knowledge-actions">
                     {/* Un-indexed rows: word search only. */}
                     {f.indexed === false && !f.error && !isReading(f) && (
                       <span
@@ -771,7 +789,7 @@ export function ProjectDetailPage() {
                     )}
                     {f.preview && (
                       <Button variant="ghost" size="sm" onClick={() => setExpandedFile((id) => id === f.id ? null : f.id)}>
-                        {expandedFile === f.id ? t('미리보기 닫기') : t('저장된 내용 보기')}
+                        {expandedFile === f.id ? t('미리보기 닫기') : phone ? t('내용 보기') : t('저장된 내용 보기')}
                       </Button>
                     )}
                     {f.sourceUrl && <a href={f.sourceUrl} target="_blank" rel="noreferrer" aria-label={t('{name} 원문 열기').replace('{name}', f.name)} className="text-faint hover:text-accent"><ExternalLink size={14} /></a>}
@@ -823,7 +841,7 @@ export function ProjectDetailPage() {
 
           {tab === 'studio' && <StudioTab projectId={project.id} />}
 
-          {tab === 'notes' && <NotesTab projectId={project.id} />}
+          {tab === 'knowledge' && shelf === 'notes' && <NotesTab projectId={project.id} />}
 
           {tab === 'skills' && (
             <div className="space-y-2">
@@ -890,10 +908,8 @@ export function ProjectDetailPage() {
               {/* Agents' `share_note` writes here too. */}
               <div className="flex items-center justify-between rounded-card border border-dashed border-line-strong px-4 py-3">
                 <div>
-                  <p className="text-base font-medium">{t('공유 메모리')}</p>
-                  <p className="text-sm text-muted">
-                    {t('프로젝트의 모든 대화와 에이전트가 함께 사용합니다.')}
-                  </p>
+                  <p className="text-base font-medium">{t('프로젝트 메모리')}</p>
+                  <p className="text-sm text-muted">{t('AI가 모든 대화에서 참고합니다.')}</p>
                 </div>
                 <Button size="sm" onClick={() => setMemoryDraft(emptyMemory(project.id))}>
                   <Plus size={14} />

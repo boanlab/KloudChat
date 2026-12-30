@@ -1,5 +1,4 @@
 import { Code2,
-  Bot,
   ChartColumn,
   ChevronDown,
   Activity,
@@ -17,7 +16,7 @@ import { Code2,
 import { useMatch, useNavigate } from 'react-router-dom'
 import { Dropdown, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui'
 import { useIssues } from '@/lib/issues'
-import { useBotAttention } from '@/lib/publishing'
+import { usePhone } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
 import { isMac } from '@/lib/shortcuts'
 import { useStore } from '@/store/useStore'
@@ -26,12 +25,12 @@ import { openShortcuts } from './KeyboardShortcuts'
 /** Shared account menu for sidebar and top bar. */
 function AccountItems() {
   const navigate = useNavigate()
+  const phone = usePhone()
   const t = useT()
   const user = useStore((s) => s.user)
   const logout = useStore((s) => s.logout)
   const pendingUsers = useStore((s) => s.usersPage?.summary.pending ?? 0)
   const unreadIssues = useIssues((s) => s.unread)
-  const reviews = useBotAttention((s) => s.reviews)
   // Current conversation, attachable to a 「문의·신고」 report.
   const sessionId = useMatch('/s/:sessionId')?.params.sessionId
 
@@ -46,17 +45,11 @@ function AccountItems() {
       </MenuItem>
       <MenuSeparator />
       <MenuLabel>{t('계정')}</MenuLabel>
-      <MenuItem icon={<TerminalIcon size={14} />} onClick={() => navigate('/agent-setup')}>
-        {t('AI 에이전트 연동')}
-      </MenuItem>
-      <MenuItem icon={<Code2 size={14} />} onClick={() => navigate('/api-setup')}>
-        {t('API 연동')}
+      <MenuItem icon={<Settings size={14} />} onClick={() => navigate('/settings')}>
+        {t('설정')}
       </MenuItem>
       <MenuItem icon={<ChartColumn size={14} />} onClick={() => navigate('/usage')}>
         {t('사용량')}
-      </MenuItem>
-      <MenuItem icon={<Settings size={14} />} onClick={() => navigate('/settings')}>
-        {t('설정')}
       </MenuItem>
       <MenuItem
         icon={<Flag size={14} />}
@@ -66,8 +59,17 @@ function AccountItems() {
       >
         {t('문의·신고')}
       </MenuItem>
-      <MenuItem icon={<Keyboard size={14} />} onClick={openShortcuts} hint={`${isMac() ? '⌘' : 'Ctrl'} /`}>
+      {/* No keyboard to use them with. */}
+      {!phone && <MenuItem icon={<Keyboard size={14} />} onClick={openShortcuts} hint={`${isMac() ? '⌘' : 'Ctrl'} /`}>
         {t('키보드 단축키')}
+      </MenuItem>}
+      <MenuSeparator />
+      <MenuLabel>{t('개발자 도구')}</MenuLabel>
+      <MenuItem icon={<TerminalIcon size={14} />} onClick={() => navigate('/agent-setup')}>
+        {t('AI 에이전트 연동')}
+      </MenuItem>
+      <MenuItem icon={<Code2 size={14} />} onClick={() => navigate('/api-setup')}>
+        {t('API 연동')}
       </MenuItem>
       {user?.role === 'admin' && (
         <>
@@ -80,13 +82,6 @@ function AccountItems() {
             hint={pendingUsers > 0 ? `${t('승인 대기')} ${pendingUsers}` : undefined}
           >
             {t('사용자 관리')}
-          </MenuItem>
-          <MenuItem
-            icon={<Bot size={14} />}
-            onClick={() => navigate('/admin/publications')}
-            hint={reviews > 0 ? `${t('승인 대기')} ${reviews}` : undefined}
-          >
-            {t('공유 챗봇 관리')}
           </MenuItem>
           <MenuItem icon={<Flag size={14} />} onClick={() => navigate('/admin/issues')}>
             {t('문의·신고 관리')}
@@ -117,8 +112,7 @@ function AccountItems() {
 export function AccountMenu() {
   const t = useT()
   const user = useStore((s) => s.user)
-  const pendingSignups = useStore((s) => s.usersPage?.summary.pending ?? 0)
-  const pendingUsers = pendingSignups + useBotAttention((s) => s.reviews)
+  const pendingUsers = useStore((s) => s.usersPage?.summary.pending ?? 0)
   const unreadIssues = useIssues((s) => s.unread)
 
   return (
@@ -169,8 +163,7 @@ export function AccountMenu() {
 export function AccountMenuCompact() {
   const t = useT()
   const user = useStore((s) => s.user)
-  const pendingSignups = useStore((s) => s.usersPage?.summary.pending ?? 0)
-  const pendingUsers = pendingSignups + useBotAttention((s) => s.reviews)
+  const pendingUsers = useStore((s) => s.usersPage?.summary.pending ?? 0)
   const unreadIssues = useIssues((s) => s.unread)
 
   return (

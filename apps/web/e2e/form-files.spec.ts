@@ -55,7 +55,6 @@ async function formsFixture(page: Page, info: Parameters<Parameters<typeof test>
   })
   let current = project()
   const patches: Record<string, unknown>[] = []
-  const converted: string[] = []
   const deck = {
     id: deckId, kind: 'pptx', title: '2027 사업계획 발표', version: 1, sessionId: slidesId, projectId,
     createdAt: at, updatedAt: at, partial: false,
@@ -70,7 +69,7 @@ async function formsFixture(page: Page, info: Parameters<Parameters<typeof test>
     },
   }
   const slidesSession = {
-    id: slidesId, kind: 'slides', title: '사업계획 발표', model: 'fixture/model', routingMode: 'manual',
+    id: slidesId, kind: 'slides', title: '사업계획 발표', model: 'fixture/model',
     projectId, agentId: null, artifactId: null, pending: null, skillIds: [], renderTemplateId: null,
     formFiles: null, pinned: false, messageCount: 2, createdAt: at, updatedAt: at, preview: null, made: null,
     messages: [
@@ -145,13 +144,6 @@ async function formsFixture(page: Page, info: Parameters<Parameters<typeof test>
     if (method === 'POST' && path === '/design-brief/read') {
       return route.fulfill({ json: { spec: { accent: '#334155', body_face: 'serif' }, tone: [] } })
     }
-    if (method === 'GET' && path === '/user-templates') {
-      return route.fulfill({ json: { mine: [{ id: 'ut-1', name: '우리 회의록', description: '팀 회의록', mine: true }], shared: [] } })
-    }
-    if (method === 'POST' && path === '/user-templates/ut-1/to-agent') {
-      converted.push(path)
-      return route.fulfill({ status: 201, json: { id: 'a9'.padEnd(32, '0'), name: '우리 회의록' } })
-    }
     if (method === 'POST' && path === '/forms/from-file') {
       return route.fulfill({ status: 201, json: saved })
     }
@@ -168,7 +160,7 @@ async function formsFixture(page: Page, info: Parameters<Parameters<typeof test>
     }
     return route.fallback()
   })
-  return { ...fixture, patches, converted }
+  return { ...fixture, patches }
 }
 
 test('a PowerPoint attached as a form is followed and the project form steps aside', { tag: '@phone' }, async ({ page }, info) => {
@@ -318,18 +310,6 @@ test('a project writes its look as a design brief and sees what is read from it'
   // no theme or default template cards are left
   await expect(page.getByText('기본 템플릿')).toHaveCount(0)
   await shot(page, 'project-design-brief', info)
-})
-
-test('templates a person made become agents on request', { tag: '@phone' }, async ({ page }, info) => {
-  const { converted } = await formsFixture(page, info)
-  await page.goto('/customize?tab=agents')
-  const card = page.getByTestId('old-templates')
-  await expect(card).toContainText('우리 회의록')
-  await card.scrollIntoViewIfNeeded()
-  await shot(page, 'old-templates', info)
-  await card.getByRole('button', { name: '우리 회의록 템플릿을 에이전트로 옮기기' }).click()
-  await expect.poll(() => converted.length).toBe(1)
-  await expect(page).toHaveURL(/\/customize\/agents\/a9/)
 })
 
 test('a 한글 form makes the report the form itself, filled, and says what is still empty', { tag: '@phone' }, async ({ page }, info) => {

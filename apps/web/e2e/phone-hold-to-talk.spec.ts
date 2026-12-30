@@ -2,7 +2,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { composerFixture } from './composer-fixture'
 
 /**
- * A phone has no space bar to hold: with nothing typed, the send button's place holds a large microphone.
+ * A phone has no space bar to hold: the microphone beside the send button takes a press.
  * Held, it listens until let go and fills the box; a tap listens until a second tap. Neither sends.
  */
 
@@ -34,8 +34,8 @@ async function phoneComposer(page: Page, testInfo: TestInfo, { quiet = false } =
 
 test('누르고 있는 동안 듣고, 손을 떼면 받아 적되 보내지 않는다', { tag: '@phone' }, async ({ page }, testInfo) => {
   const { unexpected, sends, heard, box, mic } = await phoneComposer(page, testInfo)
-  await expect(page.getByRole('button', { name: '전송' })).toHaveCount(0)
-  // The send button's size, a full touch target.
+  await expect(page.getByRole('button', { name: '전송' })).toBeDisabled()
+  // A full touch target.
   const size = await mic.boundingBox()
   expect(size?.width).toBeGreaterThanOrEqual(44)
   expect(size?.height).toBeGreaterThanOrEqual(44)
@@ -49,9 +49,9 @@ test('누르고 있는 동안 듣고, 손을 떼면 받아 적되 보내지 않�
 
   await expect(box).toHaveValue('오늘 날씨 어때?')
   expect(heard).toHaveLength(1)
-  // Something to send: the send button is back, and nothing went out.
-  await expect(page.getByRole('button', { name: '전송' })).toBeVisible()
-  await expect(mic).toHaveCount(0)
+  // Something to send, and nothing went out.
+  await expect(page.getByRole('button', { name: '전송' })).toBeEnabled()
+  await expect(mic).toBeVisible()
   expect(sends).toEqual([])
   expect(unexpected).toEqual([])
 })

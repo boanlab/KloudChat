@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import uuid
-from types import SimpleNamespace
 
 import pytest
 import replay_harness as harness
 
-from app.services import design_templates, process_settings, user_templates
+from app.services import design_templates, process_settings
 
 
 @pytest.fixture
@@ -70,49 +68,6 @@ async def test_an_agents_own_settings_run_the_recorded_turn_as_the_template_did(
     got, golden, gateway = await _replay(replay, name, process=own)
     assert not gateway.misses, gateway.misses[:1]
     assert got == golden
-
-
-def _row_from(template_id: str) -> SimpleNamespace:
-    """A person's template made from the editor's fields as `draft_of` fills them, with the
-    form uploaded (its text)."""
-    shipped = design_templates.get(template_id)
-    fields = user_templates.clean(user_templates.draft_of(shipped))
-    return SimpleNamespace(id=str(uuid.UUID(int=7)), owner_id="u1", form_name="form.docx",
-                           form_text=design_templates.form_text(shipped),
-                           updated_at=None, **fields)
-
-
-def _same_but_the_format_id(got: list, golden: list, made: str, shipped: str) -> None:
-    text = json.dumps(got, ensure_ascii=False).replace(f'"format": "{made}"',
-                                                       f'"format": "{shipped}"')
-    assert json.loads(text) == golden
-
-
-@pytest.mark.parametrize("name", ["minutes", "gaejo"])
-async def test_a_template_made_in_the_editor_runs_the_recorded_turn_as_the_shipped_one(
-        replay, name):
-    shipped = design_templates.get(_TEMPLATE[name])
-    made = user_templates.build(_row_from(shipped.id))
-    replay.setitem(design_templates._USER, made.id, made)
-    # The same format, questions, settings and outline.
-    fmt, own = shipped.doc_format, made.doc_format_def
-    from app.services import doc_formats
-
-    want = doc_formats.BY_ID[fmt]
-    assert (own.label, own.fields, own.numbering, own.head, own.lists, own.closing,
-            own.subtitle) == (want.label, want.fields, want.numbering, want.head, want.lists,
-                              want.closing, want.subtitle)
-    assert made.questions == shipped.questions
-    assert process_settings.resolve(template_id=made.id, format_id=None) \
-        == process_settings.resolve(template_id=shipped.id, format_id=None)
-    assert (made.check_skills, made.check_options, made.cover_page,
-            made.body_face_from_design) == (shipped.check_skills, shipped.check_options,
-                                            shipped.cover_page, shipped.body_face_from_design)
-    assert (made.instructions, made.checklist, made.genre) == (
-        shipped.instructions, shipped.checklist, shipped.genre)
-    got, golden, gateway = await _replay(replay, name, template_id=made.id, format_id=None)
-    assert not gateway.misses, gateway.misses[:1]
-    _same_but_the_format_id(got, golden, made.id, fmt)
 
 
 # ── 검토 규칙, structure rules and attachable checks ─────────────────

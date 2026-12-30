@@ -49,6 +49,12 @@ async function adminFixture(page: Page, info: TestInfo) {
   const unexpected: string[] = []
   const puts: Record<string, string>[] = []
   let current = settings({})
+  const resets: string[] = []
+  const emptyPicks = { models: [], users: 0, conversations: 0, agents: 0, choosing: 0, lockedOut: 0 }
+  const leftBehind = { ...emptyPicks, models: [
+    { id: 'local/qwen3-32b', users: 3, conversations: 12, agents: 1 },
+  ], users: 3, conversations: 12, agents: 1, choosing: 5, lockedOut: 0 }
+  let picks = leftBehind
   page.on('pageerror', (error) => unexpected.push(`pageerror: ${error.message}`))
   await page.context().routeWebSocket('**/*', (socket) => socket.close())
   await page.context().route('**/*', async (route) => {
@@ -79,9 +85,16 @@ async function adminFixture(page: Page, info: TestInfo) {
       })
       return json(current)
     }
+    if (method === 'GET' && path === '/admin/model-picks') return json(picks)
+    if (method === 'POST' && path === '/admin/model-picks/reset') {
+      const { scope } = request.postDataJSON() as { scope: string }
+      resets.push(scope)
+      if (resets.length === 1) return json({ detail: 'model_catalogue_unavailable' }, 503)
+      picks = { ...emptyPicks, choosing: 2 }
+      return json({ ...picks, changed: { users: 3, conversations: 12, agents: 1 } })
+    }
     if (method === 'GET' && path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
-    if (method === 'GET' && path === '/models') return json({ litellmAvailable: true, defaultChatModel: '', models: [],
-      autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] } })
+    if (method === 'GET' && path === '/models') return json({ litellmAvailable: true, defaultChatModel: '', models: [] })
     const shell = shellRead(method, path)
     if (shell) return route.fulfill(shell)
     if (method === 'GET' && ['/sessions', '/projects', '/agents', '/skills', '/connectors', '/artifacts', '/designs',
@@ -92,7 +105,7 @@ async function adminFixture(page: Page, info: TestInfo) {
     unexpected.push(`${method} ${path}`)
     return json({ detail: 'Unmocked fixture request' }, 501)
   })
-  return { unexpected, puts }
+  return { unexpected, puts, resets }
 }
 
 test('the administrator decides which model does which job', { tag: '@phone' }, async ({ page }, info) => {
@@ -287,5 +300,31 @@ test('an unsaved proxy address asks before a link leaves it: 머물기 keeps it,
   await menu.getByRole('link', { name: '메일', exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/system\/mail$/)
   await expect(confirm).toHaveCount(0)
+  expect(unexpected).toEqual([])
+})
+
+test('choices left on a model the gateway dropped are listed and reset to the defaults', { tag: '@phone' }, async ({ page }, info) => {
+  const { unexpected, resets } = await adminFixture(page, info)
+  await page.goto('/admin/system/models')
+  const card = page.locator('[data-section="model-picks"]')
+  await expect(card.getByRole('listitem')).toHaveText(/local\/qwen3-32b.*사용자 3명 · 대화 12개 · 에이전트 1개/)
+  const reset = card.getByRole('button', { name: '없어진 모델만 재설정' })
+  const confirm = async () => {
+    await reset.click()
+    await page.getByRole('dialog').getByRole('button', { name: '재설정', exact: true }).click()
+  }
+  // The gateway does not answer: said so, and the list stays.
+  await confirm()
+  await expect(card.getByRole('alert')).toContainText('모델 목록을 불러오지 못해')
+  await expect(card.getByRole('listitem')).toHaveCount(1)
+  await confirm()
+  await expect(card.getByRole('status')).toHaveText('재설정했습니다: 사용자 3명 · 대화 12개 · 에이전트 1개')
+  await expect(card.getByText('없어진 모델이 저장된 곳이 없습니다.')).toBeVisible()
+  await expect(reset).toBeDisabled()
+  // Everyone's own choices can still be cleared.
+  await expect(card.getByRole('button', { name: '모든 사용자 재설정' })).toBeEnabled()
+  expect(resets).toEqual(['unavailable', 'unavailable'])
+  const box = await card.boundingBox()
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   expect(unexpected).toEqual([])
 })

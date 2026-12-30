@@ -16,7 +16,6 @@ from app.schemas.workspace import ConnectorOut
 from app.services import (
     gap_questions,
     patterns,
-    publishing,
     skill_packages,
     skill_specs,
     skill_turn,
@@ -193,23 +192,6 @@ async def test_an_agent_built_from_skills_keeps_them_on_and_they_bring_their_che
     # the skill brings its checks; the 회의록 format's pattern brings the rest
     assert not found.template
     assert "generic-language-killer" in found.checks
-
-@pytest.mark.asyncio
-async def test_a_bot_answers_with_the_skills_its_agent_is_built_from(db):
-    _, member, _ = await _people(db)
-    rule = Skill(owner_id=member.id, name="규정 근거 답변", body="근거 조항을 [n]으로 단다.",
-                 kinds=["chat"], server_fields={"checks": ["grounding-check", "pii-mask"]})
-    db.add(rule)
-    await db.commit()
-    agent = Agent(owner_id=member.id, name="학사 안내", system_prompt="학사 규정을 안내한다.",
-                  kinds=["chat"], active_skill_ids=[rule.id], check_skills=["answer-hold"])
-    db.add(agent)
-    await db.commit()
-    prompt, checks = await publishing.built_from(db, agent)
-    assert prompt.startswith("학사 규정을 안내한다.")
-    assert "# 스킬 — 규정 근거 답변\n근거 조항을 [n]으로 단다." in prompt
-    assert checks == ["answer-hold", "grounding-check", "pii-mask"]
-
 
 def test_a_connector_asks_only_for_what_the_person_enters():
     youtube = Connector(owner_id="u", name="YouTube 전사", slug="youtube",

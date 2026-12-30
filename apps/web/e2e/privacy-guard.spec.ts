@@ -215,7 +215,7 @@ test('model changes after a decision update the hidden reusable session', async 
   await page.getByRole('menuitemradio', { name: /External Two/ }).click()
 
   await expect.poll(() => patches.length).toBe(1)
-  expect(patches[0]).toEqual({ model: 'external/two', routingMode: 'manual' })
+  expect(patches[0]).toEqual({ model: 'external/two' })
 })
 
 test('a privacy checker outage hands back the draft and its file, like any refusal', async ({

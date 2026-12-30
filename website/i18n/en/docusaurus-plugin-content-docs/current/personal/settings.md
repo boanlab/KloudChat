@@ -4,7 +4,7 @@ title: Settings
 
 # Settings
 
-**Settings**, in the account menu, has eight tabs: Profile, Preferences, Personalization, Memory, API keys, Security, Notifications and App.
+**Settings**, in the account menu, has eight tabs: Profile, Preferences, Personalization, Memory, Notifications, Security, App and API keys. On a phone, the sections appear as a list. Select one to open it. Sign out is below the list.
 
 ## Profile
 
@@ -26,7 +26,7 @@ You can change your name here (the password is on the **Security** tab). You can
 | Dictate with the Space bar | Hold `Space` in an empty composer while you speak. When you release it, the recognized text is entered in the composer. It isn't sent automatically. This is shown only when a speech recognition model is available, and is off by default. |
 | Show tokens and credits | Shows or hides usage below answers. |
 
-Use the buttons at the top right of the screen, not this tab, to change the theme (system, light or dark) and the language.
+Use the buttons at the top right of the screen (on a phone, at the top of the left menu), not this tab, to change the theme (system, light or dark) and the language.
 
 ## Text size
 
@@ -49,11 +49,9 @@ View and edit what's remembered across conversations. For details, see [Memory](
 
 There's no tab in Settings for the appearance of documents. Describe the colors, fonts and table style of reports and slides in the **Design brief** of a [project](projects.md#design-brief) or agent, or attach your organization's form file. To change how a single document looks, use **Appearance** in the report or slides panel.
 
-## API keys
+## Notifications
 
-![API keys tab](/img/guide/settings-keys.png)
-
-Create keys to use in external tools or scripts. You can create up to 10 keys per account. A key is shown only once, when you create it, so copy it right away. The list shows when each key was created and last used. **Revoke** blocks a key immediately. If your account is limited to certain models, the same limit applies to its keys. [API and coding tool integration](../api)
+You can get a notification when a long task finishes (reports, slides, documents, deep research, Studio, or an agent's process). You're asked once, the first time you start a long task, and you can turn notifications on at any time with **Turn on for this device**. You get them even when the tab is closed. You can turn each type of notification on or off, and see and remove the devices that receive them. Notifications show only the conversation title. For conversations that use internal material, the title isn't shown. On iPhone and iPad, notifications work only in the app added to the Home Screen (iOS 16.4 or later).
 
 ## Security
 
@@ -64,10 +62,12 @@ Create keys to use in external tools or scripts. You can create up to 10 keys pe
 - **Access log**: Shows the last 100 sign-ins, failed sign-ins, password changes and key creations, with the IP address, region and browser. The region is shown only if the administrator has set up location data. Private networks are shown as "Private network".
 - Two-factor authentication isn't available. Use a long password and sign out any devices you don't recognize.
 
-## Notifications
-
-You can get a notification when a long task finishes (reports, slides, documents, deep research, Studio, or an agent's process). You're asked once, the first time you start a long task, and you can turn notifications on at any time with **Turn on for this device**. You get them even when the tab is closed. You can turn each type of notification on or off, and see and remove the devices that receive them. Notifications show only the conversation title. For conversations that use internal material, the title isn't shown. On iPhone and iPad, notifications work only in the app added to the Home Screen (iOS 16.4 or later).
-
 ## App
 
 Select **Install as app** to use KloudChat as a separate app without browser tabs. In Safari, use "Add to Home Screen" in the Share menu (on a Mac, "Add to Dock" in the File menu).
+
+## API keys
+
+![API keys tab](/img/guide/settings-keys.png)
+
+Create keys to use in external tools or scripts. You can create up to 10 keys per account. A key is shown only once, when you create it, so copy it right away. The list shows when each key was created and last used. **Revoke** blocks a key immediately. If your account is limited to certain models, the same limit applies to its keys. [API and coding tool integration](../api)

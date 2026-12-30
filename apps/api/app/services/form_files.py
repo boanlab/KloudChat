@@ -68,9 +68,6 @@ class TurnForms:
     #: attachment id → the role taken
     roles: dict[str, Role] = field(default_factory=dict)
 
-    def form_for(self, kind: str | None) -> FormChoice | None:
-        return self.forms.get(kind or "")
-
 
 def _profile_of(row: StoredFile) -> dict[str, Any] | None:
     found = row.form_profile

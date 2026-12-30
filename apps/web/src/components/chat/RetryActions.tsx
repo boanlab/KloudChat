@@ -1,6 +1,8 @@
 import { ChevronDown, RotateCcw } from 'lucide-react'
 import { Button, Dropdown, MenuItem, MenuLabel } from '@/components/ui'
 import { useT } from '@/lib/useT'
+import { usePhone } from '@/lib/useMediaQuery'
+import { cn } from '@/lib/utils'
 import { selfHosted } from '@/lib/localOnly'
 import { useStore } from '@/store/useStore'
 import type { SessionKind } from '@/types'
@@ -22,6 +24,8 @@ export function RetryActions({
   label?: string
 }) {
   const t = useT()
+  // Under a finished answer a phone keeps to one line of icons.
+  const quiet = usePhone() && label === '다시 생성'
   const send = useStore((s) => s.sendOrSay)
   const models = useStore((s) => s.models)
   const streaming = useStore((s) => !!s.running[sessionId])
@@ -33,21 +37,24 @@ export function RetryActions({
   const usable = models.filter((m) => m.kinds.includes(kind) && (!session?.localOnly || selfHosted(m)))
 
   return (
-    <span className="flex shrink-0 items-center gap-1.5">
+    <span className={cn('flex shrink-0 items-center', quiet ? 'gap-0' : 'gap-1.5')}>
       <Button
         size="sm"
+        variant={quiet ? 'ghost' : 'secondary'}
         disabled={streaming}
+        aria-label={t(label ?? '다시 시도')}
+        className={cn(quiet && 'w-8 px-0')}
         onClick={() => void send(sessionId, kind, prompt, { retryOf: messageId })}
       >
-        <RotateCcw size={13} />
-        {t(label ?? '다시 시도')}
+        <RotateCcw size={quiet ? 14 : 13} />
+        {!quiet && t(label ?? '다시 시도')}
       </Button>
       {usable.length > 1 && (
         <Dropdown
           align="right"
           className="max-h-80 min-w-64"
           trigger={() => (
-            <Button size="sm" variant="ghost" disabled={streaming}>
+            <Button size="sm" variant="ghost" disabled={streaming} className={cn(quiet && 'px-1.5 text-faint')}>
               {t('다른 모델로')}
               <ChevronDown size={13} />
             </Button>

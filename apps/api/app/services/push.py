@@ -244,10 +244,6 @@ EN_WORDS: dict[str, str] = {
     "에이전트 공유 승인 요청이 있습니다": "An agent is waiting for sharing approval",
     "에이전트 공유가 승인되었습니다": "Your agent was approved for sharing",
     "에이전트 공유 요청이 반려되었습니다": "Your request to share an agent was declined",
-    "챗봇 공유 승인 요청이 있습니다": "A chatbot is waiting for sharing approval",
-    "챗봇 공유가 승인되었습니다": "Your chatbot was approved for sharing",
-    "챗봇 공유 요청이 반려되었습니다": "Your request to share a chatbot was declined",
-    "방문자가 대화를 보냈습니다": "A visitor sent you a conversation",
 }
 
 
@@ -327,11 +323,11 @@ async def notify_job(
     artifact_id: str | None = None,
     label: str = "",
 ) -> None:
-    """Long job finished or failed in a conversation (not a published bot's visitor turn).
+    """Long job finished or failed in a conversation.
 
     With `artifact_id`, the artifact's own kind words the notice (HWP report: 「문서」).
     """
-    if session is None or getattr(session, "publication_id", None):
+    if session is None:
         return
     if artifact_id:
         made = await db.get(Artifact, artifact_id)

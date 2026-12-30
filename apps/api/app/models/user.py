@@ -152,8 +152,6 @@ class CreditLedger(SQLModel, table=True):
     #: work in `unit`; lets zero-credit models reach usage screens
     units: int | None = Field(default=None)
     unit: str | None = Field(default=None)
-    #: published-bot turn: billed to owner, shown separately
-    publication_id: str | None = Field(default=None)
     #: proxy request id of a member-held API key call; one row per request
     external_ref: str | None = Field(default=None, max_length=120)
     created_at: datetime = Field(default_factory=utcnow, sa_column=_ts_column(nullable=False))

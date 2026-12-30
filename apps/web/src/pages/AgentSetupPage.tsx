@@ -37,9 +37,9 @@ export function AgentSetupPage() {
     <>
       <TopBar left={<span className="text-base font-medium">{t('AI 에이전트 연동')}</span>} />
       <PageBody>
-        <h1 className="text-2xl font-semibold tracking-tight">{t('AI 에이전트 연동')}</h1>
-        <p className="mt-1 text-base text-muted">
-          {t('Claude Code·Codex 같은 코딩 에이전트를 키로 연결합니다.')}
+        <h1 className="text-2xl font-semibold tracking-tight max-sm:sr-only">{t('AI 에이전트 연동')}</h1>
+        <p className="mt-1 text-base text-muted max-sm:text-sm">
+          {t('Claude Code·Codex 같은 코딩 에이전트를 연결합니다.')}
         </p>
 
         <Card className="mt-6 flex flex-wrap items-center gap-3 p-4">
@@ -47,9 +47,6 @@ export function AgentSetupPage() {
           {/* Phone: button below. */}
           <div className="min-w-0 flex-1 basis-56">
             <p className="text-base font-medium">{t('먼저 키를 발급하세요')}</p>
-            <p className="text-base text-muted">
-              {t('키는 발급 직후 한 번만 표시되며 다시 확인할 수 없습니다.')}
-            </p>
           </div>
           <Link to="/settings/keys">
             <Button>
@@ -60,7 +57,7 @@ export function AgentSetupPage() {
 
         <section className="mt-6">
           <h2 className="text-base font-medium">{t('모델 선택')}</h2>
-          <p className="mt-1 mb-2 text-base text-muted">
+          <p className="mt-1 mb-2 text-base text-muted max-sm:text-sm">
             {t('선택한 모델 이름이 아래 설정에 자동으로 입력됩니다.')}
           </p>
           <Dropdown
@@ -89,7 +86,7 @@ export function AgentSetupPage() {
 
         <section className="mt-6">
           <h2 className="text-base font-medium">Claude Code</h2>
-          <p className="mt-1 mb-2 text-base text-muted">{t('Anthropic API 형식을 사용합니다.')}</p>
+          <p className="mt-1 mb-2 text-base text-muted max-sm:text-sm">{t('Anthropic API 형식을 사용합니다.')}</p>
           <ShellSnippet
             commands={envCommands([
               ['ANTHROPIC_BASE_URL', base],
@@ -102,7 +99,7 @@ export function AgentSetupPage() {
 
         <section className="mt-5">
           <h2 className="text-base font-medium">{t('Codex · OpenAI 호환 도구')}</h2>
-          <p className="mt-1 mb-2 text-base text-muted">
+          <p className="mt-1 mb-2 text-base text-muted max-sm:text-sm">
             {t('OpenAI API 형식을 사용합니다. 주소 끝에 /v1을 꼭 포함하세요.')}
           </p>
           <ShellSnippet
@@ -117,7 +114,7 @@ export function AgentSetupPage() {
 
         <section className="mt-6">
           <h2 className="text-base font-medium">{t('알아 두기')}</h2>
-          <ul className="mt-2 space-y-1.5 text-base text-muted">
+          <ul className="mt-2 space-y-1.5 text-base text-muted max-sm:text-sm">
             <li>
               {t('이 키의 사용량은 사용량 화면의 API 키 항목에 따로 집계됩니다.')}{' '}
               <Link to="/usage" className="underline">
@@ -125,9 +122,9 @@ export function AgentSetupPage() {
               </Link>
             </li>
             <li>
-              {t('월 한도는 계정 단위로 적용됩니다. 키를 추가해도 한도는 늘어나지 않습니다.')}
+              {t('월 한도는 계정 단위입니다. 키를 추가해도 늘지 않습니다.')}
             </li>
-            <li>{t('키를 폐기하면 즉시 사용할 수 없습니다. 도구 설정에서도 키를 제거하세요.')}</li>
+            <li>{t('폐기한 키는 바로 막힙니다. 도구 설정에서도 지우세요.')}</li>
           </ul>
         </section>
       </PageBody>

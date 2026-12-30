@@ -61,7 +61,7 @@ async function fixture(page: Page, reply = '에러 코드는 503입니다.', sen
     }
     if (path === '/sessions' && method === 'POST') {
       session = { id: sessionId, title: '스크린샷', kind: 'chat', model: 'fixture/vision',
-        routingMode: 'manual', projectId: null, agentId: null, artifactId: null, pinned: false,
+        projectId: null, agentId: null, artifactId: null, pinned: false,
         messages: [], messageCount: 0, createdAt: at, updatedAt: at }
       return route.fulfill({ status: 201, json: session })
     }

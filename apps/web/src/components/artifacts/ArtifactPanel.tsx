@@ -496,7 +496,6 @@ function AddBlockImage({ artifact }: { artifact: CodeArtifact }) {
           '{name}',
           (target !== null && blocks[target]?.title) || '',
         )}
-        description={t('새 이미지를 만들거나 기존 이미지를 선택하세요.')}
         footer={
           <>
             <Button onClick={() => setTarget(null)} disabled={busy}>
@@ -574,7 +573,7 @@ export function CodePanel({
         </>
       )}
       {artifact.kind === 'html' && (
-        <header className="flex items-center gap-1 border-b border-line px-3 py-1.5">
+        <header className="flex items-center gap-1 border-b border-line px-3 py-1.5 max-sm:flex-wrap max-sm:px-2 max-sm:[&>*]:shrink-0">
           {(
             [
               { id: 'preview', label: t('미리보기'), icon: Eye },

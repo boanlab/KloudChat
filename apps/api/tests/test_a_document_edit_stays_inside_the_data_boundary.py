@@ -91,18 +91,12 @@ async def test_internal_material_is_edited_on_strict_local_only(boundary) -> Non
     assert refused.value.status_code == 409
     assert refused.value.detail == "internal_data_requires_strict_local"
     assert boundary["audits"][-1] == "privacy.internal_data_requires_strict_local"
-    # a web fact-check would send the claims out: refused even with strict-local models
-    with pytest.raises(HTTPException) as searched:
-        await _pick(db, EVERYTHING, follow_session=False, searches=True)
-    assert searched.value.status_code == 409 and searched.value.detail == "factcheck_needs_web"
 
 
 @pytest.mark.asyncio
 async def test_a_strict_local_conversation_keeps_its_edits_inside(boundary) -> None:
     db = _Db(_session(STRICT["id"]))
     assert await _pick(db, EVERYTHING) is STRICT
-    with pytest.raises(HTTPException):
-        await _pick(db, EVERYTHING, follow_session=False, searches=True)
 
 
 @pytest.mark.asyncio
@@ -127,27 +121,7 @@ async def test_a_plain_edit_keeps_the_conversations_model_within_the_allowlist(
 ) -> None:
     db = _Db(_session())
     assert await _pick(db, EVERYTHING) is EXTERNAL
-    # a fact-check takes the admin's default for the surface, not the conversation's
-    listing = {"models": EVERYTHING, "defaultChatModel": CHEAP["id"],
-               "defaultModelByKind": {"report": LOCAL["id"]}}
-    assert await _pick(db, listing, follow_session=False, searches=True) is LOCAL
-    # no default given: the first allowed model listed, not the cheapest
-    assert await _pick(db, EVERYTHING, follow_session=False, searches=True) is EXTERNAL
     # conversation model not allowed: the first allowed one
     narrow = _user([CHEAP["id"]])
     assert await _pick(db, EVERYTHING, user=narrow) is CHEAP
     assert await _pick(_Db(None), EVERYTHING, user=narrow) is CHEAP
-
-
-@pytest.mark.asyncio
-async def test_a_design_read_from_an_own_file_is_internal_but_a_public_page_is_not(
-    boundary,
-) -> None:
-    db = _Db(None)
-    own = await workspace._edit_model(db, _user(), None, None, EVERYTHING, kind="chat",
-                                      text="사내 브랜드 지침", follow_session=False,
-                                      own_file=True)
-    assert own.get("strictLocal") is True
-    page = await workspace._edit_model(db, _user(), None, None, EVERYTHING, kind="chat",
-                                       text="", follow_session=False)
-    assert page.get("strictLocal") is not True

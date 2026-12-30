@@ -70,9 +70,6 @@ class ContextUsage(Wire):
     #: history tokens that still fit before the next cut
     headroom: int
     last_turn: LastTurn | None = None
-    #: the model is chosen per turn by a router (Auto): the window shown is `routed_basis`'s
-    routed: bool = False
-    routed_basis: Literal["last", "default"] | None = None
 
 
 def _last_turn(history: list[Message]) -> LastTurn | None:
@@ -85,21 +82,13 @@ def _last_turn(history: list[Message]) -> LastTurn | None:
 
 
 async def _model_for(db, user, session: ChatSession | None, query: ContextQuery, kind: str):
-    """`(model, routed, basis)`: picked > conversation > agent > default; under Auto the model
-    last routed to, else its default."""
+    """The model the next turn runs on: picked > conversation > agent > default."""
     catalogue = await turn.model_service.list_models_for_egress()
     models = catalogue["models"]
     if session is not None and session.local_only:
         models = turn.model_service.local_only_models(models)
     usable = turn._allowed_models(user, models, kind=kind)
-    routed = bool(session is not None and session.routing_mode in turn._AUTO_MODES)
-    basis: Literal["last", "default"] | None = None
     wanted = query.model or (session.model if session else "")
-    if routed and session is not None:
-        last = next((row.model for row in reversed(await turn._history(db, session.id))
-                     if row.role is Role.assistant and row.model), None)
-        basis = "last" if last and turn.model_service.find(usable, last) else "default"
-        wanted = last if basis == "last" else session.model
     if not wanted:
         try:
             agent_model, _tools, _temperature = await turn.agent_settings(
@@ -110,7 +99,7 @@ async def _model_for(db, user, session: ChatSession | None, query: ContextQuery,
     model = turn.model_service.find(usable, wanted) if wanted else None
     if model is None:
         model = turn.model_service.pick_default(usable, catalogue, kind)
-    return model, routed, basis
+    return model
 
 
 def _draft_session(user, query: ContextQuery) -> ChatSession:
@@ -140,7 +129,7 @@ async def usage(db, user, query: ContextQuery) -> ContextUsage:
     kind = (session.kind if session else SessionKind(query.kind))
     if session is not None and await turn._office_report(db, session):
         kind = SessionKind.chat
-    model, routed, basis = await _model_for(db, user, session, query, kind.value)
+    model = await _model_for(db, user, session, query, kind.value)
     if model is None:
         raise turn.HTTPException(status_code=503, detail="no_models_available")
     host = session or _draft_session(user, query)
@@ -244,8 +233,6 @@ async def usage(db, user, query: ContextQuery) -> ContextUsage:
         summarised_messages=len(dropped),
         headroom=max(0, budget - (estimate_tokens(carried) if carried else 0) - kept_tokens),
         last_turn=_last_turn(rows),
-        routed=routed,
-        routed_basis=basis,
     )
 
 

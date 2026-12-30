@@ -1,4 +1,4 @@
-"""`POST /artifacts/{id}/sections/image` puts a picture into a report section and every export."""
+"""A picture in a report section reaches every export."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ import pytest
 # resolve under the `pytest` console script.
 from test_export_pictures import png
 
-from app.routers import workspace as router
 from app.services import report_export, richtext
 
 TOKENS = {"accent": "#5b5bd6", "ink": "#111111", "muted": "#666666", "font": "gothic"}
@@ -29,7 +28,7 @@ def _section(body: str, fmt: str = "markdown") -> dict:
 
 
 def _with_picture(fmt: str = "markdown") -> list[dict]:
-    """A section the route has appended a picture to, in that body's own shape."""
+    """A section with a picture, in that body's own shape."""
     src = f"data:image/png;base64,{png()}"
     if fmt == "html":
         body = (
@@ -63,26 +62,6 @@ def test_the_caption_is_what_the_reader_sees_under_it() -> None:
     """The alt text carries the caption, not the prompt."""
     sections = _with_picture()
     assert "![추이](data:image/png;base64," in sections[0]["content"]
-
-
-def test_the_route_is_mounted_and_only_takes_a_report() -> None:
-    """The route is mounted, accepts only reports, snapshots, and keeps the section Markdown."""
-    routes = {
-        route.path: set(route.methods)
-        for route in router.router.routes
-        if getattr(route, "methods", None)
-    }
-    assert "POST" in routes["/artifacts/{artifact_id}/sections/image"]
-
-    import inspect
-
-    source = inspect.getsource(router.add_section_image)
-    assert "ArtifactKind.report" in source and "not_a_report" in source
-    # Snapshotted like a rewrite: the superseded body kept, the version moved in one conditional
-    # UPDATE.
-    assert "_next_version(" in source
-    # An older HTML body is stored as Markdown before the picture joins it.
-    assert "markdown_section(" in source
 
 
 def test_a_picture_for_a_document_is_told_not_to_be_one() -> None:

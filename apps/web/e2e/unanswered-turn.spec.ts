@@ -35,7 +35,6 @@ function session(messages: Row[]): Row {
     projectId: null,
     agentId: null,
     model: 'vendor/model',
-    routingMode: 'manual',
     artifactId: null,
     renderTemplateId: null,
     pinned: false,
@@ -125,7 +124,7 @@ test('중간에 끊긴 답변은 쓰다 만 내용과 함께 끊겼다고 말한
   await page.goto(`/s/${ID}`)
 
   await expect(page.getByText('보조금은 지자체마다')).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByText('답변이 중간에 끊겨 여기까지만 저장되었습니다.')).toBeVisible()
+  await expect(page.getByText('답변이 중간에 끊겨 여기까지만 저장했습니다.')).toBeVisible()
   // The notice and the retry belong to the half-written answer; the question gets neither.
   await expect(page.getByText('답변을 받지 못했습니다. 잠시 뒤 다시 시도하세요.')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '다시 시도' })).toHaveCount(1)

@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
 import logging
 import re
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote, unquote
 
@@ -23,7 +21,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse
 from pydantic import Field
 from sqlalchemy import String, and_, func, literal, or_, tuple_
 from sqlalchemy.ext.compiler import compiles
@@ -67,12 +65,7 @@ from app.schemas.workspace import (
     BlockImage,
     BlockRewrite,
     BulkDelete,
-    DesignExtractIn,
-    DesignExtractOut,
-    DesignSystemIn,
-    DesignSystemOut,
     DesignTemplateOut,
-    DesignTemplateUsageOut,
     DiagramPicture,
     FileListPage,
     FileOut,
@@ -83,36 +76,28 @@ from app.schemas.workspace import (
     ProjectIn,
     ProjectOut,
     ProjectPatch,
-    SectionFactCheck,
-    SectionImage,
-    SectionRewrite,
     SkillIn,
     SkillOut,
     SkillWarning,
     SlideDiagramPicture,
-    SlideFactCheck,
-    SlideImage,
-    SlideRewrite,
     StoreSkillOut,
     ToolCatalogOut,
     WorkingDocOut,
     WorkingDocPage,
 )
 from app.services import (
+    agent_material,
     artifact_versions,
     audit,
     blank_docs,
     critique,
     deck_export,
     design_templates,
-    diagram_render,
     digest_jobs,
     doc_formats,
     elk_layout,
-    factcheck,
     form_files,
     form_profile,
-    hangul,
     index_cleanup,
     index_client,
     lint,
@@ -170,20 +155,9 @@ async def _claim_slug(
 
 async def _own(db: DbSession, model, owner_field: str, user: User, item_id: str):
     row = await db.get(model, item_id)
-    # published bot copies and their knowledge: immutable, owner included
-    if row is None or getattr(row, owner_field) != user.id or await _bot_owned(db, row):
+    if row is None or getattr(row, owner_field) != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")
     return row
-
-
-async def _bot_owned(db: DbSession, row) -> bool:
-    """Published version's agent copy or its file."""
-    if isinstance(row, Agent):
-        return bool(row.snapshot_of)
-    if isinstance(row, StoredFile) and row.agent_id:
-        agent = await db.get(Agent, row.agent_id)
-        return agent is not None and bool(agent.snapshot_of)
-    return False
 
 
 async def _owned_many(db: DbSession, model, owner_field: str, user: User, ids: list[str]):
@@ -195,7 +169,7 @@ async def _owned_many(db: DbSession, model, owner_field: str, user: User, ids: l
             select(model).where(col(model.id).in_(ids), getattr(model, owner_field) == user.id)
         )
     ).all()
-    return [row for row in rows if not await _bot_owned(db, row)]
+    return list(rows)
 
 
 async def _validate_skill_ids(
@@ -575,12 +549,8 @@ async def delete_projects(payload: BulkDelete, user: CurrentUser, db: DbSession,
 async def list_files(
     user: CurrentUser, db: DbSession, project_id: str | None = None, session_id: str | None = None
 ):
-    # published knowledge copies belong to the bot
-    copies = select(Agent.id).where(col(Agent.snapshot_of).is_not(None),
-                                    Agent.owner_id == user.id)
     query = select(StoredFile).where(
         StoredFile.user_id == user.id,
-        or_(col(StoredFile.agent_id).is_(None), col(StoredFile.agent_id).not_in(copies)),
         # saved forms live on their project or agent, not in the file lists
         col(StoredFile.role).is_(None),
     )
@@ -613,15 +583,12 @@ async def page_files(
 ):
     """Paged `/files`, ties by id; `box` excludes agents' knowledge, `q` matches the name.
     `total` counts the filter, `counts` each origin; the whole box adds `working` (작업 문서)."""
-    copies = select(Agent.id).where(col(Agent.snapshot_of).is_not(None),
-                                    Agent.owner_id == user.id)
     conds = [
         StoredFile.user_id == user.id,
         col(StoredFile.role).is_(None),
-        col(StoredFile.agent_id).is_(None) if box
-        else or_(col(StoredFile.agent_id).is_(None), col(StoredFile.agent_id).not_in(copies)),
     ]
     if box:
+        conds.append(col(StoredFile.agent_id).is_(None))
         # a document's export or a chart's or diagram's picture is listed with that artifact
         conds.append(col(StoredFile.copy_of).is_(None))
     if project_id:
@@ -914,16 +881,6 @@ async def file_documents(file_id: str, user: CurrentUser, db: DbSession):
         )
     ).all()
     return [ArtifactOut.card(a) for a in rows if office_doc.source_of(a.data) == stored.id]
-
-
-@router.post("/files/{file_id}/open-as-document", status_code=status.HTTP_410_GONE)
-async def open_file_as_document(file_id: str, user: CurrentUser, db: DbSession):
-    """410: an `.hwpx` opens in the HWP editor via `POST /artifacts/hwp` with `fileId`."""
-    await _own(db, StoredFile, "user_id", user, file_id)
-    raise HTTPException(
-        status_code=status.HTTP_410_GONE,
-        detail="open_as_document_gone: POST /artifacts/hwp with {\"fileId\": …}",
-    )
 
 
 @router.delete("/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1389,21 +1346,6 @@ async def _current(db: DbSession, artifact: Artifact) -> None:
     await db.refresh(artifact, with_for_update=True)
 
 
-def _with_note(artifact: Artifact, field: str, part_id: str, read: dict, note: Any) -> bool:
-    """Puts `factCheck` on one section or slide of the current body; False when the part was
-    changed or removed since `read`."""
-    data = dict(artifact.data or {})
-    parts = [dict(row) for row in (data.get(field) or [])]
-    now = next((row for row in parts if row.get("id") == part_id), None)
-    plain = {k: v for k, v in read.items() if k != "factCheck"}
-    if now is None or {k: v for k, v in now.items() if k != "factCheck"} != plain:
-        return False
-    now["factCheck"] = note
-    data[field] = parts
-    artifact.data = data
-    return True
-
-
 async def _next_version(db: DbSession, artifact: Artifact, expected: int, summary: str) -> None:
     """Move `artifact` from `expected` to the next version and snapshot the superseded body
     (`artifact_versions.advance`); 409 when another writer moved it first."""
@@ -1475,13 +1417,10 @@ async def _edit_model(
     *,
     kind: str,
     text: str,
-    follow_session: bool = True,
-    searches: bool = False,
-    own_file: bool = False,
 ) -> dict:
     """Model for a document edit, inside the chat turn's data boundary: internal material,
     strict-local conversations and personal data stay on strict-local models (refused when
-    none), account allowlist kept; web fact-check refused inside.
+    none), account allowlist kept.
     `listing`: `list_models()` or bare model rows."""
     from app.routers import sessions as chat
 
@@ -1495,13 +1434,8 @@ async def _edit_model(
         if artifact is not None and artifact.session_id
         else None
     )
-    boundary = await chat._edit_boundary(db, session, catalogue, text, own_file=own_file)
-    if boundary.strict and searches:
-        await chat._audit_media_boundary(
-            user, request, session, boundary, refused=True, surface="edit"
-        )
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="factcheck_needs_web")
-    asked = (session.model or "") if session is not None and follow_session else ""
+    boundary = await chat._edit_boundary(db, session, catalogue, text)
+    asked = (session.model or "") if session is not None else ""
     model = chat._media_model(
         user, catalogue, kind=kind, boundary=boundary, asked=asked, defaults=defaults
     )
@@ -1519,66 +1453,6 @@ async def _edit_model(
         )
     await chat._audit_media_boundary(user, request, session, boundary, surface="edit")
     return model
-
-@router.post("/artifacts/{artifact_id}/slides/factcheck", response_model=ArtifactOut)
-async def factcheck_slide(
-    artifact_id: str, payload: SlideFactCheck, user: CurrentUser, db: DbSession, request: Request
-):
-    """Web fact-check of one slide; verdicts stored. Charged."""
-    artifact = await _own(db, Artifact, "user_id", user, artifact_id)
-    if artifact.kind is not ArtifactKind.deck:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_a_deck")
-    if not await factcheck.available():
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="search_unavailable"
-        )
-
-    data = dict(artifact.data or {})
-    slides = [dict(s) for s in (data.get("slides") or [])]
-    target = next((s for s in slides if s.get("id") == payload.slide_id), None)
-    if target is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="slide_not_found")
-
-    catalogue = await model_service.list_models()
-    model = await _edit_model(
-        db, user, request, artifact, catalogue,
-        kind="chat", follow_session=False, searches=True,
-        text=json.dumps(target, ensure_ascii=False),
-    )
-    if not has_headroom(user, model):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="insufficient_credits"
-        )
-
-    await litellm_service.ensure_key(user)
-    if db.is_modified(user):
-        db.add(user)
-        await db.commit()
-    _, api_key = await litellm_service.credentials_for(user)
-
-    verdicts, usage = await factcheck.check_slide(slide=target, model=model["id"], api_key=api_key)
-    await _current(db, artifact)
-    noted = _with_note(artifact, "slides", payload.slide_id, target, verdicts)
-    artifact.updated_at = utcnow()
-    db.add(artifact)
-    # no version snapshot: annotation only
-
-    credits = charge_for_tokens(model, usage["inputTokens"], usage["outputTokens"])
-    settle(
-        db,
-        user,
-        credits,
-        reason="deck.factcheck",
-        session_id=artifact.session_id,
-        model=model["id"],
-        surface="slides",
-    )
-    await db.commit()
-    if not noted:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_STALE_ARTIFACT)
-    await db.refresh(artifact)
-    return ArtifactOut.of(artifact)
-
 
 @router.post("/artifacts/{artifact_id}/sections/diagram", response_model=ArtifactOut)
 async def store_diagram(
@@ -1610,71 +1484,6 @@ async def store_diagram(
     artifact.updated_at = utcnow()
     db.add(artifact)
     await db.commit()
-    await db.refresh(artifact)
-    return ArtifactOut.of(artifact)
-
-
-@router.post("/artifacts/{artifact_id}/sections/factcheck", response_model=ArtifactOut)
-async def factcheck_section(
-    artifact_id: str, payload: SectionFactCheck, user: CurrentUser, db: DbSession, request: Request
-):
-    """Web fact-check of one report section; verdicts stored. Charged."""
-    artifact = await _own(db, Artifact, "user_id", user, artifact_id)
-    if artifact.kind is not ArtifactKind.report:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_a_report")
-    if not await factcheck.available():
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="search_unavailable"
-        )
-
-    data = dict(artifact.data or {})
-    sections = [dict(row) for row in (data.get("sections") or [])]
-    target = next((row for row in sections if row.get("id") == payload.section_id), None)
-    if target is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="section_not_found")
-
-    catalogue = await model_service.list_models()
-    model = await _edit_model(
-        db, user, request, artifact, catalogue,
-        kind="chat", follow_session=False, searches=True,
-        text=f"{target.get('heading') or ''}\n{target.get('content') or ''}",
-    )
-    if not has_headroom(user, model):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="insufficient_credits"
-        )
-
-    await litellm_service.ensure_key(user)
-    if db.is_modified(user):
-        db.add(user)
-        await db.commit()
-    _, api_key = await litellm_service.credentials_for(user)
-
-    verdicts, usage = await factcheck.check_text(
-        title=str(target.get("heading") or ""),
-        body=str(target.get("content") or ""),
-        model=model["id"],
-        api_key=api_key,
-    )
-    await _current(db, artifact)
-    noted = _with_note(artifact, "sections", payload.section_id, target, verdicts)
-    artifact.updated_at = utcnow()
-    db.add(artifact)
-    # no version snapshot: annotation only
-
-    credits = charge_for_tokens(model, usage["inputTokens"], usage["outputTokens"])
-    settle(
-        db,
-        user,
-        credits,
-        reason="report.factcheck",
-        session_id=artifact.session_id,
-        model=model["id"],
-        surface="report",
-    )
-    await db.commit()
-    if not noted:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_STALE_ARTIFACT)
     await db.refresh(artifact)
     return ArtifactOut.of(artifact)
 
@@ -1816,66 +1625,6 @@ async def _figure_of(db: DbSession, user: User, artifact_id: str) -> dict | None
     return data if data.get("style") == "figure" and source.strip() else None
 
 
-@router.post("/artifacts/{artifact_id}/slides/image", response_model=ArtifactOut)
-async def add_slide_image(artifact_id: str, payload: SlideImage, user: CurrentUser, db: DbSession):
-    """Owned image on one slide as `data:` URI. Snapshotted, no charge."""
-    artifact = await _own(db, Artifact, "user_id", user, artifact_id)
-    if artifact.kind is not ArtifactKind.deck:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_a_deck")
-
-    data = dict(artifact.data or {})
-    slides = [dict(s) for s in (data.get("slides") or [])]
-    target = next((s for s in slides if s.get("id") == payload.slide_id), None)
-    if target is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="slide_not_found")
-
-    mime, blob = await _picture_bytes(db, user, payload.artifact_id)
-    figure = await _figure_of(db, user, payload.artifact_id)
-    if figure is not None:
-        # drawn figure keeps source: .pptx shapes; picture redrawn in slide accent
-        source = str(figure.get("source") or "")
-        key = report_export.diagram_key(source)
-        caption = payload.caption.strip() or str(figure.get("caption") or "")
-        png = await diagram_render.render_png(
-            source, str(target.get("accent") or "") or "#2563EB"
-        )
-        target["diagram"] = {
-            "figure": str(figure.get("figure") or "method"),
-            "description": str(figure.get("prompt") or ""),
-            "source": source,
-            "caption": caption,
-            "key": key,
-        }
-        target["image"] = {
-            "src": diagram_render.data_uri(png) if png else pictures.encode(mime, blob),
-            "caption": caption,
-            "fit": "contain",
-            "position": "right",
-            "size": "full",
-            "diagram": True,
-            **({"renderer": "pptx", "key": key} if png or figure.get("renderer") == "pptx"
-               else {}),
-        }
-    else:
-        target["image"] = {
-            "src": pictures.encode(mime, blob),
-            "caption": payload.caption.strip(),
-        }
-        # hand-placed picture replaces deck's own figure
-        target.pop("diagram", None)
-
-    await _next_version(
-        db, artifact, artifact.version, f"이미지 추가 · {target.get('title') or ''}"
-    )
-    data["slides"] = slides
-    artifact.data = data
-    artifact.updated_at = utcnow()
-    db.add(artifact)
-    await db.commit()
-    await db.refresh(artifact)
-    return ArtifactOut.of(artifact)
-
-
 @router.post("/artifacts/{artifact_id}/slides/diagram", response_model=ArtifactOut)
 async def store_slide_diagram(
     artifact_id: str, payload: SlideDiagramPicture, user: CurrentUser, db: DbSession
@@ -1968,41 +1717,6 @@ async def add_block_image(artifact_id: str, payload: BlockImage, user: CurrentUs
         tokens=data.get("design") or {},
         body=design_templates.assemble(template, blocks),
     )
-    artifact.data = data
-    artifact.updated_at = utcnow()
-    db.add(artifact)
-    await db.commit()
-    await db.refresh(artifact)
-    return ArtifactOut.of(artifact)
-
-
-@router.post("/artifacts/{artifact_id}/sections/image", response_model=ArtifactOut)
-async def add_section_image(
-    artifact_id: str, payload: SectionImage, user: CurrentUser, db: DbSession
-):
-    """Owned image appended to a report section. Snapshotted, no charge."""
-    artifact = await _own(db, Artifact, "user_id", user, artifact_id)
-    if artifact.kind is not ArtifactKind.report:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_a_report")
-
-    data = dict(artifact.data or {})
-    sections = [dict(row) for row in (data.get("sections") or [])]
-    target = next((row for row in sections if row.get("id") == payload.section_id), None)
-    if target is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="section_not_found")
-
-    mime, blob = await _picture_bytes(db, user, payload.artifact_id)
-    src = f"data:{mime};base64,{base64.b64encode(blob).decode('ascii')}"
-    caption = payload.caption.strip()
-    # HTML section → Markdown first; alt text = exported caption
-    body = str(richtext.markdown_section(target).get("content") or "").rstrip()
-    target["content"] = f"{body}\n\n![{caption}]({src})\n"
-    target["format"] = "markdown"
-
-    await _next_version(
-        db, artifact, artifact.version, f"이미지 추가 · {target.get('heading') or '절'}"
-    )
-    data["sections"] = sections
     artifact.data = data
     artifact.updated_at = utcnow()
     db.add(artifact)
@@ -2104,157 +1818,6 @@ async def rewrite_block(
         session_id=artifact.session_id,
         model=model["id"],
         surface="report",
-    )
-    await db.commit()
-    await db.refresh(artifact)
-    return ArtifactOut.of(artifact)
-
-
-@router.post("/artifacts/{artifact_id}/sections/rewrite", response_model=ArtifactOut)
-async def rewrite_section(
-    artifact_id: str, payload: SectionRewrite, user: CurrentUser, db: DbSession, request: Request
-):
-    """One report section rewrite. Charged, snapshotted."""
-    artifact = await _own(db, Artifact, "user_id", user, artifact_id)
-    if artifact.kind is not ArtifactKind.report:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_a_report")
-
-    data = dict(artifact.data or {})
-    sections = [dict(s) for s in (data.get("sections") or [])]
-    target = next((s for s in sections if s.get("id") == payload.section_id), None)
-    if target is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="section_not_found")
-
-    catalogue = await model_service.list_models()
-    model = await _edit_model(
-        db, user, request, artifact, catalogue,
-        kind="report",
-        text=f"{data.get('request') or artifact.title or ''}\n{payload.note or ''}\n"
-        + json.dumps(sections, ensure_ascii=False),
-    )
-    if not has_headroom(user, model):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="insufficient_credits"
-        )
-
-    await litellm_service.ensure_key(user)
-    if db.is_modified(user):
-        db.add(user)
-        await db.commit()
-    _, api_key = await litellm_service.credentials_for(user)
-
-    try:
-        body, usage = await report_service.rewrite_section(
-            request=str(data.get("request") or artifact.title or ""),
-            heading=target.get("heading") or "",
-            sections=richtext.normalise(sections),
-            target_id=payload.section_id,
-            model=model["id"],
-            api_key=api_key,
-            note=payload.note,
-            sources=list(data.get("sources") or []),
-            doc_format=str((data.get("titleBlock") or {}).get("format") or ""),
-        )
-    except Exception as exc:  # noqa: BLE001 — reason, not a 500
-        log.warning("section rewrite failed: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail="rewrite_failed"
-        ) from exc
-
-    if not body.strip():
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="rewrite_empty")
-
-    await _next_version(db, artifact, artifact.version, f"다시 작성 · {target.get('heading')}")
-    target["content"] = pictures.drop_broken(hangul.tidy_spacing(hangul.read_back(body)[0]))
-    # model output is Markdown
-    target["format"] = "markdown"
-    target["status"] = "done"
-    data["sections"] = sections
-    data["wordCount"] = report_service.word_count(sections)
-    data = _relint(artifact.kind, data)
-    artifact.data = data
-    artifact.updated_at = utcnow()
-    db.add(artifact)
-
-    credits = charge_for_tokens(model, usage["inputTokens"], usage["outputTokens"])
-    settle(
-        db,
-        user,
-        credits,
-        reason="report.rewrite",
-        session_id=artifact.session_id,
-        model=model["id"],
-        surface="report",
-    )
-    await db.commit()
-    await db.refresh(artifact)
-    return ArtifactOut.of(artifact)
-
-
-@router.post("/artifacts/{artifact_id}/slides/rewrite", response_model=ArtifactOut)
-async def rewrite_slide(
-    artifact_id: str, payload: SlideRewrite, user: CurrentUser, db: DbSession, request: Request
-):
-    """One slide rewrite. Charged, snapshotted."""
-    artifact = await _own(db, Artifact, "user_id", user, artifact_id)
-    if artifact.kind is not ArtifactKind.deck:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_a_deck")
-
-    data = dict(artifact.data or {})
-    slides = [dict(s) for s in (data.get("slides") or [])]
-    target = next((s for s in slides if s.get("id") == payload.slide_id), None)
-    if target is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="slide_not_found")
-
-    catalogue = await model_service.list_models()
-    model = await _edit_model(
-        db, user, request, artifact, catalogue,
-        kind="slides",
-        text=f"{artifact.title or ''}\n{payload.note or ''}\n"
-        + json.dumps(slides, ensure_ascii=False),
-    )
-    if not has_headroom(user, model):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="insufficient_credits"
-        )
-
-    await litellm_service.ensure_key(user)
-    if db.is_modified(user):
-        db.add(user)
-        await db.commit()
-    _, api_key = await litellm_service.credentials_for(user)
-
-    try:
-        written, usage = await deck_service.rewrite_slide(
-            request=artifact.title or "",
-            slides=slides,
-            target_id=payload.slide_id,
-            model=model["id"],
-            api_key=api_key,
-            note=payload.note,
-        )
-    except Exception as exc:  # noqa: BLE001 — reason, not a 500
-        log.warning("slide rewrite failed: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail="rewrite_failed"
-        ) from exc
-
-    await _next_version(db, artifact, artifact.version, f"다시 작성 · {target.get('title')}")
-    slides[slides.index(target)] = written
-    data["slides"] = slides
-    artifact.data = data
-    artifact.updated_at = utcnow()
-    db.add(artifact)
-
-    credits = charge_for_tokens(model, usage["inputTokens"], usage["outputTokens"])
-    settle(
-        db,
-        user,
-        credits,
-        reason="deck.rewrite",
-        session_id=artifact.session_id,
-        model=model["id"],
-        surface="slides",
     )
     await db.commit()
     await db.refresh(artifact)
@@ -2772,14 +2335,13 @@ async def list_agents(user: CurrentUser, db: DbSession):
     rows = (
         await db.exec(
             select(Agent)
-            .where((Agent.owner_id == user.id) | (Agent.visibility == "org"),
-                   col(Agent.snapshot_of).is_(None))
+            .where((Agent.owner_id == user.id) | (Agent.visibility == "org"))
             .order_by(col(Agent.name))
         )
     ).all()
     rows = _without_legacy_copies(rows, user_id=user.id)
     # retired agents hidden; drafts admin-only; withdrawn catalogue rows offered to no one
-    # (their copies, conversations and bots keep working)
+    # (their copies and conversations keep working)
     hidden = starter.withdrawn_agents() | (
         starter.draft_agents() if user.role is not UserRole.admin else frozenset())
     rows = [a for a in rows if not a.retired and not (
@@ -2816,10 +2378,16 @@ async def list_agents(user: CurrentUser, db: DbSession):
         else {}
     )
     processes = await _processes(db, rows, viewer_id=user.id)
-    published = await _published(db, user, mine)
-    withheld = set((await db.exec(select(StoredFile.agent_id).where(
-        col(StoredFile.agent_id).in_([a.id for a in rows if a.owner_id != user.id]),
-        col(StoredFile.text) != ""))).all())
+    #: others' shared agents, and the originals of own copies, that have files of their owner
+    origins = {a.origin_id for a in mine if a.origin_id}
+    owner_files = set((await db.exec(select(StoredFile.agent_id).join(
+        Agent, col(Agent.id) == col(StoredFile.agent_id)).where(
+        or_(col(Agent.id).in_([a.id for a in rows if a.owner_id != user.id]),
+            col(Agent.id).in_(origins)),
+        Agent.owner_id != user.id, StoredFile.user_id == Agent.owner_id,
+        col(StoredFile.role).is_(None), col(StoredFile.text) != ""))).all())
+    lending = {a.id for a in (await db.exec(select(Agent).where(
+        col(Agent.id).in_(owner_files)))).all() if agent_material.lends(a)}
     copies = dict((await db.exec(
         select(Agent.origin_id, func.count()).where(
             col(Agent.origin_id).in_([a.id for a in mine if a.visibility == "org"]),
@@ -2838,30 +2406,16 @@ async def list_agents(user: CurrentUser, db: DbSession):
             installed=(agent.owner_id != user.id and _copy_of(mine, agent) is not None),
             viewer_id=user.id,
             process=processes.get(agent.id),
-            publication=published.get(agent.id),
         )
         for agent in rows
     ]
     for row in out:
-        row.withheld_knowledge = row.id in withheld
+        source = row.id if row.owner_id != user.id else row.origin_id
+        row.lent_knowledge = source in lending
+        row.withheld_knowledge = row.owner_id != user.id and row.id in owner_files - lending
         row.sealed_copies = copies.get(row.id, 0)
         row.origin_gone = row.owner_id == user.id and row.origin_id in sealed_from - live
     return out
-
-
-async def _published(db: DbSession, user: User, mine: list[Agent]) -> dict[str, dict]:
-    """Owner's bots by source agent."""
-    from app.models.publishing import Publication, PublicationStatus
-
-    if not mine:
-        return {}
-    rows = (await db.exec(select(Publication).where(
-        Publication.owner_id == user.id, col(Publication.agent_id).in_([a.id for a in mine]),
-        Publication.status != PublicationStatus.revoked.value))).all()
-    return {p.agent_id: {"id": p.id, "slug": p.slug, "status": p.status,
-                         "visibility": p.visibility,
-                         "requestedVisibility": p.requested_visibility,
-                         "reviewState": p.review_state} for p in rows}
 
 
 async def _processes(db: DbSession, rows: list[Agent], *, viewer_id: str) -> dict[str, dict]:
@@ -3000,7 +2554,8 @@ async def install_agent(agent_id: str, user: CurrentUser, db: DbSession):
 
     # missing-knowledge note in editable description
     description = origin.description
-    if await _agent_has_knowledge(db, origin.owner_id, origin.id):
+    if not agent_material.lends(origin) and await _agent_has_knowledge(
+            db, origin.owner_id, origin.id):
         note = "지식 문서는 원본 소유자의 것이므로 복사되지 않습니다. 필요한 문서를 직접 올리세요."
         description = f"{description} · {note}" if description else note
 
@@ -3436,35 +2991,6 @@ async def web_document_as_file(artifact_id: str, user: CurrentUser, db: DbSessio
     return ArtifactOut.of(made)
 
 
-class DeckOverflowIn(Wire):
-    #: the slides as the editor holds them (unsaved edits included); none = the saved ones
-    slides: list[dict] | None = None
-    design: dict | None = None
-
-
-@router.post("/artifacts/{artifact_id}/deck-overflow")
-async def deck_overflow(
-    artifact_id: str, payload: DeckOverflowIn, user: CurrentUser, db: DbSession
-) -> list[dict]:
-    """Slides whose text the `.pptx` cannot fit even at the type floor, as the export writes
-    them (`deck_export.overflowing_slides`): the web editor offers to move it on or split."""
-    artifact = await _own(db, Artifact, "user_id", user, artifact_id)
-    if artifact.kind is not ArtifactKind.deck:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="not_a_deck")
-    data = artifact.data or {}
-    slides = payload.slides if payload.slides is not None else list(data.get("slides") or [])
-    tokens = payload.design or data.get("design") or None
-    chosen = design_templates.get(data.get("templateId") or "")
-    await elk_layout.prepare(deck_export.figure_sources(slides))
-    return await asyncio.to_thread(
-        deck_export.overflowing_slides,
-        artifact.title or "슬라이드",
-        slides,
-        tokens=tokens,
-        template=chosen.pptx_template if chosen else "",
-    )
-
-
 def export_formats(artifact: Artifact) -> tuple[str, ...]:
     """Export formats, most common first."""
     data = artifact.data or {}
@@ -3561,83 +3087,6 @@ async def _shelf_key(db: DbSession, agent: Agent) -> str:
 # ══ design systems ══
 
 
-@router.get("/designs", response_model=list[DesignSystemOut])
-async def list_designs(user: CurrentUser, db: DbSession):
-    rows = (
-        await db.exec(
-            select(DesignSystem)
-            .where(or_(DesignSystem.owner_id == user.id, col(DesignSystem.shared).is_(True)))
-            .order_by(col(DesignSystem.shared).desc(), col(DesignSystem.created_at))
-        )
-    ).all()
-    owner = await starter.catalog_owner_id(db)
-    return [DesignSystemOut.of(d, owner_id=user.id, catalog_owner=owner) for d in rows]
-
-
-def _themes_retired() -> HTTPException:
-    """410: a look is a project's or agent's 디자인 지침, not a theme."""
-    return HTTPException(status_code=status.HTTP_410_GONE, detail="themes_retired")
-
-
-@router.post("/designs/extract", response_model=DesignExtractOut)
-async def extract_design(payload: DesignExtractIn, user: CurrentUser):
-    """410: attach a document as a form instead."""
-    del payload, user
-    raise _themes_retired()
-
-
-@router.post("/designs", response_model=DesignSystemOut, status_code=status.HTTP_201_CREATED)
-async def create_design(payload: DesignSystemIn, user: CurrentUser):
-    """410: write the look as 디자인 지침 on the project or agent."""
-    del payload, user
-    raise _themes_retired()
-
-
-@router.patch("/designs/{design_id}", response_model=DesignSystemOut)
-async def patch_design(design_id: str, payload: DesignSystemIn, user: CurrentUser):
-    """410: write the look as 디자인 지침 on the project or agent."""
-    del design_id, payload, user
-    raise _themes_retired()
-
-
-@router.delete("/designs/{design_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_design(design_id: str, user: CurrentUser, db: DbSession,
-                        request: Request = None):  # type: ignore[assignment]
-    """Design system delete; users detached in one transaction."""
-    row = await _own(db, DesignSystem, "owner_id", user, design_id)
-    await db.exec(
-        update(Project).where(col(Project.design_system_id) == row.id).values(design_system_id=None)
-    )
-    await db.exec(
-        update(Agent).where(col(Agent.design_system_id) == row.id).values(design_system_id=None)
-    )
-    await db.delete(row)
-    db.add(audit.deletion(user, request, action="design.delete", ids=[design_id],
-                          counts={"designs": 1}))
-    await db.commit()
-
-
-@router.post("/designs/delete")
-async def delete_designs(payload: BulkDelete, user: CurrentUser, db: DbSession,
-                         request: Request = None):  # type: ignore[assignment]
-    """Bulk delete; users detached."""
-    rows = await _owned_many(db, DesignSystem, "owner_id", user, payload.ids)
-    if not rows:
-        return {"deleted": 0}
-    ids = [row.id for row in rows]
-    await db.exec(
-        update(Project).where(col(Project.design_system_id).in_(ids)).values(design_system_id=None)
-    )
-    await db.exec(
-        update(Agent).where(col(Agent.design_system_id).in_(ids)).values(design_system_id=None)
-    )
-    await db.exec(delete(DesignSystem).where(col(DesignSystem.id).in_(ids)))
-    db.add(audit.deletion(user, request, action="design.bulk_delete", ids=ids,
-                          counts={"designs": len(ids)}))
-    await db.commit()
-    return {"deleted": len(ids)}
-
-
 # ══ design templates (shipped, read-only) ══
 
 
@@ -3657,45 +3106,6 @@ async def list_design_templates(user: CurrentUser, db: DbSession = None,
     if surface:
         rows = [t for t in rows if t.surface.value == surface]
     return [DesignTemplateOut.of(t, user.id if user is not None else "") for t in rows]
-
-
-@router.get("/design-templates/usage", response_model=DesignTemplateUsageOut)
-async def design_template_usage(user: CurrentUser, db: DbSession):
-    """Sessions per template: caller's and installation-wide."""
-    # aggregates only; no user identifiable
-    counts: dict[str, dict[str, int]] = {"mine": {}, "popular": {}}
-    for key, mine_only in (("mine", True), ("popular", False)):
-        query = (
-            select(ChatSession.render_template_id, func.count())
-            .where(col(ChatSession.render_template_id).is_not(None))
-            .group_by(col(ChatSession.render_template_id))
-        )
-        if mine_only:
-            query = query.where(ChatSession.user_id == user.id)
-        counts[key] = {template: total for template, total in await db.exec(query) if template}
-    return DesignTemplateUsageOut(**counts)
-
-
-@router.get("/design-templates/{template_id}/preview")
-async def design_template_preview(template_id: str, slide: int | None = None):
-    """Seed + sample render for gallery iframe; `slide` (1-based) renders one slide."""
-    # unauthenticated (iframe src can't carry headers); shipped templates only
-    template = None if user_templates.is_user(template_id) else design_templates.get(template_id)
-    if template is None or not template.sample or not template.seed:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="design_template_not_found"
-        )
-    tokens = design_service.normalise_tokens(None)
-    if slide is not None:
-        html = design_templates.render_slide(template, tokens=tokens, n=slide)
-        if html is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="slide_not_found")
-    else:
-        html = design_templates.preview(template, tokens)
-    return HTMLResponse(
-        html,
-        headers={"Cache-Control": "public, max-age=86400"},
-    )
 
 
 @router.get("/design-templates/{template_id}/style")
@@ -3722,33 +3132,6 @@ async def design_template_style(
         "wrapBlock": template.wrap_block,
         "wrapGroup": template.wrap_group,
     }
-
-
-_FORM_MEDIA = {
-    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-}
-
-
-@router.get("/design-templates/{template_id}/form")
-async def download_design_template_form(template_id: str, user: CurrentUser):
-    """Blank Office form file."""
-    chosen = design_templates.get(template_id)
-    if chosen is None or not chosen.form_file:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="design_template_form_not_found"
-        )
-    path = Path(chosen.form_file)
-    if not path.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="design_template_form_not_found"
-        )
-    return _attachment(
-        path.read_bytes(),
-        _FORM_MEDIA.get(path.suffix, "application/octet-stream"),
-        re.sub(r'[\\/:*?"<>|]+', "_", chosen.name)[:60] or "form",
-        path.suffix.lstrip("."),
-    )
 
 
 @router.get("/agents/{agent_id}/knowledge", response_model=list[FileOut])
@@ -4032,8 +3415,7 @@ async def rate_message(message_id: str, payload: MessageRatingIn, user: CurrentU
     """Set/clear one assistant message rating; ownership via session."""
     message = await db.get(Message, message_id)
     session = await db.get(ChatSession, message.session_id) if message else None
-    if (message is None or session is None or session.user_id != user.id
-            or session.publication_id):
+    if message is None or session is None or session.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")
     if message.role is not Role.assistant:
         raise HTTPException(status_code=422, detail="not_an_answer")

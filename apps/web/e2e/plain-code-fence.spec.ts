@@ -30,7 +30,7 @@ test('언어 표시 없는 코드 블록도 줄을 지킨 블록으로 보인다
   ]
   const row = {
     id: sessionId, title: '회의록 양식', kind: 'chat', model: 'fixture/quality',
-    routingMode: 'manual', projectId: null, agentId: null, artifactId: null, pinned: false,
+    projectId: null, agentId: null, artifactId: null, pinned: false,
     messages, messageCount: 2, createdAt: now, updatedAt: now,
   }
   await page.route('**/api/**', async (route) => {
@@ -58,8 +58,6 @@ test('언어 표시 없는 코드 블록도 줄을 지킨 블록으로 보인다
         strictLocal: false, privacyOnly: false, creditCost: 0, inputCreditCost: 0,
         supportsTools: true, supportsVision: false, contextWindow: 64000,
       }],
-      autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [],
-        qualityEnabled: false, qualityAvailable: false, qualityModelIds: [] },
     })
     if (path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (path === '/sessions' && request.method() === 'GET') {

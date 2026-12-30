@@ -4,11 +4,15 @@ title: Images and audio
 
 # Images and audio
 
-The **Image** and **Audio** tabs appear on the home screen only if the administrator has turned them on. Most of these features use external generation services, so they use credits. The estimated credits are shown before you send. There's no attachment menu. You can attach an image only with **Edit image**, described below.
+Create images and audio inside Chat. Select **+** → **Create image** or **Create audio** in the composer, then enter what you want and send it. The two items appear only if the administrator has turned them on. If you type something like "Draw a cat", a **Create as image** button appears in the composer. Nothing is created until you select it and send.
+
+The result appears in the same conversation. After one request the composer returns to normal chat, so you can keep asking questions. To create another, select the item again. The chat model cannot see the images or audio it shows. To ask about an image, attach it with **+** → **Choose from Files**.
+
+Most of these features use external generation services, so they use credits. To see the estimated credits, select the **Image** or **Audio** chip in the composer. Attached files are not used when creating. To change an existing image, use **Edit image**, described below.
 
 ## Images
 
-Set the options below the composer.
+Select the **Image** chip in the composer to see the options, the image models and the estimated credits in one place. Select **×** to return to the chat.
 
 | Option | Choices |
 |---|---|
@@ -18,7 +22,7 @@ Set the options below the composer.
 
 One image is created at a time. The **Image** styles are created by the image model. The **Diagrams and charts** styles prioritize accurate text and structure. How structure, flow and concept diagrams are created depends on the image model you select. **Use prompt as is** sends your text to the image model unchanged.
 
-Select the image model from the model name on the right of the composer. The list shows the image models registered in KloudLLM (such as Seedream 5.0 Flash, Recraft V4.1, Grok Imagine Image 2.0, GPT-5.4 Image 2 and Gemini 3 Pro Image); internal image models are labeled **Internal only**. In project conversations, conversations with attachments and internal-only conversations, images are created only by internal models. [Privacy](../privacy)
+Choose the image model from the **Image** chip too. The chat model does not change. The list shows the image models registered in KloudLLM (such as Seedream 5.0 Flash, Recraft V4.1, Grok Imagine Image 2.0, GPT-5.4 Image 2 and Gemini 3 Pro Image); internal image models are labeled **Internal only**. In project conversations, conversations with attachments and conversations with **Internal only** turned on, images are created only by internal models. In other conversations, if you select an external image model, your prompt is sent to it even when the chat model is internal. The earlier conversation is not sent. [Privacy](../privacy)
 
 On the result card, you can enlarge the image, download it, or use **Regenerate**, **Edit prompt** and **View sent prompt** (the final text that was actually sent). Charts are created as code by the text model, and you can use **View source code** and **Regenerate with this code**. If you select a model that doesn't support aspect ratios, you're told that the image will be square.
 

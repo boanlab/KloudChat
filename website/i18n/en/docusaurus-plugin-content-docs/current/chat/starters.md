@@ -32,7 +32,3 @@ Describe the design in the **Design brief** of a project or agent, for example: 
 ## Appearance {#look}
 
 To change the design of a finished report or slides, use the file editor next to the conversation. The changes apply only to that document. [HWP](../write/hwp.md) · [Word](../write/docx.md) · [PowerPoint](../write/pptx.md)
-
-## Your templates {#templates-i-made}
-
-Under **Customize** › **Agents**, **Your templates** lists the document templates you made. **Move to an agent** copies a template's document format, questions, checks and process into a new agent, and the template is kept.

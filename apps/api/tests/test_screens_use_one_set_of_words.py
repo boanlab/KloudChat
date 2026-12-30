@@ -29,9 +29,6 @@ _ALLOWED = {
     ("components/customize/itemIcons.ts", "/디자인|서식|양식|"): "matcher over item names",
     # Recognises a document request such as 「추천서 써 줘」; not shown.
     ("lib/documentRequest.ts", "추천서"): "matcher over the request",
-    # A bot's suggested questions, as assistants call them.
-    ("components/publishing/PublicationSettingsForm.tsx", "추천 질문"): "suggested questions",
-    ("lib/i18n.ts", "'추천 질문'"): "suggested questions",
 }
 
 

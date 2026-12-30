@@ -18,7 +18,7 @@ from app.services.tools.arithmetic import CALCULATE
 async def test_literal_failure_reaches_tool_answer_from_the_public_request(
     monkeypatch, strict, expression
 ):
-    user, session, _, _, added = _database(monkeypatch)
+    user, session, added = _database(monkeypatch)
     model = {
         **_external_model("synthetic/model"),
         "supportsTools": True,

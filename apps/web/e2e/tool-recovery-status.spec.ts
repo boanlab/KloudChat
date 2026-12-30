@@ -31,7 +31,7 @@ async function mockChat(
   page.on('pageerror', (error) => unexpected.push(`pageerror: ${error.message}`))
   const row = {
     id: sessionId, kind: 'chat', title: '도서관 운영 시간', projectId: null,
-    agentId: null, model: 'mock/read-model', routingMode: 'manual', artifactId: null,
+    agentId: null, model: 'mock/read-model', artifactId: null,
     pinned: false, createdAt: now, updatedAt: now, messages,
     preview: '도서관 운영 시간을 확인해 줘.', messageCount: messages.length,
   }
@@ -129,7 +129,7 @@ for (const failure of ['interrupted', 'stopped'] as const) {
     await expect(timeline(page)).toContainText(failure === 'stopped' ? '중단되었습니다' : '답변을 완료하지 못했습니다')
     await expect(timeline(page)).not.toContainText('답변했습니다')
     await expect(page.getByText(failure === 'stopped'
-      ? '여기서 중단했습니다.' : '답변이 중간에 끊겨 여기까지만 저장되었습니다.')).toBeVisible()
+      ? '여기서 중단했습니다.' : '답변이 중간에 끊겨 여기까지만 저장했습니다.')).toBeVisible()
     expect(unexpected).toEqual([])
   })
 }

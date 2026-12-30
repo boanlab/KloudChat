@@ -373,15 +373,13 @@ async def test_the_turns_bill_charges_each_twin_at_its_own_price() -> None:
 
 @pytest.mark.asyncio
 async def test_short_helper_calls_are_skipped_rather_than_waited_for(gateway, no_sleep) -> None:
-    from app.services import adaptive_routing, chat, spoken_rewrite
+    from app.services import chat, spoken_rewrite
 
     sent: list[str] = []
     gateway(_gateway(sent))
-    assert await adaptive_routing.classify(
-        model_id=LOCAL, context="x", user_id="u", api_key="k") is None
     assert (await chat.generate_title(LOCAL, "질문", "답", "k", strict_local=True))[0] is None
     assert (await spoken_rewrite.rewrite("표를 읽어 줘", LOCAL, "k"))[0] is None
-    assert no_sleep == [] and sent == [LOCAL] * 3
+    assert no_sleep == [] and sent == [LOCAL] * 2
 
 
 @pytest.mark.asyncio

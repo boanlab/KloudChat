@@ -1,6 +1,6 @@
 import { sectionText } from '@/components/report/SectionBody'
 import { artifactsApi, downloadArtifact, fileUrl, OFFICE_MIME, XLSX_MIME } from '@/lib/api'
-import type { Artifact, ChartArtifact, DeckArtifact, ReportArtifact, ReportSection, Slide } from '@/types'
+import type { Artifact, ChartArtifact, ReportArtifact, ReportSection, Slide } from '@/types'
 
 /** Export formats; mirrors server `export_formats`. */
 export type ExportFormat = 'pdf' | 'docx' | 'hwpx' | 'pptx' | 'md' | 'html' | 'source' | 'csv' | 'file'
@@ -136,13 +136,6 @@ function reportEvidenceWarnings(report: ReportArtifact): number {
   )
 }
 
-/** Slide indices with an unsupported fact-check claim. */
-function weakSlideIndexes(deck: DeckArtifact): number[] {
-  return deck.slides
-    .map((s, i) => (s.factCheck?.claims.some((c) => c.verdict !== 'supported') ? i : -1))
-    .filter((i) => i >= 0)
-}
-
 /** What the ribbon's export menu warns about, panel closed. */
 export function exportChecks(artifact: Artifact): ExportCheck[] {
   if (artifact.kind === 'report') {
@@ -152,9 +145,7 @@ export function exportChecks(artifact: Artifact): ExportCheck[] {
   if (artifact.kind === 'deck') {
     const checks: ExportCheck[] = []
     const overflow = artifact.slides.map((s, i) => (overflowRisk(s) ? i : -1)).filter((i) => i >= 0)
-    if (overflow.length) checks.push({ label: '잘림 위험 {n}장 확인', count: overflow.length, target: overflow[0] })
-    const weak = weakSlideIndexes(artifact)
-    if (weak.length) checks.push({ label: '근거 확인 필요 {n}장', count: weak.length, target: weak[0] })
+    if (overflow.length) checks.push({ label: '잘림 위험 {n}장 확인', count: overflow.length })
     const open = (artifact.reviewComments ?? []).filter((c) => c.status === 'open').length
     if (open) checks.push({ label: '미해결 검토 메모 {n}개', count: open })
     return checks

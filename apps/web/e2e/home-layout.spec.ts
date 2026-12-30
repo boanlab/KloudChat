@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { composerFixture } from './composer-fixture'
-import { setWebSearch } from './composer-tools'
+import { setWebSearch, toolNames } from './composer-tools'
 
 /** Home and composer reach: live surface changes, keyboard-aware composer, chip target size, short screens. */
 
@@ -9,11 +9,12 @@ test.use({ serviceWorkers: 'block' })
 const chips = (page: import('@playwright/test').Page) =>
   page.getByRole('group', { name: '만들 항목' }).getByRole('button')
 
-test('a surface switched on elsewhere shows on the open home screen when the tab is back in view', { tag: '@phone' }, async ({ page }, info) => {
-  const kinds = ['chat', 'report', 'slides']
+test('a maker switched on elsewhere shows in the open home screen when the tab is back in view', { tag: '@phone' }, async ({ page }, info) => {
+  const kinds = ['chat']
   const { unexpected } = await composerFixture(page, info, { kinds })
   await page.goto('/')
-  await expect(chips(page)).toHaveText(['챗', '보고서', '슬라이드'])
+  await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
+  expect(await toolNames(page)).not.toContain('이미지 만들기')
 
   // An admin turns image on in another window; this tab comes back into view.
   kinds.push('image')
@@ -21,7 +22,7 @@ test('a surface switched on elsewhere shows on the open home screen when the tab
     document.dispatchEvent(new Event('visibilitychange'))
     window.dispatchEvent(new Event('focus'))
   })
-  await expect(chips(page)).toHaveText(['챗', '보고서', '슬라이드', '이미지'])
+  await expect.poll(() => toolNames(page)).toContain('이미지 만들기')
   expect(unexpected).toEqual([])
 })
 
@@ -54,27 +55,16 @@ test('a chip × is at least 24px square', { tag: '@phone' }, async ({ page }, in
   expect(unexpected).toEqual([])
 })
 
-test('on a phone every surface chip shows, wrapped and centred', { tag: '@phone' }, async ({ page }, info) => {
+test('a phone offers no chip for the files it cannot edit, and a link still opens them', { tag: '@phone' }, async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const { unexpected } = await composerFixture(page, info)
   await page.goto('/')
-  const all = chips(page)
-  await expect(all.first()).toBeVisible()
-  const boxes = await all.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
-  expect(boxes.length).toBeGreaterThan(3)
-  for (const box of boxes) {
-    expect(box.left).toBeGreaterThanOrEqual(0)
-    expect(box.right).toBeLessThanOrEqual(390)
-  }
-  // More than one row, each centred.
-  const rows = [...new Set(boxes.map((box) => Math.round(box.top)))]
-  expect(rows.length).toBeGreaterThan(1)
-  for (const top of rows) {
-    const row = boxes.filter((box) => Math.round(box.top) === top)
-    const left = Math.min(...row.map((box) => box.left))
-    const right = 390 - Math.max(...row.map((box) => box.right))
-    expect(Math.abs(left - right)).toBeLessThanOrEqual(2)
-  }
+  await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
+  // Chat alone is no choice: no chip row.
+  await expect(chips(page)).toHaveCount(0)
+  await page.goto('/new/report')
+  await expect(chips(page)).toHaveText(['챗', '보고서'])
+  await expect(page.getByRole('button', { name: '보고서', exact: true })).toHaveAttribute('aria-pressed', 'true')
   expect(unexpected).toEqual([])
 })
 
@@ -96,3 +86,31 @@ for (const [name, viewport] of [
     expect(unexpected).toEqual([])
   })
 }
+
+test('on a phone settings open as a list, and a file row keeps its actions behind ⋯ and 「선택」', { tag: '@phone' }, async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { unexpected, deletes } = await composerFixture(page, info, { files: [{
+    id: 'f1', name: '분기 실적.pdf', size: 1200, mime: 'application/pdf', tokens: 10, projectId: null, sessionId: null,
+    origin: 'upload', preview: '', error: null, createdAt: '2026-10-16T00:00:00.000Z',
+  }] })
+  await page.goto('/settings')
+  await page.getByRole('link', { name: '프로필' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('프로필')
+  await page.getByRole('link', { name: '설정으로 돌아가기' }).click()
+  await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible()
+
+  await page.goto('/files')
+  await expect(page.getByTestId('file-row')).toHaveCount(1)
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await page.getByRole('button', { name: '선택', exact: true }).click()
+  await page.getByRole('checkbox', { name: '분기 실적.pdf 선택' }).check()
+  await expect(page.getByRole('button', { name: '선택 삭제' })).toBeVisible()
+  await page.getByRole('button', { name: '완료' }).click()
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+
+  await page.getByRole('button', { name: '분기 실적.pdf 더보기' }).click()
+  await page.getByRole('button', { name: '분기 실적.pdf 삭제' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '삭제', exact: true }).click()
+  await expect.poll(() => deletes.length).toBe(1)
+  expect(unexpected).toEqual([])
+})

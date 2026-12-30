@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
+from app.models.chat import ChatSession, SessionKind
 from app.models.user import User
 from app.routers import sessions
 from app.services import models as model_service
@@ -107,7 +108,7 @@ async def test_audio_without_a_default_says_so_instead_of_choosing(monkeypatch) 
                                                       cost=5, modality="audio")]}
 
     async def owned(db, user, session_id):
-        return object()
+        return ChatSession(id="s1", user_id="u1", kind=SessionKind.av)
 
     monkeypatch.setattr(model_service, "list_models", catalogue)
     monkeypatch.setattr(sessions, "_owned", owned)

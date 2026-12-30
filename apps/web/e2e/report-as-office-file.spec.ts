@@ -53,14 +53,13 @@ async function fixture(page: Page, kind: Kind, start = '/new/chat') {
         dataBoundary: 'external',
         creditCost: 1, inputCreditCost: 1, supportsTools: true, contextWindow: 64000,
       }],
-      autoRouting: { enabled: false, available: false },
     })
     if (path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (path === '/sessions' && method === 'POST') {
       const body = request.postDataJSON()
       created.push(body)
       session = {
-        id: body.id, title: '', kind: body.kind, model: 'fixture/base', routingMode: 'manual',
+        id: body.id, title: '', kind: body.kind, model: 'fixture/base',
         projectId: null, agentId: null, artifactId: null, pinned: false, messages: [],
         messageCount: 0, made: null, createdAt: at, updatedAt: at,
       }

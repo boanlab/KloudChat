@@ -6,14 +6,14 @@ import { Markdown } from '@/components/chat/Markdown'
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Modal, Textarea } from '@/components/ui'
 import { ApiError, errorMessage, shelfApi } from '@/lib/api'
 import { saveBlob, type Note } from '@/lib/shelf'
-import { SHELF_NAMES, withNames } from '@/lib/shelfNames'
+import { withNames } from '@/lib/shelfNames'
 import { useMarkUnsaved } from '@/lib/unsaved'
 import { useT } from '@/lib/useT'
 import { relativeTime } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
 
 const ORIGINS: Record<Note['origin'], { label: string; icon: typeof NotebookPen }> = {
-  manual: { label: '직접 작성한 메모', icon: NotebookPen },
+  manual: { label: '직접 작성', icon: NotebookPen },
   answer: { label: '답변에서 저장', icon: MessageSquareQuote },
   selection: { label: '선택한 내용에서 저장', icon: TextSelect },
 }
@@ -48,7 +48,7 @@ function NoteEditor({
     // a second Ctrl+S before the first answer would add the note twice
     if (running.current) return false
     if (!body.trim() && !title.trim()) {
-      setError(t('메모 내용을 입력하세요.'))
+      setError(t('노트 내용을 입력하세요.'))
       return false
     }
     running.current = true
@@ -86,7 +86,7 @@ function NoteEditor({
     <Modal
       open
       onClose={close}
-      title={draft.id ? t('메모 수정') : t('새 메모')}
+      title={draft.id ? t('노트 수정') : t('새 노트')}
       width="max-w-2xl"
       footer={
         <>
@@ -115,7 +115,7 @@ function NoteEditor({
         </Field>
         {conflict && (
           <div role="alert" className="space-y-2 rounded-control border border-warn/40 bg-warn/10 px-3 py-2 text-sm">
-            <p>{t('이 메모가 다른 곳에서 먼저 저장되었습니다. 내 편집 내용을 내려받은 뒤 최신 버전을 불러오세요.')}</p>
+            <p>{t('이 노트가 다른 곳에서 먼저 저장되었습니다. 내 편집 내용을 내려받은 뒤 최신 버전을 불러오세요.')}</p>
             <div className="flex gap-2">
               <Button size="sm" onClick={() => saveBlob(new Blob([`${title}\n\n${body}`], { type: 'text/plain' }), `${title || 'note'}.txt`)}>
                 <Download size={13} />
@@ -126,7 +126,7 @@ function NoteEditor({
           </div>
         )}
         {asking && (
-          <div role="alertdialog" aria-label={t('저장하지 않은 메모')} className="space-y-2 rounded-control border border-line-strong bg-elevated px-3 py-2 text-sm">
+          <div role="alertdialog" aria-label={t('저장하지 않은 노트')} className="space-y-2 rounded-control border border-line-strong bg-elevated px-3 py-2 text-sm">
             <p>{t('저장하지 않은 편집 내용이 있습니다.')}</p>
             <div className="flex gap-2">
               <Button size="sm" variant="primary" onClick={() => void save().then((ok) => ok && onClose())}>{t('저장')}</Button>
@@ -140,7 +140,7 @@ function NoteEditor({
   )
 }
 
-/** A project's 메모함: notes pinned from answers or selections, or written by hand; edit them,
+/** A project's 노트, inside 지식: notes pinned from answers or selections, or written by hand; edit them,
  * and make one a source (indexed and cited like a file). */
 export function NotesTab({ projectId }: { projectId: string }) {
   const t = useT()
@@ -152,7 +152,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
   const notesPaging = usePaging(notes?.length ?? 0, [projectId])
 
   const load = useCallback(
-    () => shelfApi.notes(projectId).then(setNotes).catch((err) => setError(errorMessage(err, t('메모를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')))),
+    () => shelfApi.notes(projectId).then(setNotes).catch((err) => setError(errorMessage(err, t('노트를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.')))),
     [projectId, t],
   )
   useEffect(() => {
@@ -174,22 +174,21 @@ export function NotesTab({ projectId }: { projectId: string }) {
     <div className="space-y-3" data-testid="notes">
       <div className="flex items-center justify-between gap-3 rounded-card border border-dashed border-line-strong px-4 py-3">
         <div>
-          <p className="text-base font-medium">{t(SHELF_NAMES.notes)}</p>
           <p className="text-sm text-muted">
-            {withNames(t('답변이나 선택한 내용을 모아 두는 곳입니다. {sources}로 만들면 다음 질문부터 인용합니다.'), t)}
+            {withNames(t('내가 모아 두는 글입니다. {sources}로 만들면 답변에 인용됩니다.'), t)}
           </p>
         </div>
         <Button size="sm" onClick={() => setDraft({ id: null, title: '', body: '', expected: null })}>
           <Plus size={14} />
-          {t('새 메모')}
+          {t('새 노트')}
         </Button>
       </div>
       {error && <p role="alert" className="text-base text-danger">{error}</p>}
       {notes?.length === 0 && (
         <EmptyState
           icon={<NotebookPen size={18} />}
-          title={t('메모가 없습니다')}
-          description={t('답변 아래의 메모 버튼을 누르거나, 답변에서 텍스트를 선택한 뒤 「메모함에 저장」을 누르세요.')}
+          title={t('노트가 없습니다')}
+          description={t('답변 아래의 노트 버튼을 누르거나, 답변에서 텍스트를 선택한 뒤 「노트에 저장」을 누르세요.')}
         />
       )}
       {pageOf(notes ?? [], notesPaging).map((note) => {
@@ -226,7 +225,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
           </Card>
         )
       })}
-      <ListPager paging={notesPaging} total={notes?.length ?? 0} label={t('메모 페이지')} />
+      <ListPager paging={notesPaging} total={notes?.length ?? 0} label={t('노트 페이지')} />
       {draft && (
         <NoteEditor
           projectId={projectId}
@@ -245,7 +244,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
           shelfApi.removeNote(target.id).then(() => load()).catch((err) => setError(errorMessage(err, t('삭제하지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
         }}
         title={t('{name} 삭제').replace('{name}', removing?.title ?? '')}
-        description={withNames(t('이 메모를 삭제합니다. 메모로 만든 자료는 지식 탭에서 따로 삭제하기 전까지 유지됩니다.'), t)}
+        description={withNames(t('이 노트를 삭제합니다. 노트로 만든 자료는 따로 삭제하기 전까지 유지됩니다.'), t)}
       />
     </div>
   )

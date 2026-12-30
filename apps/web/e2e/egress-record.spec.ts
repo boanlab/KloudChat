@@ -53,7 +53,7 @@ async function mock(page: Page) {
   const unexpected: string[] = []
   page.on('pageerror', (error) => unexpected.push(`pageerror: ${error.message}`))
   const row = {
-    id: sessionId, title: '회원 안내문', kind: 'chat', model: external, routingMode: 'manual',
+    id: sessionId, title: '회원 안내문', kind: 'chat', model: external,
     projectId: null, agentId: null, artifactId: null, pinned: false, messages,
     messageCount: messages.length, createdAt: now, updatedAt: now,
   }

@@ -76,7 +76,7 @@ def gw(monkeypatch):
     monkeypatch.setattr(settings_store, "put", put)
     monkeypatch.setattr("app.core.db.SessionLocal", _Db)
     monkeypatch.setattr(litellm_service, "_client", client)
-    litellm_service.forget_team()
+    litellm_service._teams.clear()
     litellm_service._stt_checked.clear()
     return world
 

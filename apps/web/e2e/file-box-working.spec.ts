@@ -218,18 +218,23 @@ test('작업 문서 opens each kind in its editor, downloads it, renames and del
   expect(unexpected).toEqual([])
 })
 
-test('on a phone 작업 문서 keeps each title whole and its controls under it @phone', async ({ page }, info) => {
+test('on a phone 작업 문서 keeps each title whole and its controls behind ⋯ @phone', async ({ page }, info) => {
   test.skip((page.viewportSize()?.width ?? 0) > 640, 'phone width')
   const { unexpected } = await fixture(page, info)
   await page.goto('/files?tab=working')
   await expect(rows(page)).toHaveCount(10)
   const row = rows(page).first()
   const title = row.getByRole('button', { name: '직원 연수 공문', exact: true })
-  const open = row.getByRole('button', { name: '직원 연수 공문 편집기에서 열기' })
-  await expect(open).toBeVisible()
-  const [titleBox, openBox] = [await title.boundingBox(), await open.boundingBox()]
-  expect(openBox!.y).toBeGreaterThan(titleBox!.y)
+  await expect(title).toBeVisible()
   const width = page.viewportSize()!.width
+  // One row each: every control is in the sheet.
+  await row.getByRole('button', { name: '직원 연수 공문 더보기' }).click()
+  const sheet = page.getByRole('menu', { name: '직원 연수 공문 더보기' })
+  for (const control of ['편집기에서 열기', '내려받기', '이름 바꾸기', '삭제']) {
+    const box = await sheet.getByRole('button', { name: `직원 연수 공문 ${control}` }).boundingBox()
+    expect(box!.width).toBeGreaterThan(width * 0.8)
+  }
+  await page.keyboard.press('Escape')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   // no heading row on a phone: the column and the direction instead
   await expect(page.getByRole('columnheader', { name: '제목' })).toBeHidden()

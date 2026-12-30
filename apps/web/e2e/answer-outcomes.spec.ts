@@ -21,7 +21,7 @@ type Row = Record<string, unknown>
 async function sessionFixture(page: Page, testInfo: TestInfo, messages: Row[], extra: Row = {}) {
   const origin = new URL(String(testInfo.project.use.baseURL)).origin
   const session = {
-    id, title: '실험 데이터 분석', kind: 'chat', model: 'fixture/model', routingMode: 'manual',
+    id, title: '실험 데이터 분석', kind: 'chat', model: 'fixture/model',
     projectId: null, agentId: null, artifactId: null, pinned: false, messages,
     messageCount: messages.length, made: null, createdAt: at, updatedAt: at, ...extra,
   }
@@ -47,7 +47,7 @@ async function sessionFixture(page: Page, testInfo: TestInfo, messages: Row[], e
         contextWindow: 64000 }],
       defaultChatModel: 'fixture/model',
       defaults: { chat: 'fixture/model', report: 'fixture/model', slides: 'fixture/model' },
-      litellmAvailable: false, autoRouting: { enabled: false, available: false },
+      litellmAvailable: false,
     } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: {
       monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000,
@@ -74,7 +74,7 @@ test('끊긴 답은 끊겼다고 붙이고, 아래 오류와 함께 보인다', 
   const partial = page.getByTestId('partial-answer')
   await expect(partial.getByText('중단됨 · 답변이 완료되지 않았습니다')).toBeVisible()
   await expect(partial.getByText('분석을 마쳤고 차트를 문서에 넣었습니다.')).toBeVisible()
-  await expect(page.getByText('답변이 중간에 끊겨 여기까지만 저장되었습니다.')).toBeVisible()
+  await expect(page.getByText('답변이 중간에 끊겨 여기까지만 저장했습니다.')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('partial-answer.png') })
 })
 

@@ -114,8 +114,7 @@ async function adminFixture(page: Page, info: TestInfo) {
       return json(current)
     }
     if (method === 'GET' && path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
-    if (method === 'GET' && path === '/models') return json({ litellmAvailable: true, defaultChatModel: '', models: [],
-      autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] } })
+    if (method === 'GET' && path === '/models') return json({ litellmAvailable: true, defaultChatModel: '', models: [] })
     const shell = shellRead(method, path)
     if (shell) return route.fulfill(shell)
     if (method === 'GET' && ['/sessions', '/projects', '/agents', '/skills', '/connectors', '/artifacts', '/designs',

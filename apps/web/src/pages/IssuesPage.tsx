@@ -59,8 +59,7 @@ export function IssuesPage() {
       <PageBody className="max-w-3xl">
         <div className="flex flex-wrap items-end justify-between gap-3 pb-5">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight">{t('문의·신고')}</h1>
-            <p className="mt-1 text-base text-muted">{t('보낸 신고·문의와 관리자 답변을 확인합니다.')}</p>
+            <h1 className="text-2xl font-semibold tracking-tight max-sm:sr-only">{t('문의·신고')}</h1>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => openReport({ kind: 'other', sessionId })}>

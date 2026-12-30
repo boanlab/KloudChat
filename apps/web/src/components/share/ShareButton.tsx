@@ -15,13 +15,13 @@ const options: { id: Scope; label: string; description: string; icon: typeof Use
     id: 'workspace',
     // `workspace`: any signed-in account; no membership roster.
     label: '계정이 있는 사람',
-    description: '이 서비스에 로그인한 사람은 누구나 열 수 있습니다.',
+    description: '로그인한 사람은 누구나 열 수 있습니다.',
     icon: Users,
   },
   {
     id: 'link',
     label: '링크를 아는 사람',
-    description: '링크를 아는 사람은 누구나 계정 없이 볼 수 있습니다.',
+    description: '계정 없이 누구나 볼 수 있습니다.',
     icon: Link2,
   },
 ]
@@ -144,7 +144,7 @@ export function ShareButton({
         </Badge>
       )}
       {!artifact && (
-        <Button size="sm" onClick={() => void load()} aria-label={t('공유')}>
+        <Button size="sm" onClick={() => void load()} aria-label={t('공유')} className="max-sm:border-transparent! max-sm:bg-transparent!">
           <Share2 size={14} />
           {t('공유')}
         </Button>

@@ -15,6 +15,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
 import { splitSentences } from '@/lib/sentences'
 
@@ -396,7 +397,7 @@ export function Modal({
         {!bare && <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 max-sm:px-3 max-sm:py-3">
           <div className="min-w-0 flex-1">
             <h2 className="truncate whitespace-nowrap text-md font-semibold" title={title}>{title}</h2>
-            {description && <p className="mt-0.5 line-clamp-2 text-base text-muted" title={description}>{description}</p>}
+            {description && <p className="mt-0.5 line-clamp-3 text-base text-muted max-sm:text-sm" title={description}>{description}</p>}
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('닫기')}>
             <X size={16} />
@@ -479,7 +480,7 @@ export function Dropdown({
   className,
   open: controlledOpen,
   onOpenChange,
-  sheet = false,
+  sheet: asSheet,
   label,
   matchTrigger = false,
 }: {
@@ -490,13 +491,15 @@ export function Dropdown({
   /** Controlled open state; self-closing still reported via `onOpenChange`. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  /** Opens as a sheet along the bottom edge instead of beside the trigger (phones). */
+  /** Opens as a sheet along the bottom edge instead of beside the trigger; a phone's default. */
   sheet?: boolean
   /** Accessible name of the menu. */
   label?: string
   /** Menu as wide as the trigger (form fields). */
   matchTrigger?: boolean
 }) {
+  const phone = useMediaQuery('(max-width: 40rem)')
+  const sheet = asSheet ?? (phone && !matchTrigger)
   const [ownOpen, setOwnOpen] = useState(false)
   const open = controlledOpen ?? ownOpen
   const openChange = useRef(onOpenChange)
@@ -672,13 +675,14 @@ export function Dropdown({
             className={cn(
               placement.inDialog ? 'z-[160]' : 'z-[100]',
               sheet
-                ? 'animate-fade-up fixed inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-panel border-t border-line bg-panel p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-overlay'
+                ? 'animate-fade-up fixed inset-x-0 bottom-[var(--keyboard-height,0px)] max-h-[calc(var(--app-height,100dvh)*0.8)] overflow-y-auto rounded-t-panel border-t border-line bg-panel p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-overlay'
                 : cn(
                     'animate-fade-up min-w-52 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-card border border-line bg-panel p-1 shadow-overlay',
                     className,
                   ),
             )}
           >
+            {sheet && <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-line-strong" aria-hidden />}
             {children}
           </div>
         </MenuCtx.Provider>,
@@ -742,7 +746,7 @@ export function MenuItem({
       )}
       {icon && <span className="shrink-0 text-muted">{icon}</span>}
       <span className="flex-1 truncate">{children}</span>
-      {hint && <span className="shrink-0 text-sm text-faint">{hint}</span>}
+      {hint && <span className="max-w-[60%] shrink-0 truncate text-sm text-faint" title={typeof hint === 'string' ? hint : undefined}>{hint}</span>}
     </button>
   )
 }
@@ -898,12 +902,14 @@ export function PageHeader({
   embedded?: boolean
 }) {
   return (
-    <div className={cn('flex flex-wrap justify-between gap-4', embedded ? 'items-center pb-4' : 'items-end pb-6')}>
-      <div className="min-w-0 flex-1 max-sm:basis-32">
-        {!embedded && <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>}
-        {description && <p className={cn('text-base text-muted', !embedded && 'mt-1')}>{description}</p>}
+    <div className={cn('flex flex-wrap justify-between gap-4 max-sm:gap-3', embedded ? 'items-center pb-4' : 'items-end pb-6')}>
+      {/* A phone gives the sentence the whole width, its action a line of its own. */}
+      <div className="min-w-0 flex-1 max-sm:basis-full">
+        {/* A phone's top bar already shows the title. */}
+        {!embedded && <h1 className="text-2xl font-semibold tracking-tight max-sm:sr-only">{title}</h1>}
+        {description && <p className={cn('text-base text-muted max-sm:text-sm', !embedded && 'mt-1 max-sm:mt-0')}>{description}</p>}
       </div>
-      {action}
+      {action && <div className="max-sm:w-full max-sm:[&>button]:w-full">{action}</div>}
     </div>
   )
 }

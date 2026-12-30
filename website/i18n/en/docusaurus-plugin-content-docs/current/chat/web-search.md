@@ -35,7 +35,7 @@ Models that support tool calling (marked 🔧 in the list) use the following too
 | Arithmetic check | Calculates arithmetic and powers exactly, and compares the result with answer choices or a submitted answer. It works without connecting a separate server, and is used first for requests that need a calculation. |
 | Search knowledge | Searches inside attached files and agent sources. |
 | Artifacts · Chart creation | Creates the result as a document or chart in the right panel. |
-| Shared notes | Saves a note that other conversations in the same project can refer to. |
-| MCP servers | External tools that you installed. [MCP servers](connectors) |
+| Save to memory | Saves conclusions to project memory for other conversations in the same project. |
+| Connections | External tools that you installed. [Connections](connectors) |
 
 If the administrator hasn't connected a search server or a code execution server, those tools aren't available.

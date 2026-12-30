@@ -15,7 +15,7 @@ const member = {
   preferences: { autoMemory: false, showUsage: false, streamResponses: true },
 }
 const session = {
-  id, title: '갱신 확인 대화', kind: 'chat', model: 'fixture/model', routingMode: 'manual',
+  id, title: '갱신 확인 대화', kind: 'chat', model: 'fixture/model',
   projectId: null, agentId: null, artifactId: null, pinned: false, messages: [], messageCount: 0,
   made: null, createdAt: at, updatedAt: at,
 }
@@ -79,7 +79,6 @@ async function app(page: Page, testInfo: TestInfo, backend: Backend = {}) {
         provider: 'fixture', kinds: ['chat'], modality: 'chat', dataBoundary: 'external', creditCost: 1,
         inputCreditCost: 1, supportsTools: true, contextWindow: 64000 }],
       defaultChatModel: 'fixture/model', litellmAvailable: false,
-      autoRouting: { enabled: false, available: false },
     } })
     if (path === '/credits') {
       return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })

@@ -247,8 +247,7 @@ export function SkillCreatePage() {
       <PageBody>
         <div className="mx-auto max-w-3xl">
         <BackLink tab="skills" label="스킬" />
-        <h1 className="mb-1 text-2xl font-semibold tracking-tight">{t('새 스킬')}</h1>
-        <p className="mb-6 text-base text-muted">{t('모델이 따를 절차를 입력하세요.')}</p>
+        <h1 className="mb-6 text-2xl font-semibold tracking-tight">{t('새 스킬')}</h1>
         <SkillForm
           onSaved={(saved) => navigate(`/customize/skills/${saved.id}`, { replace: true })}
           onCancel={() => navigate('/customize?tab=skills')}

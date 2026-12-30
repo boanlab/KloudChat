@@ -94,6 +94,15 @@ export async function seedPendingUser(
   return email
 }
 
+/** Switches the screen to English; on a phone the control is in the drawer. */
+export async function switchToEnglish(page: Page) {
+  const language = page.getByRole('button', { name: '언어 전환 · EN', exact: true })
+  const drawer = (page.viewportSize()?.width ?? 1440) <= 640
+  if (drawer) await page.getByRole('button', { name: '사이드바 열기·닫기' }).click()
+  await language.click()
+  if (drawer) await page.keyboard.press('Escape')
+}
+
 /** Opens the sidebar on viewports where it starts collapsed.
  *  Waits for the shell first, so the visibility question is asked of a rendered page. */
 export async function openSidebar(page: Page) {
@@ -230,78 +239,6 @@ export async function openNewestDocument(page: Page, kind: 'report' | 'deck') {
   await page.getByTestId('working-doc-open').first().click()
 }
 
-/** Opens the newest report, then overwrites it with one Markdown section via the API.
- *  Opened first because titles are not unique; the session in the URL names the document.
- *  Returns the artifact id and the seeded section id. */
-export async function openAndSeedReport(
-  page: Page,
-  body: string,
-  options: { clearDiagrams?: boolean } = {},
-): Promise<{ id: string; sectionId: string }> {
-  await signIn(page)
-  await openNewestDocument(page, 'report')
-  await expect(page).toHaveURL(/\/s\/[0-9a-f]{32}/, { timeout: 20_000 })
-  await expect(page.locator('[data-panel="artifact"]')).toBeVisible({ timeout: 30_000 })
-  // Idle first: the opened report may still be mid-stream from another spec.
-  await expect(page.getByLabel('중지')).toBeHidden({ timeout: 300_000 })
-
-  const sessionId = page.url().split('/s/')[1]
-  const seeded = await page.evaluate(
-    async ([admin, content, session, clear]: [typeof E2E_ADMIN, string, string, boolean]) => {
-      const login = await fetch('/api/auth/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: admin.email, password: admin.password }),
-      })
-      const s = await login.json()
-      const headers = {
-        'content-type': 'application/json',
-        Authorization: `Bearer ${s.accessToken ?? s.access_token}`,
-      }
-      const row = await (
-        await fetch(`/api/sessions/${session}`, { headers, credentials: 'include' })
-      ).json()
-      const id: string = row.artifactId ?? row.artifact_id
-      if (!id) return { ok: false, why: '이 대화에 문서가 없습니다', id: '', sectionId: '' }
-      const full = await (
-        await fetch(`/api/artifacts/${id}`, { headers, credentials: 'include' })
-      ).json()
-      const data = full.data ?? full
-      // One Markdown section only: any `html` section would open the page view instead.
-      data.sections = [{ ...data.sections[0], content, format: 'markdown' }]
-      data.templateId = ''
-      data.reviewComments = []
-      // A stored diagram would be shown instead of a fresh render.
-      if (clear) data.sections[0].diagrams = {}
-      const res = await fetch(`/api/artifacts/${id}`, {
-        method: 'PATCH',
-        headers,
-        credentials: 'include',
-        body: JSON.stringify({ data }),
-      })
-      return {
-        ok: res.status === 200,
-        why: String(res.status),
-        id,
-        sectionId: String(data.sections[0].id),
-      }
-    },
-    [E2E_ADMIN, body, sessionId, options.clearDiagrams === true] as [
-      typeof E2E_ADMIN,
-      string,
-      string,
-      boolean,
-    ],
-  )
-  expect(seeded.ok, `씨앗 심기 실패: ${seeded.why}`).toBe(true)
-
-  // Reload: the panel holds the copy it was handed.
-  await page.reload()
-  await expect(page.locator('[data-panel="artifact"]')).toBeVisible({ timeout: 30_000 })
-  return { id: seeded.id, sectionId: seeded.sectionId }
-}
-
 /** Whether a surface is switched on. `image` and `av` default to off and show an EmptyState with no composer. */
 export async function surfaceOn(page: Page, kind: string): Promise<boolean> {
   await page.goto(`/new/${kind}`)
@@ -387,109 +324,4 @@ export async function moreMenu(page: Page, item: string | RegExp) {
 export async function ribbonTab(page: Page, name: string) {
   await editMode(page)
   await page.getByRole('tab', { name, exact: true }).click()
-}
-
-// ── the web slides panel (PowerPoint-editor-like: always editable on a desktop, saved with 저장)
-
-/** The web slides panel, in the side panel or in the gallery's preview dialog. */
-export function deckPanel(page: Page) {
-  return page.locator('[data-deck-panel]').first()
-}
-
-/** The deck panel's document header: title · vN · 저장 안 됨 · 저장 · 내려받기 · 공유 · 더보기. */
-export function deckHeader(page: Page) {
-  return deckPanel(page).locator('header').first()
-}
-
-/** The editor region: rail, stage, notes and the strips over the slide. */
-export function deckEditor(page: Page) {
-  return deckPanel(page).getByRole('region', { name: '웹 슬라이드 편집기' })
-}
-
-/** The one toolbar row (absent on a phone and while the deck is being written). */
-export function deckToolbar(page: Page) {
-  return deckPanel(page).getByRole('toolbar', { name: '슬라이드 도구' })
-}
-
-/** The rail's numbered thumbnails (`aria-label` 「N번 장」, `aria-current` on the slide shown). */
-export function deckThumbs(page: Page) {
-  return deckEditor(page).locator('.kc-thumb')
-}
-
-/** The slide shown, on the stage. */
-export function deckStage(page: Page) {
-  return deckEditor(page).locator('.kc-canvas')
-}
-
-/** The speaker notes of the slide shown; they commit on blur. */
-export function deckNotes(page: Page) {
-  return deckEditor(page).getByRole('textbox', { name: '발표자 노트' })
-}
-
-/** Opens a toolbar menu (레이아웃, 이미지, 테마 …) and returns it. */
-export async function deckToolbarMenu(page: Page, name: string) {
-  await deckToolbar(page).getByRole('button', { name, exact: true }).click()
-  return page.getByRole('menu', { name, exact: true })
-}
-
-/** Picks a layout from the toolbar's 레이아웃 menu, by its whole label (「카드」, not 「카드 3개」). */
-export async function deckLayout(page: Page, layout: string | RegExp) {
-  const menu = await deckToolbarMenu(page, '레이아웃')
-  await menu.getByRole('menuitemradio', { name: layout, exact: true }).first().click()
-}
-
-/** Selects an element on the stage (`table`, `metrics`, `cards`, `chart`, `image`, `title`, `content`). */
-export async function deckSelect(page: Page, element: string) {
-  // Elements take the selection on pointer down, as the PowerPoint editor's shapes do.
-  await deckStage(page).locator(`[data-slide-element="${element}"]`).first().click()
-}
-
-/** The editor shown for the selected element (table rows, chart series, picture caption). */
-export function deckSelection(page: Page) {
-  return deckEditor(page).getByRole('region', { name: '선택한 요소' })
-}
-
-/** Presses 저장 in the header and waits for the edits to be saved. */
-export async function saveDeck(page: Page) {
-  const active = page.locator(':focus')
-  // a box being typed in, or the notes, commit as they are left
-  if (await active.count()) await active.first().blur().catch(() => undefined)
-  await deckHeader(page).getByRole('button', { name: '저장', exact: true }).click()
-  await expect(deckHeader(page).getByText('저장 안 됨')).toHaveCount(0, { timeout: 30_000 })
-}
-
-/** Opens the 검토 pane (the toolbar's 검토, or 더보기 › 검토 where there is no toolbar). */
-export async function deckReview(page: Page) {
-  const pane = deckPanel(page).getByRole('complementary', { name: '검토 메모' })
-  if (await pane.isVisible().catch(() => false)) return pane
-  const button = deckToolbar(page).getByRole('button', { name: /^검토/ })
-  if (await button.isVisible().catch(() => false)) await button.click()
-  else {
-    await deckHeader(page).getByRole('button', { name: '더보기' }).click()
-    await page.locator('[role="menu"]:visible').getByRole('menuitem', { name: '검토' }).first().click()
-  }
-  await expect(pane).toBeVisible()
-  return pane
-}
-
-/** The title box of the slide shown, typed into in place. */
-export function deckTitle(page: Page) {
-  return deckStage(page).locator('[data-slide-element="title"]').first()
-}
-
-/** Replaces the text of a box on the slide and leaves it, which commits it to the working copy. */
-export async function deckType(box: ReturnType<Page['locator']>, text: string) {
-  await box.click()
-  await box.fill(text)
-  await box.blur()
-}
-
-/** Sets the type size (% of the selection's own size, or the slide's) from the toolbar, folded or not. */
-export async function deckTextSize(page: Page, percent: number) {
-  const toolbar = deckToolbar(page)
-  const folded = toolbar.getByRole('button', { name: '글꼴과 크기', exact: true })
-  // narrow, the font and size controls fold into one menu
-  if (await folded.isVisible().catch(() => false)) await folded.click()
-  await toolbar.getByRole('button', { name: '글꼴 크기', exact: true }).click()
-  await page.getByRole('menu', { name: '글꼴 크기', exact: true }).getByRole('button', { name: `${percent}%`, exact: true }).click()
 }

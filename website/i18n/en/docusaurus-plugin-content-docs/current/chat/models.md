@@ -12,7 +12,7 @@ Select the model name on the right of the composer to open the list. If more tha
 
 | Label | Description |
 |---|---|
-| **Internal only** | Runs only on your organization's servers, and your questions and files are never sent outside. Page reading and MCP servers aren't available. Web search depends on the administrator's policy and only the search terms are sent. |
+| **Internal only** | Runs only on your organization's servers, and your questions and files are never sent outside. Page reading and connections aren't available. Web search depends on the administrator's policy and only the search terms are sent. |
 | **May switch to external** | Normally runs on your organization's servers. During busy times, it may switch to the same model on an external service (OpenRouter). [Switching to an external model during busy times](#busy) |
 | **External provider** | An external service provides the model, so requests are sent outside your organization. |
 | Price | Input and output credits per 1,000 tokens, or **Free** |
@@ -55,7 +55,7 @@ The **ⓘ** below an answer (next to the provider name) shows the provider and q
 
 ## Setting the reasoning effort {#the-reasoning-chip}
 
-Use the **Reasoning** chip to the left of the model name to choose how deeply the model reasons before it answers. It's available in Chat, Report and Slides.
+Select the model name, then use **Reasoning** under the list to choose how deeply the model reasons before it answers. It's available in Chat, Report and Slides. **Fast** or **Deep** is shown next to the model name.
 
 | Option | What it does |
 |---|---|
@@ -65,7 +65,7 @@ Use the **Reasoning** chip to the left of the model name to choose how deeply th
 
 - Your choice is saved with the conversation. It's kept when you reopen the conversation or open it on another device. **Regenerate** answers again with the option the question was sent with.
 - If you choose an option on the home screen, it applies to new conversations you start on that screen.
-- If the selected model's reasoning can't be changed, the chip is dimmed and the model answers with **Model default**. Hover over the chip to see why.
+- If the selected model's reasoning can't be changed, **Reasoning** isn't shown and the model answers with **Model default**.
 - The usage below an answer shows the option you chose and the effort actually used, such as "Deep · high". **Reasoning on** means reasoning was turned on for an internal model. **Model default** means no effort was specified.
 - Changing the reasoning effort doesn't change the model. If its reasoning can't be changed, the usage shows "not adjustable on this model".
 - With **Deep**, answers take longer and external models can use more credits. The difference is larger for reports and slides because they're written in several steps.

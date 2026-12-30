@@ -42,7 +42,7 @@ test('아티팩트를 지우면 탭의 숫자도 같이 줄어든다', async ({ 
   }
 
   await page.goto('/artifacts')
-  const chartTab = page.getByRole('tab', { name: /차트/ })
+  const chartTab = page.getByRole('button', { name: /^차트/ })
   await expect(chartTab).toBeVisible({ timeout: 30_000 })
   // The counts are a second request.
   await expect

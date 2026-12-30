@@ -18,6 +18,17 @@ Set the model used for each kind of work when the user hasn't selected one. The 
 - **Supporting tasks**: titles, memory, summaries and code writing (`run_code`) don't have their own model setting. They use the first internal model among the chat, report and slides defaults, or `local/qwen3.8-flash` if there is none. Because these tasks read the conversation, only internal models are used. A **May switch to external** model may switch to an external model during busy times, but never in an internal-only conversation.
 - **Reasoning**: sets whether internal and external models each reason before answering. Reasoning makes judgments more accurate but adds tens of seconds to several minutes to each call. Both are off by default.
 
+### Resetting users' models {#reset-user-models}
+
+Use this after models are changed or removed in KloudLLM. It shows, for each removed model, how many users, conversations and agents still have it saved. Save the default models above first, then reset.
+
+- **Reset removed models only**: returns only what has a removed model saved to the defaults. Other choices are kept.
+- **Reset all users**: clears every default model users chose and returns them to the administrator's defaults. Existing conversations and agents change only if they use a removed model.
+
+After a reset, users follow the default models, including later changes to them, and can choose another model at any time. A reset can't be undone and is recorded in the audit log. Screens that are already open show it after a refresh.
+
+If KloudLLM can't be reached, removed models can't be determined, so nothing is reset.
+
 ### Internal models included by default
 
 Models come from KloudLLM. Models whose names start with `local/` are internal models. If the same model is linked on an external service (OpenRouter), it is labeled **May switch to external** and may switch to the external model during busy times.
@@ -29,7 +40,7 @@ Requests never switch to an external model in these cases:
 - Requests covered by **Process internal material with internal models only**
 - Requests with an image
 
-Shared chatbots follow the same rules as any conversation. For details, see [Choosing a model](../chat/models.md#busy).
+For details, see [Choosing a model](../chat/models.md#busy).
 
 | Model | Jobs |
 |---|---|
@@ -46,14 +57,6 @@ You can change all of them on this tab and on the **Features** tab.
 
 Web search always uses strict safe search. For search engine settings, see `docs/tools.md` in the repository.
 
-## Branding
-
-Set the service name, the contact email (used by the contact link on the approval waiting screen; if left empty, the first administrator's address is used) and the logo (PNG, JPG or WebP up to 2 MB, no SVG; you can reset it to the default). Changing the service name also changes the browser tab icon to the matching initials.
-
-## Email
-
-Set the SMTP host, port, security, account and sender address, and the service address used in email links (**Use current address** fills it in). Then check the setup with **Send test email**. Once this is set up, a password reset link appears on the sign-in screen and you can turn on email verification.
-
 ## Sign-up
 
 - **Sign-up mode**: Approval required / Immediate access / Closed. The value selected on this screen takes priority over `KCHAT_SIGNUP_MODE` in `.env`.
@@ -61,9 +64,17 @@ Set the SMTP host, port, security, account and sender address, and the service a
 - **Email verification**: Has no effect without a mail server.
 - **Monthly credits for new accounts**: The monthly credits granted at sign-up or approval. You can change them for each account when you approve it.
 
-## MCP servers
+## Email
 
-You manage the list of MCP servers under **Customize** › **MCP servers** › **My MCP servers**, not on a System tab. After an administrator adds a server and selects **Share with your organization** under **Share** on its detail screen, it's listed in the store with an **Official** badge. Only administrators can add or share servers that run a command (stdio). An administrator's servers have these additional fields:
+Set the SMTP host, port, security, account and sender address, and the service address used in email links (**Use current address** fills it in). Then check the setup with **Send test email**. Once this is set up, a password reset link appears on the sign-in screen and you can turn on email verification.
+
+## Branding
+
+Set the service name, the contact email (used by the contact link on the approval waiting screen; if left empty, the first administrator's address is used) and the logo (PNG, JPG or WebP up to 2 MB, no SVG; you can reset it to the default). Changing the service name also changes the browser tab icon to the matching initials.
+
+## Connections
+
+You manage the list of services to connect (MCP servers) under **Customize** › **Advanced** › **Connections** › **My services**, not on a System tab. After an administrator adds a server and selects **Share with your organization** under **Share** on its detail screen, it's listed in the store with an **Official** badge. Only administrators can add or share servers that run a command (stdio). An administrator's servers have these additional fields:
 
 - **Shared variables**: Everyone who uses the server gets the same values. Enter integration addresses as placeholders such as `${TOOLS_SEARCH_URL}` (`${TOOLS_STT_URL}` is KloudLLM's LiteLLM address). Saved values aren't shown again, so enter one only to change it.
 - **Variable for the gateway key** and **Tool at that address**: `TOOLS_GATEWAY_KEY` is passed only when the selected variable is that tool's address. If you select transcription, a key that works only with the speech recognition model is passed as `WHISPER_API_KEY` instead (YouTube transcript uses this method).
@@ -74,7 +85,7 @@ Time, YouTube transcript and Deep research are provided by default. If you stop 
 
 ## Management outside the System tabs
 
-- **Usage** screen: charts by period (7, 30 or 90 days, or a **Custom range**), views by model, screen and user (sortable and searchable), CSV export, and storage. Under storage, you can check disk usage and clean up orphaned files. When storage is full, files are cleaned up automatically, oldest first.
-- **Store**: Agents shared by an administrator account have an **Official** badge, and skills show the name of the person who shared them. Built-in skills belong to the first administrator account and are shared with everyone from the start. Administrators can edit them or stop sharing them under **Customize** › **Skills**, like any other skill. Edited skills aren't overwritten by new versions. Unedited skills, and users' unedited copies, get the new versions. Built-in skills hidden from the lists (used only as parts of other features) are visible to administrators only when **Show hidden** is on.
+- **Usage** screen: charts by period (7, 30 or 90 days, or **Custom**), views by model, screen and user (sortable and searchable), CSV export, and storage. Under storage, you can check disk usage and clean up orphaned files. When storage is full, files are cleaned up automatically, oldest first.
+- **Store**: Agents shared by an administrator account have an **Official** badge, and skills show the name of the person who shared them. Built-in skills belong to the first administrator account and are shared with everyone from the start. Administrators can edit them or stop sharing them under **Customize** › **Advanced** › **Skills**, like any other skill. Edited skills aren't overwritten by new versions. Unedited skills, and users' unedited copies, get the new versions. Built-in skills hidden from the lists (used only as parts of other features) are visible to administrators only when **Show hidden** is on.
 - **Performance** screen: calls, output tokens, latency and error rate for each model, requests in progress, and API replica and host metrics. Items over their thresholds are marked as warning or overload. The first screen is a dashboard with status verdicts, key figures, and calls and latency by model. Select a figure to open host or model trends. The state of GPU nodes and model servers is shown in KloudLLM. Thresholds are set with the API container's `PERF_*` environment variables.
 - Settings that depend on the deployment, such as the trusted proxy range and the file size limit, are configured with environment variables rather than on screen. See "Deployment settings and product settings" in `docs/configuration.md` in the repository.

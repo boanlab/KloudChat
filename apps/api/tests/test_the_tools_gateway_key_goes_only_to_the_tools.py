@@ -12,7 +12,6 @@ from app.core.config import settings
 from app.services import (
     chart_code,
     connector_defaults,
-    factcheck,
     index_client,
     mcp,
     netguard,
@@ -199,12 +198,6 @@ async def test_document_fetch_sends_the_key_to_the_shim_not_the_page(sent):
     await builtin._scrape(BACKENDS.fetch, "https://example.com/article")
     _all_carry_the_key(sent)
     assert json.loads(sent[0].content)["url"] == "https://example.com/article"
-
-
-@pytest.mark.asyncio
-async def test_fact_check_search_sends_the_key(sent):
-    await factcheck._search("대한민국 수도")
-    _all_carry_the_key(sent)
 
 
 @pytest.mark.asyncio

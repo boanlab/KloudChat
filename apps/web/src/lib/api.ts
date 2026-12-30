@@ -1,18 +1,15 @@
 /** Single backend seam; the browser never reaches LiteLLM and keys stay server-side. */
 
 import type {
-  AgentPublication,
   AgentDraft,
   AgentDraftDecided,
   ProcessSettings,
   TemplateCatalogue,
-  UserTemplate,
   AgentProcess,
   ArtifactKind,
   Bundle,
   BundleSelection,
   ProcessMode,
-  CostRouting,
   DesignTokens,
   DocMarks,
   PipelineCatalogue,
@@ -266,14 +263,7 @@ async function readDetail(res: Response): Promise<string> {
   return tooLargeDetail(res.status, `http_${res.status}`)
 }
 
-/** Framed on another site: bot calls go out accountless, keeping the frame's visitor cookie. */
-let botEmbedded = false
-export function setBotEmbedded(on: boolean) {
-  botEmbedded = on
-}
-
-function who(path: string): Record<string, string> {
-  if (botEmbedded && path.startsWith('/b/')) return { 'X-KloudChat-Embed': '1' }
+function who(): Record<string, string> {
   return accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
 }
 
@@ -302,8 +292,7 @@ interface SendOptions {
 /** One request with this tab's credentials: a lapsed token is renewed first, and once on a 401. */
 async function send(url: string, init: RequestInit = {}, opts: SendOptions = {}) {
   const path = url.startsWith(BASE_URL) ? url.slice(BASE_URL.length) : url
-  const tokenless = botEmbedded && path.startsWith('/b/')
-  const renew = renewer && renewable(path) && !tokenless ? renewer : null
+  const renew = renewer && renewable(path) ? renewer : null
   if (renew && tokenStale()) await renew()
   const attempt = async () => {
     const controller = new AbortController()
@@ -322,7 +311,7 @@ async function send(url: string, init: RequestInit = {}, opts: SendOptions = {})
         ...init,
         signal: controller.signal,
         credentials: 'include',
-        headers: { ...init.headers, ...who(path) },
+        headers: { ...init.headers, ...who() },
       })
     } catch (err) {
       if (timedOut) throw new RequestTimeoutError()
@@ -477,17 +466,6 @@ export interface ModelCatalogue {
   defaultModelByKind?: Partial<Record<SessionKind, string>>
   /** Strict-local picture model when the person picked none; empty when none is served. */
   strictImageDefault?: string
-  autoRouting: {
-    enabled: boolean
-    available: boolean
-    reason: 'disabled' | 'classifier_unavailable' | 'no_economy_models' | null
-    classifierModelId: string | null
-    economyModelIds: string[]
-    /** Coarse: whether a candidate is usable also depends on the turn's current model, decided server-side. */
-    qualityAvailable: boolean
-    qualityReason: 'disabled' | 'classifier_unavailable' | 'no_quality_models' | null
-    qualityModelIds: string[]
-  }
 }
 
 export const modelsApi = {
@@ -499,6 +477,19 @@ export const modelsApi = {
 
 /* ── admin ── */
 
+/** Saved model choices the gateway no longer serves. */
+export interface ModelPicksReport {
+  models: { id: string; users: number; conversations: number; agents: number }[]
+  /** Accounts with such a choice; the rest are totals. */
+  users: number
+  conversations: number
+  agents: number
+  /** Accounts with any choice of their own. */
+  choosing: number
+  /** Accounts whose every allowed model is gone. */
+  lockedOut: number
+}
+
 export interface SystemSettings {
   litellm: {
     baseUrl: string
@@ -506,7 +497,7 @@ export interface SystemSettings {
     baseUrlSource: 'database' | 'backend' | 'environment'
     /** The admin's saved address, empty when none (`baseUrl` is the one in force). */
     baseUrlOverride?: string
-    /** KloudLLM gateway as saved here (LiteLLM at `/litellm`, GPU metrics at `/metrics`). */
+    /** KloudLLM gateway as saved here (LiteLLM at `/litellm`). */
     kloudllmBaseUrl: string
     /** In force: saved, else the environment's. */
     kloudllmBaseUrlEffective: string
@@ -733,6 +724,10 @@ export const meApi = {
 }
 
 export const adminApi = {
+  modelPicks: () => call<ModelPicksReport>('/admin/model-picks'),
+  resetModelPicks: (scope: 'unavailable' | 'all') =>
+    call<ModelPicksReport & { changed: { users: number; conversations: number; agents: number } }>(
+      '/admin/model-picks/reset', body({ scope })),
   settings: () => call<SystemSettings>('/admin/settings'),
   /** Omit a field to leave it; send an empty string to clear it. */
   updateSettings: (patch: {
@@ -890,7 +885,7 @@ export interface UsageReport {
     unit?: string
   }[]
   /** `other`: spend with no session, so the bars sum to the total. */
-  bySurface: { kind: SessionKind | 'other' | 'bot' | 'api'; credits: number; requests: number }[]
+  bySurface: { kind: SessionKind | 'other' | 'api'; credits: number; requests: number }[]
   /** Every account with activity in the window, most spent first. */
   topUsers: {
     id: string
@@ -1026,13 +1021,6 @@ export interface GovernancePolicy {
   retentionDays: number
   /** Minutes of inactivity before a browser signs itself out. 0 is off. */
   idleTimeoutMinutes: number
-  /** Published-bot answers running at once across the instance; more queue, then are refused. */
-  publishedConcurrencyMax?: number
-  adaptiveRoutingEnabled: boolean
-  adaptiveClassifierModelId: string | null
-  adaptiveEconomyModelIds: string[]
-  adaptiveQualityEnabled: boolean
-  adaptiveQualityModelIds: string[]
   /** Plans documents when set; null lets each surface's own model plan. */
 }
 
@@ -1265,7 +1253,6 @@ export interface SessionRow {
   agentId: string | null
   pipelineId?: string | null
   model: string
-  routingMode: Session['routingMode']
   localOnly?: boolean
   reasoningMode?: ReasoningMode | null
   artifactId: string | null
@@ -1390,13 +1377,12 @@ export const sessionsApi = {
     projectId?: string | null
     agentId?: string | null
     model?: string | null
-    routingMode?: Session['routingMode']
     localOnly?: boolean
     reasoningMode?: ReasoningMode | null
   }) => call<SessionRow>('/sessions', body(payload)),
   update: (
     id: string,
-    patch: Partial<Pick<Session, 'title' | 'pinned' | 'model' | 'routingMode' | 'localOnly'>> & {
+    patch: Partial<Pick<Session, 'title' | 'pinned' | 'model' | 'localOnly'>> & {
       /** A rendering template id, or `''` to take the template off. */
       renderTemplateId?: string
       /** Which project it belongs to. `null` takes it out of every project. */
@@ -1890,39 +1876,15 @@ export const artifactsApi = {
   versions: (id: string) => call<ArtifactVersionRow[]>(`/artifacts/${id}/versions`),
   version: (id: string, version: number) =>
     call<ArtifactVersionDetailRow>(`/artifacts/${id}/versions/${version}`),
-  /** Checks one slide's claims against the web. Costs searches and a model call. */
-  factcheckSlide: (id: string, slideId: string) =>
-    call<ArtifactRow>(`/artifacts/${id}/slides/factcheck`, body({ slideId })),
-  /** The same check on one report section. Same cost, same verdict shape. */
-  factcheckSection: (id: string, sectionId: string) =>
-    call<ArtifactRow>(`/artifacts/${id}/sections/factcheck`, body({ sectionId })),
   /** This browser's diagram render, stored for the exporters. Free, no version. */
   storeDiagram: (id: string, sectionId: string, key: string, src: string) =>
     call<ArtifactRow>(`/artifacts/${id}/sections/diagram`, body({ sectionId, key, src })),
-  /** Rewrites one section. Costs a model call and snapshots the old text. */
-  rewriteSection: (id: string, sectionId: string, note: string) =>
-    call<ArtifactRow>(`/artifacts/${id}/sections/rewrite`, body({ sectionId, note })),
-  /** The deck's half of the same thing, slide by slide. */
-  rewriteSlide: (id: string, slideId: string, note: string) =>
-    call<ArtifactRow>(`/artifacts/${id}/slides/rewrite`, body({ slideId, note })),
   /** One block of an HTML artifact, addressed by position and re-rendered. */
   rewriteBlock: (id: string, index: number, note: string) =>
     call<ArtifactRow>(`/artifacts/${id}/blocks/rewrite`, body({ index, note })),
   /** Puts a workspace picture into one block of a page; bytes are inlined server-side. Costs no model call. */
   addBlockImage: (id: string, index: number, artifactId: string, caption: string) =>
     call<ArtifactRow>(`/artifacts/${id}/blocks/image`, body({ index, artifactId, caption })),
-  /** Appends a Markdown image line to one report section. */
-  addSectionImage: (id: string, sectionId: string, artifactId: string, caption: string) =>
-    call<ArtifactRow>(`/artifacts/${id}/sections/image`, body({ sectionId, artifactId, caption })),
-  /** The same, for a slide of a JSON deck. Addressed by slide id, not position. */
-  addSlideImage: (id: string, slideId: string, artifactId: string, caption: string) =>
-    call<ArtifactRow>(`/artifacts/${id}/slides/image`, body({ slideId, artifactId, caption })),
-  /** Slides whose text the `.pptx` cannot fit even at the type floor, for the slides given
-   *  (the editor's, unsaved edits included). Free, no version. */
-  deckOverflow: (id: string, slides: unknown[], design?: unknown) =>
-    call<{ slideId: string; index: number; what: string[] }[]>(
-      `/artifacts/${id}/deck-overflow`, body({ slides, design: design ?? null }),
-    ),
   /** This browser's raster of `slide.diagram`, stored for the exporters. Free, no version. */
   storeSlideDiagram: (id: string, slideId: string, key: string, src: string) =>
     call<ArtifactRow>(`/artifacts/${id}/slides/diagram`, body({ slideId, key, src })),
@@ -2189,33 +2151,6 @@ interface ArtifactQuery {
 // Re-exported for callers that only import from this module.
 export type { DesignTokens }
 
-export interface DesignRow {
-  id: string
-  name: string
-  description: string
-  tokens: DesignTokens
-  /** Voice and vocabulary, capped short — it reaches the model on every turn. */
-  body: string
-  /** English phrase appended to this project's image prompts. */
-  imageStyle: string
-  /** Craft rule keys — see the API's `services/design.py`. */
-  craft: string[]
-  /** Offered to every account. Administrators only. */
-  shared: boolean
-  /** Whether the caller may edit or remove it. */
-  mine: boolean
-  /** Shown in the pickers; false for a shipped theme kept for what already wears it. */
-  listed?: boolean
-  updatedAt: string
-}
-
-export const designsApi = {
-  /** Several at once. Ids this account does not own are skipped. */
-  removeMany: (ids: string[]) =>
-    call<{ deleted: number }>('/designs/delete', body({ ids })),
-  list: () => call<DesignRow[]>('/designs'),
-}
-
 /** A rendering template; read-only, shipped in the API image. */
 export interface DesignTemplateRow {
   id: string
@@ -2238,12 +2173,6 @@ export interface DesignTemplateRow {
   examplePromptEn: string
   /** Rubric lines a critique scores against. Korean only. */
   checks: string[]
-  /** Extension of the downloadable blank Office form, when present. */
-  formFormat: string
-  /** Whether `/design-templates/{id}/preview` has a miniature to show. */
-  hasPreview: boolean
-  /** Slides in a deck's sample, each at `/preview?slide=N`; 0 for any other kind. */
-  slideCount: number
   /** A person's template (`ut-<id>`): the caller's own when `mine`. */
   user?: boolean
   mine?: boolean
@@ -2557,12 +2486,11 @@ export interface AgentRow {
   guide: string
   /** 담당 부서·연락처, said as written when the material does not answer. */
   contact?: string
-  /** The owner's published bot of this agent. */
-  publication?: AgentPublication | null
   /** First messages offered as buttons there. */
   starters: string[]
   /** How a shared original may be taken. */
   shareMode: 'open' | 'sealed'
+  shareKnowledge?: boolean
   /** The prompt is withheld: somebody else's sealed original, or a copy of one. */
   sealed: boolean
   temperature: number
@@ -2582,6 +2510,7 @@ export interface AgentRow {
   /** True only when this caller has readable documents on this agent's shelf. */
   hasKnowledge: boolean
   withheldKnowledge?: boolean
+  lentKnowledge?: boolean
   sealedCopies?: number
   originGone?: boolean
   updatedAt: string
@@ -2870,7 +2799,6 @@ export type StreamEvent =
   | { type: 'privacy_route'; action: 'mask_external'; source: 'tool_output'; count: number }
   /** A turn with no privacy routing still closes with what the server measured. */
   | { type: 'privacy_route'; lengthCheck?: LengthCheck; accuracy?: PrivacyRouting['accuracy'] }
-  | ({ type: 'model_route' } & CostRouting)
   | ({ type: 'freshness_abstention' } & FreshnessAbstention)
   | ({ type: 'tool_result_answer' } & ToolResultAnswer)
   /** `messageId` is the stored answer's id — the one every later call must use. */
@@ -2960,7 +2888,7 @@ async function* postStream(
   const abort = () => controller.abort()
   signal?.addEventListener('abort', abort, { once: true })
   if (signal?.aborted) abort()
-  const renew = renewer && !(botEmbedded && path.startsWith('/b/')) ? renewer : null
+  const renew = renewer
   // Renewed before it starts (with a margin for clock skew); a turn that started is never sent twice.
   if (renew && tokenStale(STREAM_TOKEN_MARGIN_MS)) await renew()
 
@@ -2971,7 +2899,7 @@ async function* postStream(
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...who(path),
+        ...who(),
       },
       body: JSON.stringify(payload),
     }),
@@ -3055,415 +2983,6 @@ async function* postStream(
   }
 }
 
-/* ── published agents ── */
-
-export type PublicationStatus = 'draft' | 'pending' | 'approved' | 'paused' | 'rejected' | 'revoked'
-export type ShowProcess = 'none' | 'summary' | 'full'
-
-export interface BotBranding {
-  greeting: string
-  suggestedPrompts: string[]
-  placeholder: string
-}
-
-/** What a bot runs under; the owner may only lower. Per-address limits: accountless visitors only. */
-export interface BotLimits {
-  perVisitorPerMinute: number
-  perVisitorPerDay: number
-  perBotPerMinute: number
-  perIpPerMinute: number
-  perIpPerDay: number
-  turnsPerDay: number
-  tokensPerDay: number
-  maxInputChars: number
-  turnsPerConversation: number
-  concurrency: number
-  /** A key's calls (API, MCP): per minute and per day. */
-  perKeyPerMinute: number
-  perKeyPerDay: number
-  /** The owner's own daily credit cap; required before the bot opens outside. */
-  creditsPerDay?: number
-}
-
-/** Who reaches a bot: members (`internal`), whoever holds the link, or everyone (listed). */
-export type BotVisibility = 'internal' | 'link' | 'external'
-/** A request for a wider audience, or for a new version on one: '' when none. */
-export type ReviewState = '' | 'pending' | 'rejected'
-
-export interface PublicationVersion {
-  id: string
-  number: number
-  model: string
-  note: string
-  summary: { agentName?: string; knowledge?: { name: string; chars: number }[]; tools?: string[]; checks?: string[]; contact?: boolean }
-  active: boolean
-  /** Waiting for an administrator before it answers people without an account. */
-  pending?: boolean
-  approvedAt?: string | null
-  createdAt: string
-}
-
-/** A visitor as the owner may know them: never who they are. */
-export interface BotVisitor {
-  id: string
-  label: string
-  member: boolean
-  blocked: boolean
-  blockedAt: string | null
-  /** A key of the owner's (API, MCP) rather than a person. */
-  byKey?: boolean
-}
-
-/** Where a bot reaches beyond its own page, each opened by an administrator. */
-export type BotChannel = 'embed' | 'api' | 'mcp'
-export interface BotChannels {
-  embed?: { origins: string[] }
-  api?: Record<string, never>
-  mcp?: Record<string, never>
-}
-
-/** A key for the API and MCP channels; `key` only in the response that made it. */
-export interface BotKey {
-  id: string
-  name: string
-  preview: string
-  createdAt: string
-  lastUsedAt: string | null
-  key?: string
-}
-
-/** When an administrator read the bot's conversations, and why. */
-export interface BotAdminRead {
-  at: string
-  kind: 'list' | 'read'
-  reason: string
-  /** Reads of the same kind and reason within a minute, shown as one line. */
-  count?: number
-}
-
-export interface Publication {
-  id: string
-  slug: string
-  title: string
-  description: string
-  agentId: string
-  agentName: string
-  ownerName: string
-  visibility: BotVisibility
-  status: PublicationStatus
-  requestedVisibility: '' | BotVisibility
-  reviewState: ReviewState
-  /** The administrator's words on the last decision; a refusal's reason. */
-  reviewNote: string
-  reviewedAt: string | null
-  pendingVersionId: string | null
-  /** Channels open now, and the whole set asked for while a review is pending. */
-  channels: BotChannels
-  requestedChannels: BotChannels | null
-  /** Something happened since the owner last opened this page. */
-  needsLook: boolean
-  /** Why it is paused: `owner`, `admin`, `credits`, `account`, `model`. */
-  pauseReason: string
-  activeVersionId: string | null
-  branding: BotBranding
-  showProcess: ShowProcess
-  showSources: boolean
-  /** 「복사 허용」: members may copy it, instructions included, as their own agent. */
-  allowCopy: boolean
-  retentionDays: number
-  conversationView: 'off' | 'on'
-  consentVersion: number
-  limits: BotLimits
-  defaults: BotLimits
-  createdAt: string
-  updatedAt: string
-  publishedAt: string | null
-  versions?: PublicationVersion[]
-  turnsToday?: number
-}
-
-export interface PublishPreflight {
-  ok: boolean
-  /** `no_local_model`, `not_chat`, `sealed`, `own_process`, `credits`, `account`, `retired`, `not_owner`. */
-  problems: string[]
-  /** The catalogue row; `dataBoundary: 'hybrid'` when a busy internal model may hand over to its outside twin. */
-  model: { id: string; label: string; dataBoundary?: ModelInfo['dataBoundary'] } | null
-  tools: string[]
-  checks: string[]
-  /** What a bot leaves out: `memory`, `personal`, `files`, `connectors`, `web`, `documents`, `tools`, `skills`, `questions`, `own_checks`. */
-  disabled: string[]
-  knowledge: { name: string; chars: number; findings: { category: string; count: number }[] }[]
-  creditsRemaining: number
-  existingId: string | null
-  defaults: BotLimits
-}
-
-export interface PublicationSettings {
-  title?: string
-  description?: string
-  branding?: BotBranding
-  limits?: Partial<BotLimits>
-  showProcess?: ShowProcess
-  showSources?: boolean
-  allowCopy?: boolean
-  retentionDays?: number
-  conversationView?: 'off' | 'on'
-}
-
-export interface PublicationStats {
-  days: number
-  daily: { date: string; turns: number; answers: number; conversations: number; visitors: number; tokens: number; unanswered: number; up: number; down: number; shared: number; failed: number }[]
-  totals: { turns: number; answers: number; conversations: number; visitors: number; tokens: number; unanswered: number; up: number; down: number; shared: number; failed: number; visitorsAll: number }
-  topics: { word: string; count: number }[]
-  unanswered: { text: string; at: string }[]
-  /** Questions by where they came from. */
-  channels?: Record<'web' | BotChannel, number>
-}
-
-export interface BotConversationRow {
-  id: string
-  title: string
-  sharedAt: string | null
-  viewable?: boolean
-  updatedAt: string
-  createdAt?: string
-  turns?: number
-  /** The owner's view only. */
-  visitor?: BotVisitor | null
-}
-
-export interface BotTranscriptMessage {
-  id: string
-  role: 'user' | 'assistant'
-  content: string
-  rating: 'up' | 'down' | null
-  createdAt: string
-  steps?: Step[] | null
-  failure?: string | null
-  model?: string | null
-}
-
-export interface BotListItem {
-  slug: string
-  title: string
-  description: string
-  ownerName: string
-  mine: boolean
-  /** The owner's own bot: the dashboard's id. */
-  id: string | null
-  status: PublicationStatus
-  visibility: BotVisibility
-  needsLook?: boolean
-  color: string
-  publishedAt: string | null
-  /** Source agent the org also shares: the app lists that agent instead. */
-  sharedAgentId?: string | null
-  /** The caller already holds an agent copied from it. */
-  copied?: boolean
-  /** The publisher allows copies (and the agent's prompt is not private). */
-  copyable?: boolean
-}
-
-/** A bot open to everyone, as the public list shows it: no owner names. */
-export interface PublicBotItem {
-  slug: string
-  title: string
-  description: string
-  color: string
-  publishedAt: string | null
-}
-
-export interface BotPage {
-  slug: string
-  title: string
-  description: string
-  /** Empty for a visitor without an account. */
-  ownerName: string
-  mine: boolean
-  signedIn: boolean
-  visibility: BotVisibility
-  /** Opened in a frame on another site. */
-  embedded?: boolean
-  /** The owner blocked this visitor. */
-  blocked: boolean
-  status: PublicationStatus
-  pauseReason: string
-  branding: BotBranding
-  showSources: boolean
-  showProcess: ShowProcess
-  conversationView: 'off' | 'on'
-  retentionDays: number
-  consentVersion: number
-  consented: boolean
-  color: string
-  maxInputChars: number
-  /** The owner's own page only: what the preview strip needs. */
-  publicationId?: string
-  requestedVisibility?: '' | BotVisibility
-  reviewState?: ReviewState
-}
-
-/** What a visitor's turn streams: the answer and, as the owner chose, its working. */
-type BotStreamEvent =
-  | { type: 'delta'; text: string }
-  | { type: 'retract'; text: string }
-  | { type: 'step'; id?: string; label?: string; status?: string; category?: string; detail?: string }
-  | { type: 'usage'; inputTokens: number; outputTokens: number }
-  | { type: 'model'; models: string[] }
-  | { type: 'title'; title: string }
-  | { type: 'error'; code?: string; message?: string }
-  | { type: 'done'; messageId?: string }
-
-export const publicationsApi = {
-  list: () => call<Publication[]>('/publications'),
-  preflight: (agentId: string) => call<PublishPreflight>('/publications/preflight', body({ agentId })),
-  publish: (agentId: string, settings: PublicationSettings & { note?: string; visibility?: BotVisibility }) =>
-    call<Publication>('/publications', body({ agentId, visibility: 'internal', ...settings })),
-  /** Widening is asked of an administrator; narrowing applies at once. */
-  setScope: (id: string, visibility: BotVisibility, creditsPerDay?: number) =>
-    call<Publication>(`/publications/${id}/scope`, body({ visibility, creditsPerDay })),
-  withdrawRequest: (id: string) => call<Publication>(`/publications/${id}/review`, { method: 'DELETE' }),
-  attention: () => call<{ bots: number; reviews: number }>('/publications/attention'),
-  block: (id: string, sessionId: string) =>
-    call<BotVisitor>(`/publications/${id}/conversations/${sessionId}/block`, { method: 'POST' }),
-  blocked: (id: string) => call<BotVisitor[]>(`/publications/${id}/visitors`),
-  unblock: (id: string, visitorId: string) =>
-    call<BotVisitor>(`/publications/${id}/visitors/${visitorId}/block`, { method: 'DELETE' }),
-  get: (id: string) => call<Publication>(`/publications/${id}`),
-  update: (id: string, patch: PublicationSettings & { status?: 'approved' | 'paused' }) =>
-    call<Publication>(`/publications/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  remove: (id: string) => call<void>(`/publications/${id}`, { method: 'DELETE' }),
-  newVersion: (id: string, note: string) => call<Publication>(`/publications/${id}/versions`, body({ note })),
-  activate: (id: string, versionId: string) =>
-    call<Publication>(`/publications/${id}/versions/${versionId}/activate`, { method: 'POST' }),
-  stats: (id: string, days = 30) => call<PublicationStats>(`/publications/${id}/stats?days=${days}`),
-  conversations: (id: string) => call<BotConversationRow[]>(`/publications/${id}/conversations`),
-  conversationsPage: (id: string, params: { cursor?: string | null; limit?: number; offset?: number }) =>
-    call<CursorPage<BotConversationRow>>(
-      `/publications/${id}/conversations/page${queryOf({ cursor: params.cursor, limit: params.limit, offset: params.offset || undefined })}`,
-    ),
-  conversation: (id: string, sessionId: string) =>
-    call<BotConversationRow & { messages: BotTranscriptMessage[] }>(`/publications/${id}/conversations/${sessionId}`),
-  /** The channels wanted, as a whole: closing applies at once, opening is asked of an administrator. */
-  setChannels: (id: string, wanted: { embed?: { on: boolean; origins: string[] }; api?: boolean; mcp?: boolean }) =>
-    call<Publication>(`/publications/${id}/channels`, body(wanted)),
-  keys: (id: string) => call<BotKey[]>(`/publications/${id}/keys`),
-  createKey: (id: string, name: string) => call<BotKey>(`/publications/${id}/keys`, body({ name })),
-  revokeKey: (id: string, keyId: string) => call<void>(`/publications/${id}/keys/${keyId}`, { method: 'DELETE' }),
-  adminReads: (id: string) => call<BotAdminRead[]>(`/publications/${id}/admin-reads`),
-}
-
-export const botsApi = {
-  list: () => call<BotListItem[]>('/bots'),
-  /** The bot's answering version as the caller's own agent; knowledge stays with the owner. */
-  copy: (slug: string) => call<AgentRow>(`/bots/${encodeURIComponent(slug)}/copy`, { method: 'POST' }),
-  /** Bots open to everyone; needs no account. */
-  publicList: () => call<PublicBotItem[]>('/public/bots'),
-  page: (slug: string) => call<BotPage>(`/b/${encodeURIComponent(slug)}`),
-  consent: (slug: string, version: number) =>
-    call<void>(`/b/${encodeURIComponent(slug)}/consent`, body({ version })),
-  /** Newest first, 50 at a time; `offset` skips the rows already shown. */
-  conversations: (slug: string, offset = 0) =>
-    call<BotConversationRow[]>(
-      `/b/${encodeURIComponent(slug)}/conversations${offset ? `?offset=${offset}` : ''}`,
-    ),
-  start: (slug: string) => call<BotConversationRow>(`/b/${encodeURIComponent(slug)}/conversations`, { method: 'POST' }),
-  conversation: (slug: string, id: string) =>
-    call<BotConversationRow & { messages: BotTranscriptMessage[] }>(`/b/${encodeURIComponent(slug)}/conversations/${id}`),
-  remove: (slug: string, id: string) =>
-    call<void>(`/b/${encodeURIComponent(slug)}/conversations/${id}`, { method: 'DELETE' }),
-  stop: (slug: string, id: string) =>
-    call<void>(`/b/${encodeURIComponent(slug)}/conversations/${id}/stop`, { method: 'POST' }),
-  rate: (slug: string, messageId: string, rating: 'up' | 'down' | null) =>
-    call<{ id: string; rating: string | null }>(`/b/${encodeURIComponent(slug)}/messages/${messageId}/rating`, {
-      method: 'PATCH',
-      body: JSON.stringify({ rating }),
-    }),
-  share: (slug: string, id: string) =>
-    call<{ id: string; sharedAt: string | null }>(`/b/${encodeURIComponent(slug)}/conversations/${id}/share`, { method: 'POST' }),
-  unshare: (slug: string, id: string) =>
-    call<{ id: string; sharedAt: string | null }>(`/b/${encodeURIComponent(slug)}/conversations/${id}/share`, { method: 'DELETE' }),
-}
-
-/** An administrator's row: a bot with its owner and how many conversations it holds. */
-export interface AdminPublication extends Publication {
-  ownerEmail: string
-  conversations: number
-}
-
-/** What an administrator decides on before a bot answers people without an account. */
-export interface PublicationReview {
-  publication: Publication
-  owner: { name: string; email: string }
-  version: PublicationVersion | null
-  /** What was asked for as read here; sent back with an approval. */
-  requestToken?: string
-  agent: {
-    name: string
-    description: string
-    instructions: string
-    contact: string
-    guide: string
-    starters: string[]
-    tools: string[]
-    checks: string[]
-    /** The checks by the names people know (「근거 없는 답 보류」). */
-    checkNames?: string[]
-    model: string
-  } | null
-  /** What the open review is about. */
-  request?: 'visibility' | 'channels' | 'version' | null
-  /** What the version waiting changes against the one answering now. */
-  changes?: { field: 'instructions' | 'contact' | 'model' | 'tools' | 'checks' | 'knowledge'; before: unknown; after: unknown }[]
-  knowledge: { name: string; chars: number; findings: { category: string; count: number }[]; preview?: string }[]
-  history: { action: string; at: string; actorId: string | null; metadata: Record<string, unknown> }[]
-}
-
-export const adminPublicationsApi = {
-  list: (pendingOnly = false) => call<AdminPublication[]>(`/admin/publications${pendingOnly ? '?review=pending' : ''}`),
-  review: (id: string) => call<PublicationReview>(`/admin/publications/${id}/review`),
-  /** `versionId`: the version read before approving; the server refuses when a newer one waits. */
-  decide: (id: string, decision: 'approve' | 'reject', reason: string, versionId?: string, requestToken?: string) =>
-    call<Publication>(`/admin/publications/${id}/review`, body({ decision, reason, versionId, requestToken })),
-  withdraw: (id: string, reason: string) => call<Publication>(`/admin/publications/${id}/withdraw`, body({ reason })),
-  setStatus: (id: string, status: 'approved' | 'paused' | 'revoked', reason: string) =>
-    call<Publication>(`/admin/publications/${id}/status`, body({ status, reason })),
-  /** Every conversation of the bot, for an abuse review; the reason is recorded and the owner sees it. */
-  conversations: (id: string, reason: string) =>
-    call<BotConversationRow[]>(`/admin/publications/${id}/conversations?reason=${encodeURIComponent(reason)}`),
-  /** Every conversation a page at a time; the dates (YYYY-MM-DD, inclusive) reach old ones. */
-  conversationsPage: (
-    id: string,
-    reason: string,
-    params: { cursor?: string | null; limit?: number; offset?: number; dateFrom?: string; dateTo?: string },
-  ) =>
-    call<CursorPage<BotConversationRow>>(
-      `/admin/publications/${id}/conversations/page${queryOf({
-        reason,
-        cursor: params.cursor,
-        limit: params.limit,
-        offset: params.offset || undefined,
-        date_from: params.dateFrom,
-        date_to: params.dateTo,
-      })}`,
-    ),
-  conversation: (id: string, sessionId: string, reason: string) =>
-    call<BotConversationRow & { messages: BotTranscriptMessage[] }>(
-      `/admin/publications/${id}/conversations/${sessionId}?reason=${encodeURIComponent(reason)}`,
-    ),
-}
-
-/** A visitor's question, streamed as the bot answers. */
-export async function* streamBot(
-  slug: string,
-  conversationId: string,
-  content: string,
-  signal?: AbortSignal,
-): AsyncGenerator<BotStreamEvent> {
-  const events = postStream(`/b/${encodeURIComponent(slug)}/conversations/${conversationId}/messages`, { content }, signal)
-  for await (const event of events) yield event as unknown as BotStreamEvent
-}
-
 /* ── issue reports ── */
 
 export type IssueKind = 'bug' | 'feature' | 'other'
@@ -3524,7 +3043,6 @@ export interface IssueContext {
     id: string
     kind: string
     model: string
-    routingMode: string
     agent: string | null
     pipeline: string | null
     renderTemplateId: string | null
@@ -3844,12 +3362,8 @@ export const historyApi = {
     call<SessionPage>(`/sessions/paged?page=${page}&size=${size}`, { signal }),
 }
 
-/** A person's own templates: listed, deleted, or made into an agent. */
 export const userTemplatesApi = {
-  list: () => call<{ mine: UserTemplate[]; shared: UserTemplate[] }>('/user-templates'),
   catalogue: () => call<TemplateCatalogue>('/user-templates/catalogue'),
-  /** A new agent of the person's from their template: format, questions, checks and process kept. */
-  toAgent: (id: string) => call<AgentRow>(`/user-templates/${encodeURIComponent(id)}/to-agent`, { method: 'POST' }),
 }
 
 /** An uncaught browser error, for the server log only (`lib/clientErrors.ts`). */

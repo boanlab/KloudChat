@@ -62,7 +62,7 @@ export async function resultsFixture(page: Page, testInfo: TestInfo, options: { 
     sessionId: deckSession, projectId: null, createdAt: at, updatedAt: later, data: deckFixture.data,
   }
   const session = (id: string, kind: string, title: string, artifactId: string, made: unknown[]) => ({
-    id, title, kind, model: 'fixture/base', routingMode: 'manual', projectId: null, agentId: null,
+    id, title, kind, model: 'fixture/base', projectId: null, agentId: null,
     artifactId, pinned: false, messages: made, messageCount: made.length, made: null,
     createdAt: at, updatedAt: later,
   })
@@ -106,8 +106,7 @@ export async function resultsFixture(page: Page, testInfo: TestInfo, options: { 
         privacy: { externalDataGuard: false }, passwordResetEnabled: false, dictationEnabled: false } })
     }
     if (method === 'GET' && path === '/models') {
-      return route.fulfill({ json: { models, defaultChatModel: 'fixture/base', litellmAvailable: false,
-        autoRouting: { enabled: false, available: false } } })
+      return route.fulfill({ json: { models, defaultChatModel: 'fixture/base', litellmAvailable: false } })
     }
     if (method === 'GET' && path === '/credits') {
       return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
@@ -150,10 +149,6 @@ export async function resultsFixture(page: Page, testInfo: TestInfo, options: { 
     if (method === 'GET' && version) {
       return route.fulfill({ json: { version: Number(version[2]), summary: '처음 작성', createdAt: at,
         data: artifacts[version[1]]?.data } })
-    }
-    // the export's overflow check of the web slides (none, unless a test says so)
-    if (method === 'POST' && /^\/artifacts\/[0-9a-f]{32}\/deck-overflow$/.test(path)) {
-      return route.fulfill({ json: options.deckOverflow ?? [] })
     }
     const single = path.match(/^\/artifacts\/([0-9a-f]{32})$/)
     if (method === 'GET' && single && artifacts[single[1]]) return route.fulfill({ json: artifacts[single[1]] })

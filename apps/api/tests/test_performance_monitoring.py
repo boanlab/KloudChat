@@ -380,8 +380,6 @@ async def test_the_overview_reads_back_verdicts_tables_and_charts(db):
     assert overlay["key"] == "sessions_latency"
     assert {s["axis"] for s in overlay["series"]} == {"left", "right"}
 
-    found = await perf_router.series(_admin(), db, range="1h", names="calls", source="model")
-    assert found["series"][0]["subject"] == "local/qwen3.5-122b"
     text = await perf_router.export(_admin(), db)
     assert 'kloudchat_perf_model_calls{subject="local/qwen3.5-122b"} 5' in text
 

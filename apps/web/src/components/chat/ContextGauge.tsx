@@ -272,13 +272,6 @@ export function ContextGauge({
                 .replace('{window}', compactTokens(now.statedWindow))}
               {now.foreignTokenizer && ` · ${t('외부 모델은 토큰 계산 방식이 달라 컨텍스트 창을 더 작게 잡습니다')}`}
             </p>
-            {now.routed && (
-              <p className="mt-1 text-muted">
-                {now.routedBasis === 'last'
-                  ? t('Auto가 메시지마다 모델을 선택합니다. 마지막으로 답변한 모델을 기준으로 표시합니다.')
-                  : t('Auto가 메시지마다 모델을 선택합니다. 기본 모델을 기준으로 표시합니다.')}
-              </p>
-            )}
             {now.lastTurn && (
               <p className="mt-1 text-muted">
                 {t('지난 답변의 실제 입력 {n} 토큰(도구 사용 단계 포함)').replace(

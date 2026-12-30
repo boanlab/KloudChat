@@ -162,7 +162,6 @@ def context(
         "id": session.id,
         "kind": session.kind.value if hasattr(session.kind, "value") else str(session.kind),
         "model": session.model,
-        "routingMode": str(getattr(session.routing_mode, "value", session.routing_mode)),
         "agent": loaded.agent,
         "pipeline": loaded.pipeline or session.pipeline_id,
         "renderTemplateId": session.render_template_id,

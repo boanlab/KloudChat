@@ -47,7 +47,7 @@ Use the 🎤 button in the composer. It appears only when your organization's sp
 |---|---|
 | 🎤 button or `Ctrl+Shift+M` | The recording is converted to text in the composer. Edit it, then send. |
 | Hold `Space` in an empty composer and speak | When you release the key, the recognized text is entered in the composer. It isn't sent automatically. This works only when **Dictate with the Space bar** is on under Settings → Preferences. |
-| Phone: the 🎤 in place of the send button when the composer is empty | Hold it while you speak, and release it to enter the text. If you tap it, it listens until you tap again. Neither way sends the message automatically. Once there's text, the send button comes back. |
+| Phone: the 🎤 to the left of the send button | Hold it while you speak, and release it to enter the text. If you tap it, it listens until you tap again. Neither way sends the message automatically. |
 
 Recordings aren't stored. If there's no microphone or no permission, you see "The microphone isn't available". A recording with no speech isn't converted to text, and you see "No speech detected".
 
@@ -63,7 +63,7 @@ Select the voice conversation button (the waveform icon) in the composer to ask 
 
 ## Managing conversations
 
-- Use the `…` menu on a sidebar item to rename, pin, remove from a project or delete. The title is generated automatically after the first answer.
+- Use the `…` menu on a sidebar item to pin, rename, remove from a project or delete. The title is generated automatically after the first answer.
 - A new conversation is deleted automatically if you leave the screen without sending anything.
 - **Deleting a conversation also deletes the artifacts and share links created in it.** Projects and memory are kept.
 - To clean up several conversations at once, go to **History** in the account menu. [Usage and conversation history](../personal/usage-history)

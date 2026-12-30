@@ -139,9 +139,22 @@ export function AgentSharing({ draft, onChange }: { draft: Agent; onChange: (nex
         {t('공유하면 로그인한 모든 사용자가 스토어에서 복사할 수 있습니다.')}
       </p>
       {draft.visibility === 'org' && draft.hasKnowledge && (
-        <p className="text-sm text-warn" data-testid="share-without-files">
-          {t('첨부한 자료는 공유되지 않아 다른 사람은 자료 없이 답변을 받습니다. 자료로 답변하게 하려면 챗봇으로 공유하세요.')}
-        </p>
+        <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line px-3 py-2" data-testid="share-files">
+          <input
+            type="checkbox"
+            checked={draft.shareKnowledge}
+            onChange={(e) => onChange({ ...draft, shareKnowledge: e.target.checked })}
+            className="mt-1 size-4 accent-[var(--accent)]"
+          />
+          <span className="min-w-0">
+            <span className="text-base">{t('첨부한 자료로도 답변')}</span>
+            <span className="block text-sm text-muted">
+              {draft.shareKnowledge
+                ? t('다른 사람은 파일을 열거나 내려받을 수 없지만, 답변에 자료 내용이 인용됩니다.')
+                : t('선택하지 않으면 다른 사람은 자료 없이 답변을 받습니다.')}
+            </span>
+          </span>
+        </label>
       )}
       {(draft.visibility !== 'org' || draft.shareMode !== 'sealed') && (draft.sealedCopies ?? 0) > 0 && (
         <p role="alert" className="text-sm text-warn" data-testid="share-stops-copies">
@@ -339,8 +352,10 @@ export function AgentForm({
   // The share dialog saves on its own: this form follows it.
   useEffect(() => {
     if (creating) return
-    setDraft((d) => ({ ...d, visibility: initial.visibility, shareMode: initial.shareMode }))
-  }, [creating, initial.visibility, initial.shareMode])
+    setDraft((d) => ({
+      ...d, visibility: initial.visibility, shareMode: initial.shareMode, shareKnowledge: initial.shareKnowledge,
+    }))
+  }, [creating, initial.visibility, initial.shareMode, initial.shareKnowledge])
   const edit = (next: Agent) => {
     setDone(false)
     setTouched(true)
@@ -794,7 +809,7 @@ export function AgentForm({
 
         <Group
           title={t('자료')}
-          hint={t('이 에이전트가 답변할 때 검색하는 파일과 웹 페이지')}
+          hint={t('답변할 때 검색하는 파일과 웹 페이지')}
           open={draftFiles.length > 0 || undefined}
           testId="agent-knowledge-group"
         >
@@ -852,7 +867,7 @@ export function AgentForm({
         </Group>
 
         <Group title={t('고급')} hint={t('사용할 화면, 모델, 출력 언어, 웹 검색, 메모리, 다양성, 색')} testId="agent-more-group">
-          <Block label={t('사용할 화면')} hint={t('선택한 화면의 「+ › 에이전트」 메뉴에서 먼저 표시됩니다.')}>
+          <Block label={t('사용할 화면')} hint={t('선택한 화면의 「+」 메뉴에서 먼저 표시됩니다.')}>
             <div className="flex flex-wrap gap-1.5">
               {kindOrder.map((k) => {
                 const on = draft.kinds.includes(k)
@@ -894,7 +909,7 @@ export function AgentForm({
             )}
           </Block>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('처음 여는 화면')} hint={t('이 에이전트로 새 대화를 시작할 때 열리는 화면입니다.')}>
+            <Field label={t('처음 여는 화면')}>
               <Select value={draft.surface ?? ''} onChange={(e) => edit({ ...draft, surface: (e.target.value || null) as SessionKind | null })}>
                 <option value="">{t('첫 번째 화면')}</option>
                 {offered.map((k) => (
@@ -963,7 +978,7 @@ export function AgentForm({
                 className="h-9 w-full accent-[var(--accent)]"
               />
             </Field>
-            <Block label={t('색')} hint={t('카드와 목록에서 이 에이전트를 구분하는 색입니다.')}>
+            <Block label={t('색')}>
               <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('색')}>
                 {COLORS.map((c) => (
                   <button
@@ -1002,7 +1017,7 @@ export function AgentForm({
         </Group>
       </div>
 
-      <div className={cn('sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-2 border-t border-line bg-bg/95 px-4 py-3 sm:-mx-6 sm:px-6', aboveBottomBar && 'max-sm:bottom-[4.25rem]')}>
+      <div className={cn('sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-2 border-t border-line bg-bg px-4 py-3 sm:-mx-6 sm:px-6', aboveBottomBar && 'max-sm:bottom-[4.25rem]')}>
         {done && !creating && (
           <span role="status" className="mr-auto text-sm text-success">
             {t('저장했습니다.')}

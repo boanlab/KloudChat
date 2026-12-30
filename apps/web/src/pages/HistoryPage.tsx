@@ -16,8 +16,10 @@ import { cn } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
 import { DeleteFilesChoice } from '@/components/files/DeleteFilesChoice'
 import { PageBody } from '@/components/layout/AppShell'
+import { SelectToggle } from '@/components/ui/BulkSelect'
 import { TopBar } from '@/components/layout/TopBar'
 import { dayLabel, dayOf } from '@/lib/days'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
 import type { SessionKind } from '@/types'
 import { RelTime } from '@/components/ui/RelTime'
@@ -65,6 +67,10 @@ export function HistoryPage() {
   const [reload, setReload] = useState(0)
 
   const [picked, setPicked] = useState<Set<string>>(new Set())
+  // A phone's rows carry no checkbox, and the delete buttons stay away, until 「선택」 is pressed.
+  const phone = useMediaQuery('(max-width: 40rem)')
+  const [selecting, setSelecting] = useState(false)
+  const boxes = !phone || selecting
   const [confirmAll, setConfirmAll] = useState(false)
   const [confirmPicked, setConfirmPicked] = useState(false)
   /** 「대화의 파일도 함께 삭제」: off unless ticked in the dialog. */
@@ -197,16 +203,25 @@ export function HistoryPage() {
     <>
       <TopBar left={<span className="text-base font-medium">{t('대화 기록')}</span>} />
       <PageBody>
-      <h1 className="text-2xl font-semibold tracking-tight" data-history-top="">{t('대화 기록')}</h1>
+      <h1 className="text-2xl font-semibold tracking-tight max-sm:sr-only" data-history-top="">{t('대화 기록')}</h1>
       {!!everyone && (
-        <p className="mt-1 text-base text-muted" data-history-total="">
-          {t.n('대화 {n}개', everyone)}
-        </p>
+        <div className="mt-1 flex items-center justify-between max-sm:mt-0">
+          <p className="text-base text-muted" data-history-total="">
+            {t.n('대화 {n}개', everyone)}
+          </p>
+          <SelectToggle
+            className="max-sm:-mr-2"
+            pick={{ selecting, toggleSelecting: () => {
+              setSelecting((on) => !on)
+              setPicked(new Set())
+            } }}
+          />
+        </div>
       )}
 
       {/* No conversation at all: nothing to search, pick or delete; the empty state says what to do. */}
       {!(everyone === 0 && !urlQuery && !needle) && (
-      <div className="mt-5 flex flex-wrap items-center gap-2" data-history-tools="">
+      <div className="mt-5 flex flex-wrap items-center gap-2 max-sm:mt-2" data-history-tools="">
         <div className="relative min-w-0 flex-1 max-sm:basis-full">
           <Search size={14} className="absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
           <Input
@@ -217,7 +232,9 @@ export function HistoryPage() {
             className="pl-9"
           />
         </div>
+        {boxes && <>
         <Button
+          size={phone ? 'sm' : undefined}
           disabled={rows.length === 0}
           title={rows.length === 0 ? t('삭제할 대화가 없습니다') : undefined}
           onClick={() =>
@@ -229,20 +246,22 @@ export function HistoryPage() {
             })
           }
         >
-          {allPagePicked ? t('선택 해제') : t('이 페이지 모두 선택')}
+          {allPagePicked ? t('선택 해제') : phone ? t('모두 선택') : t('이 페이지 모두 선택')}
         </Button>
         <Button
+          size={phone ? 'sm' : undefined}
           variant="danger"
           disabled={busy || picked.size === 0}
           title={picked.size === 0 ? t('삭제할 대화를 먼저 선택하세요') : undefined}
           onClick={() => setConfirmPicked(true)}
         >
-          <Trash2 size={14} />
-          {t('선택한 {n}개 삭제').replace('{n}', String(picked.size))}
+          <Trash2 size={14} className="max-sm:hidden" />
+          {phone ? (picked.size ? t('{n}개 삭제').replace('{n}', String(picked.size)) : t('선택 삭제')) : t('선택한 {n}개 삭제').replace('{n}', String(picked.size))}
         </Button>
-        <Button variant="danger" disabled={busy || !everyone} onClick={() => setConfirmAll(true)}>
-          {t('모든 대화 삭제')}
+        <Button size={phone ? 'sm' : undefined} variant="danger" disabled={busy || !everyone} onClick={() => setConfirmAll(true)}>
+          {phone ? t('전체 삭제') : t('모든 대화 삭제')}
         </Button>
+        </>}
       </div>
       )}
 
@@ -278,7 +297,8 @@ export function HistoryPage() {
               const meta = kindMeta[s.kind]
               // Newest-first; day heading where the day changes.
               const day = dayOf(s.updatedAt)
-              const first = i === 0 || dayOf(rows[i - 1].updatedAt) !== day
+              // a search is ordered by how well it matches, so days would repeat
+              const first = !urlQuery && (i === 0 || dayOf(rows[i - 1].updatedAt) !== day)
               return (
                 <Fragment key={s.id}>
                   {first && (
@@ -290,7 +310,7 @@ export function HistoryPage() {
                     data-history-row=""
                     className="flex min-h-11 items-center gap-2 border-b border-line px-2 last:border-b-0 hover:bg-elevated"
                   >
-                    <label className="grid size-9 shrink-0 cursor-pointer place-items-center">
+                    {boxes && <label className="grid size-9 shrink-0 cursor-pointer place-items-center">
                       <input
                         type="checkbox"
                         aria-label={t('{title} 선택').replace('{title}', s.title || t('제목 없는 대화'))}
@@ -298,9 +318,9 @@ export function HistoryPage() {
                         onChange={() => toggle(s.id)}
                         className="size-4 accent-[var(--accent)]"
                       />
-                    </label>
+                    </label>}
                     <button
-                      className="flex min-w-0 flex-1 flex-col py-2 text-left"
+                      className={cn('flex min-w-0 flex-1 flex-col py-2 text-left', !boxes && 'pl-2')}
                       onClick={() => navigate(`/s/${s.id}`)}
                     >
                       <span className="truncate text-base">{s.title || t('제목 없는 대화')}</span>

@@ -208,7 +208,7 @@ export function SearchDialog() {
         break
       case 'artifact':
         navigate(
-          row.hit.sessionId ? `/s/${row.hit.sessionId}?artifact=${row.hit.id}` : `/artifacts?open=${row.hit.id}`,
+          row.hit.sessionId ? `/s/${row.hit.sessionId}?artifact=${row.hit.id}` : `/files?tab=artifacts&open=${row.hit.id}`,
         )
         break
       case 'more':
@@ -310,7 +310,7 @@ export function SearchDialog() {
             <Marked runs={hit.titleParts} fallback={hit.title || t('제목 없는 대화')} />
           </span>
           {hit.snippet.length > 0 && (
-            <span className="mt-0.5 line-clamp-2 block text-sm text-muted" data-snippet="">
+            <span className="mt-0.5 line-clamp-2 text-sm text-muted" data-snippet="">
               <Marked runs={hit.snippet} />
             </span>
           )}

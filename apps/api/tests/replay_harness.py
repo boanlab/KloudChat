@@ -140,19 +140,9 @@ def install_renderer(patch: Patch) -> None:
     patch(diagram_render, "render_png", render_png)
 
 
-#: Model defaults in force when the records were made. A call's key holds its model, so
-#: a later default would find no recorded reply.
-RECORDED_DEFAULTS = {
-    "adaptive_economy_models_default": "local/qwen3.5-122b",
-}
-
-
 def pin_recorded_defaults(patch: Patch) -> None:
-    from app.core.config import settings
     from app.services import context, report, settings_store
 
-    for name, value in RECORDED_DEFAULTS.items():
-        patch(settings, name, value)
     pin_recorded_templates(patch)
 
     # Model roles are read from the database first; a replay has none, so the pinned

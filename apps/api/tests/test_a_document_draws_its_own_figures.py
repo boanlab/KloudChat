@@ -430,28 +430,3 @@ async def test_a_stale_key_a_missing_figure_and_a_hand_placed_picture_are_left_a
         "d1", SlideDiagramPicture(slide_id="s1", key=good, src=_PNG), _User(), db
     )
     assert row.data["slides"][0]["image"] == placed and db.commits == 0
-
-
-@pytest.mark.asyncio
-async def test_a_picture_placed_by_hand_replaces_the_deck_s_own_figure(monkeypatch):
-    from app.routers import workspace
-    from app.schemas.workspace import SlideImage
-
-    async def picture_bytes(db, user, artifact_id):
-        return "image/png", b"\x89PNG"
-
-    monkeypatch.setattr(workspace, "_picture_bytes", picture_bytes)
-    row = _deck(
-        {
-            "id": "s1",
-            "layout": "bullets",
-            "diagram": {"source": _SOURCE, "caption": "생성 흐름", "key": diagram_key(_SOURCE)},
-            "image": {"src": _PNG, "diagram": True},
-        }
-    )
-    await workspace.add_slide_image(
-        "d1", SlideImage(slide_id="s1", artifact_id="p1", caption="모델 그림"), _User(), _Db(row)
-    )
-    stored = row.data["slides"][0]
-    assert "diagram" not in stored
-    assert stored["image"]["caption"] == "모델 그림" and "diagram" not in stored["image"]

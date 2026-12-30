@@ -4,7 +4,6 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { IssueReportDialog } from '@/components/issues/IssueReportDialog'
 import { useIssueBadge, useIssues } from '@/lib/issues'
 import { routeTitle, setBrandTitle, setPageTitle, setUnreadTitle } from '@/lib/pageTitle'
-import { useBotAttentionBadge } from '@/lib/publishing'
 import { useNarrowLayout } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
@@ -183,7 +182,6 @@ export function AppShell() {
   const open = sidebar !== 'hidden'
   const location = useLocation()
   useIssueBadge()
-  useBotAttentionBadge()
   useConfigWatch()
   useTabTitle(location.pathname)
 
@@ -272,8 +270,8 @@ export function AppShell() {
         className={
           narrow
             ? cn(
-                'absolute inset-y-0 left-0 z-40 shadow-float transition-transform duration-300',
-                open ? 'translate-x-0' : '-translate-x-full',
+                'absolute inset-y-0 left-0 z-40 transition-transform duration-300',
+                open ? 'translate-x-0 shadow-float' : '-translate-x-full',
               )
             : cn(
                 'shrink-0 transition-[width] duration-300',

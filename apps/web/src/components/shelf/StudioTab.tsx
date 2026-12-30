@@ -2,7 +2,7 @@ import { ListPager } from '@/components/ui/ListPager'
 import { pageOf, usePaging } from '@/lib/usePaging'
 import {
   BookOpenCheck, CalendarRange, FileQuestion, FileText, GalleryVerticalEnd,
-  ListChecks, Loader2, MoreHorizontal, Network, RefreshCw, ShieldCheck, SpellCheck, Trash2,
+  ListChecks, Loader2, MoreHorizontal, Network, RefreshCw, SpellCheck, Trash2,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -35,8 +35,6 @@ export function StudioTab({ projectId }: { projectId: string }) {
   const t = useT()
   const navigate = useNavigate()
   const [sources, setSources] = useState<ShelfSource[] | null>(null)
-  // Null while loading: no strict-local claim yet.
-  const [strict, setStrict] = useState<boolean | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [items, setItems] = useState<StudioItem[] | null>(null)
   const [asking, setAsking] = useState<StudioKind | null>(null)
@@ -53,7 +51,6 @@ export function StudioTab({ projectId }: { projectId: string }) {
       .then((listing) => {
         if (!alive) return
         setSources(listing.sources)
-        setStrict(listing.strictLocal)
         setPicked(new Set(listing.sources.filter((s) => s.readable).map((s) => s.id)))
       })
       .catch((err) => alive && setError(errorMessage(err, t('자료를 불러오지 못했습니다. 잠시 뒤 다시 시도하세요.'))))
@@ -113,12 +110,6 @@ export function StudioTab({ projectId }: { projectId: string }) {
         <p className="text-sm text-muted">
           {withNames(t('선택한 자료로 정리 문서, 퀴즈, 플래시카드를 만듭니다.'), t)}
         </p>
-        {strict === true && (
-          <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <ShieldCheck size={12} className="text-success" />
-            {t('내부 자료는 내부 모델로만 처리합니다.')}
-          </p>
-        )}
       </div>
       {error && <p role="alert" className="text-base text-danger">{error}</p>}
       {sources === null && !error ? (

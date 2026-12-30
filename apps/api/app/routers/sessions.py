@@ -37,7 +37,6 @@ from app.models.chat import (
     Message,
     PipelineRun,
     Role,
-    RoutingMode,
     SessionKind,
     TurnFailure,
     follow_document_title,
@@ -96,8 +95,9 @@ from app.schemas.chat import (
     snippet,
 )
 from app.schemas.workspace import ArtifactOut, FileOut
+from app.services import agent as agent_service
 from app.services import (
-    adaptive_routing,
+    agent_material,
     answer_plan,
     app_help,
     artifact_extract,
@@ -146,7 +146,6 @@ from app.services import (
     pptx_doc,
     pptx_edit,
     prompt_tier,
-    publishing,
     red_flags,
     report_office,
     revise,
@@ -170,7 +169,6 @@ from app.services import (
     user_templates,
     video_jobs,
 )
-from app.services import agent as agent_service
 from app.services import audit as audit_service
 from app.services import auto_memory as auto_memory_service
 from app.services import chat as chat_service
@@ -667,18 +665,22 @@ async def _knowledge_shelf(
 ) -> tuple[list[tuple[str, str, str | None]], str]:
     """Documents `search_knowledge` may search this turn, and their index collection."""
     attached = await sandbox.attached_ids(db, session.id)
+    sources = await agent_material.sources(db, user.id, agent)
+    from_agents = {source.id for source in sources}
     rows = (
         await db.exec(
             select(StoredFile)
-            .where(
-                StoredFile.user_id == user.id,
-                or_(
-                    StoredFile.session_id == session.id,
-                    col(StoredFile.id).in_(attached),
-                    StoredFile.agent_id == (session.agent_id or ""),
-                    StoredFile.project_id == (session.project_id or ""),
+            .where(or_(
+                and_(
+                    StoredFile.user_id == user.id,
+                    or_(
+                        StoredFile.session_id == session.id,
+                        col(StoredFile.id).in_(attached),
+                        StoredFile.project_id == (session.project_id or ""),
+                    ),
                 ),
-            )
+                agent_material.files_of(sources),
+            ))
             .order_by(col(StoredFile.created_at))
         )
     ).all()
@@ -690,11 +692,13 @@ async def _knowledge_shelf(
         rows = source_selection.keep(rows, await source_selection.excluded(db, session.id))
     shelf = [
         (row.name, row.text, row.source_url
-         or (knowledge_service.video_link(row.id) if row.media_state == "done" else None))
+         # a lent file does not open for the person asking
+         or (knowledge_service.video_link(row.id)
+             if row.media_state == "done" and row.user_id == user.id else None))
         for row in rows
         if row.text
         and (
-            (row.agent_id and row.agent_id == session.agent_id)
+            row.agent_id in from_agents
             or ((row.session_id == session.id or row.id in attached)
                 and row.project_id is None and row.agent_id is None)
             # project knowledge too: overflow still searchable by passage
@@ -702,9 +706,8 @@ async def _knowledge_shelf(
         )
     ]
     if session.agent_id:
-        # vector collection is the owner's; shared-agent users search own uploads lexically only
-        owned = agent is not None and agent.owner_id == user.id
-        return shelf, (agent.index_key or "") if owned else ""
+        # each source's own collection; an agent whose files are not lent is not searched
+        return shelf, ",".join(source.index_key for source in sources if source.index_key)
     if session.project_id:
         # pre-project uploads indexed under the conversation key, so both searched
         project = await db.get(Project, session.project_id)
@@ -714,20 +717,12 @@ async def _knowledge_shelf(
     return shelf, session.index_key or ""
 
 
-async def _has_agent_material(db: AsyncSession, user: User, session: ChatSession) -> bool:
-    """Whether the agent has its own shelf material, which nothing else puts in the prompt."""
-    if not session.agent_id:
-        return False
-    found = (
-        await db.exec(
-            select(StoredFile.id).where(
-                StoredFile.user_id == user.id,
-                StoredFile.agent_id == session.agent_id,
-                StoredFile.text != "",
-            ).limit(1)
-        )
-    ).first()
-    return found is not None
+async def _has_agent_material(
+    db: AsyncSession, user: User, agent: WorkspaceAgent | None
+) -> bool:
+    """Whether the agent has shelf material, which nothing else puts in the prompt."""
+    return await agent_material.present(
+        db, await agent_material.sources(db, user.id, agent))
 
 
 #: Skills offered per turn; description stays a paragraph, not a catalogue.
@@ -1111,13 +1106,22 @@ class _MediaBoundary:
 
 
 async def _media_boundary(
-    db: DbSession, session: ChatSession, catalogue: list[dict], text: str
+    db: DbSession, session: ChatSession, catalogue: list[dict], text: str, *,
+    prompt_only: bool = False,
 ) -> _MediaBoundary:
-    """The chat turn's egress rules for media calls, without the decision dialog."""
+    """The chat turn's egress rules for media calls, without the decision dialog.
+
+    `prompt_only`: a chat's own picture or clip on a model the person picked. The conversation
+    does not go along, so a strict-local chat model alone does not hold it inside; a local-only
+    conversation, a project or a file does.
+    """
     policy = await _require_egress_policy()
     current = model_service.find(_session_models(session, catalogue), session.model or "")
     if session.local_only or (current is not None and _strict_model(current)):
-        return _MediaBoundary(True, text, "strict_session", [])
+        if session.local_only or not prompt_only or session.kind is not SessionKind.chat \
+                or _internal_data_present(session, None, await _opened_files(db, session),
+                                          await _history(db, session.id)):
+            return _MediaBoundary(True, text, "strict_session", [])
     if policy.internal_data_strict_local and _internal_data_present(
         session, None, await _opened_files(db, session), await _history(db, session.id)
     ):
@@ -1140,17 +1144,13 @@ async def _edit_boundary(
     session: ChatSession | None,
     catalogue: list[dict],
     text: str,
-    *,
-    own_file: bool = False,
 ) -> _MediaBoundary:
     """A document edit's egress: a media call's, but personal data stays strict-local (masking
-    would leave placeholders in the document). `own_file`: the person's file, internal."""
+    would leave placeholders in the document)."""
     if session is not None:
         boundary = await _media_boundary(db, session, catalogue, text)
     else:
         policy = await _require_egress_policy()
-        if own_file and policy.internal_data_strict_local:
-            return _MediaBoundary(True, text, "internal_data", [])
         rows = (
             governance.findings({"prompt": text}, legacy=policy.pii_masking)
             if (policy.external_data_guard or policy.pii_masking)
@@ -1230,13 +1230,22 @@ async def _refuse_blocked(user: User, request: Request, policy, text: str) -> No
 
 async def _media_gate(
     db: DbSession, user: User, request: Request, session: ChatSession, catalogue: list[dict],
-    text: str, *, asked: str | None = None,
+    text: str, *, asked: str | None = None, prompt_only: bool = False,
 ) -> _MediaBoundary:
     """A media call's pre-call policy, as a chat turn's: forbidden categories, an asked model
     on the allowlist, then the data boundary (strict-local or masked text)."""
     await _refuse_blocked(user, request, await _require_egress_policy(), text)
     _refuse_unallowed(user, catalogue, asked)
-    return await _media_boundary(db, session, catalogue, text)
+    return await _media_boundary(
+        db, session, catalogue, text, prompt_only=prompt_only and bool(asked))
+
+
+async def _refuse_media_off(session: ChatSession, kind: SessionKind) -> None:
+    """A chat makes pictures and sound only while that feature is on."""
+    if session.kind is SessionKind.chat and kind.value not in await settings_store.enabled_kinds():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="이 기능은 사용할 수 없습니다."
+        )
 
 
 async def _audit_media_boundary(
@@ -1265,11 +1274,8 @@ async def _audit_media_boundary(
     )
 
 
-_widens_boundary = adaptive_routing.widens_boundary
-
-_AUTO_MODES = frozenset({RoutingMode.auto, RoutingMode.auto_quality})
-#: Surfaces whose writer an Auto lane may choose (`_document_route`).
-_AUTO_KINDS = frozenset(
+#: Surfaces whose saved pick a new conversation starts on (`_personal_pick`).
+_PICK_KINDS = frozenset(
     {SessionKind.chat, SessionKind.report, SessionKind.slides, SessionKind.sheet}
 )
 #: kinds whose picked skills stay on for later turns (a plan's approval included)
@@ -1279,7 +1285,7 @@ _STANDING_KINDS = frozenset({SessionKind.chat, SessionKind.report, SessionKind.s
 def _personal_pick(user: User, kind: SessionKind) -> str:
     """The model this person picked for new conversations of `kind`, or "" (pictures and audio
     name theirs per request)."""
-    if kind not in _AUTO_KINDS:
+    if kind not in _PICK_KINDS:
         return ""
     prefs = user.preferences if isinstance(user.preferences, dict) else {}
     picks = prefs.get("model_by_kind") or prefs.get("modelByKind") or {}
@@ -1308,7 +1314,7 @@ def _planner_model(
     # strict-local: self-hosted planner only; internal material never leaves
     if strict_local and (planner is None or planner.get("dataBoundary") != "self_hosted"):
         return None
-    if planner is None or _widens_boundary(planner, writer):
+    if planner is None or model_service.widens_boundary(planner, writer):
         log.info("outline model %s unusable here", wanted)
         return None
     return planner
@@ -1378,209 +1384,8 @@ async def _enrichment_model(writer: dict, *, strict_local: bool, disable_fallbac
     return writer
 
 
-def _find_auto_quality_model(models: list[dict], model_id: str | None) -> dict | None:
-    """Finds an answer model; privacy-only capacity is classifier-only."""
-    model = model_service.find(models, model_id or "")
-    return model if model is not None and model.get("privacyOnly") is not True else None
-
-
-async def _require_auto_quality_model(user: User, model_id: str | None) -> None:
-    """Requires Auto's quality ceiling to be live, allowed and chat-capable."""
-    catalogue = await model_service.list_models_for_egress()
-    usable = _allowed_models(user, catalogue.get("models", []), kind=SessionKind.chat.value)
-    if _find_auto_quality_model(usable, model_id) is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="auto_quality_model_required",
-        )
-
-
-def _cost_routing(
-    *,
-    decision: str,
-    reason_code: str,
-    requested_model: dict,
-    selected_model: dict,
-    mode: str = "auto",
-    classifier_model: str | None = None,
-    classification: adaptive_routing.Classification | None = None,
-) -> dict[str, Any]:
-    """One turn's routing decision; wire key `costRouting` for both lanes."""
-    route: dict[str, Any] = {
-        "mode": mode,
-        "decision": decision,
-        "reasonCode": reason_code,
-        "requestedModel": requested_model["id"],
-        "selectedModel": selected_model["id"],
-        "classifierVersion": adaptive_routing.CLASSIFIER_VERSION,
-    }
-    if classifier_model:
-        route["classifierModel"] = classifier_model
-    if classification is not None:
-        route.update(
-            {
-                "complexity": classification.complexity,
-                "confidence": classification.confidence,
-                "classifierInputTokens": classification.input_tokens,
-                "classifierOutputTokens": classification.output_tokens,
-            }
-        )
-    return route
-
-
-async def _resolve_cost_routing(
-    *,
-    # stored as plain string, compared by value
-    mode: RoutingMode | str = RoutingMode.auto,
-    db: DbSession,
-    user: User,
-    policy,
-    catalogue: list[dict],
-    quality_model: dict,
-    classifier_messages: list[dict[str, str]],
-    classifier_tool_definitions: list[dict[str, Any]],
-    context_tokens: int,
-    unsupported_reason: str | None,
-) -> tuple[dict, dict[str, Any]]:
-    """Auto turn's effective model and value-free route metadata; refusal keeps the model."""
-    lane = str(getattr(mode, "value", mode))
-    upgrading = lane == RoutingMode.auto_quality.value
-    lane_enabled = policy.adaptive_quality_enabled if upgrading else policy.adaptive_routing_enabled
-    if not lane_enabled:
-        return quality_model, _cost_routing(
-            mode=lane,
-            decision="bypassed",
-            reason_code="disabled",
-            requested_model=quality_model,
-            selected_model=quality_model,
-        )
-    if unsupported_reason:
-        return quality_model, _cost_routing(
-            mode=lane,
-            decision="bypassed",
-            reason_code=unsupported_reason,
-            requested_model=quality_model,
-            selected_model=quality_model,
-        )
-
-    allowed = set(user.allowed_models or [])
-    classifier_id = str(policy.adaptive_classifier_model_id or "")
-    classifier_model = model_service.find(catalogue, classifier_id)
-    if not adaptive_routing.classifier_is_usable(classifier_model, allowed_model_ids=allowed):
-        return quality_model, _cost_routing(
-            mode=lane,
-            decision="classifier_unavailable",
-            reason_code="classifier_unavailable",
-            requested_model=quality_model,
-            selected_model=quality_model,
-            classifier_model=classifier_id or None,
-        )
-
-    if upgrading:
-        candidates = adaptive_routing.quality_candidates(
-            catalogue,
-            list(policy.adaptive_quality_model_ids or [])[:3],
-            quality_model=quality_model,
-            allowed_model_ids=allowed,
-            context_tokens=context_tokens,
-            requires_tools=bool(classifier_tool_definitions),
-        )
-    else:
-        candidates = adaptive_routing.economy_candidates(
-            catalogue,
-            list(policy.adaptive_economy_model_ids or [])[:3],
-            quality_model=quality_model,
-            allowed_model_ids=allowed,
-            context_tokens=context_tokens,
-            # economy turns tool-free, so preflight context fit holds
-            requires_tools=False,
-        )
-    if not candidates:
-        return quality_model, _cost_routing(
-            mode=lane,
-            decision="kept_quality",
-            reason_code="no_quality_model" if upgrading else "no_economy_model",
-            requested_model=quality_model,
-            selected_model=quality_model,
-            classifier_model=classifier_id,
-        )
-
-    classifier_input = adaptive_routing.classifier_context(
-        classifier_messages,
-        classifier_tool_definitions,
-    )
-    if classifier_input is None:
-        return quality_model, _cost_routing(
-            mode=lane,
-            decision="kept_quality",
-            reason_code="input_too_long",
-            requested_model=quality_model,
-            selected_model=quality_model,
-            classifier_model=classifier_id,
-        )
-
-    # not `credentials_for` (may fall back to the application key); classifier needs user's own key
-    api_key = litellm_service.user_key(user) or await litellm_service.ensure_key(user)
-    if not api_key:
-        return quality_model, _cost_routing(
-            mode=lane,
-            decision="classifier_unavailable",
-            reason_code="classifier_key_unavailable",
-            requested_model=quality_model,
-            selected_model=quality_model,
-            classifier_model=classifier_id,
-        )
-    if db.is_modified(user):
-        db.add(user)
-        await db.commit()
-    classification = await adaptive_routing.classify(
-        model_id=classifier_id,
-        context=classifier_input,
-        user_id=user.id,
-        api_key=api_key,
-    )
-    if classification is None:
-        return quality_model, _cost_routing(
-            mode=lane,
-            decision="classifier_unavailable",
-            reason_code="classifier_unavailable",
-            requested_model=quality_model,
-            selected_model=quality_model,
-            classifier_model=classifier_id,
-        )
-    wanted = "high" if upgrading else "low"
-    bar = adaptive_routing.MIN_HIGH_CONFIDENCE if upgrading else adaptive_routing.MIN_LOW_CONFIDENCE
-    if classification.complexity != wanted or classification.confidence < bar:
-        if classification.complexity == "uncertain":
-            reason = "uncertain"
-        elif classification.complexity != wanted:
-            reason = f"{classification.complexity}_complexity"
-        else:
-            reason = "low_confidence"
-        return quality_model, _cost_routing(
-            mode=lane,
-            decision="kept_quality",
-            reason_code=reason,
-            requested_model=quality_model,
-            selected_model=quality_model,
-            classifier_model=classifier_id,
-            classification=classification,
-        )
-
-    selected = candidates[0]
-    return selected, _cost_routing(
-        mode=lane,
-        decision="routed",
-        reason_code=f"{wanted}_complexity",
-        requested_model=quality_model,
-        selected_model=selected,
-        classifier_model=classifier_id,
-        classification=classification,
-    )
-
-
 def _stored_reasoning(mode: str | None) -> str | None:
-    """The reasoning chip as the conversation keeps it: None for `auto`."""
+    """The reasoning choice as the conversation keeps it: None for `auto`."""
     return mode if mode in (reasoning_service.FAST, reasoning_service.DEEP) else None
 
 
@@ -1738,7 +1543,7 @@ def _internal_data_present(
 
 
 def _strict_route_possible(
-    model: dict, catalogue: list[dict], policy: Governance, user: User, *, auto_turn: bool,
+    model: dict, catalogue: list[dict], policy: Governance, user: User,
 ) -> bool:
     """Whether privacy routing could go strict-local (in-boundary tools needed first): internal
     material, or personal data under the guard, moves to the same model's strict view."""
@@ -1748,10 +1553,7 @@ def _strict_route_possible(
             and _strict_twin(model, catalogue, set(user.allowed_models or [])):
         return True
     safe_ids = set(policy.privacy_safe_model_ids or [])
-    economy_ids = set(policy.adaptive_economy_model_ids or []) if auto_turn else set()
-    return any(
-        m.get("id") in safe_ids | economy_ids for m in model_service.strict_choices(catalogue)
-    )
+    return any(m.get("id") in safe_ids for m in model_service.strict_choices(catalogue))
 
 
 def _strict_twin(model: dict, catalogue: list[dict], allowed: set[str]) -> dict | None:
@@ -1866,21 +1668,7 @@ async def _document_route(
             "effectiveModels": [twin.get("id")],
             "dataBoundary": twin.get("dataBoundary") or "self_hosted",
         }
-    if _strict_model(model) or session.routing_mode not in _AUTO_MODES:
-        return model, _strict_model(model), None
-    routed, cost_routing = await _resolve_cost_routing(
-        mode=session.routing_mode,
-        db=db,
-        user=user,
-        policy=policy,
-        catalogue=catalogue,
-        quality_model=model,
-        classifier_messages=[{"role": "user", "content": request[:6000]}],
-        classifier_tool_definitions=[],
-        context_tokens=adaptive_routing.estimated_context_tokens([request]),
-        unsupported_reason=None,
-    )
-    return routed, _strict_model(routed), {"costRouting": cost_routing}
+    return model, _strict_model(model), None
 
 
 def _personal_strict_routing(requested: dict, view: dict) -> dict[str, Any]:
@@ -1975,11 +1763,10 @@ async def _resolve_privacy(
     internal_data: bool = False,
     force_strict_local: bool = False,
     chosen_model_id: str | None = None,
-    unattended: bool = False,
 ) -> _PrivacyResolution | JSONResponse:
     """One egress decision before persistence, billing or upstream; unknown = external.
     Personal data for an internal model stays on its strict view; for an outside one the person
-    is asked, or (`unattended`, a published bot's visitor) it is masked."""
+    is asked."""
     rows = (
         governance.findings(sources, legacy=policy.pii_masking)
         if (policy.external_data_guard or policy.pii_masking)
@@ -2044,8 +1831,6 @@ async def _resolve_privacy(
             inside := [_strict_twin(model, catalogue, allowed_models) for model in requested]):
         # an internal model was picked: it answers without its outside twin, nothing to ask
         action, effective = "strict_local", [m for m in inside if m is not None]
-    elif rows and policy.external_data_guard and unattended:
-        action, mask_outbound = "mask_external", True
     elif rows and policy.external_data_guard:
         preference = Preferences.of(user).privacy_default_action
         chosen = explicit_action or preference
@@ -2216,24 +2001,8 @@ async def _require_egress_policy():
 
 async def _owned(db: DbSession, user: User, session_id: str) -> ChatSession:
     session = await db.get(ChatSession, session_id)
-    # same answer for missing/foreign; bot conversations only via `routers/publications`
-    if session is None or session.user_id != user.id or session.publication_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session_not_found")
-    return session
-
-
-#: Visitor's turn on a published bot, set by `routers/publications` around `send_message`.
-_PUBLISHED: ContextVar[publishing.PublishedTurn | None] = ContextVar("published_turn",
-                                                                    default=None)
-
-
-async def _visited(db: DbSession, user: User, session_id: str,
-                   turn: publishing.PublishedTurn) -> ChatSession:
-    """Bot conversation for a visitor's turn: publisher's row, this publication, this visitor."""
-    session = await db.get(ChatSession, session_id)
-    if (session is None or session.user_id != user.id
-            or session.publication_id != turn.publication_id
-            or session.visitor_id != turn.visitor_id):
+    # same answer for missing/foreign
+    if session is None or session.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session_not_found")
     return session
 
@@ -2578,13 +2347,13 @@ def _advice_checks(keys: tuple[str, ...], advice: str | None) -> tuple[str, ...]
 
 
 def _material_only_turn(session: ChatSession, payload: Any, forced_tool: str | None,
-                        content: str, workspace: WorkspaceContext, *, published: bool,
+                        content: str, workspace: WorkspaceContext, *,
                         kind: SessionKind | None = None) -> bool:
     """A chat turn on 「auto」 search whose material the person gives and whose ask names
     nothing to look up (`report.given_material_suffices`): the search tool is not offered.
     A forced first search (a current fact, a hotline, advice) stays."""
     return ((kind or session.kind) is SessionKind.chat and payload.web_search == "auto"
-            and forced_tool is None and not published
+            and forced_tool is None
             and report_service.given_material_suffices(
                 content, has_files=_grounded_in_files(workspace)))
 
@@ -2998,24 +2767,14 @@ async def create_session(payload: SessionCreate, user: CurrentUser, db: DbSessio
             agent.catalog_key or "") in starter.draft_agents():
         # in evaluation: admins only
         raise HTTPException(status_code=404, detail="agent_not_found")
-    if payload.routing_mode in _AUTO_MODES and payload.kind not in _AUTO_KINDS:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="auto_routing_chat_only",
-        )
     if payload.model == "auto":
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="auto_is_not_a_model_id",
         )
-    if payload.routing_mode in _AUTO_MODES:
-        await _require_auto_quality_model(user, payload.model)
-    routing_mode = payload.routing_mode
     model = payload.model or ""
-    if routing_mode is None:
-        routing_mode = RoutingMode.manual
-        if not model and not (agent is not None and agent.model):
-            model = _personal_pick(user, payload.kind)
+    if not model and not (agent is not None and agent.model):
+        model = _personal_pick(user, payload.kind)
     session = ChatSession(
         **({"id": payload.id} if payload.id else {}),
         user_id=user.id,
@@ -3023,7 +2782,6 @@ async def create_session(payload: SessionCreate, user: CurrentUser, db: DbSessio
         project_id=payload.project_id,
         agent_id=payload.agent_id,
         model=model,
-        routing_mode=routing_mode,
         local_only=payload.local_only,
         reasoning_mode=_stored_reasoning(payload.reasoning_mode),
     )
@@ -3122,7 +2880,7 @@ async def fork_message(session_id: str, message_id: str, user: CurrentUser, db: 
         user_id=user.id, kind=SessionKind.chat,
         title=f"{source.title[:190]} (편집)" if source.title else "",
         project_id=source.project_id, agent_id=source.agent_id, model=source.model,
-        routing_mode=source.routing_mode, reasoning_mode=source.reasoning_mode,
+        reasoning_mode=source.reasoning_mode,
         render_template_id=source.render_template_id, local_only=source.local_only,
         internal_data=source.internal_data,
     )
@@ -3178,7 +2936,8 @@ async def fork_message(session_id: str, message_id: str, user: CurrentUser, db: 
                 attachments=attachments, model=message.model, failure=message.failure,
                 # keeps the branch inside (`_internal_data_present`)
                 routing=deepcopy(message.routing)
-                if (message.routing or {}).get("action") == "internal_strict_local" else None,
+                if (message.routing or {}).get("action") == "internal_strict_local"
+                or (message.routing or {}).get("media") else None,
                 started_from=deepcopy(message.started_from), created_at=created,
                 artifact_ids=[copied_artifacts[key].id for key in message.artifact_ids or []]
                 or None,
@@ -3527,21 +3286,11 @@ async def patch_session(session_id: str, payload: SessionPatch, user: CurrentUse
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="auto_is_not_a_model_id",
         )
-    if changes.get("routing_mode") in _AUTO_MODES and session.kind not in _AUTO_KINDS:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="auto_routing_chat_only",
-        )
     if changes.get("local_only") is None:
         changes.pop("local_only", None)
     elif session.local_only and not changes["local_only"] and await _has_turns(db, session):
         # a local-only conversation's earlier turns were never masked: they stay inside
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="local_only_locked")
-    # model-only patch → manual
-    if "model" in changes and "routing_mode" not in changes:
-        changes["routing_mode"] = RoutingMode.manual
-    if changes.get("routing_mode", session.routing_mode) in _AUTO_MODES:
-        await _require_auto_quality_model(user, changes.get("model", session.model))
     if "render_template_id" in changes:
         if not await user_templates.usable(db, user.id, changes["render_template_id"]):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
@@ -3569,7 +3318,7 @@ async def patch_session(session_id: str, payload: SessionPatch, user: CurrentUse
     for field, value in changes.items():
         setattr(session, field, value)
     if set(changes) != {"reasoning_mode"}:
-        # the reasoning chip alone does not move the conversation up the list
+        # the reasoning choice alone does not move the conversation up the list
         session.updated_at = utcnow()
     db.add(session)
     await db.commit()
@@ -3676,11 +3425,14 @@ def _record_media(
     model: str = "",
     credits: int = 0,
     failed: bool = False,
+    media: str = "image",
 ) -> None:
-    """Records a picture/clip turn as a user/assistant pair; partial batch keeps what arrived."""
+    """Records a picture/clip turn as a user/assistant pair; partial batch keeps what arrived.
+    `media` (`image`, `image_edit` or `av`) says what a retry makes."""
     if not session.title:
         session.title = chat_service.provisional_title(prompt)
-    db.add(chat_service.media_prompt(session.id, prompt, unanswered=failed and not made))
+    db.add(chat_service.media_prompt(
+        session.id, prompt, media=media, unanswered=failed and not made))
     if made:
         db.add(
             chat_service.media_answer(
@@ -3689,10 +3441,11 @@ def _record_media(
                 model=model,
                 credits=credits,
                 partial=failed,
+                media=media,
             )
         )
-        # document surfaces: `artifact_id` is the report or deck
-        if session.kind not in (SessionKind.report, SessionKind.slides):
+        # only a media session's own work: elsewhere `artifact_id` is the document beside it
+        if session.kind in (SessionKind.image, SessionKind.av):
             session.artifact_id = made[-1].id
     session.updated_at = utcnow()
     db.add(session)
@@ -3782,8 +3535,9 @@ async def generate_images(
     catalogue = await model_service.list_models()
     if payload.source_artifact_id or payload.source_file_id:
         return await _edit_image(session, payload, user, db, catalogue, request)
+    await _refuse_media_off(session, SessionKind.image)
     boundary = await _media_gate(db, user, request, session, catalogue["models"],
-                                 payload.prompt, asked=payload.model)
+                                 payload.prompt, asked=payload.model, prompt_only=True)
     if payload.style == "차트":
         # chart drawn from code: see `chart_code`
         return await _draw_chart(session, payload, user, db, catalogue, boundary, request)
@@ -4050,8 +3804,6 @@ async def _edit_image(
     picked for the turn; with none the edit is refused (`image_edit_strict_local`).
     """
     stored, source = await _edit_source(db, user, payload)
-    boundary = await _media_gate(db, user, request, session, catalogue["models"],
-                                 payload.prompt, asked=payload.model)
     internal = stored.origin != "generated" or bool((source.data or {}).get("internalSource")
                                                      if source is not None else False)
     policy = await _require_egress_policy()
@@ -4061,7 +3813,13 @@ async def _edit_image(
     made_by = None
     if source is not None:
         made_by = model_service.find(models, str((source.data or {}).get("model") or ""))
-    if made_by is not None and _strict_model(made_by):
+    drawn_inside = made_by is not None and _strict_model(made_by)
+    # a picture an outside model drew goes back out as its prompt did
+    boundary = await _media_gate(
+        db, user, request, session, models, payload.prompt, asked=payload.model,
+        prompt_only=made_by is not None and not drawn_inside and not internal,
+    )
+    if drawn_inside:
         internal = True
         if not boundary.strict:
             boundary = _MediaBoundary(True, payload.prompt, "internal_data", [])
@@ -4125,7 +3883,8 @@ async def _edit_image(
             source=picture,
         )
     except imagegen.ImageError as exc:
-        _record_media(db, session, payload.prompt, [], model=model["id"], failed=True)
+        _record_media(db, session, payload.prompt, [], model=model["id"], failed=True,
+                      media="image_edit")
         await db.commit()
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
@@ -4189,7 +3948,8 @@ async def _edit_image(
             model=model["id"],
             surface=session.kind.value,
         )
-    _record_media(db, session, payload.prompt, [artifact], model=model["id"], credits=charged)
+    _record_media(db, session, payload.prompt, [artifact], model=model["id"], credits=charged,
+                  media="image_edit")
     await db.commit()
     await db.refresh(artifact)
     return [ArtifactOut.of(artifact)]
@@ -4634,6 +4394,7 @@ async def generate_audio(
 ):
     """Makes one sound clip (speech or music) as an artifact."""
     session = await _owned(db, user, session_id)
+    await _refuse_media_off(session, SessionKind.av)
     speech = payload.audio_kind == "narration"
     catalogue = await model_service.list_models()
     # asked, else the admin's audio default; none chosen: no silent pick
@@ -4643,7 +4404,8 @@ async def generate_audio(
             status_code=status.HTTP_409_CONFLICT, detail="default_audio_model_unset"
         )
     boundary = await _media_gate(
-        db, user, request, session, catalogue["models"], payload.prompt, asked=payload.model
+        db, user, request, session, catalogue["models"], payload.prompt, asked=payload.model,
+        prompt_only=True,
     )
 
     def _fits(m: dict) -> bool:
@@ -4717,7 +4479,7 @@ async def generate_audio(
             )
     except audiogen.AudioError as exc:
         # prompt recorded even on failure
-        _record_media(db, session, payload.prompt, [], failed=True)
+        _record_media(db, session, payload.prompt, [], failed=True, media="av")
         await db.commit()
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
@@ -4773,7 +4535,8 @@ async def generate_audio(
             model=model["id"],
             surface=session.kind.value,
         )
-    _record_media(db, session, payload.prompt, [artifact], model=model["id"], credits=charged)
+    _record_media(db, session, payload.prompt, [artifact], model=model["id"], credits=charged,
+                  media="av")
     await db.commit()
     await db.refresh(artifact)
     return ArtifactOut.of(artifact)
@@ -5568,44 +5331,33 @@ async def send_message(
 async def _send_message(
     session_id: str, payload: SendMessage, request: Request, user: User, db: AsyncSession
 ):
-    # published-bot visitor: publisher's account, fixed agent, strict-local, nothing else
-    published = _PUBLISHED.get()
-    if published is not None:
-        session = await _visited(db, user, session_id, published)
-        # visitor may send only a question: no files, model, skills, search, 서식
-        payload = SendMessage(content=payload.content, retry_of=payload.retry_of)
-    else:
-        session = await _owned(db, user, session_id)
+    session = await _owned(db, user, session_id)
     #: the document open in the panel beside the chat: chat edits work on it
-    opened = (await _opened_document(db, user, session, payload.open_artifact)
-              if published is None else None)
+    opened = await _opened_document(db, user, session, payload.open_artifact)
     #: the forms (양식) this turn's attachments bring, kept on the conversation; a form is
     #: followed, never read as material (`form_files`)
-    turn_forms: form_files.TurnForms | None = None
-    if published is None:
-        turn_forms = await _turn_forms(db, user, session, payload)
-        if turn_forms.forms or turn_forms.notes:
-            material = [i for i in payload.attachments or [] if i in turn_forms.material]
-            payload = payload.model_copy(update={"attachments": material or None})
-        if (session.kind is SessionKind.slides and payload.output_format is None
-                and "pptx" in turn_forms.forms and turn_forms.forms["pptx"].source == "attached"):
-            # a PowerPoint form makes the deck a PowerPoint file
-            payload = payload.model_copy(update={"output_format": "pptx"})
-        if (session.kind is SessionKind.report and payload.output_format is None
-                and "docx" in turn_forms.forms and turn_forms.forms["docx"].source == "attached"):
-            # a Word form makes the report a Word file
-            payload = payload.model_copy(update={"output_format": "docx"})
-        if (session.kind is SessionKind.report and payload.output_format is None
-                and "hwpx" in turn_forms.forms and turn_forms.forms["hwpx"].source == "attached"):
-            # a 한글 form makes the report the form itself, filled
-            payload = payload.model_copy(update={"output_format": "hwp"})
+    turn_forms = await _turn_forms(db, user, session, payload)
+    if turn_forms.forms or turn_forms.notes:
+        material = [i for i in payload.attachments or [] if i in turn_forms.material]
+        payload = payload.model_copy(update={"attachments": material or None})
+    if (session.kind is SessionKind.slides and payload.output_format is None
+            and "pptx" in turn_forms.forms and turn_forms.forms["pptx"].source == "attached"):
+        # a PowerPoint form makes the deck a PowerPoint file
+        payload = payload.model_copy(update={"output_format": "pptx"})
+    if (session.kind is SessionKind.report and payload.output_format is None
+            and "docx" in turn_forms.forms and turn_forms.forms["docx"].source == "attached"):
+        # a Word form makes the report a Word file
+        payload = payload.model_copy(update={"output_format": "docx"})
+    if (session.kind is SessionKind.report and payload.output_format is None
+            and "hwpx" in turn_forms.forms and turn_forms.forms["hwpx"].source == "attached"):
+        # a 한글 form makes the report the form itself, filled
+        payload = payload.model_copy(update={"output_format": "hwp"})
     #: the whole answer to a request to fill an old `.hwp` as a form (`form_files.hwp_refusal`)
-    hwp_refusal = (form_files.hwp_refusal(turn_forms, payload.content)
-                   if turn_forms is not None else "")
-    if (published is None and not session.pending
+    hwp_refusal = form_files.hwp_refusal(turn_forms, payload.content)
+    if (not session.pending
             and _report_output(payload.output_format or "", payload.content) == "hwp"):
         await _hwpx_form_surface(db, user, session)
-    if published is None and not session.pending:
+    if not session.pending:
         await _xlsx_form_surface(db, user, session, payload.content)
     #: the surface this turn runs as: a report written as an HWP or Word file is worked on from
     #: here like a chat's office document, its tools and pre-read included
@@ -5647,7 +5399,7 @@ async def _send_message(
                     turn_options.get("outputFormat")
                     if turn_options.get("outputFormat") in ("hwp", "docx", "pptx")
                     else None),
-                # reasoning chip in force when asked
+                # reasoning choice in force when asked
                 "reasoning": turn_options.get("reasoning")
                 if turn_options.get("reasoning") in reasoning_service.REASONING_MODES
                 else payload.reasoning,
@@ -5657,7 +5409,7 @@ async def _send_message(
     #: the web report or deck this turn edits in place with targeted ops, as the office files
     #: are (`tools/web_doc`): the turn runs as the conversation's chat with those tools
     web_edit = (await _web_edit_target(db, session, payload)
-                if published is None and kind is not SessionKind.chat else None)
+                if kind is not SessionKind.chat else None)
     if web_edit is not None:
         kind = SessionKind.chat
     #: a question about the document, or an edit of a named part, while a card waits: not
@@ -5746,18 +5498,9 @@ async def _send_message(
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="surface_not_implemented"
         )
-    auto_turn = bool(
-        kind is SessionKind.chat
-        and session.routing_mode in _AUTO_MODES
-        and payload.model is None
-    )
-    #: the composer's reasoning chip: this turn's, else the conversation's (a visitor's turn is
-    #: always `auto`)
-    reasoning_mode = (
-        reasoning_service.AUTO if published is not None
-        else payload.reasoning or session.reasoning_mode or reasoning_service.AUTO
-    )
-    if published is None and payload.reasoning is not None:
+    #: the composer's reasoning choice: this turn's, else the conversation's
+    reasoning_mode = payload.reasoning or session.reasoning_mode or reasoning_service.AUTO
+    if payload.reasoning is not None:
         # kept on the conversation like its model: the next turn and a reload start from it
         session.reasoning_mode = _stored_reasoning(payload.reasoning)
     # a template pick starts nothing; `""` still clears a stored one
@@ -5789,20 +5532,7 @@ async def _send_message(
             agent_temperature = 0.4
     except WorkspaceContextError as exc:
         _raise_workspace_error(exc)
-    model_id = session.model if auto_turn else payload.model or session.model or agent_model
-    if published is not None:
-        # the version's own `local/` model or no answer; whether it may hand over to its twin
-        # is the privacy decision below, as for any turn
-        model_id = published.model_id
-        if catalogue.get("litellmAvailable") is not True:
-            # the gateway did not answer: says nothing of the bot's own model
-            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                                detail="no_models_available")
-        fixed = model_service.find(usable, model_id)
-        if fixed is None or fixed.get("dataBoundary") not in ("self_hosted", "hybrid"):
-            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                                detail="published_model_unavailable")
-        agent_tools = [t for t in (agent_tools or []) if t in publishing.PUBLISHABLE_TOOLS]
+    model_id = payload.model or session.model or agent_model
     model = model_service.find(catalogue_models, model_id) if model_id else None
     if payload.model and (model is None or kind.value not in model.get("kinds", [])):
         raise HTTPException(
@@ -5814,12 +5544,6 @@ async def _send_message(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="model_not_allowed",
-        )
-    if auto_turn and _find_auto_quality_model(usable, model_id) is None:
-        # Auto is a ceiling, not license to substitute cheaper
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="auto_quality_model_required",
         )
     # kept so routing metadata and transcript can name the substitute
     revoked_model = model if model is not None and model not in usable else None
@@ -5871,7 +5595,7 @@ async def _send_message(
 
     #: what makes the turn internal: files sent, and files the conversation's documents came from
     internal_files = [*(payload.attachments or []),
-                      *(await _opened_files(db, session) if published is None else [])]
+                      *await _opened_files(db, session)]
     # ownership before privacy assembly
     rows, attachment_meta = await _owned_attachments(db, user, payload.attachments)
     for meta in attachment_meta or []:
@@ -5887,8 +5611,9 @@ async def _send_message(
 
     stored_content = content
     # the server's notes under a stored answer are not the model's words (`server_notes`)
-    outbound_history = [server_notes.strip(message.content) if message.role is Role.assistant
-                        else message.content for message in history]
+    outbound_history = [
+        chat_service.media_note(message) or server_notes.strip(message.content)
+        if message.role is Role.assistant else message.content for message in history]
     privacy_resolution: _PrivacyResolution | None = None
     #: what this strict-local chat turn may do about the web (`search_consent`)
     turn_consent: search_consent.TurnConsent | None = None
@@ -5901,29 +5626,28 @@ async def _send_message(
     agent_row: WorkspaceAgent | None = None
     shelf: list[tuple[str, str, str | None]] = []
     shelf_key = ""
-    #: agent's own shelf material: searched before the model answers
-    agent_material = False
+    #: the agent's shelf material: searched before the model answers, internal like a project's
+    has_material = False
     if session.agent_id:
         agent_row = await db.get(WorkspaceAgent, session.agent_id)
     if payload.web_search is None:
         # caller sent no toggle (API, MCP): the agent's default, else off
         payload = payload.model_copy(update={"web_search": _agent_web_search(agent_row)})
     specs, own_scripts = await _skill_specs(db, user, agent_row)
-    if published is not None:
-        active_skill_ids = []
-    elif not active_skill_ids and kind in _STANDING_KINDS:
+    if not active_skill_ids and kind in _STANDING_KINDS:
         # standing set, pruned of since-removed or barred skills (a plan's approval too)
         active_skill_ids = await _standing_skill_ids(db, user, session, agent_row)
     # what the turn's skills bring besides their words (template, checks, questions, settings)
-    skills_bring = skill_turn.Brought() if published is not None else await skill_turn.brought(
+    skills_bring = await skill_turn.brought(
         db, user, session, agent_row, active_skill_ids)
     if kind is SessionKind.chat and requested_model.get("supportsTools"):
         shelf, shelf_key = await _knowledge_shelf(db, user, session, agent_row)
-        agent_material = bool(shelf) and await _has_agent_material(db, user, session)
+        if shelf:
+            has_material = await _has_agent_material(db, user, agent_row)
 
     requested_is_strict = _strict_model(requested_model)
     strict_candidate_available = _strict_route_possible(
-        requested_model, catalogue_models, policy, user, auto_turn=auto_turn,
+        requested_model, catalogue_models, policy, user,
     )
     # web toggle + sentence → tools offered and forced first tool; before tool build
     if pending and payload.web_search is False:
@@ -5933,12 +5657,9 @@ async def _send_message(
     effective_web_search, forced_tool = search_plan(
         payload.web_search,
         _ask_of(content) if report_service.edits_given_text(content) else content)
-    if published is not None:
-        # bots answer from published material only; no web
-        effective_web_search, forced_tool = False, None
     fresh_followup_index = (
         _freshness_followup_index(history, session.id, content)
-        if kind is SessionKind.chat and not payload.attachments and published is None
+        if kind is SessionKind.chat and not payload.attachments
         else None
     )
     if (
@@ -5953,14 +5674,14 @@ async def _send_message(
     #: search forced or offered, every model alike; a named lookup or world value still searches
     own_work = (
         kind is SessionKind.chat and payload.web_search == "auto"
-        and published is None and fresh_followup_index is None
+        and fresh_followup_index is None
         and forced_tool != "weather" and not requests_web_search(content)
         and exact_facts.own_work(_ask_of(content))
     )
     if own_work:
         forced_tool = None
     # the ask, not the material pasted under it, decides
-    fresh_fact = not own_work and published is None and (
+    fresh_fact = not own_work and (
         freshness.current_fact_required(_ask_of(content)) or (
             fresh_followup_index is not None
             and freshness.current_fact_required(history[fresh_followup_index].content)
@@ -5979,7 +5700,7 @@ async def _send_message(
     #: (a hotline, a tax rule, a rate, advice): `exact_facts`, every model alike
     exact_reason = (
         exact_facts.search_reason(asked, earlier_asks)
-        if kind is SessionKind.chat and published is None and not fresh_fact
+        if kind is SessionKind.chat and not fresh_fact
         and not own_work and effective_web_search and forced_tool is None
         and not is_small_talk(content)
         else None
@@ -5990,7 +5711,7 @@ async def _send_message(
     #: legal, tax, financial or medical advice: the answer's concrete claims are traced
     advice = (
         exact_facts.advice_domain(asked, earlier_asks)
-        if kind is SessionKind.chat and published is None
+        if kind is SessionKind.chat
         else None
     )
     #: stroke signs, chest pain, anaphylaxis, suicidal intent…: the answer opens with 119/109
@@ -6012,7 +5733,7 @@ async def _send_message(
     office_look_wire: dict | None = None
     if kind is SessionKind.chat and requested_model.get("supportsTools"):
         every: list[Artifact] = []
-        for name, service, _ in _OFFICE if published is None else ():
+        for name, service, _ in _OFFICE:
             kept = await office_doc.session_documents(db, service.KIND, user.id, session.id)
             if kept:
                 office_documents[name] = kept[0]
@@ -6021,7 +5742,7 @@ async def _send_message(
             opened if opened is not None and opened in every
             else every[0] if len(every) == 1 else None
         )
-        if published is None and (every or any(asks.search(content) for *_, asks in _OFFICE)):
+        if every or any(asks.search(content) for *_, asks in _OFFICE):
             # what the office tools write takes the project's theme and report template
             # (the conversation's own template first)
             look = await office_look.for_project(
@@ -6030,17 +5751,17 @@ async def _send_message(
             office_look_wire = (
                 {"tokens": look.tokens, "templateId": look.template_id} if look else None)
         office_open = {
-            name: published is None and (bool(asks.search(content)) or name in office_documents)
+            name: bool(asks.search(content)) or name in office_documents
             for name, _, asks in _OFFICE
         }
-        if session.kind is SessionKind.sheet and published is None:
+        if session.kind is SessionKind.sheet:
             # the sheet surface always has the sheet tools: a new workbook is `xlsx_write`
             office_open["xlsx"] = True
         if web_edit is not None:
             # the conversation's web report or deck, edited in place
             office_open["deck" if web_edit.kind is ArtifactKind.deck else "report"] = True
             office_target = office_target or web_edit
-        skill_shelf = [] if published is not None else await _skill_shelf(
+        skill_shelf = await _skill_shelf(
             db, user, agent=agent_row,
             exclude={*active_skill_ids, *((agent_row.active_skill_ids or []) if agent_row else [])}
         )
@@ -6053,8 +5774,6 @@ async def _send_message(
                     allowed=agent_tools,
                     knowledge=shelf,
                     knowledge_collection=shelf_key,
-                    # a bot offers only its publishable tools, never the owner's connectors
-                    include_connectors=published is None,
                     skills=skill_shelf,
                     **office_open,
                 ),
@@ -6089,13 +5808,12 @@ async def _send_message(
 
     requested_tools = strict_tools if requested_is_strict else candidate_tools
     # app how-to: guide only; memories and 개인 맞춤 설정 kept out
-    how_to = kind is SessionKind.chat and app_help.about_app(content) and published is None
+    how_to = kind is SessionKind.chat and app_help.about_app(content)
     try:
         workspace = await assemble(
             db,
             user,
             session,
-            published=published is not None,
             attachment_ids=payload.attachments,
             # chat re-assembles below against the privacy-settled model
             vision=reads_pictures(requested_model),
@@ -6134,7 +5852,7 @@ async def _send_message(
             web_search_auto = payload.web_search == "auto"
 
     if own_work or _material_only_turn(session, payload, forced_tool, content, workspace,
-                                       published=published is not None, kind=kind):
+                                       kind=kind):
         # the person gave the material (pasted, attached or marked made up) and asked for
         # nothing to be looked up: no automatic search, every model alike
         effective_web_search = web_search_auto = False
@@ -6152,7 +5870,7 @@ async def _send_message(
         web_search_auto = True
 
     if (
-        agent_material
+        has_material
         and forced_tool == "web_search"
         and payload.web_search == "auto"
         and not requests_web_search(content)
@@ -6164,7 +5882,7 @@ async def _send_message(
         web_search_auto = True
 
     requested_tools = strict_tools if requested_is_strict else candidate_tools
-    if kind is SessionKind.chat and published is None and (
+    if kind is SessionKind.chat and (
             deep := _deep_research_tool(content, requested_tools)):
         # 「심층 리서치로」 named: the deep mode runs, not a quick search the model picks
         forced_tool = deep
@@ -6195,13 +5913,9 @@ async def _send_message(
     # user-pipeline conversation asks through its own steps (`human:gaps`)
     from app.routers import user_pipelines
 
-    user_pipe = (await user_pipelines.bound(db, user, session, agent_row)
-                 if published is None else None)
+    user_pipe = await user_pipelines.bound(db, user, session, agent_row)
     if user_pipe is not None:
         check_keys = ()
-    if published is not None:
-        # visitor: post-writing checks run, no question card
-        check_keys = tuple(check_skills.of_stage(check_keys, "post", specs))
     if agent_row is not None and agent_row.contact.strip():
         # 담당 부서·연락처, quoted verbatim by checks
         check_options = {**check_options, "contact": agent_row.contact.strip()}
@@ -6274,7 +5988,7 @@ async def _send_message(
         document_inside = _document_stays_inside(
             session, model, policy, workspace.blocks, internal_files, history)
         # personal data under the guard: nobody to ask mid-document, so the strict view of
-        # the same writer, else masked (as a published bot's turn)
+        # the same writer, else masked
         document_personal = bool(
             policy.external_data_guard and not policy.pii_masking and not document_inside
             and governance.findings(_privacy_sources(
@@ -6329,10 +6043,6 @@ async def _send_message(
         )
         if requested_tools:
             privacy_sources["tool_definitions"] = _tool_definition_source(requested_tools)
-        # Auto scans the full envelope before any classifier, key or model call
-        auto_preflight_findings = (
-            governance.findings(privacy_sources, legacy=policy.pii_masking) if auto_turn else []
-        )
         resolved = await _resolve_privacy(
             user=user,
             session=session,
@@ -6343,16 +6053,12 @@ async def _send_message(
             explicit_action=payload.privacy_action,
             decision_token=payload.privacy_decision_token,
             chosen_model_id=payload.privacy_model_id,
-            # a local-only conversation is kept inside whatever the policy; a bot's own
-            # material counts as internal
-            internal_data=session.local_only
-            or (published is not None
-                and (agent_material or await _has_agent_material(db, user, session)))
+            # a local-only conversation is kept inside whatever the policy
+            internal_data=session.local_only or has_material
             or _internal_data_present(
                 session, workspace.blocks, internal_files, history
             ),
             force_strict_local=session.local_only,
-            unattended=published is not None,
         )
         if isinstance(resolved, JSONResponse):
             await _audit_policy(
@@ -6370,16 +6076,6 @@ async def _send_message(
                 **resolved.routing,
                 "requestedModels": [revoked_model["id"]],
             }
-        if auto_turn and auto_preflight_findings:
-            # privacy owns this turn; classifier never sees the envelope
-            cost_routing = _cost_routing(
-                mode=str(getattr(session.routing_mode, "value", session.routing_mode)),
-                decision="bypassed",
-                reason_code="privacy_detected",
-                requested_model=requested_model,
-                selected_model=resolved.models[0],
-            )
-            resolved.routing = {**resolved.routing, "costRouting": cost_routing}
         model = resolved.models[0]
         strict_local = resolved.strict_local
         # privacy routing can't add tool support
@@ -6418,7 +6114,7 @@ async def _send_message(
                 tools,
                 legacy=policy.pii_masking,
             )
-        if strict_local and published is None and (
+        if strict_local and (
                 effective_web_search or consent_paused is not None):
             # no web tool inside the boundary: the model may ask, the person decides
             turn_consent = await search_consent.for_turn(
@@ -6453,7 +6149,6 @@ async def _send_message(
                 db,
                 user,
                 session,
-                published=published is not None,
                 attachment_ids=payload.attachments,
                 vision=reads_pictures(model),
                 file_budget=file_budget(model),
@@ -6546,7 +6241,7 @@ async def _send_message(
         # the file picked on the screen: a retry after a reload makes the same file
         **({"outputFormat": payload.output_format} if payload.output_format else {}),
         # the chip as sent: a retry or regeneration runs under it again
-        **({"reasoning": payload.reasoning} if payload.reasoning and published is None else {}),
+        **({"reasoning": payload.reasoning} if payload.reasoning else {}),
     }
     if egress is not None:
         # what left, as it left (「외부로 보낸 내용 보기」)
@@ -6636,13 +6331,13 @@ async def _send_message(
         standing_directives(wire_history) if kind is SessionKind.chat else []
     )
 
-    def envelope(wire: list[dict], *, economy: bool = False) -> list[dict]:
-        """Request for `wire`; reads `trusted_context` at call time; `economy` = tool-free shape."""
+    def envelope(wire: list[dict]) -> list[dict]:
+        """Request for `wire`; reads `trusted_context` at call time."""
         built = build_messages(
             prompt_kind,
             wire,
-            with_tools=False if economy else bool(tools),
-            web_search=False if economy else effective_web_search,
+            with_tools=bool(tools),
+            web_search=effective_web_search,
             # whether a search tool survived, so the answer doesn't read as searched
             web_search_available=any(t.name == "web_search" for t in tools),
             web_search_auto=web_search_auto,
@@ -6651,7 +6346,6 @@ async def _send_message(
             turn_context=turn_context,
             remind_standing=kind is SessionKind.chat,
             standing=standing_rules,
-            # the writer at call time: an auto route may change it (`model_tier`)
             light=model_tier.strong(model["id"]),
             cache_order=model_tier.cache_ordered(model["id"]),
         )
@@ -6659,68 +6353,6 @@ async def _send_message(
         return with_pictures(built, [picture.uri for picture in workspace.pictures])
 
     messages = envelope(wire_history)
-    #: the tier `messages` was built for; an auto route to the other tier rebuilds them
-    built_light = model_tier.strong(model["id"])
-    built_cache_order = model_tier.cache_ordered(model["id"])
-    #: auto routing swapped in the tool-free envelope
-    routed_down = False
-
-    if auto_turn and not auto_preflight_findings:
-        unsupported = bool(
-            payload.attachments
-            or forced_tool
-            or active_skill_ids
-            or session.agent_id
-            or session.project_id
-        )
-        # economy turns tool-free; context fit checked on that envelope
-        economy_messages = envelope(wire_history, economy=True)
-        # quality upgrade keeps full messages and tools
-        routing_context = (
-            {"messages": messages, "tools": tool_definitions}
-            if session.routing_mode == RoutingMode.auto_quality
-            else economy_messages
-        )
-        routed_model, cost_routing = await _resolve_cost_routing(
-            mode=session.routing_mode,
-            db=db,
-            user=user,
-            policy=policy,
-            catalogue=catalogue_models,
-            # privacy-settled model: strict-local twin stays; no upgrade widens the boundary
-            quality_model=model,
-            classifier_messages=messages,
-            classifier_tool_definitions=tool_definitions,
-            context_tokens=adaptive_routing.estimated_context_tokens(
-                [
-                    json.dumps(
-                        routing_context,
-                        ensure_ascii=False,
-                        separators=(",", ":"),
-                    )
-                ]
-            ),
-            unsupported_reason=(
-                "calculation_required"
-                if calculation_required and session.routing_mode != RoutingMode.auto_quality
-                else "unsupported_turn" if unsupported else None
-            ),
-        )
-        resolved.models = [routed_model]
-        resolved.routing = _apply_effective_model(resolved.routing, routed_model)
-        resolved.routing = {**resolved.routing, "costRouting": cost_routing}
-        privacy_resolution = resolved
-        model = routed_model
-        # only a downward route swaps to the tool-free envelope
-        if (
-            cost_routing.get("decision") == "routed"
-            and session.routing_mode != RoutingMode.auto_quality
-        ):
-            tools = []
-            tool_definitions = []
-            messages = economy_messages
-            routed_down = True
-        strict_local = resolved.strict_local
     # helpers that see only a model id keep a strict-local turn inside (`models.TURN_LOCAL_ONLY`)
     model_service.TURN_LOCAL_ONLY.set(bool(strict_local or session.local_only))
     #: attached pictures read by a `local/` writer that may hand over: the guard cannot read
@@ -6751,12 +6383,6 @@ async def _send_message(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="insufficient_credits"
         )
-    if kind is SessionKind.chat and (
-        model_tier.strong(model["id"]) != built_light
-        or model_tier.cache_ordered(model["id"]) != built_cache_order
-    ):
-        # routed to a writer of the other tier (or prompt order): its own setup
-        messages = envelope(wire_history, economy=routed_down)
     if model_tier.strong(model["id"]):
         # the step log says which setup the writer got (evaluation reads it)
         context_steps = [*context_steps, _setup_step(model["id"])]
@@ -6824,7 +6450,7 @@ async def _send_message(
         # substitute is turn-only
         if revoked_model is None:
             session.model = requested_model["id"]
-    if published is None and _internal_data_present(
+    if has_material or _internal_data_present(
             session, workspace.blocks, internal_files, history):
         session.internal_data = True
     session.updated_at = utcnow()
@@ -6851,23 +6477,6 @@ async def _send_message(
         )
         privacy_audit_id = privacy_audit.id
         db.add(privacy_audit)
-    routing_audit_id: str | None = None
-    cost_route = (
-        privacy_resolution.routing.get("costRouting")
-        if privacy_resolution and privacy_resolution.routing
-        else None
-    )
-    if cost_route:
-        routing_audit = AuditEvent(
-            actor_id=user.id,
-            action="routing.auto",
-            target=session.id,
-            detail=adaptive_routing.CLASSIFIER_VERSION,
-            event_metadata=dict(cost_route),
-            ip=client_ip(request),
-        )
-        routing_audit_id = routing_audit.id
-        db.add(routing_audit)
     if agent_row is not None:
         agent_row.runs += 1
         db.add(agent_row)
@@ -7201,8 +6810,8 @@ async def _send_message(
     if window > 0 and len(wire_history) > 1:
         question = wire_history[-1]
         fixed = envelope_tokens(
-            envelope([question], economy=routed_down),
-            None if routed_down else tool_definitions,
+            envelope([question]),
+            tool_definitions,
         )
         budget = history_budget(window, fixed)
         anchor = _summary_anchor(session.summary, history)
@@ -7217,7 +6826,6 @@ async def _send_message(
                 wire_history[:-1], max(0, budget - estimate_tokens(carried)), keep_from=anchor
             )
         if dropped:
-            routed = bool(cost_route and cost_route.get("decision") == "routed")
             summary_text, pinned_memory, summary_credits = await _conversation_summary(
                 db,
                 session,
@@ -7226,7 +6834,7 @@ async def _send_message(
                 writer=model,
                 api_key=api_key,
                 strict_local=strict_local,
-                disable_fallbacks=routed,
+                disable_fallbacks=False,
                 # a strict-local turn's summary reads and keeps the words as given; an
                 # outside turn later masks the cached summary as it goes out
                 masker=(
@@ -7246,7 +6854,7 @@ async def _send_message(
             trusted_context = [
                 *trusted_context, summary_block(summary_text, len(dropped), pinned_memory)
             ]
-            messages = envelope([*kept, question], economy=routed_down)
+            messages = envelope([*kept, question])
             context_steps = [
                 *context_steps,
                 _summary_context_step(len(dropped), summarised=summary_text is not None),
@@ -7259,7 +6867,7 @@ async def _send_message(
         given_links_in(content)
         if kind is SessionKind.chat and "fetch_url" in tool_names
         and not preflight_tool and not calculation_required
-        and published is None and not agent_material and not declines_web_search(content)
+        and not has_material and not declines_web_search(content)
         else []
     )
     if not preflight_tool and forced_tool in (None, "web_search") and (
@@ -7331,10 +6939,8 @@ async def _send_message(
             {"url": given_links[0]} if len(given_links) == 1 else {"urls": given_links},
         )
         messages = _with_system_rule(messages, _GIVEN_LINKS_RULE)
-    #: published bot's answer when its material doesn't cover the question
-    not_covered: str | None = None
     if (
-        agent_material
+        has_material
         and preset_call is None
         and forced_tool is None
         and not preflight_tool
@@ -7342,13 +6948,7 @@ async def _send_message(
     ):
         # agent material only via `search_knowledge`, which models may skip: server searches first
         preset_call = ("search_knowledge", {"query": content})
-        contact = agent_row.contact.strip() if agent_row is not None else ""
-        if published is not None:
-            not_covered = publishing.not_covered_answer(contact)
-        messages = _with_system_rule(
-            messages,
-            publishing.MATERIAL_ONLY_RULE if published is not None else _MATERIAL_FIRST_RULE,
-        )
+        messages = _with_system_rule(messages, _MATERIAL_FIRST_RULE)
     if turn_consent is not None and search_consent.TOOL_NAME in tool_names:
         if turn_consent.decision is not None:
             # the queries the person allowed run first, whatever the model would ask
@@ -7399,7 +6999,6 @@ async def _send_message(
     # substantial chat request: short plan beside it; not on economy/calculator turns
     if (
         kind is SessionKind.chat
-        and not routed_down
         and not calculation_required
         and not tables
         # every tier, strong models included
@@ -7420,10 +7019,7 @@ async def _send_message(
                 reasoning=turn_reasoning,
                 user_id=user.id,
                 api_key=api_key,
-                # visitors' words are never remembered on the owner's account
-                auto_memory=Preferences.of(user).auto_memory and published is None
-                and uses_memory(agent_row),
-                published=published,
+                auto_memory=Preferences.of(user).auto_memory and uses_memory(agent_row),
                 session_id=session.id,
                 # shared note's reach and byline
                 project_id=session.project_id or "",
@@ -7442,9 +7038,7 @@ async def _send_message(
                 skills_event=skills_event,
                 context_steps=context_steps,
                 routing=privacy_resolution.routing if privacy_resolution else document_routing,
-                quality_model=requested_model if cost_route else None,
                 judge_model=(outline_model or model)["id"],
-                disable_fallbacks=bool(cost_route and cost_route.get("decision") == "routed"),
                 # model output may add findings: masked at rest too
                 mask_at_rest=policy.pii_masking or policy.external_data_guard,
                 protected_values=protected_values,
@@ -7459,7 +7053,6 @@ async def _send_message(
                 legacy_masking=policy.pii_masking,
                 protect_enrichment=policy.pii_masking or policy.external_data_guard,
                 privacy_audit_id=privacy_audit_id,
-                routing_audit_id=routing_audit_id,
                 # short lookups: server presets; long ones: forced planning hop
                 preset_call=preset_call,
                 source_tools=(frozenset({source_fetch[0]}) if source_fetch is not None
@@ -7470,7 +7063,6 @@ async def _send_message(
                 bare_deck=(session.kind is SessionKind.slides and office_target is not None
                            and office_target.kind is ArtifactKind.pptx
                            and (office_target.data or {}).get("slides", 2) <= 1),
-                preset_empty_answer=not_covered,
                 freshness_request=content if fresh_fact else None,
                 caveat_request=(
                     content
@@ -8021,18 +7613,14 @@ async def _search_card(*, user_id: str, session_id: str, card: dict, routing: di
     yield chat_service.sse({"type": "done", "messageId": answer.id})
 
 
-async def _run_turn(*, published: publishing.PublishedTurn | None = None,
-                    reasoning: tuple[str, dict[str, Any]] | None = None,
+async def _run_turn(*, reasoning: tuple[str, dict[str, Any]] | None = None,
                     **kwargs: Any) -> AsyncIterator[str]:
-    """Drives one assistant turn; a published bot's turn releases its slot however it ends.
+    """Drives one assistant turn.
     `reasoning`: the routed writer's effort fields (`agent.TURN_REASONING`), set for the task
     that runs the turn."""
     if reasoning is not None:
         agent_service.TURN_REASONING.set(reasoning)
-    events = _answer_turn(published=published, **kwargs)
-    if published is not None:
-        events = publishing.holding(events, published)
-    async for event in events:
+    async for event in _answer_turn(**kwargs):
         yield event
 
 
@@ -8041,8 +7629,6 @@ async def _answer_turn(
     user_id: str,
     api_key: str,
     auto_memory: bool,
-    #: published-bot visitor turn: only the conversation stored; spend marked as the bot's
-    published: publishing.PublishedTurn | None = None,
     session_id: str,
     project_id: str = "",
     agent_name: str = "",
@@ -8059,14 +7645,12 @@ async def _answer_turn(
     skills_event: dict | None = None,
     context_steps: list[dict] | None = None,
     routing: dict | None = None,
-    quality_model: dict | None = None,
     disable_fallbacks: bool = False,
     mask_at_rest: bool = False,
     sanitize_tool_output: bool = False,
     legacy_masking: bool = False,
     protect_enrichment: bool = False,
     privacy_audit_id: str | None = None,
-    routing_audit_id: str | None = None,
     #: judge of the finished answer (planner when set)
     judge_model: str = "",
     #: tool the first hop must call (`agent.run_turn`)
@@ -8092,7 +7676,6 @@ async def _answer_turn(
     #: a slides turn whose deck is still only the blank cover when it starts
     bare_deck: bool = False,
     #: whole answer when that material search finds nothing
-    preset_empty_answer: str | None = None,
     freshness_request: str | None = None,
     caveat_request: str | None = None,
     #: values masked from the user's words; answer at rest masks these and secrets
@@ -8203,7 +7786,6 @@ async def _answer_turn(
     masker = governance.mask_legacy if legacy_masking else governance.mask
     strict_local = _strict_model(model)
     ctx.strict_local = strict_local
-    cost_routing = dict((routing or {}).get("costRouting") or {}) or None
     if strict_local or disable_fallbacks:
         twin_writer = None
 
@@ -8223,8 +7805,6 @@ async def _answer_turn(
     if routing:
         # first event: model badge updates before any token
         yield chat_service.sse({"type": "privacy_route", **routing})
-    if cost_routing:
-        yield chat_service.sse({"type": "model_route", **cost_routing})
     if skills_event:
         yield chat_service.sse(skills_event)
     for step in context_steps or ():
@@ -8274,7 +7854,6 @@ async def _answer_turn(
                 preset_call=preset_call,
                 **({"source_tools": source_tools} if source_tools else {}),
                 **({"hop_bonus": hop_bonus} if hop_bonus else {}),
-                **({"preset_empty_answer": preset_empty_answer} if preset_empty_answer else {}),
                 **({"freshness_request": freshness_request} if freshness_request else {}),
                 **({"caveat_request": caveat_request} if caveat_request else {}),
                 **({"material_given": True} if carries_material else {}),
@@ -8286,16 +7865,13 @@ async def _answer_turn(
             if event["type"] == "freshness_abstention":
                 server_abstention = True
                 actual_model = None
-                cost_routing = None
                 routing = _freshness_routing(str(event["reason"]))
                 yield chat_service.sse({"type": "freshness_abstention", **routing})
                 continue
             if event == agent_service.TOOL_RESULT_ANSWER_EVENT:
                 tool_result_answer = True
                 actual_model = None
-                cost_routing = None
                 routing = {**(routing or {}), **{k: v for k, v in event.items() if k != "type"}}
-                routing.pop("costRouting", None)
                 yield chat_service.sse(event)
                 continue
             if event["type"] == "delta":
@@ -8328,11 +7904,6 @@ async def _answer_turn(
                     actual_model,
                 )
                 yield chat_service.sse({"type": "privacy_route", **routing})
-                if cost_routing:
-                    cost_routing = {**cost_routing, "executedModel": actual_model}
-                    routing = {**(routing or {}), "costRouting": cost_routing}
-                    # don't leak the agent loop's partial provider-route shape
-                    yield chat_service.sse({"type": "model_route", **cost_routing})
                 continue
             elif event["type"] == "writer_fallback" and twin_writer is not None \
                     and event.get("to") == twin_writer["id"]:
@@ -8581,21 +8152,11 @@ async def _answer_turn(
             if spent:
                 partner_credits.append((row, reason, spent))
     partner_total = sum(spent for _, _, spent in partner_credits)
-    if cost_routing:
-        cost_routing = {**cost_routing, "executedModel": actual_model}
-        if content and quality_model is not None and cost_routing.get("decision") == "routed":
-            quality_credits = charge_for_tokens(
-                quality_model,
-                usage["inputTokens"],
-                usage["outputTokens"],
-            )
-            cost_routing["estimatedCreditsSaved"] = max(0, quality_credits - credits)
-        routing = {**(routing or {}), "costRouting": cost_routing}
     stored_routing = _mask_text_tree(routing, at_rest) if protect_persistence else routing
 
     # stored and announced before title call and message commit, so the panel catches up
     new_artifact: str | None = None
-    if stored_content and not failed and not skip_completion_work and published is None \
+    if stored_content and not failed and not skip_completion_work \
             and not paused_turn:
         if (not ctx.pending_artifacts and not form_card and not canned_answer
                 and not any(saved.get("changed")
@@ -8673,7 +8234,7 @@ async def _answer_turn(
     async with SessionLocal() as db:
         session = await db.get(ChatSession, session_id)
         user = await db.get(User, user_id)
-        if session is not None and published is None:
+        if session is not None:
             # every write failed: no blank deck stands in for the one not made
             await _drop_unwritten_blank(db, session, ctx)
         if session is None and user is not None and content and not skip_completion_work:
@@ -8681,8 +8242,7 @@ async def _answer_turn(
             for spent, reason, row_id in [
                     (credits, "chat.completion", stored_actual_model),
                     *((paid, why, row["id"]) for row, why, paid in partner_credits)]:
-                settle(db, user, spent, reason=reason, session_id=session_id, model=row_id,
-                       publication_id=published.publication_id if published else None)
+                settle(db, user, spent, reason=reason, session_id=session_id, model=row_id)
             await db.commit()
         if session is not None and user is not None:
             if content:
@@ -8720,7 +8280,6 @@ async def _answer_turn(
                         reason="chat.completion",
                         session_id=session_id,
                         model=stored_actual_model,
-                        publication_id=published.publication_id if published else None,
                     )
                     for row, reason, spent in partner_credits:
                         settle(
@@ -8730,7 +8289,6 @@ async def _answer_turn(
                             reason=reason,
                             session_id=session_id,
                             model=row["id"],
-                            publication_id=published.publication_id if published else None,
                         )
             elif superseded_ids:
                 # empty rerun: replaced answer untouched, question not marked unanswered
@@ -8755,11 +8313,9 @@ async def _answer_turn(
                 ctx.tool_calls.get("web_search", 0),
                 session_id=session_id,
                 surface=session.kind.value,
-                publication_id=published.publication_id if published else None,
             )
             # notes kept from empty completions, not failed turns
-            if ctx.pending_notes and not failed and not skip_completion_work \
-                    and published is None:
+            if ctx.pending_notes and not failed and not skip_completion_work:
                 await _store_notes(db, user_id, session_id, project_id, ctx.pending_notes)
             if title and not session.title_set_by_user:
                 session.title = title
@@ -8772,12 +8328,10 @@ async def _answer_turn(
                     reason="chat.title",
                     session_id=session_id,
                     model=title_model,
-                    publication_id=published.publication_id if published else None,
                 )
             if side_credits:
                 # spent before the model call, regardless of outcome
-                settle(db, user, side_credits, reason="chat.summary", session_id=session_id,
-                       publication_id=published.publication_id if published else None)
+                settle(db, user, side_credits, reason="chat.summary", session_id=session_id)
             if privacy_audit_id:
                 privacy_audit = await db.get(AuditEvent, privacy_audit_id)
                 if privacy_audit is not None:
@@ -8786,21 +8340,6 @@ async def _answer_turn(
                         **(stored_routing or {}),
                     }
                     db.add(privacy_audit)
-            if routing_audit_id:
-                routing_audit = await db.get(AuditEvent, routing_audit_id)
-                if routing_audit is not None:
-                    audit_metadata = dict(cost_routing or {})
-                    if skip_completion_work:
-                        # keep the selection decision without claiming its model ran
-                        audit_metadata = {
-                            **(routing_audit.event_metadata or {}),
-                            **(stored_routing or {}),
-                            "executedModel": None,
-                        }
-                        if protect_persistence:
-                            audit_metadata = _mask_text_tree(audit_metadata, at_rest)
-                    routing_audit.event_metadata = audit_metadata
-                    db.add(routing_audit)
             session.updated_at = utcnow()
             if made_ids:
                 session.artifact_id = made_ids[-1]
@@ -8826,9 +8365,7 @@ async def _answer_turn(
                     action="model.fallback",
                     target=session_id,
                     detail=f"{fallback['requestedModel']} → {fallback['servedBy']}",
-                    event_metadata={**fallback, "surface": "chat",
-                                    "publicationId": published.publication_id
-                                    if published else None},
+                    event_metadata={**fallback, "surface": "chat"},
                     severity="warn" if fallback["external"] else "info",
                 ))
             if tool_output_findings:
@@ -8862,22 +8399,9 @@ async def _answer_turn(
                 )
             await db.commit()
 
-    if published is not None:
-        # owner statistics in own transaction, after the answer is durable
-        try:
-            async with SessionLocal() as db:
-                await publishing.after_turn(
-                    db, published, question=published.question or first_user_message,
-                    answer=content, usage=usage, failed=bool(failed),
-                    credits=credits + title_credits + side_credits)
-                await db.commit()
-        except Exception as exc:  # noqa: BLE001 — the answer is kept without its count
-            log.warning("bot statistics for %s not counted: %s",
-                        logs.safe(session_id), logs.safe(exc))
-
     # own transaction after durability: auto-memory needs `answer_id`
     memory_step: dict | None = None
-    if stored_content and not failed and not skip_completion_work and published is None \
+    if stored_content and not failed and not skip_completion_work \
             and not paused_turn:
         memory_step = await _enrich_memory(
             user_id=user_id,
@@ -8898,16 +8422,13 @@ async def _answer_turn(
 
     if memory_step:
         yield chat_service.sse(_step_event(memory_step))
-    if cost_routing:
-        yield chat_service.sse({"type": "model_route", **cost_routing})
     yield chat_service.sse({"type": "usage", **usage, "credits": credits + partner_total})
     if title:
         yield chat_service.sse({"type": "title", "title": title})
-    if published is None:
-        await _push_answer(session_id, force_tool=force_tool, office_made=office_made,
-                           office_target=any(saved.get("id") for saved in (
-                               ctx.hwp, ctx.docx, ctx.pptx, ctx.xlsx)),
-                           failed=failed, elapsed=time.monotonic() - turn_started)
+    await _push_answer(session_id, force_tool=force_tool, office_made=office_made,
+                       office_target=any(saved.get("id") for saved in (
+                           ctx.hwp, ctx.docx, ctx.pptx, ctx.xlsx)),
+                       failed=failed, elapsed=time.monotonic() - turn_started)
     # stored id with `done`; browser's streaming id provisional
     yield chat_service.sse({"type": "done", **({"messageId": answer_id} if answer_id else {})})
 

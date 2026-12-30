@@ -192,7 +192,7 @@ export function SkillForm({
       </Field>
       <Field label={t('설명')} hint={t('스킬의 기능과 사용 시점을 입력하세요. 모델이 이 설명을 보고 스킬을 선택합니다.')}>
         <Textarea
-          rows={2}
+          rows={3}
           value={draft.description}
           onChange={(e) => edit({ description: e.target.value })}
           placeholder={t('예: 지난주 작업을 성과·장애 요인·다음 할 일로 정리합니다. 진행 상황 요약을 요청받았을 때 사용합니다.')}
@@ -229,7 +229,7 @@ export function SkillForm({
           />
         </Field>
         {current && (
-          <Block label={t('필요한 도구')} hint={t('선택한 도구를 사용할 수 있을 때만 이 스킬을 실행합니다.')}>
+          <Block label={t('필요한 도구')} hint={t('선택한 도구를 쓸 수 있을 때만 실행합니다.')}>
             <ToolPicker
               value={draft.requiredTools}
               onChange={(next) => edit({ requiredTools: next ?? [] })}
@@ -267,7 +267,7 @@ export function SkillForm({
         />
       </Group>
 
-      <div className={cn('sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-t border-line bg-bg/95 px-4 py-3 sm:-mx-6 sm:px-6', aboveBottomBar && 'max-sm:bottom-[4.25rem]')}>
+      <div className={cn('sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-t border-line bg-bg px-4 py-3 sm:-mx-6 sm:px-6', aboveBottomBar && 'max-sm:bottom-[4.25rem]')}>
         <span className="mr-auto flex items-center gap-1">
           <Switch
             checked={!draft.enabled}

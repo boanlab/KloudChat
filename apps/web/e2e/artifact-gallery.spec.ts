@@ -61,7 +61,7 @@ test('아티팩트 목록은 한 페이지씩 오고, 개수와 검색은 전체
   expect(bytes).toBeLessThan(400_000)
 
   // Tabs count the workspace, not the page.
-  const all = page.getByRole('tab', { name: /전체/ })
+  const all = page.getByRole('button', { name: /^전체/ })
   await expect(all).toHaveText(/전체\s*\d+/, { timeout: 20_000 })
   const total = Number((await all.textContent())?.match(/\d+/)?.[0] ?? '0')
   expect(total).toBeGreaterThan(rows.length)
@@ -113,7 +113,7 @@ test('카드에 없던 본문은 문서를 열 때 채워진다', async ({ page 
   )
 
   await page.goto('/artifacts')
-  await page.getByRole('tab', { name: /HTML/ }).click()
+  await page.getByRole('button', { name: /^HTML/ }).click()
   // The row's title button opens the preview modal.
   const card = page.getByTestId('artifact-row').getByRole('button', { name: /열기$/ }).first()
   await expect(card).toBeVisible({ timeout: 20_000 })

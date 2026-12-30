@@ -10,7 +10,6 @@ import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from fastapi import HTTPException
 
 from app.models.chat import SessionKind
 from app.models.workspace import Agent, Artifact, ArtifactKind
@@ -42,16 +41,6 @@ async def test_the_gallery_lists_no_media_template(surface):
         assert {row.surface for row in rows} == {"report", "slides"}
     # The card carries no media blanks or chip defaults.
     assert all("arguments" not in row.model_dump(by_alias=True) for row in rows)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("template_id", ["image-poster", "video-product", "audio-narration"])
-async def test_a_retired_media_id_has_no_preview(template_id):
-    assert dt.get(template_id) is None and dt.rendering(template_id) is None
-    assert dt.is_retired_media(template_id)
-    with pytest.raises(HTTPException) as raised:
-        await ws.design_template_preview(template_id)
-    assert raised.value.status_code == 404
 
 
 # ── a stale id is read as none ─────────────────────────────────────────

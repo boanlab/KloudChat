@@ -140,8 +140,7 @@ def _turn(content: str, web_search: str = "auto", forced: str | None = None) -> 
     session = SimpleNamespace(kind=SessionKind.chat)
     payload = SimpleNamespace(web_search=web_search)
     workspace = WorkspaceContext(blocks=(), applied_skills=())
-    return sessions._material_only_turn(session, payload, forced, content, workspace,
-                                        published=False)
+    return sessions._material_only_turn(session, payload, forced, content, workspace)
 
 
 @GROUPS

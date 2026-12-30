@@ -303,33 +303,6 @@ def test_a_title_cannot_break_out_of_the_document():
     assert "&lt;script&gt;" in html
 
 
-def test_a_card_shows_the_shape_the_form_actually_has():
-    """Every `<h2>` in a card's sample is a heading in the template's .docx form."""
-    import zipfile
-    from xml.etree import ElementTree as ET
-
-    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-    checked = 0
-    for template in dt.all_templates():
-        if not template.sample or not template.form_file.endswith(".docx"):
-            continue
-        with zipfile.ZipFile(template.form_file) as archive:
-            document = ET.fromstring(archive.read("word/document.xml"))
-        headings = {
-            "".join(node.text or "" for node in para.iter(f"{ns}t")).strip()
-            for para in document.iter(f"{ns}p")
-            if (style := para.find(f"{ns}pPr/{ns}pStyle")) is not None
-            and str(style.get(f"{ns}val")).startswith("Heading")
-        }
-        for shown in re.findall(r"<h2[^>]*>(.*?)</h2>", template.sample, re.S):
-            assert shown.strip() in headings, (
-                f"{template.id}: 카드는 '{shown.strip()}' 절을 보여 주는데 "
-                f"양식에는 그런 절이 없다 — {sorted(headings)}"
-            )
-        checked += 1
-    assert checked >= 8, "문서 서식이 이만큼은 있어야 이 시험이 무언가를 지킨다"
-
-
 # ── the outline ────────────────────────────────────────────────────────
 
 

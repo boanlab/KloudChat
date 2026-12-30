@@ -2,6 +2,7 @@ import { CircleCheck, RefreshCw, Server, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Card, Field, Input } from '@/components/ui'
 import { ApiError, adminApi, errorMessage, modelsApi, type SystemSettings } from '@/lib/api'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
 import { useUnsavedMark } from '@/lib/unsaved'
 import { formatDateTime } from '@/lib/utils'
@@ -26,6 +27,7 @@ export function ProxySection({
   reload: () => Promise<void>
 }) {
   const t = useT()
+  const phone = useMediaQuery('(max-width: 40rem)')
   const { loadModels } = useStore()
   const [baseUrl, setBaseUrl] = useState('')
   const [kloudllmUrl, setKloudllmUrl] = useState('')
@@ -82,7 +84,7 @@ export function ProxySection({
                   ? t('LiteLLM에 연결되어 있습니다')
                   : t('LiteLLM에 연결되지 않았습니다')}
           </p>
-          <p className="break-all text-base text-muted">
+          <p className="break-all text-base text-muted max-sm:text-sm">
             {settings ? settings.litellm.baseUrl || t('주소가 설정되지 않았습니다') : ' '}
           </p>
           {status.error && (
@@ -158,7 +160,7 @@ export function ProxySection({
           }}
         >
           <RefreshCw size={14} className={refreshing ? 'animate-spin' : undefined} />
-          {t('모델 목록 새로고침')}
+          {phone ? t('목록 새로고침') : t('모델 목록 새로고침')}
         </Button>
       </Card>
 
@@ -200,7 +202,7 @@ export function ProxySection({
         label={t('LiteLLM 주소')}
         hint={t('비워 두면 환경 변수 LITELLM_BASE_URL을 사용하고, 그 값도 없으면 KloudLLM 게이트웨이 주소의 /litellm을 사용합니다.')}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-sm:flex-wrap">
           <Input
             value={baseUrl}
             onChange={(e) => {
@@ -209,7 +211,7 @@ export function ProxySection({
               markDirty(true)
             }}
             placeholder={settings?.litellm.baseUrl || 'http://llm-host:8080/litellm'}
-            className="font-mono text-base"
+            className="font-mono text-base max-sm:basis-full"
           />
           {settings && (
             <Badge>
@@ -248,7 +250,7 @@ export function ProxySection({
         label={t('KloudLLM 앱 키')}
         hint={t('KloudLLM에서 manage.sh app create --name kloudchat --admin으로 발급한 키를 입력하세요. 마스터 키는 사용하지 마세요. 저장한 키는 표시되지 않으며, 비워 두면 기존 키를 유지합니다.')}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-sm:flex-wrap">
           <Input
             type="password"
             value={appKey}
@@ -262,7 +264,7 @@ export function ProxySection({
                 : t('설정되지 않음')
             }
             autoComplete="off"
-            className="font-mono text-base"
+            className="font-mono text-base max-sm:basis-full"
           />
           {settings && (
             <Badge tone={settings.litellm.appKeySet ? 'success' : 'danger'}>

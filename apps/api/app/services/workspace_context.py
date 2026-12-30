@@ -1210,21 +1210,19 @@ async def assemble(
     question: str = "",
     file_budget: int | None = None,
     how_to: bool = False,
-    published: bool = False,
     kind: SessionKind | None = None,
     vector: bool = False,
 ) -> WorkspaceContext:
-    """Authorised context, no skill auto-activation; `how_to`/`published` drop personal data.
+    """Authorised context, no skill auto-activation; `how_to` drops personal data.
     `kind` is the surface the turn runs as when not the conversation's own (a report written
     as an office file is worked on as a chat); skills still match the conversation's surface."""
     kind = kind or session.kind
     agent = await _load_agent(db, user, session)
-    project = None if published else await _load_project(db, user, session)
+    project = await _load_project(db, user, session)
     design = await _load_design_system(db, user, project, agent)
     instructions = _project_instructions(project)
     # Memories chat-only; an agent may opt out (`Agent.use_memory`)
-    if (kind is SessionKind.chat and not how_to and not published
-            and uses_memory(agent)):
+    if kind is SessionKind.chat and not how_to and uses_memory(agent):
         memories, memory_names, memory_total = await _memory_block(db, user, project, session)
     else:
         memories, memory_names, memory_total = "", (), 0
@@ -1237,14 +1235,13 @@ async def assemble(
         available_tool_names or set(),
         material_given=gives_material(question or focus, attachment_ids),
     )
-    if not published:
-        resolved += await _agent_skills(
-            db, user, session, agent, resolved, available_tool_names or set(),
-            material_given=gives_material(question or focus, attachment_ids))
+    resolved += await _agent_skills(
+        db, user, session, agent, resolved, available_tool_names or set(),
+        material_given=gives_material(question or focus, attachment_ids))
 
     blocks: list[ContextBlock] = []
     # Least specific first; later blocks win.
-    if not how_to and not published and (personal := _personal_block(user, kind)):
+    if not how_to and (personal := _personal_block(user, kind)):
         blocks.append(ContextBlock("user.instructions", personal, True))
     if text := _agent_block(agent, kind):
         blocks.append(ContextBlock("agent.instructions", text, True))

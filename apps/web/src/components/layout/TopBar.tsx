@@ -1,14 +1,18 @@
-import { Languages, PanelLeft } from 'lucide-react'
+import { PanelLeft, SquarePen } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useMatch, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui'
+import { usePhoneDrawer } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
 import { useStore } from '@/store/useStore'
-import { InstallButton } from './InstallButton'
-import { ThemeToggle } from './ThemeToggle'
+import { DisplayControls } from './DisplayControls'
 
 export function TopBar({ left, right }: { left?: ReactNode; right?: ReactNode }) {
-  const { cycleSidebar, lang, toggleLang } = useStore()
+  const cycleSidebar = useStore((s) => s.cycleSidebar)
   const t = useT()
+  const navigate = useNavigate()
+  const inConversation = !!useMatch('/s/:sessionId')
+  const drawer = usePhoneDrawer()
 
   return (
     /* No `backdrop-filter`: it would become the containing block for the
@@ -25,21 +29,17 @@ export function TopBar({ left, right }: { left?: ReactNode; right?: ReactNode })
       </Button>
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">{left}</div>
       {/* Phones: icon buttons; aria-label/title keep the name. */}
-      <div className="flex shrink-0 items-center gap-1.5 max-sm:gap-0.5 max-sm:[&>button]:w-8 max-sm:[&>button]:overflow-hidden max-sm:[&>button]:px-0 max-sm:[&>button]:text-[0px] max-sm:[&>button_span]:sr-only max-sm:[&>span]:hidden">
+      <div className="flex shrink-0 items-center gap-1.5 max-sm:gap-0.5 max-sm:[&>button]:w-8 max-sm:[&>button]:gap-0 max-sm:[&>button]:overflow-hidden max-sm:[&>button]:px-0 max-sm:[&>button]:text-[0px] max-sm:[&>button_span]:sr-only max-sm:[&>span]:hidden">
         {right}
-        <InstallButton />
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={toggleLang}
-          /* aria-label includes the visible text it replaces. */
-          aria-label={`${t('언어 전환')} · ${lang === 'ko' ? 'EN' : '한'}`}
-          title={t('언어 전환')}
-        >
-          <Languages size={16} />
-          <span className="text-sm font-medium">{lang === 'ko' ? 'EN' : '한'}</span>
-        </Button>
-        <ThemeToggle />
+        {drawer ? (
+          inConversation && (
+            <Button variant="ghost" size="icon" onClick={() => navigate('/')} aria-label={t('새 대화')} title={t('새 대화')}>
+              <SquarePen size={16} />
+            </Button>
+          )
+        ) : (
+          <DisplayControls />
+        )}
       </div>
     </header>
   )

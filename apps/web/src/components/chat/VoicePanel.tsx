@@ -7,7 +7,7 @@ import { getPlayer, panelArrived, panelLeft, resetTurn, session, setVoiceMode, s
 import { VOICE_KEY, VOICE_TONE } from '@/lib/voices'
 import { isStray, wavSeconds } from '@/lib/whisperStray'
 import { cn } from '@/lib/utils'
-import { useMediaQuery } from '@/lib/useMediaQuery'
+import { usePhone } from '@/lib/useMediaQuery'
 import { useStore } from '@/store/useStore'
 import { useT } from '@/lib/useT'
 
@@ -48,7 +48,7 @@ export function VoicePanel({
   const [heard, setHeard] = useState('')
   const [holding, setHolding] = useState(false)
   // A phone stacks the panel in two lines: what is happening, then the controls.
-  const phone = useMediaQuery('(pointer: coarse) and (max-width: 64rem), (max-width: 40rem)')
+  const phone = usePhone()
   /** Why the microphone is not open, when it is not. */
   const [micIssue, setMicIssue] = useState<'denied' | 'missing' | 'failed'>('denied')
   /** Whisper gave back nothing: once is a mumble, three in a row is a microphone too far away. */

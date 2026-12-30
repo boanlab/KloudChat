@@ -14,7 +14,6 @@ from app.models.user import utcnow
 PUSH_EVENTS: dict[str, bool] = {
     "job_done": True,
     "job_failed": True,
-    "shared": True,
     "review": True,
     "decided": True,
     "issue": True,

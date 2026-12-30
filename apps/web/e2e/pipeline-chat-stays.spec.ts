@@ -19,7 +19,7 @@ async function fixture(page: Page, extra: Record<string, unknown>) {
     { id: reportId, title: '다른 보고서', kind: 'report' },
     { id: otherChatId, title: '별도 대화', kind: 'chat' },
     { id: flowChat, title: '워크플로 대화', kind: 'chat', ...extra },
-  ].map((row) => ({ model: 'fixture/base', routingMode: 'manual',
+  ].map((row) => ({ model: 'fixture/base',
     projectId: null, agentId: null, artifactId: null, pinned: false,
     messages: [], messageCount: 0, made: null, createdAt: at, updatedAt: at, ...row }))
   const writes: { path: string; body: Record<string, unknown> }[] = []
@@ -47,9 +47,7 @@ async function fixture(page: Page, extra: Record<string, unknown>) {
     }
     if (path === '/models') {
       return route.fulfill({ json: { models, defaultChatModel: 'fixture/base',
-        litellmAvailable: true, autoRouting: { enabled: true, available: true,
-          economyModelIds: ['fixture/economy'], qualityEnabled: true,
-          qualityAvailable: true, qualityModelIds: ['fixture/quality'] } } })
+        litellmAvailable: true } })
     }
     if (path === '/credits') {
       return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
@@ -58,7 +56,7 @@ async function fixture(page: Page, extra: Record<string, unknown>) {
       const body = request.postDataJSON()
       writes.push({ path, body })
       const row = { id, title: '복원 검증', kind: 'chat', model: 'fixture/base',
-        routingMode: 'manual', projectId: null, agentId: null, artifactId: null,
+        projectId: null, agentId: null, artifactId: null,
         pinned: false, messages: [], messageCount: 0, createdAt: at, updatedAt: at, ...body }
       sessions.push(row)
       return route.fulfill({ status: 201, json: row })

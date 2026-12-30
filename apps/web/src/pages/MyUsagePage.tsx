@@ -46,7 +46,7 @@ export function MyUsagePage() {
   const other = data?.totals.otherCredits ?? 0
   // Charges outside a conversation: no kind entry.
   const surface = (kind: string) =>
-    kind === 'bot' ? t('공유 챗봇') : kind === 'api' ? t('API 키') : kind in kindMeta ? t(kindMeta[kind as keyof typeof kindMeta].label) : t('기타')
+    kind === 'api' ? t('API 키') : kind in kindMeta ? t(kindMeta[kind as keyof typeof kindMeta].label) : t('기타')
 
   return (
     <>
@@ -54,9 +54,9 @@ export function MyUsagePage() {
       <PageBody>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('사용량')}</h1>
-          <p className="mt-1 text-base text-muted">
-            {t('이 계정에서 사용한 크레딧입니다. 매달 1일에 배정량만큼 다시 채워집니다.')}
+          <h1 className="text-2xl font-semibold tracking-tight max-sm:sr-only">{t('사용량')}</h1>
+          <p className="mt-1 text-base text-muted max-sm:text-sm">
+            {t('이 계정의 크레딧입니다. 매달 1일에 다시 채워집니다.')}
           </p>
         </div>
         <div className="flex gap-1 rounded-control border border-line bg-elevated p-1">
@@ -79,7 +79,7 @@ export function MyUsagePage() {
         <Card className="mt-5 p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <p className="shrink-0 text-base font-medium">{t('이번 달')}</p>
-            <p className="text-base text-muted">
+            <p className="text-base text-muted max-sm:text-sm">
               <span className="tabular-nums text-fg">{cycle.remaining.toLocaleString()}</span>{' '}
               {t('남음')}
               {cycle.allowance > 0 && ` · ${t('배정량 {n}').replace('{n}', cycle.allowance.toLocaleString())}`}
@@ -92,7 +92,7 @@ export function MyUsagePage() {
             />
           </div>
           <p className="mt-2 text-xs text-faint">
-            {t('최근 {days}일 동안 {reqs}회 요청 · {credits} 크레딧. 자체 GPU 모델은 크레딧이 차감되지 않습니다.')
+            {t('최근 {days}일 동안 {reqs}회 요청 · {credits} 크레딧')
               .replace('{days}', String(days))
               .replace('{reqs}', formatTokens(data?.totals.requests ?? 0))
               .replace('{credits}', (data?.totals.credits ?? 0).toLocaleString())}
@@ -160,7 +160,7 @@ export function MyUsagePage() {
                       />
                     </div>
                     {/* Overflows rather than truncates: `MM-DD` wider than a column, neighbours empty. */}
-                    <span className="h-4 shrink-0 overflow-visible text-center text-2xs whitespace-nowrap tabular-nums text-faint">
+                    <span className="flex h-4 shrink-0 justify-center overflow-visible text-2xs whitespace-nowrap tabular-nums text-faint">
                       {dated ? d.date.slice(5) : ''}
                     </span>
                     <span className="pointer-events-none absolute -top-7 left-1/2 z-10 hidden -translate-x-1/2 rounded bg-panel px-1.5 py-0.5 text-xs whitespace-nowrap shadow group-hover:block">

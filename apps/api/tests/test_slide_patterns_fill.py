@@ -17,8 +17,6 @@ def test_every_pattern_fills_from_its_own_example(pattern):
     deck._fill_pattern(slide, _example(pattern))
     assert slide["layout"] == pattern.name
     assert deck.has_content(slide)
-    field = slide_patterns.field_of(pattern.name)
-    assert slide.get(field)
     if pattern.shape == "chart":
         assert slide["chart"]["kind"] == pattern.params["kind"]
     # Every pattern has a writer prompt and a height model that fits after auto-fit.

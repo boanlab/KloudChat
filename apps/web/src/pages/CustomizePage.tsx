@@ -32,7 +32,6 @@ import {
   type SortKey,
 } from '@/components/customize/hubItems'
 import { ItemCard } from '@/components/customize/ItemCard'
-import { OldTemplates } from '@/components/customize/OldTemplates'
 import { useItemActions } from '@/components/customize/tryItem'
 import { Button, Dropdown, EmptyState, Input, LoadingState, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui'
 import { BulkBar, useBulkSelect } from '@/components/ui/BulkSelect'
@@ -51,6 +50,8 @@ const STATUS_KEYS = ['on', 'off', 'draft', 'shared', 'review'] as const
 const SURFACES: SessionKind[] = ['chat', 'report', 'slides']
 const SORT_LABEL: Record<SortKey, string> = { popular: '인기', recent: '최신', name: '이름' }
 const PER_SECTION = 6
+/** Whether this browser keeps the 「고급」 tabs open. */
+const ADVANCED_KEY = 'kloudchat.customize.advanced'
 
 const statusLabel = (key: string) => (key === 'shared' ? '공유됨' : STATUS_LABEL[key as keyof typeof STATUS_LABEL])
 
@@ -87,7 +88,7 @@ function useHubParams() {
 }
 
 /** Pills; scroll sideways on a phone. */
-function TabStrip({ tab, onChange }: { tab: HubTab; onChange: (next: HubTab) => void }) {
+function TabStrip({ tab, tabs, onChange }: { tab: HubTab; tabs: readonly HubTab[]; onChange: (next: HubTab) => void }) {
   const t = useT()
   const tHub = useTIn('hub')
   const strip = useRef<HTMLDivElement>(null)
@@ -98,7 +99,7 @@ function TabStrip({ tab, onChange }: { tab: HubTab; onChange: (next: HubTab) => 
   }, [tab])
   return (
     <div ref={strip} role="tablist" aria-label={t('사용자 지정')} className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 [scrollbar-width:none]">
-      {HUB_TABS.map((id) => (
+      {tabs.map((id) => (
         <button
           key={id}
           role="tab"
@@ -143,10 +144,12 @@ function Segment({ view, onChange }: { view: View; onChange: (next: View) => voi
 /** 「+ 추가 ▾」 per tab. */
 function AddMenu({
   tab,
+  advanced,
   compact = false,
   onAddServer,
 }: {
   tab: HubTab
+  advanced: boolean
   compact?: boolean
   onAddServer?: () => void
 }) {
@@ -156,7 +159,9 @@ function AddMenu({
     tab === 'agents'
       ? [
           { label: '에이전트 만들기', icon: <Pencil size={14} />, run: () => navigate('/customize/agents/new') },
-          { label: '묶음 만들기', icon: <Layers size={14} />, run: () => navigate('/customize/bundles?new=1') },
+          ...(advanced
+            ? [{ label: '묶음 만들기', icon: <Layers size={14} />, run: () => navigate('/customize/bundles?new=1') }]
+            : []),
         ]
       : tab === 'skills'
         ? [
@@ -479,6 +484,28 @@ function Hub() {
     navigate(`/customize?tab=${next}`, { replace: false })
   }
 
+  // Agents alone at first; skills, connections and 묶음 behind 「고급」, open for an address that names one.
+  const [keptOpen, setKeptOpen] = useState(() => localStorage.getItem(ADVANCED_KEY) === '1')
+  const advanced = keptOpen || tab !== 'agents'
+  const tabs = advanced ? HUB_TABS : HUB_TABS.slice(0, 1)
+  const advancedToggle = (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="shrink-0"
+      aria-expanded={advanced}
+      title={t('스킬, 서비스 연결, 묶음')}
+      onClick={() => {
+        localStorage.setItem(ADVANCED_KEY, advanced ? '0' : '1')
+        setKeptOpen(!advanced)
+        if (advanced && tab !== 'agents') setTab('agents')
+      }}
+    >
+      {t('고급')}
+      <ChevronDown size={14} className={cn('transition-transform', advanced ? 'rotate-90' : '-rotate-90')} />
+    </Button>
+  )
+
   const onAdd = async (item: HubItem) => {
     await addItem(item)
   }
@@ -577,8 +604,7 @@ function Hub() {
             <ListPager paging={paging} total={filtered.length} label={t('목록 페이지')} />
           </>
         )}
-        {tab === 'agents' && <OldTemplates />}
-        {tab === 'agents' && (
+        {tab === 'agents' && advanced && (
           // 묶음 live with the agents that tick them.
           <Link
             to="/customize/bundles"
@@ -607,7 +633,7 @@ function Hub() {
           {toggleRow}
           <EmptyState
             icon={<Search size={18} />}
-            title={t('아직 공유된 {kind} 항목이 없습니다').replace('{kind}', kindWord)}
+            title={t('공유된 {kind} 항목이 없습니다').replace('{kind}', kindWord)}
             description={t('내 항목을 우리 조직과 공유하면 여기에 표시됩니다.')}
           />
         </>
@@ -635,7 +661,7 @@ function Hub() {
       )
     }
     if (tab === 'agents') {
-      // One group: what others shared or published to members, under their names.
+      // One group: what others shared, under their names.
       return (
         <section aria-label={t('공유된 에이전트')} data-testid="shared-agents">
           <SectionHead title={t('공유된 에이전트')} />
@@ -648,8 +674,9 @@ function Hub() {
     // Shown once: 가장 많이 추가된 not repeated under 새.
     const fresh = sortItems(hub.explore.filter((i) => !popular.includes(i)), 'recent')
     return (
-      <div className="space-y-10">
+      <>
         {toggleRow}
+      <div className="space-y-10">
         {popular.length > 0 && (
           <section aria-label={t('가장 많이 추가된 {kind}').replace('{kind}', kindWord)}>
             <SectionHead
@@ -666,6 +693,7 @@ function Hub() {
           </section>
         )}
       </div>
+      </>
     )
   }
 
@@ -676,17 +704,17 @@ function Hub() {
     <>
       <TopBar
         left={<span className="text-base font-medium">{t('사용자 지정')}</span>}
-        right={phone && hasView ? <AddMenu tab={tab} compact onAddServer={() => setAddingServer(true)} /> : undefined}
+        right={phone && hasView ? <AddMenu tab={tab} advanced={advanced} compact onAddServer={() => setAddingServer(true)} /> : undefined}
       />
       <PageBody>
-        <div className="mb-5 flex items-center justify-between gap-3 max-sm:mb-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{t('사용자 지정')}</h1>
-          {!phone && <AddMenu tab={tab} onAddServer={() => setAddingServer(true)} />}
+        <div className="mb-5 flex items-center justify-between gap-3 max-sm:mb-0">
+          <h1 className="text-2xl font-semibold tracking-tight max-sm:sr-only">{t('사용자 지정')}</h1>
+          {!phone && <AddMenu tab={tab} advanced={advanced} onAddServer={() => setAddingServer(true)} />}
         </div>
 
         {phone ? (
           <div className="mb-5 space-y-2.5">
-            <TabStrip tab={tab} onChange={setTab} />
+            <div className="flex items-center gap-1"><TabStrip tab={tab} tabs={tabs} onChange={setTab} />{advancedToggle}</div>
             {(hasView || searchable) && (
               <div className="flex items-center gap-1.5">
                 {hasView && <Segment view={view} onChange={(next) => update({ view: next, all: null })} />}
@@ -711,7 +739,8 @@ function Hub() {
           // Narrow: search box on the second line, filter and sort on top.
           <div className="@container mb-6">
             <div className="flex flex-wrap items-center gap-3">
-              <TabStrip tab={tab} onChange={setTab} />
+              <TabStrip tab={tab} tabs={tabs} onChange={setTab} />
+              {advancedToggle}
               {hasView && <span aria-hidden className="h-6 w-px bg-line" />}
               {hasView && <Segment view={view} onChange={(next) => update({ view: next, all: null })} />}
               <span className="flex-1" />

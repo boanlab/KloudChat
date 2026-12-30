@@ -87,6 +87,8 @@ export function mountSheetEditor(
       if (loading || !command.id.startsWith('sheet.')) return
       if (command.type !== 2 && command.type !== 0) return
       if (NOT_EDITS.test(command.id)) return
+      // results of the formula engine, which may come long after a load
+      if (command.params && 'sourceFormulaData' in command.params) return
       const shape = SHAPE[command.id]
       const params = command.params as
         | { subUnitId?: string; range?: { startRow: number; endRow: number; startColumn: number; endColumn: number } }

@@ -237,11 +237,6 @@ async def _team_id(client: httpx.AsyncClient) -> str:
     return team
 
 
-def forget_team() -> None:
-    """Drop the remembered team (settings changed; tests)."""
-    _teams.clear()
-
-
 async def delete_key(secret: str) -> bool:
     """Retire one key by value."""
     if not secret or not await _configured():

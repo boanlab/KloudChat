@@ -34,7 +34,7 @@ export function SourcePicker({
         <Button size="sm" variant="ghost" onClick={() => onPick(new Set())}>{t('모두 해제')}</Button>
         {readable.length > 6 && <ListSearch value={query} onChange={setQuery} label={t('자료 검색')} className="ml-auto w-56" />}
       </div>
-      <ul className="grid max-h-56 gap-1 overflow-y-auto sm:grid-cols-2">
+      <ul className="grid max-h-56 grid-cols-[minmax(0,1fr)] gap-1 overflow-y-auto sm:grid-cols-2">
         {shown.map((source) => {
           const Icon = SOURCE_ICONS[source.kind]
           const on = picked.has(source.id)

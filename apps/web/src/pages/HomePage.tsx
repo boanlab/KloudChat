@@ -5,21 +5,27 @@ import { TopBar } from '@/components/layout/TopBar'
 import { Button, EmptyState } from '@/components/ui'
 import { Composer } from '@/components/chat/Composer'
 import { StartHeading } from '@/components/chat/EmptyStart'
-import { kindMeta, kindOrder } from '@/lib/kinds'
+import { isMediaKind, kindMeta, kindOrder } from '@/lib/kinds'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
 import type { ReportOutput, SessionKind, SlidesOutput } from '@/types'
 import { useT } from '@/lib/useT'
 
+/** Surfaces whose files are read-only at phone width; chat still makes them on request. */
+const FILE_SURFACES: SessionKind[] = ['report', 'sheet', 'slides']
+
 export function HomePage({ initialKind }: { initialKind?: SessionKind }) {
   const t = useT()
   const navigate = useNavigate()
   const { user, enabledKinds } = useStore()
-  const [kind, setKind] = useState<SessionKind>(initialKind ?? 'chat')
+  // /new/image and /new/av open the chat with that maker on.
+  const making = initialKind && isMediaKind(initialKind) ? initialKind : undefined
+  const [kind, setKind] = useState<SessionKind>(making ? 'chat' : initialKind ?? 'chat')
 
   // `/` and `/new/:kind` share the mount: resync the kind on route change.
   useEffect(() => {
-    if (initialKind) setKind(initialKind)
+    if (initialKind) setKind(isMediaKind(initialKind) ? 'chat' : initialKind)
   }, [initialKind])
 
   /** The file picked per surface (null: the request decides). */
@@ -42,10 +48,15 @@ export function HomePage({ initialKind }: { initialKind?: SessionKind }) {
     openArtifact(null)
   }, [openArtifact])
 
-  const surfaces = kindOrder.filter((k) => enabledKinds.includes(k))
+  const surfaces = kindOrder.filter((k) => enabledKinds.includes(k) && !isMediaKind(k))
   // Disabled kind by URL: explained, no silent fallback.
   const offHere = initialKind !== undefined && !enabledKinds.includes(initialKind)
   const active = surfaces.includes(kind) ? kind : (surfaces[0] ?? 'chat')
+  // The width at which the editors turn read-only. A surface opened by its link keeps its chip.
+  const readOnlyWidth = useMediaQuery('(max-width: 40rem)')
+  const chips = readOnlyWidth && surfaces.includes('chat')
+    ? surfaces.filter((k) => k === active || !FILE_SURFACES.includes(k))
+    : surfaces
 
   if (offHere) {
     const meta = kindMeta[initialKind]
@@ -85,22 +96,19 @@ export function HomePage({ initialKind }: { initialKind?: SessionKind }) {
   return (
     <>
       <TopBar left={<span className="text-base font-medium">{t('홈')}</span>} />
-      {/* As a session: content scrolls, composer docked with the surface chips. */}
+      {/* The composer sits at the bottom, where a conversation keeps it; the greeting and the surfaces centre above it. */}
       <div className="min-h-0 flex-1 overflow-y-auto" data-testid="home-scroll">
-      <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col justify-center px-4 py-6 sm:px-6 sm:py-8 short:py-2">
+      <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col justify-center px-4 py-6 sm:px-6 short:py-2">
         {/* Centred in the room above the dock; a short screen keeps it for screen readers only. */}
-        <div className="mb-8 text-center short:sr-only">
+        <div className="mb-6 text-center short:sr-only">
           <StartHeading title={t('안녕하세요, {name}님').replace('{name}', user?.name ?? '')} subtitle={t('무엇을 만들까요?')} />
         </div>
-      </div>
-      </div>
-
-      <div className="shrink-0 pt-2" data-testid="home-dock">
-        <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap justify-center gap-1.5 px-4 [@media(max-height:30rem)]:flex-nowrap [@media(max-height:30rem)]:justify-start [@media(max-height:30rem)]:overflow-x-auto [@media(max-height:30rem)]:[scrollbar-width:none]">
+        {chips.length > 1 && (
+        <div className="flex flex-wrap justify-center gap-1.5">
           {/* The surfaces; an HWP, Word or PowerPoint document beside them is a chat with a
-              file, not a surface. Wrapped and centred, a phone too; one scrolling row only on a short screen. */}
+              file, not a surface. */}
           <div role="group" aria-label={t('만들 항목')} className="contents">
-            {surfaces.map((k) => {
+            {chips.map((k) => {
               const meta = kindMeta[k]
               const Icon = meta.icon
               const on = k === active
@@ -124,11 +132,17 @@ export function HomePage({ initialKind }: { initialKind?: SessionKind }) {
             })}
           </div>
         </div>
+        )}
+      </div>
+      </div>
+
+      <div className="shrink-0 pt-2" data-testid="home-dock">
         {/* `key` remount per surface: draft, attachments, skill pick are per surface. */}
         <Composer
-          key={active}
+          key={`${active}:${making ?? ''}`}
           sessionId={null}
           kind={active}
+          startMaking={making}
           autoFocus
           output={active === 'report' || active === 'slides' ? picked[active] : null}
           onPickOutput={active === 'report' || active === 'slides'
