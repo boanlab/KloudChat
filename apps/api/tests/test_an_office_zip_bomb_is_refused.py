@@ -7,7 +7,7 @@ import zipfile
 
 import pytest
 
-from app.services import docx_edit, files, hwpx_edit, hwpx_import, pptx_edit
+from app.services import docx_edit, files, hwpx_edit, pptx_edit
 
 _SECTION = (
     '<?xml version="1.0" encoding="UTF-8"?>'
@@ -61,8 +61,6 @@ def test_a_member_that_lies_about_its_size_stops_at_the_declared_size():
     # zipfile stops inflating at the declared size; the CRC then fails instead of growing
     with pytest.raises(zipfile.BadZipFile):
         archive.read("Contents/section0.xml")
-    with pytest.raises(RuntimeError):
-        hwpx_import.read(bytes(data))
     with pytest.raises(hwpx_edit.HwpxError):
         hwpx_edit.outline(bytes(data))
 
@@ -82,11 +80,6 @@ def test_a_normal_hwpx_still_opens():
         {"mimetype": b"application/hwp+zip", "Contents/section0.xml": _SECTION.encode()}
     )
     assert "안녕하세요" in hwpx_edit.plain_text(data)
-
-
-def test_hwpx_import_refuses_a_bomb():
-    with pytest.raises(RuntimeError):
-        hwpx_import.read(_bomb("Contents/section0.xml"))
 
 
 def test_hwpx_edit_refuses_a_bomb():

@@ -1,4 +1,3 @@
-import type { Translator } from '@/lib/useT'
 import {
   Calculator,
   Check,
@@ -35,7 +34,7 @@ import { useIssues } from '@/lib/issues'
 import { answerBoundary, FINDING_LABEL, isStrictAction, maskingCategories, requestProtection, searchCardOf } from '@/lib/privacy'
 import { cn, fileSize, formatTokens, isMedia } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
-import type { CostRouting, LengthCheck, Message, ModelInfo, PrivacyRouting } from '@/types'
+import type { LengthCheck, Message, PrivacyRouting } from '@/types'
 import { Markdown } from './Markdown'
 import { RetryActions } from './RetryActions'
 import { ReadAloudButton } from './ReadAloudButton'
@@ -47,122 +46,12 @@ import { doingPhrase, waitingCardMessageId } from '@/lib/stages'
 import { TurnProgress } from './TurnProgress'
 import { copyText } from '@/lib/clipboard'
 import { PinNoteButton } from '@/components/shelf/PinNoteButton'
+import { usePhone } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
 import { tokenTotals } from '@/lib/usage'
 import { EgressDetails } from './EgressDetails'
 import { RunDetails } from './RunDetails'
 import { reasoningLine } from '@/lib/reasoning'
-
-function costRouteDecisionLabel(
-  route: CostRouting,
-  t: (text: string) => string,
-): string {
-  if (route.mode === 'auto_quality') {
-    if (route.decision === 'routed') {
-      return t('Auto · 품질 우선 · 상위 모델 선택')
-    }
-    if (route.decision === 'classifier_unavailable') {
-      return t('Auto · 품질 우선 · 난이도를 분류할 수 없어 현재 모델 유지')
-    }
-    switch (route.reasonCode) {
-      case 'low_complexity':
-        return t('Auto · 품질 우선 · 간단한 요청이므로 현재 모델 유지')
-      case 'no_quality_model':
-      case 'no_quality_models':
-        return t('Auto · 품질 우선 · 사용할 수 있는 상위 모델이 없어 현재 모델 유지')
-      case 'input_too_long':
-        return t('Auto · 품질 우선 · 긴 대화이므로 현재 모델 유지')
-      case 'privacy_detected':
-        return t('Auto · 품질 우선 · 개인정보가 감지되어 난이도 분류 생략')
-      case 'unsupported_turn':
-        return t('Auto · 품질 우선 · 추가 기능을 사용해 현재 모델 유지')
-      case 'disabled':
-        return t('Auto · 품질 우선 · 관리자 설정이 꺼져 있어 현재 모델 유지')
-      default:
-        return route.decision === 'bypassed'
-          ? t('Auto · 품질 우선 · 난이도 분류를 생략하고 현재 모델 유지')
-          : t('Auto · 품질 우선 · 난이도가 명확하지 않아 현재 모델 유지')
-    }
-  }
-  if (route.decision === 'routed') {
-    return t('Auto · 비용 절약 적용')
-  }
-  if (route.decision === 'classifier_unavailable') {
-    return t('Auto · 난이도를 분류할 수 없어 품질 모델 유지')
-  }
-  if (route.decision === 'bypassed') {
-    if (route.reasonCode === 'calculation_required') {
-      return t('Auto · 계산 도구를 사용하기 위해 품질 모델 유지')
-    }
-    if (route.reasonCode === 'privacy_detected') {
-      return t('Auto · 개인정보가 감지되어 난이도 분류 생략')
-    }
-    if (route.reasonCode === 'unsupported_turn') {
-      return t('Auto · 추가 기능을 사용해 품질 모델 유지')
-    }
-    if (route.reasonCode === 'disabled') {
-      return t('Auto · 관리자 설정이 꺼져 있어 품질 모델 유지')
-    }
-    if (route.reasonCode === 'no_economy_model' || route.reasonCode === 'no_economy_models') {
-      return t('Auto · 사용할 수 있는 절약 모델이 없어 품질 모델 유지')
-    }
-    return t('Auto · 난이도 분류를 생략하고 품질 모델 유지')
-  }
-  if (route.reasonCode === 'high_complexity') {
-    return t('Auto · 복잡한 요청이므로 품질 모델 유지')
-  }
-  if (route.reasonCode === 'input_too_long') {
-    return t('Auto · 긴 대화이므로 품질 모델 유지')
-  }
-  if (route.reasonCode === 'no_economy_model' || route.reasonCode === 'no_economy_models') {
-    return t('Auto · 사용할 수 있는 절약 모델이 없어 품질 모델 유지')
-  }
-  return t('Auto · 난이도가 명확하지 않아 품질 모델 유지')
-}
-
-function modelPresentation(
-  id: string | undefined,
-  models: ModelInfo[],
-  t: (text: string) => string,
-): { label: string; detail: string } {
-  if (!id) {
-    const pending = t('확인 중…')
-    return { label: pending, detail: pending }
-  }
-  const label = models.find((model) => model.id === id)?.label ?? id
-  return {
-    label,
-    detail: label === id ? id : `${label} (${id})`,
-  }
-}
-
-function costRoutePresentation(
-  route: CostRouting,
-  models: ModelInfo[],
-  t: Translator,
-): { label: string; title: string } {
-  const requested = modelPresentation(route.requestedModel, models, t)
-  const selected = modelPresentation(route.selectedModel, models, t)
-  const executed = modelPresentation(route.executedModel, models, t)
-  const decision = costRouteDecisionLabel(route, t)
-  const saved = route.estimatedCreditsSaved
-    ? ` · ${t.n('예상 {n} 크레딧 절약', route.estimatedCreditsSaved)}`
-    : ''
-  const visibleModels = [
-    `${t('요청 모델')}: ${requested.label}`,
-    `${t('선택 모델')}: ${selected.label}`,
-    `${t('실행 모델')}: ${executed.label}`,
-  ].join(' · ')
-  const detailedModels = [
-    `${t('요청 모델')}: ${requested.detail}`,
-    `${t('선택 모델')}: ${selected.detail}`,
-    `${t('실행 모델')}: ${executed.detail}`,
-  ].join(' · ')
-  return {
-    label: `${decision} · ${visibleModels}${saved}`,
-    title: detailedModels,
-  }
-}
 
 /** Failure notice for a turn; the live `error` wins over the stored `failure`. */
 function turnFailureNotice(
@@ -181,7 +70,7 @@ function turnFailureNotice(
     }
     return media
       ? t('요청한 수만큼 생성하지 못했습니다.')
-      : t('답변이 중간에 끊겨 여기까지만 저장되었습니다.')
+      : t('답변이 중간에 끊겨 여기까지만 저장했습니다.')
   }
   if (message.failure === 'no_answer') {
     return media ? t('만들지 못했습니다. 잠시 뒤 다시 시도하세요.') : t('답변을 받지 못했습니다. 잠시 뒤 다시 시도하세요.')
@@ -279,7 +168,9 @@ function MessageItemInner({
     return undefined
   })
   // Surfaces whose answer is media rather than text.
-  const madeHere = sessionKind === 'image' || sessionKind === 'av'
+  const madeHere = !!message.media || sessionKind === 'image' || sessionKind === 'av'
+  // What this turn makes, for its own words (「만드는 중…」).
+  const turnKind = message.media ? (message.media === 'av' ? 'av' : 'image') : sessionKind
   const [copied, setCopied] = useState(false)
   const [badgesOpen, setBadgesOpen] = useState(false)
   // Earlier answers (‹ k/n ›); `null` = current. Keyed to row and draft count, so a new answer shows itself.
@@ -293,7 +184,7 @@ function MessageItemInner({
   const [fileError, setFileError] = useState<string | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const navigate = useNavigate()
-
+  const phone = usePhone()
 
   const refreshArtifact = useStore((s) => s.refreshArtifact)
   const openArtifact = useStore((s) => s.openArtifact)
@@ -407,7 +298,7 @@ function MessageItemInner({
   const fallback = routing?.fallback
   const showRouting = Boolean(
     routing && ((routing.action && routing.action !== 'none') || actualModelChanged ||
-      routing.costRouting || fallback || routing.searchConsent),
+      fallback || routing.searchConsent),
   )
   const messageBoundary = answerBoundary(model, routing, { localOnly: sessionLocalOnly })
 
@@ -435,9 +326,9 @@ function MessageItemInner({
       (finding) => finding.source === 'current_input',
     )
     return (
-      <div className="group animate-fade-up flex items-start justify-end gap-1">
-        <span className="mt-1 flex flex-col opacity-100 transition-opacity sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-          {sessionKind === 'chat' && (
+      <div className="group animate-fade-up flex items-start justify-end gap-1 phone:flex-col-reverse phone:items-end phone:gap-0">
+        <span className="mt-1 flex flex-col phone:mt-0 phone:flex-row opacity-100 transition-opacity sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+          {sessionKind === 'chat' && !madeHere && (
             <Button size="icon" variant="ghost" title={t('메시지 수정')} aria-label={t('메시지 수정')}
               disabled={editBlocked || !message.persisted} onClick={() => editMessage(sessionId, message.id)}>
               <Pencil size={14} />
@@ -445,7 +336,7 @@ function MessageItemInner({
           )}
           {copyButton(t('프롬프트 복사'))}
         </span>
-        <div className="max-w-[80%] space-y-2">
+        <div className="max-w-[80%] space-y-2 phone:max-w-[88%]">
           {startedFrom && (
             <p className="text-right text-xs text-faint">
               {t('시작 템플릿: {name}').replace('{name}', startedFrom.title)}
@@ -534,7 +425,7 @@ function MessageItemInner({
             </p>
           ))}
           {fileError && <p className="text-right text-sm text-danger">{fileError}</p>}
-          <div className="rounded-panel rounded-br-md bg-elevated px-4 py-2.5 text-md leading-[1.7] whitespace-pre-wrap phone:text-[1rem] phone:leading-[1.7]">
+          <div className="rounded-panel rounded-br-md bg-elevated px-4 py-2.5 [text-wrap:pretty] phone:px-3.5 phone:py-2 text-md leading-[1.7] whitespace-pre-wrap phone:text-[17px] phone:leading-[1.7]">
             {message.content}
           </div>
           {/* A turn with no reply reports its failure under the question. */}
@@ -557,7 +448,7 @@ function MessageItemInner({
                 <span className="min-w-0">{failed}</span>
               </span>
               {madeHere ? (
-                <Button size="sm" onClick={() => void retryMediaTurn(sessionId, message.content)}>
+                <Button size="sm" onClick={() => void retryMediaTurn(sessionId, message.content, message.media)}>
                   <RotateCcw size={13} />
                   {t('다시 시도')}
                 </Button>
@@ -592,8 +483,6 @@ function MessageItemInner({
     )
   }
 
-  const costRoute = routing?.costRouting
-  const costRouteDisplay = costRoute ? costRoutePresentation(costRoute, models, t) : null
   const linked = (message.artifactIds ?? [])
     .map((id) => artifacts.find((a) => a.id === id))
     .filter((a) => a !== undefined)
@@ -611,11 +500,10 @@ function MessageItemInner({
   // How many routing badges the row holds; a phone shows the count until tapped.
   const routingBadges = routing
     ? [
-        costRoute && costRouteDisplay,
         requestProtectionText,
         messageBoundary,
         routing.toolOutputMasked,
-        actualModelChanged && !routing.costRouting && routing.actualModel,
+        actualModelChanged && routing.actualModel,
       ].filter(Boolean).length
     : 0
 
@@ -661,15 +549,6 @@ function MessageItemInner({
         )}
         {routing && showRouting && (
           <div className={cn('mb-2 flex flex-wrap gap-1.5', !badgesOpen && 'phone:hidden')}>
-            {costRoute && costRouteDisplay && (
-              <Badge
-                tone={costRoute.decision === 'routed' ? 'success' : 'warn'}
-                title={costRouteDisplay.title}
-                className="max-w-full whitespace-normal! [overflow-wrap:anywhere]"
-              >
-                {costRouteDisplay.label}
-              </Badge>
-            )}
             {requestProtectionText && (
               <Badge
                 tone={protection?.tone ?? 'success'}
@@ -718,7 +597,6 @@ function MessageItemInner({
               </Badge>
             ) : null}
             {actualModelChanged &&
-              !routing.costRouting &&
               routing.actualModel && (
               <Badge title={routing.actualModel}>
                 {t('실제 실행 모델')}: {models.find((m) => m.id === routing.actualModel)?.label ?? routing.actualModel}
@@ -795,7 +673,7 @@ function MessageItemInner({
             <TurnProgress
               sessionId={sessionId}
               startedAt={new Date(message.createdAt).getTime()}
-              label={t(doingPhrase(sessionKind))}
+              label={t(doingPhrase(turnKind))}
             />
           )
         )}
@@ -964,7 +842,7 @@ function MessageItemInner({
                   ? t('모델 사용 안 함')
                   : toolAnswer
                     ? t('답변 모델 사용 안 함')
-                    : model?.label ?? message.model}
+                    : (phone && model?.name) || (model?.label ?? message.model)}
                 {routing?.calculationModel
                   ? ` + ${t('검산')} ${
                       models.find((m) => m.id === routing.calculationModel)?.label ??

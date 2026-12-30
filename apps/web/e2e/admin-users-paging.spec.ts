@@ -140,8 +140,7 @@ async function fixture(page: Page, info: TestInfo) {
     if (method === 'GET' && path === '/admin/settings') return json({ credits: { perUsd: 100000, budgetHeadroom: 0.2 } })
     if (method === 'GET' && (path === '/admin/skills' || path === '/admin/user-pipelines')) return json([])
     if (method === 'GET' && path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
-    if (method === 'GET' && path === '/models') return json({ litellmAvailable: true, defaultChatModel: '', models: [],
-      autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] } })
+    if (method === 'GET' && path === '/models') return json({ litellmAvailable: true, defaultChatModel: '', models: [] })
     const shell = shellRead(method, path)
     if (shell) return route.fulfill(shell)
     if (method === 'GET' && ['/sessions', '/projects', '/agents', '/skills', '/connectors', '/artifacts', '/designs',

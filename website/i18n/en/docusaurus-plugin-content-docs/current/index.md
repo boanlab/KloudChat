@@ -21,11 +21,10 @@ KloudChat is an AI assistant your organization runs on its own servers. It answe
 | Create slides | Home → **Slides** | [Writing slides](write/slides.md) |
 | Create tables and calculations as an Excel file | Home → **Sheet** | [Sheets](write/sheet.md) |
 | Edit a finished document yourself | The HWP, Word and PowerPoint editors next to the conversation | [HWP documents](write/hwp.md) |
-| Generate images, speech and music | Home → **Image**, **Audio** | [Images and audio](write/media.md) |
+| Generate images, speech and music | **+** in the composer → **Create image**, **Create audio** | [Images and audio](write/media.md) |
 | Share an artifact with a link | **Share** at the top of the conversation | [Sharing](write/share.md) |
 | Group files and instructions for repeated use | Sidebar → **Projects** | [Projects](personal/projects.md) |
 | Hand work to an assistant with a defined role | **+** → Agents in the composer | [Agents and skills](chat/agents.md) |
-| Share an agent as a chatbot that others can ask | Agent page → **Share** | [Sharing a chatbot](chat/bots.md) |
 | Get a document in your company's form | Attach a PowerPoint or Word form in the conversation; the project's **Default form files** | [Format and design](chat/starters.md) |
 | Save information you'd otherwise have to repeat | Account menu → **Settings** → **Memory** | [Memory](personal/memory.md) |
 | Call models from external tools and code | Account menu → **API access** | [API and coding tool integration](api.md) |

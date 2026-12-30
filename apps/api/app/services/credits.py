@@ -9,11 +9,10 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import event, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
-from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.config import settings
-from app.models.user import CreditLedger, User, UserStatus, utcnow
+from app.models.user import CreditLedger, User, utcnow
 
 #: service time zone (`TIMEZONE`): cycles turn at its midnight
 KST = ZoneInfo(settings.timezone)
@@ -113,7 +112,6 @@ def settle(
     session_id: str | None = None,
     model: str | None = None,
     surface: str | None = None,
-    publication_id: str | None = None,
 ) -> None:
     """Deduct on completion; may overshoot. Caller commits."""
     if credits <= 0:
@@ -134,7 +132,6 @@ def settle(
             session_id=session_id,
             model=model,
             surface=surface,
-            publication_id=publication_id,
         )
     )
 
@@ -191,7 +188,6 @@ def record_units(
     unit: str,
     session_id: str | None = None,
     surface: str | None = None,
-    publication_id: str | None = None,
 ) -> None:
     """Zero-delta ledger row for free unit-measured work. Caller commits."""
     if units <= 0:
@@ -206,7 +202,6 @@ def record_units(
             surface=surface or surface_for(reason),
             units=units,
             unit=unit,
-            publication_id=publication_id,
         )
     )
 
@@ -218,7 +213,6 @@ def record_searches(
     *,
     session_id: str | None = None,
     surface: str | None = None,
-    publication_id: str | None = None,
 ) -> None:
     """Per-turn web search ledger row for quota tracking; free. Caller commits."""
     record_units(
@@ -230,7 +224,6 @@ def record_searches(
         unit="searches",
         session_id=session_id,
         surface=surface,
-        publication_id=publication_id,
     )
 
 
@@ -251,21 +244,3 @@ def refill_if_due(db: AsyncSession, user: User, now: datetime | None = None) -> 
     user.cycle_resets_at = next_cycle_reset(now)
     db.add(user)
     return True
-
-
-async def refill_due(db: AsyncSession, now: datetime | None = None) -> int:
-    """Reset every due cycle (admin/cron); refilled user count."""
-    now = now or utcnow()
-    users = (
-        await db.exec(
-            select(User).where(
-                User.status == UserStatus.active,
-                User.cycle_resets_at.is_not(None),
-                User.cycle_resets_at <= now,
-            )
-        )
-    ).all()
-
-    refilled = sum(1 for user in users if refill_if_due(db, user, now))
-    await db.commit()
-    return refilled

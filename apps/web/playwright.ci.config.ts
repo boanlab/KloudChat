@@ -56,11 +56,6 @@ const groups: Record<string, Group> = {
     files: ['model-start.spec.ts', 'reasoning-chip.spec.ts'],
     projects: { desktop: baseProfile('desktop'), phone: touchPhone },
   },
-  'auto-badge': {
-    files: ['auto-routing.spec.ts'],
-    grep: /라우팅 기준에 따라|품질 라우팅 결과는 영어|품질 상향 응답은|처리 내역의 전체 모델 정보/,
-    projects: { desktop: baseProfile('desktop') },
-  },
   presentation: {
     files: ['slides-presentation.spec.ts'],
     projects: {
@@ -70,7 +65,7 @@ const groups: Record<string, Group> = {
     },
   },
   calculation: {
-    files: ['calculation-refusal.spec.ts', 'auto-calculation-reason.spec.ts', 'calculator-answer-origin.spec.ts'],
+    files: ['calculation-refusal.spec.ts', 'calculator-answer-origin.spec.ts'],
     projects: { default: {} },
   },
   phone: { files: ['phone-variant.spec.ts'], projects: { default: { browserName: 'chromium' } } },
@@ -164,14 +159,12 @@ const groups: Record<string, Group> = {
   search: { files: ['search-dialog.spec.ts'], projects: { desktop, phone: pixel } },
   // numbered pages on the long lists: in memory (projects) and from the server (file box)
   'list-paging': { files: ['list-paging.spec.ts'], projects: { desktop, phone: touchPhone } },
-  publishing: { files: ['publishing.spec.ts'], projects: { desktop, phone: pixel } },
   ocr: { files: ['ocr.spec.ts'], projects: { desktop, phone: touchPhone } },
   video: { files: ['video-moments.spec.ts'], projects: { desktop, phone: touchPhone } },
   ux: { files: ['ux-keyboard-forms.spec.ts'], projects: { desktop, phone: pixel } },
   'admin-models': { files: ['admin-models.spec.ts'], projects: { desktop, phone: touchPhone } },
   'admin-users': { files: ['admin-users-paging.spec.ts'], projects: { desktop, phone: touchPhone } },
   // a missing publication, the routing table's effort column
-  'admin-screens': { files: ['admin-screens.spec.ts'], projects: { desktop, phone: touchPhone } },
   // sortable tables, CSV exports, strict-local priority, 404, tab titles, expired sign-in
   'ui-polish': { files: ['ui-polish.spec.ts'], projects: { desktop, phone: touchPhone } },
   'share-and-index': {

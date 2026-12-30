@@ -11,6 +11,7 @@ import { matchesQuery, serviceDate, shiftDate } from '@/lib/utils'
 import { kindMeta } from '@/lib/kinds'
 import { useStore } from '@/store/useStore'
 import type { SessionKind } from '@/types'
+import { cn } from '@/lib/utils'
 import { useT, useTIn } from '@/lib/useT'
 
 function Bars({
@@ -50,9 +51,9 @@ function Bars({
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <Card className="p-4">
+    <Card className="p-4 max-sm:p-3">
       <p className="text-xs tracking-wide text-faint uppercase">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums max-sm:text-lg">{value}</p>
       {hint && <p className="mt-0.5 text-xs text-faint">{hint}</p>}
     </Card>
   )
@@ -126,7 +127,7 @@ export function AdminUsagePage() {
   const cr = (v: number) => `${v.toLocaleString()} cr`
   // Charges outside a conversation: no kind entry.
   const surface = (kind: string) =>
-    kind === 'bot' ? t('공유 챗봇') : kind === 'api' ? t('API 키') : kind in kindMeta ? t(kindMeta[kind as SessionKind].label) : t('기타')
+    kind === 'api' ? t('API 키') : kind in kindMeta ? t(kindMeta[kind as SessionKind].label) : t('기타')
   // Free models bill nothing: zero credits → plot requests.
   const byCredits = (usage?.totals.credits ?? 0) > 0
   const daily = (usage?.daily ?? []).map((d) => ({
@@ -196,12 +197,12 @@ export function AdminUsagePage() {
 
   return (
     <>
-      <TopBar left={t('사용량 조회')} />
+      <TopBar left={<span className="text-base font-medium">{t('사용량 조회')}</span>} />
       <PageBody>
         <PageHeader
           title={t('사용량 조회')}
           action={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 max-sm:justify-between">
               <div className="flex rounded-control border border-line p-0.5">
                 {RANGES.map((r) => (
                   <button
@@ -213,8 +214,8 @@ export function AdminUsagePage() {
                     aria-pressed={!custom && days === r}
                     className={
                       !custom && days === r
-                        ? 'min-w-11 rounded-control bg-elevated px-3 py-2 text-sm font-medium'
-                        : 'min-w-11 rounded-control px-3 py-2 text-sm text-muted hover:text-fg'
+                        ? 'min-w-11 rounded-control bg-elevated px-3 py-2 text-sm font-medium max-sm:px-2'
+                        : 'min-w-11 rounded-control px-3 py-2 text-sm text-muted hover:text-fg max-sm:px-2'
                     }
                   >
                     {t('{n}일').replace('{n}', String(r))}
@@ -225,24 +226,24 @@ export function AdminUsagePage() {
                   aria-pressed={custom}
                   className={
                     custom
-                      ? 'min-w-11 rounded-control bg-elevated px-3 py-2 text-sm font-medium'
-                      : 'min-w-11 rounded-control px-3 py-2 text-sm text-muted hover:text-fg'
+                      ? 'min-w-11 rounded-control bg-elevated px-3 py-2 text-sm font-medium max-sm:px-2'
+                      : 'min-w-11 rounded-control px-3 py-2 text-sm text-muted hover:text-fg max-sm:px-2'
                   }
                 >
                   {tPeriod('직접 지정')}
                 </button>
               </div>
-              <Button onClick={exportCsv} disabled={!usage}>
+              <Button onClick={exportCsv} disabled={!usage} aria-label={t('CSV 내보내기')}>
                 <Download size={15} />
-                {t('CSV 내보내기')}
+                <span className="max-sm:hidden">{t('CSV 내보내기')}</span>
               </Button>
             </div>
           }
         />
 
         {custom && (
-          <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="usage-range">
-            <div className="w-44 min-w-0 shrink">
+          <div className="mb-4 flex flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:gap-1" data-testid="usage-range">
+            <div className="w-44 min-w-0 shrink max-sm:w-auto max-sm:flex-1">
               <Input
                 type="date"
                 value={from}
@@ -252,7 +253,7 @@ export function AdminUsagePage() {
               />
             </div>
             <span className="text-faint">–</span>
-            <div className="w-44 min-w-0 shrink">
+            <div className="w-44 min-w-0 shrink max-sm:w-auto max-sm:flex-1">
               <Input
                 type="date"
                 value={to}
@@ -277,7 +278,7 @@ export function AdminUsagePage() {
           </Card>
         ) : (
           <>
-            <div className="mb-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <Stat label={t('사용 크레딧')} value={usage.totals.credits.toLocaleString()} />
               <Stat
                 label={t('배정량 대비')}
@@ -313,10 +314,10 @@ export function AdminUsagePage() {
                 )}
               </p>
               {/* Fixed height: bar heights are percentages of it. */}
-              <div className="flex h-40 items-stretch gap-1.5">
-                {daily.map((d) => (
+              <div className={cn('flex h-40 items-stretch gap-1.5', daily.length > 14 && 'max-sm:gap-0.5')}>
+                {daily.map((d, i) => (
                   <div key={d.date} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                    <span className="text-2xs tabular-nums text-faint">
+                    <span className={cn('text-2xs tabular-nums text-faint', daily.length > 14 && 'max-sm:hidden')}>
                       {d.value > 0 ? d.value.toLocaleString() : ''}
                     </span>
                     <div className="flex w-full flex-1 items-end">
@@ -327,7 +328,7 @@ export function AdminUsagePage() {
                       />
                     </div>
                     {/* Overflows rather than truncates: `MM-DD` wider than a column. */}
-                    <span className="overflow-visible text-2xs whitespace-nowrap text-faint">
+                    <span className={cn('h-4 overflow-visible text-2xs whitespace-nowrap text-faint', daily.length > 14 && (daily.length - 1 - i) % 7 !== 0 && 'max-sm:invisible')}>
                       {d.date.slice(5)}
                     </span>
                   </div>
@@ -386,9 +387,9 @@ export function AdminUsagePage() {
                     <div className="flex items-baseline justify-between text-base">
                       <span>
                         {t('올린 파일과 만든 이미지·오디오')}{' '}
-                        <span className="text-faint">· {t.n('{n}개', storage.files)}</span>
+                        <span className="whitespace-nowrap text-faint">· {t.n('{n}개', storage.files)}</span>
                       </span>
-                      <span className="tabular-nums">{bytes(storage.usedBytes)}</span>
+                      <span className="whitespace-nowrap tabular-nums">{bytes(storage.usedBytes)}</span>
                     </div>
                     <div className="mt-2 h-2 overflow-hidden rounded-full bg-elevated">
                       <div
@@ -408,7 +409,7 @@ export function AdminUsagePage() {
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-base">
                       <span>
                         {t('삭제된 계정의 파일')}{' '}
-                        <span className="tabular-nums">{bytes(storage.orphanBytes)}</span>
+                        <span className="whitespace-nowrap tabular-nums">{bytes(storage.orphanBytes)}</span>
                         <span className="text-faint">
                           {' '}
                           · {t.n('{n}개', storage.orphanFiles)}

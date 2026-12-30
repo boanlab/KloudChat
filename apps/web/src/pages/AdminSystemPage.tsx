@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { PageBody } from '@/components/layout/AppShell'
 import { TopBar } from '@/components/layout/TopBar'
@@ -9,6 +9,7 @@ import { useT, useTIn } from '@/lib/useT'
 import { BrandingSection } from './settings/BrandingSection'
 import { FeaturesSection } from './settings/FeaturesSection'
 import { MailSection } from './settings/MailSection'
+import { ModelPicksSection } from './settings/ModelPicksSection'
 import { ModelRolesSection } from './settings/ModelRolesSection'
 import { ProxySection } from './settings/ProxySection'
 import { SecuritySection } from './settings/SecuritySection'
@@ -19,12 +20,12 @@ import { SettingsFetchNotice, type SettingsFetch } from './settings/SettingsFetc
 
 const tabs = [
   { to: '/admin/system', label: '프록시', end: true },
-  { to: '/admin/system/features', label: '기능', end: false },
   { to: '/admin/system/models', label: '모델', end: false },
+  { to: '/admin/system/features', label: '기능', end: false },
   { to: '/admin/system/policy', label: '정책', end: false },
-  { to: '/admin/system/branding', label: '브랜딩', end: false },
-  { to: '/admin/system/mail', label: '메일', end: false },
   { to: '/admin/system/signup', label: '회원 가입', end: false },
+  { to: '/admin/system/mail', label: '메일', end: false },
+  { to: '/admin/system/branding', label: '브랜딩', end: false },
 ]
 
 function Group({
@@ -33,13 +34,13 @@ function Group({
   children,
 }: {
   title: string
-  description: string
+  description?: string
   children: ReactNode
 }) {
   return (
     <div>
-      <h2 className="mb-1 text-base font-medium">{title}</h2>
-      <p className="mb-4 text-base text-muted">{description}</p>
+      <h2 className={cn('text-base font-medium', description ? 'mb-1' : 'mb-4')}>{title}</h2>
+      {description && <p className="mb-4 text-base text-muted max-sm:text-sm">{description}</p>}
       {children}
     </div>
   )
@@ -48,6 +49,12 @@ function Group({
 export function AdminSystemPage() {
   const t = useT()
   const tTab = useTIn('settings')
+  const strip = useRef<HTMLElement>(null)
+  const { pathname } = useLocation()
+  // The open page's name stays in view.
+  useEffect(() => {
+    strip.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+  }, [pathname])
   // Shared by tabs; a save in one refreshes the others.
   const [settings, setSettings] = useState<SystemSettings | null>(null)
   // Our own API's answer, not LiteLLM's: a failed fetch is said, never left as 「확인하는 중」.
@@ -77,11 +84,11 @@ export function AdminSystemPage() {
       <PageBody>
         <PageHeader
           title={t('시스템 설정')}
-          description={t('이 서비스 전체에 적용되는 설정입니다. 저장하면 바로 적용됩니다.')}
+          description={t('서비스 전체에 적용되며, 저장하면 바로 반영됩니다.')}
         />
 
-        {/* Labels overflow a phone width, so a phone wraps them. Links to pages: a nav with aria-current, not tabs. */}
-        <nav aria-label={t('시스템 메뉴')} className="mb-5 flex gap-1 border-b border-line max-sm:flex-wrap sm:overflow-x-auto [scrollbar-width:none]">
+        {/* Links to pages: a nav with aria-current, not tabs. A phone scrolls them in one row. */}
+        <nav ref={strip} aria-label={t('시스템 메뉴')} className="mb-5 flex gap-1 border-b border-line overflow-x-auto max-sm:pr-8 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%_-_2rem),transparent)] [scrollbar-width:none]">
           {tabs.map((tab) => (
             <NavLink
               key={tab.to}
@@ -89,7 +96,7 @@ export function AdminSystemPage() {
               end={tab.end}
               className={({ isActive }) =>
                 cn(
-                  '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-base font-medium transition-colors',
+                  '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-base font-medium transition-colors',
                   isActive
                     ? 'border-accent text-fg'
                     : 'border-transparent text-muted hover:text-fg',
@@ -110,9 +117,11 @@ export function AdminSystemPage() {
             element={
               <Group
                 title={tTab('모델')}
-                description={t('작업별로 사용할 모델을 지정합니다.')}
               >
-                <ModelRolesSection settings={settings} onSaved={reload} failed={!!status.error} />
+                <div className="space-y-5">
+                  <ModelRolesSection settings={settings} onSaved={reload} failed={!!status.error} />
+                  <ModelPicksSection />
+                </div>
               </Group>
             }
           />
@@ -122,7 +131,6 @@ export function AdminSystemPage() {
               <div className="space-y-5">
                 <Group
                   title={t('사용할 기능')}
-                  description={t('사용자에게 제공할 기능을 선택합니다.')}
                 >
                   <FeaturesSection settings={settings} onSaved={reload} />
                 </Group>
@@ -146,7 +154,6 @@ export function AdminSystemPage() {
             element={
               <Group
                 title={t('브랜딩')}
-                description={t('사이드바와 로그인 화면에 표시할 이름과 로고입니다.')}
               >
                 <BrandingSection settings={settings} onSaved={reload} />
               </Group>
@@ -158,7 +165,6 @@ export function AdminSystemPage() {
             element={
               <Group
                 title={t('회원 가입')}
-                description={t('가입할 수 있는 사람과 이메일 주소, 이메일 확인 여부를 설정합니다.')}
               >
                 <SignupSection settings={settings} onSaved={reload} />
               </Group>
@@ -169,7 +175,6 @@ export function AdminSystemPage() {
             element={
               <Group
                 title={t('정책')}
-                description={t('대화에 적용할 개인정보 정책과 보관 기간을 설정합니다.')}
               >
                 <SecuritySection />
               </Group>

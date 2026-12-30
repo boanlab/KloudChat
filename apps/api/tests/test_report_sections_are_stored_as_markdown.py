@@ -110,30 +110,6 @@ async def test_a_changed_section_loses_its_fact_check_and_an_unchanged_one_keeps
     assert "factCheck" not in sections[1]
 
 
-async def test_a_picture_added_to_an_old_html_section_leaves_it_markdown(client, monkeypatch):
-    http, engine = client
-    made = await http.post("/artifacts", json={"kind": "report", "title": "t",
-                                               "data": _report("<p>본문</p>")})
-    artifact_id = made.json()["id"]
-    # an HTML section stored before the change
-    async with engine.begin() as connection:
-        await connection.execute(
-            sa.text("UPDATE artifacts SET data = :data WHERE id = :id"),
-            {"data": json.dumps(_report("<p><strong>본문</strong></p>")), "id": artifact_id},
-        )
-
-    async def picture(*_args):
-        return "image/png", b"\x89PNG"
-
-    monkeypatch.setattr(workspace, "_picture_bytes", picture)
-    added = await http.post(f"/artifacts/{artifact_id}/sections/image",
-                            json={"sectionId": "s1", "artifactId": "pic", "caption": "그림"})
-    assert added.status_code == 200, added.text
-    section = added.json()["data"]["sections"][0]
-    assert section["format"] == "markdown"
-    assert section["content"].startswith("**본문**\n\n![그림](data:image/png;base64,")
-
-
 _MIGRATION_DDL = (
     """CREATE TABLE artifacts (id TEXT PRIMARY KEY, kind TEXT, data TEXT, version INTEGER,
         storage_key TEXT)""",

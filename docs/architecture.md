@@ -189,12 +189,9 @@ Migrations live under `alembic/versions/`. The principal tables:
 - `design_systems` — themes: the look a project's or agent's output wears.
   `projects.design_system_id` is nullable and `ON DELETE SET NULL`: removing a theme
   costs the projects their look, not the projects
-- `user_templates` — templates people make in the editor (§6 Templates)
+- `user_templates` — templates people made; each is an agent now (§6 Templates)
 - `user_pipelines` · `pipeline_runs` — composed step lists and bundles, and the
   recorded runs of every writing pass (§6 Pipelines)
-- `publications` · `publication_versions` · `publication_visitors` ·
-  `publication_counters` · `publication_slots` · `publication_questions` ·
-  `publication_keys` — published agents (§6 Publishing agents)
 - `source_selections` · `source_guides` · `project_notes` · `studio_items` — a
   project's knowledge shelf
 - `push_subscriptions` · `push_sent` — web push
@@ -573,11 +570,11 @@ A template is a document or deck structure the model writes into. New conversati
 agents and projects pick none: structure comes from the request (§ Structural patterns) and
 the look from a form file or design brief (§ Form files, § Design briefs). Artifacts and
 conversations that hold a template keep rendering and exporting in it. A person's own
-templates can be read, deleted and turned into agents (`POST /user-templates/{id}/to-agent`);
-creating or changing one answers 410 (`templates_retired`).
+template becomes an agent at API start (`user_templates.move_to_agents`, once each,
+recorded in `user_templates.agent_id`).
 
 Shipped templates live in the API image under `app/design_templates/<id>/`: a
-`template.toml`, a `seed.html` and a `sample.html`, plus the `instructions.md` and
+`template.toml`, and a `seed.html`, plus the `instructions.md` and
 `checklist.md` a writing turn reads, and for most a `design.css`. The catalogue is a
 short list of `deck-*` and `doc-*` entries, written for this product's constraints:
 no script and no parent-relative assets, because artifacts render in a `sandbox=""`
@@ -659,8 +656,7 @@ A person can put a picture made on the image surface into a block:
 `POST /artifacts/{id}/blocks/image` inlines the stored blob as a `data:` URI and
 re-renders the document. Raster only (SVG can carry script), at most 3 MB before
 encoding, snapshotted like a rewrite, so the artifact stays one file that prints,
-downloads and shares with the picture in it. The JSON deck track has the same path
-(`POST /artifacts/{id}/slides/image`), storing the `data:` URI in the slide row.
+downloads and shares with the picture in it.
 `services/pictures.py` owns the one rule underneath: raster only, embedded only,
 never fetched.
 
@@ -738,14 +734,7 @@ chosen from a list, since the preview frame is opaque to the app, and an artifac
 whose blocks carry no markup is refused.
 
 `GET /design-templates` lists the catalogue with Korean and English names,
-descriptions and example prompts. `GET /design-templates/{id}/preview` renders the
-seed around its own sample and is **unauthenticated**, like the branding logo: the
-body is a constant shipped in the image and an iframe `src` cannot carry an
-Authorization header. It takes the four tokens as query parameters (`accent`, `ink`,
-`muted`, `font`), so a picker inside a project shows that project's theme and the
-theme editor shows its current form. The values go through `design.normalise_tokens`,
-the call the renderers make, so a bad one falls back per field and only a validated
-colour and one of two known faces reaches the document.
+descriptions and example prompts.
 
 ### Checking what was written
 
@@ -992,8 +981,8 @@ through the router module, so tests that replace `sessions.SessionLocal` reach t
 revision, report, deck, chat); its record opens the stream. A stored report carries
 `data.marks` (placeholders, values the grounding check blanked with what stood there,
 what the verify stage left), found again in the current body by
-`GET /artifacts/{id}/marks`. `GET /pipelines`, `/pipelines/{name}` and
-`/agents/{id}/pipeline` read the shipped definitions.
+`GET /artifacts/{id}/marks`. `GET /agents/{id}/pipeline` reads the shipped definition an
+agent runs.
 
 **Check skills are stages of the `check` kind.** A check skill's SKILL.md names its
 stage: `pre` checks run as `check:gaps` (one question card before the first draft);
@@ -1186,7 +1175,7 @@ the linter produces**, so the panel shows one list. The linter is free and certa
 costs a call and is an opinion.
 
 The score is a reading, not a gate. A review annotates the artifact (`data.critique`) rather
-than editing it: no version snapshot and no version bump, as with the fact-check. It is one
+than editing it: no version snapshot and no version bump. It is one
 reviewer and one pass, asked for explicitly, and charged like any other call (422
 `insufficient_credits` when the balance is short). Reports, decks and HTML artifacts can be
 reviewed.
@@ -1219,8 +1208,7 @@ The tokens are **copied onto the artifact** (`data.design`) when it is made, and
 them from there, so a deck made last month does not repaint when the project's brief changes. With
 no brief the default palette is used, down to the greys in the PDF; the export tests pin that output.
 
-Themes (`design_systems` rows) are not read by any writer. `POST /designs`, `PATCH`/`DELETE
-/designs/{id}` and `POST /designs/extract` answer 410 (`themes_retired`).
+Themes (`design_systems` rows) are not read by any writer and have no screen or endpoint.
 
 ### The artifact gallery
 
@@ -1636,8 +1624,7 @@ every version and a restore keeps it.
 `GET /files/{id}/documents` lists the documents opened from a file, newest
 first, and the preview offers the newest whose chat still exists
 (「이어서 편집」) before 「새 사본으로 편집」 makes another. On a phone the
-preview, like the editors, only reads. `POST /files/{id}/open-as-document` answers 410
-and names `POST /artifacts/hwp` with `fileId`.
+preview, like the editors, only reads.
 
 ### Chat edits of the document open beside the chat
 
@@ -1835,49 +1822,6 @@ account.
 The router sits **above** the auth gate, or a share link would land on the
 sign-in screen.
 
-### Publishing agents
-
-An agent can be published as a chatbot (**Shared chatbots**: `routers/publications.py`,
-`services/publishing.py`, the owner's screen at `/customize/publications/:id`, the
-members' list at `/bots`). A bot opens to the members of this instance as soon as it is
-published. Opening it to people without an account — by link (`link`) or listed on the
-public page `/b` (`external`) — waits for an administrator (`/admin/publications`), who
-approves the audience and the version together; on a bot open outside, each new version
-waits for the same review while the approved one keeps answering.
-
-**A bot answers as its owner.** A visitor's conversation is a `sessions` row owned by the
-publisher and marked with the publication, and the ordinary turn runs it, so credits,
-policy, masking and retention are the owner's. The turn is constrained on the session
-rather than on the caller: the model is an own `local/` one fixed with the version (refused
-when none exists), and whether it may hand over to its twin when saturated is the ordinary
-privacy decision: the bot's knowledge counts as internal material (kept inside under
-`internal_data_strict_local`), a local-only conversation stays inside, and with nobody to
-ask, personal data in a question goes to the strict view of the same model, else is masked
-(`_resolve_privacy(unattended=True)`); the agent is the version's hidden copy (`Agent.snapshot_of`) with its
-knowledge text; the tools are **Search knowledge** and **Calculation** only, and none of the owner's memories,
-personalisation, projects, connectors, skills or other files reach the turn. Limits apply
-per visitor, per address, per bot and per day, plus the owner's daily credit cap and a
-concurrency cap per bot and across the instance, with a short queue before 429. A visitor
-without an account is a signed browser cookie and nothing more.
-
-**What the owner sees.** Counts, frequent topics, unanswered questions (personal details
-masked) and 👍👎 — not conversations, except one a visitor sent with **Send to its
-maker** or, with **Conversation access** on, those started after the visitor's consent, both masked
-when read. An administrator may read a conversation for an abuse review, with a recorded
-reason.
-
-**Channels.** A bot open outside reaches further through channels the owner asks for and an
-administrator opens with the audience (`Publication.channels`): an embed on the owner's sites
-(`/embed/b/<slug>`; `GET /embed/frame-policy` gives nginx the `frame-ancestors` list for
-that bot, every other page keeps `'self'`), an OpenAI-compatible API (`/bots/v1/models`,
-`/bots/v1/chat/completions`, the model is the bot's address) and an MCP server
-(`/bots/mcp/{slug}`, streamable HTTP, one tool `ask`), both called with a key the owner
-issued for that bot (`/publications/{id}/keys`; `routers/bot_api.py`). Earlier `messages`
-an API caller sends are the caller's word, quoted inside the question, never replayed as
-the bot's own turns; `X-KloudChat-Conversation` continues a conversation the key started.
-An answer goes out only once the turn settled normally, so a failure is an error, never a
-partial answer. Closing the outside audience closes every channel with it.
-
 ### The workspace store
 
 Agents and skills live in one account — the oldest administrator's, resolved by
@@ -1886,15 +1830,19 @@ Agents and skills live in one account — the oldest administrator's, resolved b
 both are idempotent: pressing **Import** twice returns the row you already have
 rather than a second one with the same name.
 
+An agent's files stay its owner's. With `agents.share_knowledge` on (off by default), the people it
+is shared with, and their copies, are answered from them (`services/agent_material.py`): search
+reads the owner's rows, and nobody else can open or download them. Without it an agent searches
+only its own files. A chat with an agent that has readable files counts as internal material.
+
 The shipped catalogue is `starter._SKILLS` plus `starter._AGENTS`, the
 agents read from `app/agents/<key>.toml` (prompt, guide, starters, kinds,
 bindings, an explicit tool list — `[]` denies every tool — skill keys and the bundles
 they run). No agent is offered: every shipped agent file is withdrawn or retired (below,
 "Skills instead of shipped agents"), and the work they described ships as skills.
 
-**Listed, hidden, retired.** `listed: false` (a SKILL.md, a `template.toml`, a
-`starter._DESIGNS` entry) or a shared MCP server's `listed` keeps a shipped part out
-of the lists people pick from — the skill hub and store, the template and theme pickers, the
+**Listed, hidden, retired.** `listed: false` (a SKILL.md, a `template.toml`) or a shared MCP server's `listed` keeps a shipped part out
+of the lists people pick from — the skill hub and store, the template lists, the
 MCP server store — while it still runs by name, in bundles, in the editors that
 name it, and in the conversations and documents that already use it. Unlike `draft`, it does
 not gate `run_skill_script`. The wire carries `listed`; administrators see hidden rows behind
@@ -1983,10 +1931,8 @@ a person picks per turn; `skill_ids` stays the allow-list of what the composer m
 are resolved where the agent runs (`workspace_context.agent_skill_rows`): the agent owner's
 rows, the person's own, or shared ones — a skill the owner built into a shared agent travels
 with it the way its prompt does, while a hand-picked skill is still only ever the person's own
-copy. Installing such an agent copies the shared skills it is built from. A published bot never
-runs skills; its version freezes the agent's prompt with each built-from skill's instructions
-appended and adds the skills' `post` checks (`publishing.built_from`). A composed pipeline's
-agent step gets the same prompt.
+copy. Installing such an agent copies the shared skills it is built from. A composed
+pipeline's agent step gets the same prompt.
 
 **Language, web search and memory are the agent's own settings** (form **Advanced**). They
 are plain agent fields, not catalogue cases, so a person builds the same thing a shipped
@@ -2000,7 +1946,7 @@ agent would:
   `output_language.asks_language`) drops the block for that turn; a standing request for
   English earlier in the chat still wins. Report and slides turns also carry it as a request
   condition (「Write the whole document in …」), which their stage prompts read with the
-  request. A published version copies the field, so the bot answers in it.
+  request.
 - `agents.web_search_default` (`auto`, `on`, `off`). The composer opens a conversation with the
   agent on this setting and the person changes it per turn. `SendMessage.web_search` is
   optional: a turn that sends none (API, MCP) takes the agent's default, and without an agent
@@ -2052,7 +1998,7 @@ missing-information questions (meeting date, attendees) and date pre-pass.
 
 **Withdrawn.** An agent file with `withdrawn = true` stays in the catalogue: the sync keeps
 its owner row and untouched copies follow it, `bases.get` still resolves it for agents built
-on it as a base, and existing conversations and published bots keep running. It is left out
+on it as a base, and existing conversations keep running. It is left out
 of `GET /agents`, the base picker (`bases.bases()` without `withdrawn=True`) and install (410
 `agent_retired`). A member's own copy (which carries `origin_id`) stays listed.
 
@@ -2122,13 +2068,13 @@ asks first, since the old key is revoked at once.
 
 **Model roles** are product choices stored in `system_settings` (`models.*`,
 `thinking.*`; `services/settings_store.py`) and edited under System › Model: each surface's
-default model, and whether self-hosted and external models think. The outline model and the Auto classifier
-sit in the `governance` row (`PUT /admin/governance`). The `.env` values of the same names only seed
+default model, and whether self-hosted and external models think. The outline model
+sits in the `governance` row (`PUT /admin/governance`). The `.env` values of the same names only seed
 a fresh install; deployment facts — addresses, secrets, which served models think unless
 told not to — stay in `.env` (see [configuration.md](configuration.md)). The defaults use
 the two self-hosted models: `local/qwen3.8-flash` writes chat answers, `local/qwen3.8-27b`
 writes reports and decks; Flash also writes `run_code` programs, plans outlines, judges and checks,
-classifies for Auto, writes titles, memories and summaries, and (always strict local)
+writes titles, memories and summaries, and (always strict local)
 reads scanned pages. See
 [Which model does what](configuration.md#which-model-does-what).
 
@@ -2277,7 +2223,7 @@ chip and the player show the step and progress, and a failed video offers 「다
 (finished pieces are kept). A conversation asking about a video still being read is told so,
 and told not to guess (`ContextFile.state = "watching"`).
 
-### Transcription and fact-checking
+### Transcription
 
 Both are contained within this instance.
 
@@ -2297,13 +2243,6 @@ the noise, so such a recording (and any other format) goes to Whisper whole.
 `webkitSpeechRecognition` needs no backend but streams the microphone to a third
 party, so it is not used. Recordings are not stored, and the transcript fills
 the composer rather than being sent.
-
-**Fact-checking** (`POST /artifacts/{id}/slides/factcheck` and
-`sections/factcheck`) extracts only checkable claims from a slide or a report
-section and verifies them through SearXNG. One rule makes it safe: **a confident verdict (`supported` or
-`unsupported`) must carry a source URL, and with nothing to point at it drops to
-`uncertain`.** A badge with no evidence stops the reader looking where they
-should. Opinions are not extracted.
 
 ### Images and audio
 
@@ -2445,8 +2384,7 @@ out, so the figure is an estimate, within a few percent of what is sent. The dra
 counted in the browser as it is typed (`lib/contextGauge.ts`, the same estimator), so
 typing does not call the server. The ring turns amber at 80 % of the summary threshold
 (`window − reserve`) or once the conversation runs on a summary, and red where this turn
-would cut older messages. Under Auto the gauge measures against the model that answered
-last, else the conversation's default, and says so.
+would cut older messages.
 
 The design block sits after the project's own instructions and before the
 skills: the look is a property of the project, and a skill switched on for this
@@ -2712,33 +2650,6 @@ The question and answer carry `routing.reasoning` = `{mode, effort}`, where `eff
 the writer was actually sent (`reasoning.applied_effort`: a level, `on`, `none` or
 `default`); the answer's usage line reads it as 「깊게 · high」.
 
-### Auto routing
-
-Auto is a session mode, not a model alias. `sessions.model` always stores the last real model
-the person selected; `routing_mode` is `manual`, `auto` (cost: a low-complexity turn may use an
-economy model) or `auto_quality` (a high-complexity turn may use an administrator-ordered
-upgrade model that does not widen the data boundary and keeps its tools). No synthetic `auto` id ever reaches LiteLLM,
-and manual model selection stays authoritative.
-
-Privacy inspection runs before classification. If the assembled envelope has a finding, Auto
-makes no key issuance or model call and the privacy decision owns the turn. A clean, ordinary
-chat turn may be classified by a live, zero-cost strict-local model using the caller's virtual
-key, redacted LiteLLM logging and `disable_fallbacks`. The classifier receives the complete
-answer-visible messages and the quality model's tool schemas; a payload over 80,000
-characters is not truncated and the chosen model is kept. Only a high-confidence JSON verdict
-moves a turn (low on the cost lane, high on the quality lane); every timeout, malformed
-response or uncertain state keeps the chosen model. Report and deck turns are classified on
-the request text; a turn moved to strict-local for its internal material stays there.
-
-Economy candidates are administrator-ordered and revalidated against the live catalogue,
-caller allowlist, context window, data boundary and both token prices. `unknown` models
-are excluded, and none may have a wider boundary than the chosen model.
-The economy answer call receives no tools and disables fallback, so an unbounded tool result
-cannot invalidate the checked context fit and a failed economy route cannot cause a second,
-hidden premium charge. Message routing stores the quality, selected and actual models plus
-enum-only decision metadata; classifier prompts and free-form model reasoning are never
-persisted.
-
 ### Chat answer shaping
 
 **Standing rules are repeated next to the question.** An earlier user message that sets a rule
@@ -2811,15 +2722,13 @@ neither the stream nor the stored message shows it twice.
   policy masks at rest.
 - Report sections reach storage sanitised on every path — create, update and
   restore alike (`_clean_report_data`).
-- A document edit — fact-check, review, a section, slide or block rewrite, a
-  theme read from a file — picks its model inside the boundary of the
+- A document edit — a review or a block rewrite — picks its model inside the boundary of the
   conversation that made the document (`workspace._edit_model`): internal
   material or a strict-local conversation keeps it on strict-local models (a
   hybrid `local/x` conversation model takes its strict view), refused with
   `internal_data_requires_strict_local` when there is none. Personal data in
   the document also keeps it strict-local rather than masked, because the mask
-  would be written back into the document. A web fact-check inside the
-  boundary is refused (`factcheck_needs_web`). The account's allowlist holds.
+  would be written back into the document. The account's allowlist holds.
 - An index delete that fails (the index down, a timeout) is kept in
   `index_deletions` — the document and collection, or a whole collection — and
   retried every ten minutes by a background loop (`services/index_cleanup.py`)
@@ -2843,7 +2752,7 @@ neither the stream nor the stored message shows it twice.
   one matches the row and the other gets 409 with nothing written. A restore
   carries the version on screen (`expectedVersion`, sent by the version
   history of every panel); without it, the version it read. Annotations that
-  add no version (fact-check, review, stored diagram rasters) are not checked.
+  add no version (review, stored diagram rasters) are not checked.
 - **Restarts and turn claims.** On SIGTERM uvicorn stops accepting and waits
   up to 120 s for open responses (`--timeout-graceful-shutdown 120`); the
   lifespan then gives turns still running — those whose reader left included —
@@ -3041,7 +2950,7 @@ Guide questions are kept only when the writer and the guide model both find ever
 the answer in the question's best passages. Documents are saved as a report artifact
 (or an HWP/Word file through `report_office`) in a conversation of their own, so they open,
 edit and export in the document panel; quiz sheets take the same path. `project_notes` is
-the 메모함: notes pinned from an answer or a selection or written by hand, saved explicitly
+the 노트 half of the 지식 tab: notes pinned from an answer or a selection or written by hand, saved explicitly
 with a version check (`expected` → `note_conflict`), and made into a source (a `.md` file,
 indexed like an upload; later edits update it).
 
@@ -3070,11 +2979,11 @@ OCR); nothing is spoken back.
 ```
 apps/web/src/
   pages/        one per route; settings/ holds the account tabs and the admin
-                System screen's sections, customize/ the agent, skill, template
-                and publication editors
+                System screen's sections, customize/ the agent, skill and
+                template editors
   components/   one folder per area: chat · report · slides · chart · artifacts ·
                 office · files · shelf · projects · media · agents · chain ·
-                customize · publishing · issues · memory · share · auth ·
+                customize · issues · memory · share · auth ·
                 layout · ui · …
   store/        useStore.ts — a single zustand store
   lib/          api.ts (the backend seam) · kinds.ts · i18n.ts · mermaid.ts ·
@@ -3110,8 +3019,6 @@ passes identically before and after a change is guarding nothing.
 
 ## 11. Known limitations
 
-- **Fact-checking** costs one search and one model call per claim, capped at
-  four claims per slide or section.
 - **The first-signup bootstrap test** needs an empty database and is skipped by
   default.
 - **Speech-to-text needs KloudLLM's Whisper** (`local/whisper-large-v3`). Without it the

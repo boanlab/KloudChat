@@ -128,7 +128,6 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     ("code-interpreter", re.compile(r"repl_server|\bsrc\.main\b|\bnsjail\b")),
     ("deep-research", re.compile(r"\bmcp-proxy\b")),
     ("print", re.compile(r"\bheadless_shell\b")),
-    ("gpu-exporter", re.compile(r"\bexporter\.py\b")),
     ("crawl4ai-shim", re.compile(r"uvicorn app:app.{0,2000}\bchrom(e|ium)\b", re.S)),
     ("whisper-shim", re.compile(r"uvicorn app:app[^|]{0,80}--port 9000")),
     ("search-shim", re.compile(r"uvicorn app:app[^|]{0,80}--no-access-log")),

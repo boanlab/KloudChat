@@ -97,11 +97,6 @@ export async function mockApp(
         models: options.catalogue ?? models,
         litellmAvailable: true,
         defaultChatModel: 'local/flash',
-        autoRouting: {
-          enabled: true, available: true, reason: null, classifierModelId: 'local/flash',
-          economyModelIds: ['local/flash'], qualityAvailable: true, qualityReason: null,
-          qualityModelIds: ['external/deep'],
-        },
       },
     }),
   )
@@ -125,7 +120,7 @@ export async function mockApp(
   )
   const row = {
     id: sessionId, kind: 'chat', title: '대화', projectId: null, agentId: null, model: '',
-    routingMode: 'manual', artifactId: null, pinned: false, createdAt: now, updatedAt: now,
+    artifactId: null, pinned: false, createdAt: now, updatedAt: now,
     messages: [], preview: null, messageCount: 0,
   }
   await page.route(/\/api\/sessions(?:\?.*)?$/, async (r) => {

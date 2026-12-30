@@ -71,6 +71,23 @@ test('a save that lost to a newer version says so and loads the latest on reques
   await expect(header.getByText('저장 안 됨')).toBeHidden()
 })
 
+test('an answer\'s card opens the version that answer wrote', async ({ page }) => {
+  const state = await fixture(page, { answered: true })
+  await handEdit(page, '붙임  1. 연수 일정표 1부.', ' 손으로 고침')
+  const header = panel(page).locator('header')
+  await header.getByRole('button', { name: '저장' }).click()
+  await expect(header.getByText('v2', { exact: true })).toBeVisible()
+  const card = page.locator('[data-result-card]')
+  await expect(card).toContainText('v1 · 현재 v2')
+  await card.getByRole('button', { name: '열기' }).click()
+  const history = page.getByRole('dialog', { name: '버전 기록' })
+  await expect(history.getByRole('region', { name: 'v1 내용 미리보기' })).toContainText('처음 만든 본문')
+  // asked once: the panel opened again shows the document alone
+  await history.getByRole('button', { name: '닫기' }).click()
+  await expect(history).toHaveCount(0)
+  expect(state.unexpected).toEqual([])
+})
+
 test('Ctrl+S in the editor saves as the header 저장 does', async ({ page }) => {
   const state = await fixture(page)
   await expect(line(page, '붙임  1. 연수 일정표 1부.')).toBeVisible({ timeout: 30_000 })
@@ -161,7 +178,7 @@ test('on a phone a Word chat reopened by its address opens its document to read 
   await expect(line(page, '제목  [연수명] 참석 요청')).toBeVisible({ timeout: 30_000 })
   const header = panel(page).locator('header')
   await expect(panel(page).getByTestId('office-read-only'))
-    .toHaveText('휴대폰에서는 읽기만 할 수 있습니다. 수정이 필요하면 대화에서 에이전트에게 요청하세요.')
+    .toHaveText('읽기 전용입니다. 수정은 대화로 요청하세요.')
   await expect(header.getByRole('button', { name: '저장' })).toHaveCount(0)
   await expect(docxPanel(page).locator('.odx-toolbar')).toBeHidden()
   // the document fills the phone's width beside nothing: the page is there to read

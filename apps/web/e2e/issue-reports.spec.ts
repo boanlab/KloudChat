@@ -50,7 +50,7 @@ const messages = [
 
 const session = {
   id: sessionId, kind: 'chat', title: '매출 표 정리', projectId: null, agentId: null, model: 'local/w',
-  routingMode: 'manual', artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false,
+  artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false,
   createdAt: at, updatedAt: at, preview: null, messageCount: 2, made: null, messages,
 }
 
@@ -108,7 +108,7 @@ async function fixture(page: Page, testInfo: TestInfo, { admin = false } = {}) {
     if (method === 'GET' && path === '/models') return route.fulfill({ json: { models: [{ id: 'local/w', label: 'Local',
       name: 'Local', vendor: 'Fixture', provider: 'fixture', kinds: ['chat', 'report', 'slides'], modality: 'chat',
       dataBoundary: 'self_hosted', creditCost: 0, inputCreditCost: 0, supportsTools: true, contextWindow: 64000 }],
-      defaultChatModel: 'local/w', litellmAvailable: false, autoRouting: { enabled: false, available: false } } })
+      defaultChatModel: 'local/w', litellmAvailable: false } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
     if (method === 'GET' && path === '/sessions') return route.fulfill({ json: [{ ...session, messages: null }] })
     if (method === 'GET' && path === `/sessions/${sessionId}`) return route.fulfill({ json: session })
@@ -134,7 +134,6 @@ async function fixture(page: Page, testInfo: TestInfo, { admin = false } = {}) {
     }
     if (method === 'GET' && path === '/issues/unread') return route.fulfill({ json: { count: mine.filter((r) => r.unread).length } })
     // The shell's bot badges (`useBotAttentionBadge`).
-    if (method === 'GET' && path === '/publications/attention') return route.fulfill({ json: { bots: 0, reviews: 0 } })
     if (method === 'GET' && /^\/issues\/[^/]+$/.test(path)) {
       const row = mine.find((r) => path === `/issues/${r.id}`)
       return route.fulfill({ json: { ...row, thread } })
@@ -156,7 +155,7 @@ async function fixture(page: Page, testInfo: TestInfo, { admin = false } = {}) {
     const detail = () => ({ ...adminRow, thread, context: {
       client: { userAgent: 'Mozilla/5.0 (fixture)', appBuild: 'index-abc123.js', path: `/s/${sessionId}`, viewport: '1440x900', lang: 'ko' },
       apiVersion: '0.1.0',
-      session: { id: sessionId, kind: 'chat', model: 'local/w', routingMode: 'manual', agent: '데이터 분석', pipeline: null,
+      session: { id: sessionId, kind: 'chat', model: 'local/w', agent: '데이터 분석', pipeline: null,
         renderTemplateId: null, messageCount: 2, strictLocal: true },
       models: ['local/w'], failures: [], runs: [{ ...run(false), sessionId, messageId: answerId, artifactId: null,
         artifactVersion: null, createdAt: at, updatedAt: at }], artifacts: [], pinned: { messageId: answerId, artifactId: null } },

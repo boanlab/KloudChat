@@ -4,7 +4,7 @@
 
 **An open-source generative AI workspace that does not end at the conversation.**
 
-Chat · Reports · Sheets · Slides · Images · Audio · Agents · Chatbots
+Chat · Reports · Sheets · Slides · Images · Audio · Agents
 
 [![CI](https://github.com/boanlab/KloudChat/actions/workflows/ci.yml/badge.svg)](https://github.com/boanlab/KloudChat/actions/workflows/ci.yml)
 [![Release](https://github.com/boanlab/KloudChat/actions/workflows/release.yml/badge.svg)](https://github.com/boanlab/KloudChat/actions/workflows/release.yml)
@@ -83,15 +83,6 @@ Studio makes study guides, FAQs, briefings, timelines, glossaries, mind maps,
 quizzes and flashcards from the chosen sources. Uploaded audio and video are
 read through a small ffmpeg worker (transcript plus frames).
 
-**Agents can be published.** An agent opens as a chatbot to every member of
-the instance at once; opening it to people without an account — by link or on
-the public bot list — and its embed, OpenAI-compatible API and MCP channels
-are approved by an administrator. A bot answers on one of the organisation's
-`local/` models with its approved version, under the owner's credits and
-policies; like any conversation, it may hand over to the model's twin when the
-model is saturated, unless its material (under the internal-material policy) or a
-visitor's personal data (under the external data guard) keeps it inside.
-
 **Data stays inside when it should.** External models run outside. A
 `local/` model runs on the organisation's own GPUs; KloudLLM never sends it
 anywhere else. When the catalogue names an OpenRouter twin for it
@@ -104,7 +95,7 @@ turns it on for the conversation; once it has turns it stays on. Turns that
 carry the organisation's own material — attachments, project files, memories,
 an earlier strict-local turn — run strict local by default; a privacy guard
 and PII masking decide what may go anywhere else. Pictures, charts, diagrams and document edits
-(rewrites, reviews, fact-checks) follow the boundary of the conversation they
+(rewrites, reviews) follow the boundary of the conversation they
 belong to, and are refused rather than sent out when no strict-local model
 exists. Scanned PDFs and document photos are read by an OCR engine and, for
 pages it is unsure of, a strict-local vision model — never anything else.
@@ -222,7 +213,6 @@ The account menu's **Manage** (관리) section:
 | Entry | Route | Contents |
 | --- | --- | --- |
 | Manage users | `/admin/users` | Signup approval, monthly credit allowance, suspension, API keys of an account |
-| Manage shared chatbots | `/admin/publications` | Review queue for bots opened to people without an account, and their channels |
 | Manage reports | `/admin/issues` | Reports and questions sent from the app |
 | Usage lookup | `/admin/usage` | Organisation-wide usage by person, model and surface |
 | Performance | `/admin/performance` | API and host figures, and per-model calls, errors and latency |
@@ -279,7 +269,6 @@ without a translation fall back to Korean. The user guide is published at
 | `/projects` · `/projects/:id` | Project instructions, design brief and form files, the knowledge shelf (sources, Studio, notes), conversations and memories |
 | `/artifacts` | Every artifact, filtered by kind, with a way back to its conversation |
 | `/files` | The file box: uploads and generated files, listed apart |
-| `/bots` | Redirects to **Customize** → **Agents** (shared agents), where members' published bots show as agents. `/b/:slug` is a bot's own page, `/b` the public list, `/embed/b/:slug` the embeddable frame |
 | `/customize` | **Customize** — agents, skills and MCP servers (`?tab=agents\|skills\|connectors`), including what others shared (MCP servers are shared by reference); an agent's step canvas at `/customize/agents/:id/chain`; bundles at `/customize/bundles` |
 | `/history` | Conversation history — selective and bulk deletion |
 | `/usage` | Your own usage, by day, model and surface |

@@ -40,7 +40,7 @@ async function fixture(page: Page, info: TestInfo, domain: Domain, cutoff: Cutof
       model: actual, routing, usage: { inputTokens: 12, outputTokens: 34, credits: 5 },
       failure: null, attachments: [], createdAt: at },
   ]
-  const row = { id, title: '조건부 단서 UI 검증 (합성 응답)', kind: 'chat', model: selected, routingMode: 'manual',
+  const row = { id, title: '조건부 단서 UI 검증 (합성 응답)', kind: 'chat', model: selected,
     projectId: null, agentId: null, artifactId: null, pinned: false,
     messages: saved ? complete : [], messageCount: saved ? 2 : 0, createdAt: at, updatedAt: at }
   const requests: { path: string; status: number; body: Record<string, unknown> }[] = []
@@ -63,7 +63,8 @@ async function fixture(page: Page, info: TestInfo, domain: Domain, cutoff: Cutof
     if (path === '/auth/config') return json({ brand: { name: 'KloudChat', logo: '' }, enabledKinds: ['chat'],
       privacy: { externalDataGuard: false }, passwordResetEnabled: false, dictationEnabled: false })
     if (path === '/models') return json({ models: [selected, fallback].map((modelId) => ({
-      id: modelId, name: modelId, label: modelId === fallback ? 'Synthetic fallback' : 'Synthetic model',
+      id: modelId, name: modelId === fallback ? 'Synthetic fallback' : 'Synthetic model',
+      label: modelId === fallback ? 'Synthetic fallback' : 'Synthetic model',
       vendor: 'Mock', provider: 'fixture', kinds: ['chat'], modality: 'chat', strictLocal: true,
       dataBoundary: 'self_hosted', privacyOnly: false, supportsTools: true, contextWindow: 64000,
       creditCost: 5, inputCreditCost: 1,

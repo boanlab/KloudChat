@@ -18,7 +18,8 @@ _BLOCK_CHARS = 4500
 
 #: app-only nouns; "how" plus one of these, even words apart, is an app question
 _APP_THINGS = (
-    r"에이전트|스킬|템플릿|테마|메모리|MCP 서버|묶음|진행\s{0,2}과정|워크플로|내보내기|"
+    r"에이전트|스킬|템플릿|테마|메모리|MCP 서버|서비스\s{0,2}연결|"
+    r"묶음|진행\s{0,2}과정|워크플로|내보내기|"
     r"사용자\s{0,2}지정|크레딧|단축키|확인\s{0,2}질문|아티팩트|"
     # the screen itself
     r"기능|메뉴|버튼|글씨|글자\s{0,2}크기|화면\s{0,2}(?:크게|확대|글자)"
@@ -90,7 +91,9 @@ def search(query: str, *, lang: str = "ko", limit: int = _TOP) -> list[dict[str,
     for row, bag in zip(rows, bags, strict=True):
         if row["lang"] != lang:
             continue
-        score = sum(idf.get(t, 0.0) * min(bag[t], 3) for t in wanted if t in bag)
+        # a section named for the question beats a long one that mentions it in passing
+        named = set(_terms(row["heading"]))
+        score = sum(idf.get(t, 0.0) * (min(bag[t], 3) + (t in named)) for t in wanted if t in bag)
         if score > 0:
             scored.append((score, row))
     scored.sort(key=lambda pair: -pair[0])
@@ -142,9 +145,9 @@ def page_link(path: str, *, lang: str = "ko") -> str:
 
 #: guide page names, for questions no section answers
 _PAGES = {
-    "ko": "사용자 지정 › 에이전트 · 스킬 · MCP 서버 / 설정 › 메모리 · 테마 / 프로젝트 / 아티팩트",
-    "en": "Customize › Agents · Skills · Connectors / Settings › Memory · Themes / Projects "
-          "/ Artifacts",
+    "ko": "사용자 지정 › 에이전트 · 스킬 · 서비스 연결 / 설정 › 메모리 · 테마 / 프로젝트 / 파일함",
+    "en": "Customize › Agents · Skills · Connections / Settings › Memory · Themes / Projects "
+          "/ Files",
 }
 
 

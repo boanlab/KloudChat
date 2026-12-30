@@ -16,7 +16,7 @@ export function AdminGovernancePage() {
 
   return (
     <>
-      <TopBar left={t('감사 로그')} />
+      <TopBar left={<span className="text-base font-medium">{t('감사 로그')}</span>} />
       <PageBody>
         <PageHeader
           title={t('감사 로그')}

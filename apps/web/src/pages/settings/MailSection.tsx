@@ -153,7 +153,7 @@ export function MailSection({
                 setSmtp((v) => ({ ...v, security: e.target.value }))
                 markDirty(true)
               }}
-              className="w-full rounded-control border border-line bg-panel px-3 py-2 text-base outline-none focus:border-accent"
+              className="w-full rounded-control border border-line bg-panel px-2 py-2 text-base outline-none focus:border-accent"
             >
               <option value="starttls">STARTTLS (587)</option>
               <option value="ssl">SSL/TLS (465)</option>

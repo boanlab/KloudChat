@@ -63,7 +63,7 @@ function SafeModelPriority({
         {t('선택한 모델을 내부에서 사용할 수 없으면 이 목록의 첫 번째 모델로 전환합니다. 개인정보 확인 창에는 여기서 선택한 모델만 표시됩니다.')}
       </p>
       <p className="mt-0.5 text-xs text-faint">
-        {t('내부 모델만 선택할 수 있습니다. 끌어서 순서를 바꿀 수 있습니다.')}
+        {t('내부 모델만 선택할 수 있습니다. 끌어서 순서를 바꿉니다.')}
       </p>
       <p className="sr-only" role="status" aria-live="polite">
         {said}
@@ -391,34 +391,6 @@ export function SecuritySection() {
             <span className="text-base text-muted">{t('분')}</span>
           </div>
         </Card>
-
-        {governance.publishedConcurrencyMax !== undefined && (
-          <Card className="p-4">
-            <p className="text-base font-medium">{t('공유 챗봇 동시 답변 수')}</p>
-            <p className="text-base text-muted">
-              {t('모든 공유 챗봇이 동시에 처리할 수 있는 최대 답변 수입니다. 한도를 넘은 요청은 잠시 대기하며, 계속 처리할 수 없으면 거절됩니다.')}
-            </p>
-            <div className="mt-2 flex items-center gap-2">
-              <Input
-                type="number"
-                min={1}
-                max={1000}
-                key={governance.publishedConcurrencyMax}
-                defaultValue={governance.publishedConcurrencyMax}
-                aria-label={t('동시 답변 수')}
-                className="max-w-28"
-                onBlur={(e) => {
-                  const saved = governance.publishedConcurrencyMax ?? 1
-                  const typed = Math.round(Number(e.target.value))
-                  // blank or not a number: no change, never a limit of 1
-                  const most = e.target.value.trim() && Number.isFinite(typed) ? Math.min(1000, Math.max(1, typed)) : saved
-                  e.target.value = String(most)
-                  if (most !== saved) void apply({ publishedConcurrencyMax: most })
-                }}
-              />
-            </div>
-          </Card>
-        )}
 
         <Card className="p-4">
           <p className="text-base font-medium">{t('대화 보관 기간')}</p>

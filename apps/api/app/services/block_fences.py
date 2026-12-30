@@ -1,5 +1,5 @@
 """The app's own block fences (```callout, ```kpi, ```steps, ```cards, ```chart) as plain Markdown,
-for surfaces that show text as it is (Markdown export, bot API)."""
+for surfaces that show text as it is (Markdown export)."""
 
 from __future__ import annotations
 

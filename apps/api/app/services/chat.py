@@ -89,12 +89,15 @@ def provisional_title(prompt: str) -> str:
     return " ".join((prompt or "").split())[:TITLE_CHARS]
 
 
-def media_prompt(session_id: str, prompt: str, *, unanswered: bool = False) -> Message:
-    """User turn of a media session; `unanswered` = produced nothing."""
+def media_prompt(
+    session_id: str, prompt: str, *, media: str = "image", unanswered: bool = False
+) -> Message:
+    """User turn of a media request; `unanswered` = produced nothing."""
     return Message(
         session_id=session_id,
         role=Role.user,
         content=prompt,
+        routing={"media": media},
         failure=TurnFailure.no_answer if unanswered else None,
     )
 
@@ -106,8 +109,9 @@ def media_answer(
     model: str = "",
     credits: int = 0,
     partial: bool = False,
+    media: str = "image",
 ) -> Message:
-    """Assistant turn of a media session: artifact ids, empty `content`."""
+    """Assistant turn of a media request: artifact ids, empty `content`."""
     return Message(
         session_id=session_id,
         role=Role.assistant,
@@ -115,8 +119,19 @@ def media_answer(
         artifact_ids=list(artifact_ids),
         model=model or None,
         usage={"credits": credits},
+        routing={"media": media},
         failure=TurnFailure.interrupted if partial else None,
     )
+
+
+def media_note(message: Message) -> str:
+    """What the model reads in place of a wordless media answer, else ""."""
+    media = (message.routing or {}).get("media")
+    if not media or message.content or not message.artifact_ids:
+        return ""
+    made = "audio clip" if media == "av" else "image"
+    return (f"[The {made} asked for above was made and shown to the user. "
+            f"Its contents are not visible to you.]")
 
 
 #: Markdown a model wraps a title in, shown literally in lists

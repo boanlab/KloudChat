@@ -19,7 +19,6 @@ from app.models.chat import (
     Message,
     PipelineRun,
     Role,
-    RoutingMode,
     SessionKind,
     TurnFailure,
 )
@@ -63,7 +62,6 @@ async def setup(
     *,
     kind,
     state="saved",
-    mode=RoutingMode.manual,
     allow_override=True,
     catalogue_override=True,
     failed=True,
@@ -83,7 +81,6 @@ async def setup(
         title="Fixture",
         model=ORIGINAL if state == "saved" else "",
         agent_id=agent.id if state == "agent" else None,
-        routing_mode=mode,
     )
     question = Message(
         id="fixture-question",
@@ -154,7 +151,7 @@ async def setup(
 async def saved_model(engine, session_id):
     async with AsyncSession(engine) as db:
         row = await db.get(ChatSession, session_id)
-        return row.model, row.routing_mode
+        return row.model
 
 
 @pytest.mark.asyncio
@@ -188,31 +185,11 @@ async def test_retry_override_does_not_replace_the_saved_model(monkeypatch, engi
             },
         )
         assert response.status_code == 200, response.text
-        assert (readback.json()["model"], stored[0], executed) == (
+        assert (readback.json()["model"], stored, executed) == (
             original,
             original,
             [OVERRIDE, inherited],
         )
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("mode", [RoutingMode.auto, RoutingMode.auto_quality])
-async def test_retry_keeps_the_auto_model_setting(monkeypatch, engine, mode):
-    app, session, question, executed = await setup(
-        monkeypatch, engine, kind=SessionKind.chat, mode=mode
-    )
-    async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
-        response = await client.post(
-            f"/sessions/{session.id}/messages",
-            json={
-                "content": "Client echo",
-                "retryOf": question.id,
-                "model": OVERRIDE,
-            },
-        )
-        assert response.status_code == 200, response.text
-        assert executed == [OVERRIDE]
-    assert await saved_model(engine, session.id) == (ORIGINAL, mode)
 
 
 @pytest.mark.asyncio
@@ -224,13 +201,13 @@ async def test_explicit_session_patch_still_changes_the_default(monkeypatch, eng
     async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
         response = await client.patch(f"/sessions/{session.id}", json={"model": OVERRIDE})
         assert response.status_code == 200, response.text
-        assert await saved_model(engine, session.id) == (OVERRIDE, RoutingMode.manual)
+        assert await saved_model(engine, session.id) == OVERRIDE
         response = await client.post(
             f"/sessions/{session.id}/messages", json={"content": "Explain a subject."}
         )
         assert response.status_code == 200, response.text
         assert executed == [OVERRIDE]
-    assert await saved_model(engine, session.id) == (OVERRIDE, RoutingMode.manual)
+    assert await saved_model(engine, session.id) == OVERRIDE
 
 
 @pytest.mark.asyncio
@@ -245,7 +222,7 @@ async def test_first_plain_send_still_records_the_resolved_default(monkeypatch, 
         )
         assert response.status_code == 200, response.text
         assert executed == [ORIGINAL]
-    assert await saved_model(engine, session.id) == (ORIGINAL, RoutingMode.manual)
+    assert await saved_model(engine, session.id) == ORIGINAL
 
 
 @pytest.mark.asyncio
@@ -269,7 +246,7 @@ async def test_document_payload_model_is_turn_only_without_a_settings_patch(
         )
         assert response.status_code == 200, response.text
         assert executed == [choice]
-    assert await saved_model(engine, session.id) == (session.model, RoutingMode.manual)
+    assert await saved_model(engine, session.id) == session.model
 
 
 @pytest.mark.asyncio
@@ -285,7 +262,7 @@ async def test_explicit_model_on_session_creation_is_still_saved(monkeypatch, en
         response = await client.post("/sessions", json={"kind": kind.value, "model": OVERRIDE})
         assert response.status_code == 201, response.text
         session_id = response.json()["id"]
-        assert await saved_model(engine, session_id) == (OVERRIDE, RoutingMode.manual)
+        assert await saved_model(engine, session_id) == OVERRIDE
         response = await client.post(
             f"/sessions/{session_id}/messages", json={"content": "Explain a subject."}
         )
@@ -320,7 +297,7 @@ async def test_rejected_retry_model_changes_no_rows(
         assert response.status_code == status, response.text
         assert response.json()["detail"] == detail
     assert executed == []
-    assert await saved_model(engine, session.id) == (ORIGINAL, RoutingMode.manual)
+    assert await saved_model(engine, session.id) == ORIGINAL
     async with AsyncSession(engine) as db:
         messages = (await db.exec(select(Message))).all()
         assert len(messages) == 1

@@ -517,6 +517,20 @@ def pick_default(
     return ordered[0] if ordered else None
 
 
+#: hybrid (mid-turn fallback) and unknown rank as external
+_BOUNDARY_RANK = {"self_hosted": 0, "hybrid": 1, "external": 1, "unknown": 1}
+
+
+def widens_boundary(candidate: dict[str, Any], chosen: dict[str, Any]) -> bool:
+    """True when `candidate` widens the data boundary beyond `chosen` (never allowed)."""
+    if _BOUNDARY_RANK.get(str(candidate.get("dataBoundary")), 1) > _BOUNDARY_RANK.get(
+        str(chosen.get("dataBoundary")), 1
+    ):
+        return True
+    # strict-local: no external fallback at all
+    return bool(chosen.get("strictLocal")) and not candidate.get("strictLocal")
+
+
 def find(models: list[dict[str, Any]], model_id: str) -> dict[str, Any] | None:
     return next((m for m in models if m["id"] == model_id), None)
 

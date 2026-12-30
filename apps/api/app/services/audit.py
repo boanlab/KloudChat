@@ -33,6 +33,7 @@ ACTIONS: frozenset[str] = frozenset(
         "user.litellm_key",
         "user.delete",
         "user.models",
+        "user.model_picks_reset",
         "credits.set",
         "user.export",
         "audit.export",
@@ -59,8 +60,6 @@ ACTIONS: frozenset[str] = frozenset(
         # chat policy
         "filter.blocked",
         "pii.masked",
-        "routing.auto",
-        "routing.super",
         "privacy.none",
         "privacy.decision_required",
         "privacy.internal_strict_local",
@@ -73,31 +72,6 @@ ACTIONS: frozenset[str] = frozenset(
         "privacy.strict_tool_output",
         # a model call LiteLLM's fallback answered (`services/fallback_watch`)
         "model.fallback",
-        # published chatbots (`routers/publications`, `services/publishing`)
-        "publication.published",
-        "publication.requested",
-        "publication.request_withdrawn",
-        "publication.reviewed",
-        "publication.narrowed",
-        "publication.withdrawn",
-        "publication.version",
-        "publication.rollback",
-        "publication.settings",
-        "publication.paused",
-        "publication.resumed",
-        "publication.admin_status",
-        "publication.deleted",
-        "publication.channels_requested",
-        "publication.channels_closed",
-        "publication.key_created",
-        "publication.key_revoked",
-        "publication.consent",
-        "publication.shared",
-        "publication.conversation_read",
-        "publication.admin_list",
-        "publication.admin_read",
-        "publication.visitor_blocked",
-        "publication.visitor_unblocked",
         # a person deleting their own content (`deletion`)
         "conversation.delete",
         "conversation.bulk_delete",
@@ -137,8 +111,6 @@ SYSTEM_PREFIXES: tuple[str, ...] = (
     "audit.",
     "token.",
     "model.fallback",
-    "publication.reviewed",
-    "publication.admin_",
 )
 #: `login` rows whose detail marks a refused or suspicious sign-in
 SYSTEM_LOGIN_DETAILS: tuple[str, ...] = ("failed", "locked", "refresh_reuse")

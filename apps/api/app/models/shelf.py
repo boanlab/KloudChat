@@ -63,7 +63,7 @@ class SourceGuide(SQLModel, table=True):
 
 
 class ProjectNote(SQLModel, table=True):
-    """A note in the project's 메모함: written by hand, or pinned from an answer or a selection."""
+    """A note in the project's 노트: written by hand, or pinned from an answer or a selection."""
 
     __tablename__ = "project_notes"
     __table_args__ = (Index("ix_project_notes_project_updated", "project_id", "updated_at"),)

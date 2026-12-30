@@ -35,7 +35,7 @@ async function owner(page: Page, info: TestInfo) {
     sessionId, projectId: null, createdAt: at, updatedAt: at,
     data: { kind: 'html', content: '<h1>스터디 일정</h1>' } }
   const session = { id: sessionId, title: '스터디 일정', kind: 'chat', model: 'fixture/base',
-    routingMode: 'manual', projectId: null, agentId: null, artifactId, pinned: false, messages: [],
+    projectId: null, agentId: null, artifactId, pinned: false, messages: [],
     messageCount: 0, made: null, createdAt: at, updatedAt: at }
   await page.context().routeWebSocket('**/*', (socket) => socket.close())
   await page.context().route('**/*', async (route) => {
@@ -51,7 +51,7 @@ async function owner(page: Page, info: TestInfo) {
     }
     if (method === 'GET' && path === '/auth/config') return json(config)
     if (method === 'GET' && path === '/models') return json({ models: [], defaultChatModel: '',
-      litellmAvailable: false, autoRouting: { enabled: false, available: false } })
+      litellmAvailable: false })
     if (method === 'GET' && path === '/credits') {
       return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     }

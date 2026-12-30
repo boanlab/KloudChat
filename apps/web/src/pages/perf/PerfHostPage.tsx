@@ -35,7 +35,7 @@ export function PerfHostPage() {
   }, [loaded, hash])
 
   return (
-    <PerfScreen perf={perf} description={t('호스트, 컨테이너, API 복제본의 상태 판단 근거와 추이를 확인합니다.')}>
+    <PerfScreen perf={perf}>
       <Card
         id="verdicts"
         className={cn(

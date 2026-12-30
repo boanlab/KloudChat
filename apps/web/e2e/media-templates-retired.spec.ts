@@ -15,7 +15,6 @@ const minutes = {
   id: 'doc-minutes', kind: 'document', surface: 'report', name: '회의록', description: '결정과 실행 항목',
   category: '업무', fills: ['회의 메모'], examplePrompt: '회의록을 써 줘.', nameEn: 'Minutes',
   descriptionEn: '', categoryEn: 'Work', fillsEn: [], examplePromptEn: '', checks: ['결정이 있다'],
-  formFormat: '', hasPreview: false, slideCount: 0,
 }
 
 type Seen = { diagrams: { figure: string; description: string }[]; images: number; stores: number }
@@ -30,7 +29,7 @@ async function fixture(
   const origin = new URL(String(testInfo.project.use.baseURL)).origin
   const seen: Seen = { diagrams: [], images: 0, stores: 0 }
   const session = {
-    id: sessionId, title: '그림', kind: 'image', model: 'fixture/image', routingMode: 'manual',
+    id: sessionId, title: '그림', kind: 'image', model: 'fixture/image',
     projectId: null, agentId: null, artifactId: null, pinned: false, messages: [], messageCount: 0,
     made: null, createdAt: at, updatedAt: at,
   }
@@ -64,7 +63,7 @@ async function fixture(
       defaultChatModel: 'fixture/chat',
       defaults: { chat: 'fixture/chat', report: 'fixture/chat', image: 'fixture/image' },
       defaultModelByKind: { report: 'fixture/chat', image: 'fixture/image' },
-      litellmAvailable: false, autoRouting: { enabled: false, available: false },
+      litellmAvailable: false,
     } })
     // The catalogue as the server ships it: writing 서식 only.
     if (method === 'GET' && path === '/design-templates') return route.fulfill({ json: [minutes] })
@@ -113,23 +112,22 @@ async function shot(page: Page, name: string) {
 test('흐름도 칩은 서버의 도형 그림으로 가고 이미지 모델을 부르지 않는다', async ({ page }, testInfo) => {
   const seen = await fixture(page, testInfo)
   await page.goto('/new/image')
-  await page.getByRole('button', { name: /^스타일/ }).click()
+  await page.getByRole('button', { name: /^만들기 옵션/ }).click()
   // The 도식 chip (an image-model diagram) is gone; the three figure kinds stand in.
-  await expect(page.getByRole('menuitemcheckbox', { name: '도식', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('menuitemradio', { name: '도식', exact: true })).toHaveCount(0)
   for (const name of ['구조도', '흐름도', '개념도']) {
-    await expect(page.getByRole('menuitemcheckbox', { name, exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitemradio', { name, exact: true })).toBeVisible()
   }
   // Two headed groups: what the picture model draws, and figures drawn exactly as shapes.
   await expect(page.getByText('정확한 도식', { exact: true })).toBeVisible()
-  await expect(page.getByRole('menuitemcheckbox', { name: '프롬프트 그대로', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitemradio', { name: '프롬프트 그대로', exact: true })).toBeVisible()
   for (const gone of ['미니멀', '3D 렌더']) {
-    await expect(page.getByRole('menuitemcheckbox', { name: gone, exact: true })).toHaveCount(0)
+    await expect(page.getByRole('menuitemradio', { name: gone, exact: true })).toHaveCount(0)
   }
   await shot(page, 'image-style-chips')
-  await page.getByRole('menuitemcheckbox', { name: '흐름도', exact: true }).click()
-  // One picture a request: no count chip
-  await expect(page.getByRole('button', { name: /^장수/ })).toHaveCount(0)
+  await page.getByRole('menuitemradio', { name: '흐름도', exact: true }).click()
   await expect(page.getByText('도식은 텍스트 모델이 생성합니다 · 이미지 요금 없음')).toBeVisible()
+  await page.keyboard.press('Escape')
   await page.getByLabel('프롬프트 입력').fill('요청이 게이트웨이를 거쳐 모델로 간다')
   await page.getByLabel('프롬프트 입력').press('Enter')
   await expect.poll(() => seen.diagrams.length).toBe(1)
@@ -145,8 +143,9 @@ test('흐름도 칩은 서버의 도형 그림으로 가고 이미지 모델을 
 test('그릴 수 없는 도식은 그림 없이 안내만 남긴다', async ({ page }, testInfo) => {
   const seen = await fixture(page, testInfo, 'undrawable')
   await page.goto('/new/image')
-  await page.getByRole('button', { name: /^스타일/ }).click()
-  await page.getByRole('menuitemcheckbox', { name: '개념도', exact: true }).click()
+  await page.getByRole('button', { name: /^만들기 옵션/ }).click()
+  await page.getByRole('menuitemradio', { name: '개념도', exact: true }).click()
+  await page.keyboard.press('Escape')
   await page.getByLabel('프롬프트 입력').fill('스무 단계가 넘는 절차')
   await page.getByLabel('프롬프트 입력').press('Enter')
   await expect.poll(() => seen.diagrams.length).toBe(1)
@@ -158,10 +157,11 @@ test('그릴 수 없는 도식은 그림 없이 안내만 남긴다', async ({ p
 test('바깥 이미지 모델을 고르면 그 모델이 그리고 도형 그림 경로는 부르지 않는다', async ({ page }, testInfo) => {
   const seen = await fixture(page, testInfo, 'drawn', 'outside')
   await page.goto('/new/image')
-  await page.getByRole('button', { name: /^스타일/ }).click()
-  await page.getByRole('menuitemcheckbox', { name: '구조도', exact: true }).click()
+  await page.getByRole('button', { name: /^만들기 옵션/ }).click()
+  await page.getByRole('menuitemradio', { name: '구조도', exact: true }).click()
   await expect(page.getByText('선택한 이미지 모델이 생성합니다 · 예상 4 크레딧')).toBeVisible()
   await expect(page.getByText('도식은 텍스트 모델이 생성합니다 · 이미지 요금 없음')).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await page.getByLabel('프롬프트 입력').fill('요청이 게이트웨이를 거쳐 모델로 간다')
   await page.getByLabel('프롬프트 입력').press('Enter')
   await expect.poll(() => seen.images).toBe(1)

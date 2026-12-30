@@ -46,7 +46,7 @@ async function fixture(page: Page, info: TestInfo, answer: 'ok' | 'unavailable')
         dictationEnabled: false })
     }
     if (method === 'GET' && path === '/models') return json({ models: [], defaultChatModel: '',
-      litellmAvailable: false, autoRouting: { enabled: false, available: false } })
+      litellmAvailable: false })
     if (method === 'GET' && path === '/credits') {
       return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     }

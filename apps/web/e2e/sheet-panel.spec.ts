@@ -21,7 +21,7 @@ const model = {
   }],
 }
 
-async function fixture(page: Page, options: { conflict?: boolean } = {}) {
+async function fixture(page: Page, options: { conflict?: boolean; uncached?: boolean } = {}) {
   const patches: { expectedVersion: number; ops: Record<string, unknown>[] }[] = []
   const unexpected: string[] = []
   const csp: string[] = []
@@ -35,7 +35,7 @@ async function fixture(page: Page, options: { conflict?: boolean } = {}) {
     data: { format: 'xlsx', size: 4000, sheets: ['매출현황'], text: '지점 서울' },
   })
   const session = {
-    id: sessionId, title: '매출 시트', kind: 'sheet', model: 'fixture/base', routingMode: 'manual',
+    id: sessionId, title: '매출 시트', kind: 'sheet', model: 'fixture/base',
     projectId: null, agentId: null, artifactId, pinned: false, messages: [], messageCount: 0,
     made: null, createdAt: at, updatedAt: at,
   }
@@ -58,7 +58,7 @@ async function fixture(page: Page, options: { conflict?: boolean } = {}) {
       privacy: { externalDataGuard: false }, passwordResetEnabled: false, dictationEnabled: false,
     })
     if (path === '/models') return json({
-      litellmAvailable: true, defaultChatModel: 'fixture/base', autoRouting: { enabled: false, available: false },
+      litellmAvailable: true, defaultChatModel: 'fixture/base',
       models: [{
         id: 'fixture/base', label: 'Fixture', name: 'Fixture', vendor: 'Fixture', provider: 'fixture',
         kinds: ['chat'], modality: 'chat', dataBoundary: 'external', creditCost: 1, inputCreditCost: 1,
@@ -73,7 +73,11 @@ async function fixture(page: Page, options: { conflict?: boolean } = {}) {
     if (path === `/artifacts/${artifactId}`) return json(artifact())
     if (path === '/artifacts/counts') return json({ counts: { xlsx: 1 }, total: 1 })
     if (path === `/artifacts/${artifactId}/versions`) return json([])
-    if (path === `/artifacts/${artifactId}/xlsx/model`) return json({ ...model, version })
+    if (path === `/artifacts/${artifactId}/xlsx/model`) {
+      // A file made by a program: its formula has no stored result.
+      const cells = model.sheets[0].cells.map((cell) => ('f' in cell && options.uncached ? { ...cell, v: null } : cell))
+      return json({ ...model, version, sheets: [{ ...model.sheets[0], cells }] })
+    }
     if (path === `/artifacts/${artifactId}/xlsx/cells` && method === 'PATCH') {
       const body = request.postDataJSON()
       patches.push(body)
@@ -151,8 +155,10 @@ test('a save that lost to a newer version says so, as the other editors do', asy
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
   test('the sheet is read only: no save, no toolbar, and the note says so', async ({ page }) => {
-    await fixture(page)
+    await fixture(page, { uncached: true })
     await gridReady(page)
+    // The grid's own first calculation is not an edit.
+    await page.waitForTimeout(2_500)
     await expect(page.getByTestId('office-read-only')).toBeVisible()
     await expect(header(page).getByRole('button', { name: '저장' })).toHaveCount(0)
     await expect(panel(page).getByText('시작', { exact: true })).toHaveCount(0)

@@ -176,6 +176,7 @@ async function openSkillMenu(page: Page) {
   const menu = page.getByRole('menu')
   if ((await menu.count()) === 0) {
     await page.getByRole('button', { name: '도구', exact: true }).click()
+    await page.getByRole('menuitem', { name: '더 보기' }).click()
     await page.getByRole('menuitem', { name: '스킬' }).click()
   }
   await expect(menu).toBeVisible()

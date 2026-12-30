@@ -192,8 +192,8 @@ def test_a_turn_follows_an_attached_form_and_reads_the_rest_as_material():
     form = _row("발표양식.pptx", _pptx())
     material = _row("초안.docx", _essay_docx())
     turn = form_files.choose([form, material], None, "초안으로 발표 자료 만들어 줘")
-    assert turn.form_for("pptx").file_id == form.id
-    assert turn.form_for("pptx").source == "attached"
+    assert turn.forms["pptx"].file_id == form.id
+    assert turn.forms["pptx"].source == "attached"
     assert turn.material == [material.id]
     assert turn.roles == {form.id: "form", material.id: "material"}
 
@@ -204,7 +204,7 @@ def test_the_chip_role_wins_over_the_profile():
     assert not turn.forms and turn.material == [form.id]
     filled = _row("작년 발표.pptx", _pptx(filled=8))
     turn = form_files.choose([filled], {filled.id: "form"}, "올해 것도 써 줘")
-    assert turn.form_for("pptx").file_id == filled.id
+    assert turn.forms["pptx"].file_id == filled.id
 
 
 def test_every_output_kind_with_a_writer_is_followed():
@@ -231,7 +231,7 @@ def test_a_hwp_asked_to_be_a_form_is_read_as_material_with_the_hwpx_advice():
 def test_two_forms_of_one_kind_keep_the_first():
     first, second = _row("양식A.pptx", _pptx()), _row("양식B.pptx", _pptx())
     turn = form_files.choose([first, second], None, "발표 자료")
-    assert turn.form_for("pptx").file_id == first.id
+    assert turn.forms["pptx"].file_id == first.id
     assert turn.material == [second.id] and "양식A.pptx" in turn.notes[second.id]
 
 
@@ -242,11 +242,11 @@ def test_an_attached_form_beats_the_agents_which_beats_the_projects():
     turn = form_files.choose(
         [attached], None, "만들어 줘", agent_forms={"pptx": agents},
         project_forms={"pptx": project_pptx, "docx": projects})
-    assert turn.form_for("pptx").source == "attached"
-    assert turn.form_for("docx").source == "project"
+    assert turn.forms["pptx"].source == "attached"
+    assert turn.forms["docx"].source == "project"
     turn = form_files.choose([], None, "", agent_forms={"pptx": agents},
                              project_forms={"pptx": project_pptx})
-    assert turn.form_for("pptx").file_id == agents.id
+    assert turn.forms["pptx"].file_id == agents.id
     assert not form_files.choose([], None, "", project_forms={"pptx": project_pptx},
                                  skip_defaults=True).forms
 

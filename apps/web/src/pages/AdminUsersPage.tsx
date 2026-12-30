@@ -178,7 +178,7 @@ export function AdminUsersPage() {
   // Whole catalogue for the restriction picker; the store holds the caller's own.
   const [catalogue, setCatalogue] = useState<{ id: string; label: string }[] | null>(null)
   const [deleting, setDeleting] = useState<User | null>(null)
-  // 정지 asks first: signs the person out, stops their bots.
+  // 정지 asks first: signs the person out.
   const [suspending, setSuspending] = useState<User | null>(null)
   // 관리자 지정·해제 asks first: it changes what the account can see and do.
   const [promoting, setPromoting] = useState<User | null>(null)
@@ -537,15 +537,15 @@ export function AdminUsersPage() {
             { label: t('전체 사용자'), value: summary ? summary.users.toLocaleString() : '—' },
             { label: t('승인 대기'), value: summary ? summary.pending.toLocaleString() : '—' },
             {
-              label: t('이번 달 사용량 / 배정량'),
+              label: phone ? t('사용량 / 배정량') : t('이번 달 사용량 / 배정량'),
               value: summary ? `${formatCompact(totalUsed)} / ${formatCompact(totalGranted)}` : '—',
               exact: `${totalUsed.toLocaleString()} / ${totalGranted.toLocaleString()}`,
             },
             { label: t('다음 리필'), value: resetDate ? formatDate(resetDate) : '—' },
           ].map((s: { label: string; value: string; exact?: string }) => (
-            <Card key={s.label} className="px-4 py-3">
-              <p className="text-xs tracking-wide text-faint uppercase">{s.label}</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums sm:text-xl" title={s.exact}>
+            <Card key={s.label} className="px-4 py-3 max-sm:px-3">
+              <p className="text-xs tracking-wide whitespace-nowrap text-faint uppercase">{s.label}</p>
+              <p className="mt-1 text-xl font-semibold whitespace-nowrap tabular-nums max-sm:text-base" title={s.exact}>
                 {s.value}
               </p>
             </Card>
@@ -678,8 +678,8 @@ export function AdminUsersPage() {
                     onChange={() => tick(u.id)}
                   />
                   <div className="min-w-0 flex-1">{identity(u)}</div>
-                  <div className="shrink-0">{statusBadges(u)}</div>
                 </div>
+                <div className="flex flex-wrap items-center gap-1 [&>*]:ml-0">{statusBadges(u)}</div>
                 <CreditBar user={u} className="w-full" />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-muted">
@@ -723,11 +723,11 @@ export function AdminUsersPage() {
                     sort={{ key: sort, dir: order }}
                     onSort={(key) => onSort(key as UserSort)}
                     first={FIRST_ORDER[column]}
-                    className="px-4 py-1.5 font-semibold"
+                    className="px-3 py-1.5 font-semibold"
                     buttonClassName="tracking-wide uppercase"
                   />
                 ))}
-                <th scope="col" className="px-4 py-2.5 text-right font-semibold">
+                <th scope="col" className="sticky right-0 bg-elevated px-3 py-2.5 text-right font-semibold">
                   {t('관리')}
                 </th>
               </tr>
@@ -768,15 +768,16 @@ export function AdminUsersPage() {
                       onChange={() => tick(u.id)}
                     />
                   </td>
-                  <td className="max-w-[22rem] px-4 py-3">{identity(u)}</td>
-                  <td className="px-4 py-3">{statusBadges(u)}</td>
-                  <td className="px-4 py-3">
-                    <CreditBar user={u} />
+                  <td className="max-w-[14rem] px-3 py-3 2xl:max-w-[22rem]">{identity(u)}</td>
+                  <td className="px-3 py-3 [&>*]:ml-0 [&>*]:mr-1">{statusBadges(u)}</td>
+                  <td className="px-3 py-3">
+                    <CreditBar user={u} className="w-28 2xl:w-36" />
                   </td>
-                  <td className="px-4 py-3 text-xs text-muted">
+                  <td className="px-3 py-3 text-xs whitespace-nowrap text-muted">
                     <RelTime iso={u.lastActiveAt} />
                   </td>
-                  <td className="px-4 py-3">
+                  {/* Stays in view when the table is wider than the page. */}
+                  <td className="sticky right-0 bg-panel px-3 py-3">
                     <div className="flex items-center justify-end gap-1.5">{rowActions(u)}</div>
                   </td>
                 </tr>
@@ -1123,7 +1124,7 @@ export function AdminUsersPage() {
           if (target) void run(target.id, () => suspendUser(target.id))
         }}
         title={t('{name}님의 계정을 정지할까요?').replace('{name}', suspending?.name ?? '')}
-        description={t('즉시 로그아웃되고 키도 사용할 수 없습니다. 이 사용자가 공유한 챗봇도 중지됩니다. \'정지 해제\'로 되돌릴 수 있습니다.')}
+        description={t('즉시 로그아웃되고 키도 사용할 수 없습니다. \'정지 해제\'로 되돌릴 수 있습니다.')}
         confirmLabel={t('정지')}
       />
       <ConfirmDialog
@@ -1330,8 +1331,8 @@ function CreditDialog({
         {user && (
           <div className="space-y-1.5 rounded-control border border-line bg-elevated px-3 py-2.5 text-base text-muted">
             <p>
-              {t.n('현재 주기 사용량 {n} 크레딧', user.creditsUsed)} ·{' '}
-              {t('{date} 리필').replace('{date}', formatDate(user.cycleResetsAt))}
+              {t.n('현재 주기 사용량 {n} 크레딧', user.creditsUsed)}
+              {user.cycleResetsAt && ` · ${t('{date} 리필').replace('{date}', formatDate(user.cycleResetsAt))}`}
             </p>
             {/* The proxy copy sits above the real limit as a backstop. */}
             {/* Only for a value that would be saved: no 「$0.00」 for an empty or bad entry. */}

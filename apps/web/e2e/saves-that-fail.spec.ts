@@ -94,7 +94,7 @@ test('a connector switch the server refused goes back and says why', async ({ pa
   const toggle = page.getByRole('switch', { name: '사내 위키 사용' })
   await expect(toggle).toHaveAttribute('aria-checked', 'true', { timeout: 15_000 })
   await toggle.click()
-  await expect(page.getByRole('alert')).toContainText('MCP 서버를 끄지 못했습니다. 잠시 뒤 다시 시도하세요.')
+  await expect(page.getByRole('alert')).toContainText('서비스를 끄지 못했습니다. 잠시 뒤 다시 시도하세요.')
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
   expect(sent).toEqual([{ enabled: false }])
 })

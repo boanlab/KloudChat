@@ -109,7 +109,7 @@ async function fixture(page: Page, testInfo: TestInfo, { imageModel = 'fixture/e
   const files: Record<string, Buffer> = { 'f-red': RED, 'f-blue': BLUE, 'f-night': NIGHT }
   const sessions = [
     {
-      id: imageSession, title: '빨간 바탕에 흰 원', kind: 'image', model: imageModel, routingMode: 'manual',
+      id: imageSession, title: '빨간 바탕에 흰 원', kind: 'image', model: imageModel,
       projectId: null, agentId: null, artifactId: edited, pinned: false, made: null, createdAt: at, updatedAt: later,
       messages: [
         message('m1', 'user', '빨간 바탕에 흰 원'),
@@ -120,7 +120,7 @@ async function fixture(page: Page, testInfo: TestInfo, { imageModel = 'fixture/e
       messageCount: 4,
     },
     {
-      id: strictSession, title: '내부 그림', kind: 'chat', model: 'fixture/strict-chat', routingMode: 'manual',
+      id: strictSession, title: '내부 그림', kind: 'chat', model: 'fixture/strict-chat',
       projectId: null, agentId: null, artifactId: null, pinned: false, made: null, createdAt: at, updatedAt: later,
       messages: [
         message('s1', 'user', '그림 보여 줘', { attachments: [{ id: 'f-red', name: '사내 도면.png', size: 2048, type: 'image/png' }] }),
@@ -149,7 +149,7 @@ async function fixture(page: Page, testInfo: TestInfo, { imageModel = 'fixture/e
       models: MODELS, defaultChatModel: 'fixture/chat',
       defaults: { chat: 'fixture/chat', report: 'fixture/chat', image: imageModel },
       defaultModelByKind: { report: 'fixture/chat', image: imageModel },
-      litellmAvailable: true, autoRouting: { enabled: false, available: false },
+      litellmAvailable: true,
     } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 40, creditsRemaining: 960 } })
     if (method === 'GET' && path === '/artifacts/counts') return route.fulfill({ json: { counts: { image: 2 }, total: 2 } })
@@ -262,7 +262,7 @@ test('그리기만 하는 모델이면 고치기가 꺼지고 이유를 말하�
   await expect(page.getByTestId('image-edit-chip')).toHaveCount(0)
   await shot(page, 'desktop-4-disabled')
   // the picker marks the models that edit
-  await page.getByTestId('composer-model-slot').getByRole('button').first().click()
+  await page.getByRole('button', { name: /^만들기 옵션/ }).click()
   await expect(page.getByTestId('model-edits-images')).toHaveCount(1)
   // the menu fades in
   if (SHOTS) await page.waitForTimeout(400)

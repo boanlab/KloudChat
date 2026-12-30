@@ -73,11 +73,6 @@ export function relayout(slide: Slide, layout: Slide['layout']): Slide {
     : { ...shaped, held: undefined }
 }
 
-/** How much a slide holds back (`relayout`): lines of text, and whether a chart. */
-export function heldCount(slide: Slide): { lines: number; chart: boolean } {
-  return { lines: slide.held?.lines?.length ?? 0, chart: !!slide.held?.chart }
-}
-
 /** The layout change itself; `relayout` keeps what it leaves out. */
 function reshape(slide: Slide, layout: Slide['layout']): Slide {
   const columns = slide.columns?.filter((column) => column.title || column.items.length) ?? []

@@ -91,10 +91,6 @@ function numberHeading(numbering: DocNumbering, level: number, counters: number[
   return level === 1 ? `${a}.` : `${a}.${b}`
 }
 
-const CONTENT_HEADING_HTML = /<h([2-6])(\s[^>]*)?>/gi
-// Callout/card titles: unnumbered `<h3>`s (a number would take the colour bar's `::before`).
-const CALLOUT_HTML = /(<section\b[^>]{0,200}\b(?:callout|cards)\b[^>]{0,200}>[\s\S]*?<\/section>)/i
-
 /** Content headings the exporters number at level 2. */
 function contentHeadingCount(section: Pick<ReportSection, 'content'>): number {
   const prose = section.content.replace(/^\s*```[\s\S]*?^\s*```\s*$/gm, '')
@@ -126,16 +122,6 @@ export function sectionNumbers(
     counters[1] += contentHeadingCount(section)
     return at
   })
-}
-
-/** Content headings with `data-num` (paged preview). */
-export function numberHtmlHeadings(html: string, numbering: DocNumbering, start: SectionNumber): string {
-  if (numbering === 'none') return html
-  let b = start.b
-  return html.split(CALLOUT_HTML).map((part, at) => (at % 2 ? part : part.replace(CONTENT_HEADING_HTML, (_match, level: string, rest = '') => {
-    b += 1
-    return `<h${level} data-num="${numberHeading(numbering, 2, [start.a, b])}"${rest}>`
-  }))).join('')
 }
 
 /** Inline style so content headings count on from the section. */

@@ -47,13 +47,13 @@ authorizes raw, masked or strict-local egress.
 | Deployment | `CORS_ORIGINS`, `COOKIE_SECURE`, `COOKIE_DOMAIN`, `REFRESH_COOKIE_NAME`, `KCHAT_TRUSTED_PROXIES`, `KCHAT_WEB_PORT`, `KCHAT_API_URL` | Network, proxy and cookie security: they depend on how the host is exposed. |
 | Deployment | `FILE_STORAGE_DIR`, `MAX_UPLOAD_MB`, `STORAGE_RECLAIM_AT`, `GEOIP_DATABASE` | Storage paths and what the volume can hold (the upload limit must agree with the proxy's body limit). |
 | Deployment | `JWT_ALGORITHM`, `ACCESS_TOKEN_TTL_MIN`, `REFRESH_TOKEN_TTL_DAYS`, `REFRESH_GRACE_SEC`, `LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_MIN`, `ARGON2_TIME_COST`, `ARGON2_MEMORY_COST`, `ARGON2_PARALLELISM` | Sign-in mechanics, tuned to the host's CPU and the threat model, not a product choice. |
-| Deployment | `CHAT_TIMEOUT_SEC`, `CHAT_STALL_SEC`, `TURN_DRAIN_SEC`, `TOOL_TIMEOUT_SEC`, `MAX_TOOL_HOPS`, `TITLE_TIMEOUT_SEC`, `AGENT_DRAFT_TIMEOUT_SEC`, `LITELLM_TIMEOUT_SEC`, `LITELLM_PROBE_TIMEOUT_SEC`, `AUTO_ROUTING_CLASSIFIER_TIMEOUT_SEC`, `FILE_CONTEXT_CHARS`, `DEFAULT_CONTEXT_WINDOW`, `WEB_SEARCH_RESULTS`, `WEB_SEARCH_SCRAPE` | Timeouts and per-turn load, set by how fast the GPU nodes and the search backend are. |
+| Deployment | `CHAT_TIMEOUT_SEC`, `CHAT_STALL_SEC`, `TURN_DRAIN_SEC`, `TOOL_TIMEOUT_SEC`, `MAX_TOOL_HOPS`, `TITLE_TIMEOUT_SEC`, `AGENT_DRAFT_TIMEOUT_SEC`, `LITELLM_TIMEOUT_SEC`, `LITELLM_PROBE_TIMEOUT_SEC`, `FILE_CONTEXT_CHARS`, `DEFAULT_CONTEXT_WINDOW`, `WEB_SEARCH_RESULTS`, `WEB_SEARCH_SCRAPE` | Timeouts and per-turn load, set by how fast the GPU nodes and the search backend are. |
 | Deployment | `SANDBOX_IN_BOUNDARY`, `SELF_HOSTED_THINKING_MODELS`, `OCR_VISION_MODEL`, `KNOWLEDGE_DIGEST_MODEL`, `SKILL_DRAFTS`, `TIMEZONE` | Facts about the infrastructure: whether the sandbox is inside the boundary, which served models think unless told not to, which served vision model reads pages best when the administrator picked **Auto**, which strict-local model writes the per-file digests of project material (only a strict-local one is ever used; empty: code digests only), whether this is an evaluation instance, the install's time zone. |
 | Deployment | `CREDITS_PER_USD`, `LITELLM_BUDGET_HEADROOM` | Accounting constants (shown read-only under **System settings › Proxy**). |
 | Deployment | `PERF_*` | Performance monitoring: mounts and thresholds of this host. |
 | Product, seeded once | `DEFAULT_CHAT_MODEL`, `DEFAULT_REPORT_MODEL`, `DEFAULT_SLIDES_MODEL`, `DEFAULT_SHEET_MODEL`, `DEFAULT_IMAGE_MODEL`, `DEFAULT_AUDIO_MODEL`, `SELF_HOSTED_CHAT_THINKING`, `EXTERNAL_CHAT_THINKING` | **System settings › Model** (`models.*`, `thinking.*` in `system_settings`). The environment seeds a fresh install once. |
 | Product, seeded once | `DEFAULT_MONTHLY_CREDITS` | **System settings › Sign-up** (`credits.default_monthly`). Seeded once the same way. |
-| Product, environment as fallback | `ADAPTIVE_ROUTING_DEFAULT`, `ADAPTIVE_CLASSIFIER_MODEL_DEFAULT`, `ADAPTIVE_ECONOMY_MODELS_DEFAULT`, `ADAPTIVE_QUALITY_DEFAULT`, `ADAPTIVE_QUALITY_MODELS_DEFAULT`, `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | The `governance` row (**System settings › Policy**, and `PUT /admin/governance` for the Auto lanes). The environment only fills the row when it is first created. |
+| Product, environment as fallback | `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | The `governance` row (**System settings › Policy**). The environment only fills the row when it is first created. |
 | Product, environment as fallback | `BRAND_NAME`, `SIGNUP_MODE`, `SMTP_HOST` … `SMTP_FROM` | **System settings › Branding / Signup / Mail**. A stored value wins; with none stored the environment applies. |
 | Product, admin screen only | enabled surfaces, OCR on/off, reading mode, vision model, page limit, contact address, signup domains and verification, logo, governance policies | No environment variable. |
 
@@ -167,19 +167,7 @@ it when nobody is mid-turn):
 | `KCHAT_DEFAULT_IMAGE_MODEL` | `DEFAULT_IMAGE_MODEL` | `bytedance-seed/seedream-5-0-flash` | Default picture model, for the image surface and for pictures in reports and decks. The picture models are whatever the gateway's catalogue lists; one that does not honour an aspect ratio is offered square only (`imagegen.aspects_for`). Absent from the catalogue → pictures are unavailable until an administrator picks one (`409 default_image_model_unset`); outside an account's allowlist → the first picture model it may use. A strict-local conversation never uses it: see [Governance](#governance-system-settings--policy-adminsystempolicy). |
 | `KCHAT_DEFAULT_AUDIO_MODEL` | `DEFAULT_AUDIO_MODEL` | `local/qwen3-tts` | The Audio surface's default. Absent from the catalogue → audio is unavailable until an administrator picks one (`409 default_audio_model_unset`). |
 
-### Auto
-
-The two Auto lanes (`adaptive_routing_enabled`, `adaptive_economy_model_ids`,
-`adaptive_quality_enabled`, `adaptive_quality_model_ids`) are accepted by the API but not
-offered in the picker:
-
-- **Auto · Save credits** (cost) sends a turn classified as low-complexity to one of
-  one to three ordered economy models: cheaper than the chosen model on known
-  prices, with a stated context window and a boundary
-  no wider than the chosen model's.
-- **Auto · Favour quality** (quality) sends a turn classified as high-complexity to one
-  of one to three ordered upgrade models. An upgrade never widens the data
-  boundary of the chosen model and keeps the turn's tools.
+### Run information and boundaries
 
 Run information is declared by the gateway and is optional everywhere. `GET /models` adds
 `runInfo` to a model when the gateway declares any of `model_info.kloudllm_quantization`,
@@ -204,21 +192,7 @@ a `local/` model without one is `self_hosted` and strict local, and any other
 model is `external`. Strict local (the data boundary) is a `local/` model with
 that fallback off: the strict column, a conversation switched to 내부 전용
 (internal only), a turn the policy keeps inside, a `strict-local/` name on `/llm/v1`, and shelf,
-OCR, speech and image calls use it that way. `unknown` models are never economy candidates; a
-`hybrid` one qualifies only under a `hybrid` or `external` chosen model, an
-`external` one only under an `external` chosen model.
-
-Auto is an explicit, per-conversation choice. The selected real model remains
-the reference model and a new conversation starts in manual mode. In chat, a
-turn with attachments, forced web search, selected skills, a starting
-template, an agent or a project keeps the chosen model, as does a turn that
-requires calculation on the cost lane. A classifier outage or uncertain
-verdict keeps the chosen model. Classification reads the complete
-answer-visible message envelope and tool definitions; if that payload exceeds
-80,000 characters, Auto keeps the chosen model instead of truncating context.
-A cost-routed answer runs without tools and with LiteLLM fallback disabled, so
-a later tool result cannot overflow the smaller context window and an error is
-shown instead of silently retrying the premium model.
+OCR, speech and image calls use it that way.
 
 ### Transport
 
@@ -312,7 +286,6 @@ effect only when added to the `api` service's `environment:`.
 | `CREDITS_PER_USD` | `100000` | The single exchange rate. Adjust this when provider prices move, rather than re-cutting everyone's allowance. |
 | `LITELLM_BUDGET_HEADROOM` | `0.2` | How far above the KloudChat allowance the proxy-side budget sits. A backstop that sits exactly on the limit fires first, blocking someone with a number no screen shows them. |
 | `ARGON2_TIME_COST` / `ARGON2_MEMORY_COST` / `ARGON2_PARALLELISM` | `3` / `65536` / `4` | `memory_cost` is in KiB. |
-| `ADAPTIVE_CLASSIFIER_MODEL_DEFAULT` | `local/qwen3.8-flash` | The Auto classifier of a fresh governance row; a value saved through `PUT /admin/governance` wins. |
 | `WEB_SEARCH_RESULTS` / `WEB_SEARCH_SCRAPE` | `5` / `3` | Each scrape is a page fetch; this trades answer quality against turn latency. |
 | `APP_BASE_URL` | — | Origin used to build password reset links. Never taken from the request `Host`, which is attacker-controlled. |
 | `TIMEZONE` | `Asia/Seoul` | IANA name. The service time zone: the date given to the model on every turn, the monthly credit refill (the 1st at its midnight), the daily usage bars, and every date the web app prints or groups by (sent to the browser in `/auth/config`, whatever the browser's own zone). Every timestamp in the database stays UTC. Set through `KCHAT_TIMEZONE`. |
@@ -320,7 +293,6 @@ effect only when added to the `api` service's `environment:`.
 | `AGENT_DRAFT_TIMEOUT_SEC` | `45` | Drafting an agent from a description or a skill. |
 | `TITLE_TIMEOUT_SEC` | `20` | Naming a conversation and extracting memories. Both are best effort, so this is short: a title that takes longer than the turn did is not worth waiting for. |
 | `LITELLM_TIMEOUT_SEC` / `LITELLM_PROBE_TIMEOUT_SEC` | `20` / `4` | The master-key client — provisioning a user, issuing a key, listing the catalogue — and the probe behind the admin connection test. **Not the model call**, which is `CHAT_TIMEOUT_SEC` above; raising this one will not help a generation that is being cut off. |
-| `AUTO_ROUTING_CLASSIFIER_TIMEOUT_SEC` | `8` | Auto's classification call. On timeout the quality model answers. |
 | `FILE_STORAGE_DIR` | `/srv/data/files` | Where uploads and generated media are written. Mount it, or a container rebuild loses every picture. |
 | `SELF_HOSTED_CHAT_THINKING` | `false` | First-install seed of **System settings › Model**'s thinking switch. Whether self-hosted chat models may think before answering. Off sends `enable_thinking: false` to the models named below. Set through `KCHAT_SELF_HOSTED_CHAT_THINKING`. |
 | `SELF_HOSTED_THINKING_MODELS` | `qwen3.8-flash` | Comma-separated name fragments of self-hosted models that think unless told not to. Set through `KCHAT_SELF_HOSTED_THINKING_MODELS`. |
@@ -330,9 +302,7 @@ effect only when added to the `api` service's `environment:`.
 | `CONNECTOR_TOOLS_EAGER_MAX` | `6` | A connector with more enabled tools than this sends them to the model by name only, with a `load_tools` step that brings the schemas it asks for (architecture § Prompt caching); fewer go out whole every hop. |
 | `SELF_HOSTED_DEFER_CONNECTOR_TOOLS` | `false` | Whether self-hosted writers get that by-name list too. |
 | `EXTERNAL_CHAT_THINKING` | `false` | First-install seed, as above. The same for external chat models; off sends OpenRouter's `reasoning` switch. Set through `KCHAT_EXTERNAL_CHAT_THINKING`. |
-| `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | `true` | Default of the governance switch that keeps turns carrying internal material (attachments, project files, memories) on strict-local models. The admin screen's value wins once saved. Compose reads it under this name, without the `KCHAT_` prefix. |
-| `ADAPTIVE_ROUTING_DEFAULT` / `ADAPTIVE_QUALITY_DEFAULT` | `true` / `true` | Initial value of the two Auto lane switches in a fresh governance row. |
-| `ADAPTIVE_ECONOMY_MODELS_DEFAULT` / `ADAPTIVE_QUALITY_MODELS_DEFAULT` | `local/qwen3.8-flash` / `deepseek/deepseek-v4.1-flash,z-ai/glm-5.3-flash` | Initial model lists of those lanes (comma-separated). |
+| `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | `true` | Default of the governance switch that keeps turns carrying internal material (attachments, project files, agent sources, memories) on strict-local models. The admin screen's value wins once saved. Compose reads it under this name, without the `KCHAT_` prefix. |
 | `OCR_VISION_MODEL` | `local/qwen3.8-flash` | The vision model used when **Text from scans** is set to **Auto**. |
 | `KNOWLEDGE_DIGEST_MODEL` | `local/qwen3.8-flash` | Writes the per-file digests of project material. Only a `local/` model is used, never its twin; empty gives code digests only. |
 | `SANDBOX_IN_BOUNDARY` | `true` | Whether the code sandbox counts as inside the data boundary, so that strict-local turns are offered code execution. Keep `true` only when the sandbox has no network. |
@@ -601,21 +571,19 @@ policies below:
 - **Internal material stays strict-local** — on by
   default (`INTERNAL_DATA_STRICT_LOCAL_DEFAULT`). A chat, report or deck turn
   that carries the organisation's own material — an attachment, a project's
-  files or instructions, a memory — runs on the chosen model's strict view
+  files or instructions, the files of the agent answering a chat, a memory — runs on the chosen model's strict view
   (a hybrid `local/x` without its twin fallback), else the first strict-local safe model
   in the order the admin set on the governance screen (the list is a priority
   list, kept as saved),
-  else it is refused with `internal_data_requires_strict_local`. This is decided
-  before any Auto lane, and a strict-local writer is never moved outward.
-  Pictures, charts, figures and document edits (fact-check, review, section,
-  slide or block rewrite, a theme read from a file) follow the boundary of the
+  else it is refused with `internal_data_requires_strict_local`. A strict-local writer is never moved outward.
+  Pictures, charts, figures and document edits (review,
+  block rewrite) follow the boundary of the
   conversation they belong to: inside it they use strict-local models only — a
   picture goes to the person's **strict-local picture model** preference, else
   the first strict-local picture model — and are refused with the same code
   when there is none. A document edit carrying personal data also stays
   strict-local rather than being masked, since the mask would be written back
-  into the document; a web fact-check of such a document is refused
-  (`factcheck_needs_web`).
+  into the document.
 
 - **Personal data masking** is the organisation-wide upper bound for what leaves the
   boundary. When enabled, matching content on its way to an external, hybrid or
@@ -633,9 +601,9 @@ policies below:
   (queries only), or disabled. Material is never sent; a person can only make
   it stricter.
 - **Personal data protection for external models** (the external data guard) protects chat, where the person
-  is asked. Nobody is asked on a report or deck turn or a published bot's question: personal
+  is asked. Nobody is asked on a report or deck turn: personal
   data there keeps the turn on the same `local/` writer's strict view, else it is masked
-  (`_document_route`, `_resolve_privacy` `unattended`). Administrators
+  (`_document_route`). Administrators
   choose the privacy-safe models from the strict view of any self-hosted chat model
   (`models.strict_choices`: a `self_hosted` row, or a `hybrid` `local/` row without its
   twin); stale or unknown model IDs are rejected

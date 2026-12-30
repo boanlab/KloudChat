@@ -32,7 +32,6 @@ from app.models.governance import Governance
 from app.models.user import ApiKey, AuditEvent, CreditLedger, User, UserStatus, utcnow
 from app.schemas.admin import GovernanceIn
 from app.services import (
-    adaptive_routing,
     api_key_usage,
     csv_export,
     geoip,
@@ -124,14 +123,8 @@ _SPEND_MODEL = func.nullif(
     "",
 )
 
-#: bot spend surface: billed to owner, shown apart
-BOT_SURFACE = "bot"
-
 #: row surface, session fallback; enum cast to text
-_SPEND_SURFACE = case(
-    (col(CreditLedger.publication_id).is_not(None), literal(BOT_SURFACE)),
-    else_=func.coalesce(col(CreditLedger.surface), cast(col(ChatSession.kind), String)),
-)
+_SPEND_SURFACE = func.coalesce(col(CreditLedger.surface), cast(col(ChatSession.kind), String))
 
 
 def _events(since: datetime, user_id: str | None = None, until: datetime | None = None):
@@ -142,11 +135,8 @@ def _events(since: datetime, user_id: str | None = None, until: datetime | None 
         select(
             _local_day(col(Message.created_at)).label("day"),
             col(Message.model).label("model"),
-            # enum → text for union; bot turns apart
-            case(
-                (col(ChatSession.publication_id).is_not(None), literal(BOT_SURFACE)),
-                else_=cast(col(ChatSession.kind), String),
-            ).label("kind"),
+            # enum → text for union
+            cast(col(ChatSession.kind), String).label("kind"),
             col(ChatSession.user_id).label("user_id"),
             # credits from ledger only (no double count)
             literal(0).label("credits"),
@@ -879,18 +869,12 @@ async def get_governance(admin: AdminUser, db: DbSession):
         "externalDataGuard": policy.external_data_guard,
         "allowUserRawExternal": policy.allow_user_raw_external,
         "privacySafeModelIds": ordered_safe_ids,
-        "adaptiveRoutingEnabled": policy.adaptive_routing_enabled,
-        "adaptiveClassifierModelId": policy.adaptive_classifier_model_id,
-        "adaptiveEconomyModelIds": list(policy.adaptive_economy_model_ids or []),
-        "adaptiveQualityEnabled": policy.adaptive_quality_enabled,
         "internalDataStrictLocal": policy.internal_data_strict_local,
         "strictLocalWebSearch": policy.strict_local_web_search or "ask",
-        "adaptiveQualityModelIds": list(policy.adaptive_quality_model_ids or []),
         "intentFilter": policy.intent_filter,
         "blockedCategories": list(policy.blocked_categories or []),
         "retentionDays": policy.retention_days,
         "idleTimeoutMinutes": policy.idle_timeout_minutes,
-        "publishedConcurrencyMax": policy.published_concurrency_max,
     }
 
 
@@ -915,107 +899,6 @@ async def put_governance(payload: GovernanceIn, request: Request, admin: AdminUs
                 detail="privacy_safe_models_must_be_strict_local",
             )
         patch["privacy_safe_model_ids"] = requested
-    if {
-        "adaptive_routing_enabled",
-        "adaptive_classifier_model_id",
-        "adaptive_economy_model_ids",
-        "adaptive_quality_enabled",
-        "adaptive_quality_model_ids",
-    } & patch.keys():
-        catalogue = await model_service.list_models_for_egress()
-        models = catalogue["models"]
-        by_id = {model["id"]: model for model in models}
-
-        if patch.get("adaptive_classifier_model_id") == "":
-            patch["adaptive_classifier_model_id"] = None
-        if "adaptive_economy_model_ids" in patch:
-            economy_ids = list(patch["adaptive_economy_model_ids"] or [])
-            patch["adaptive_economy_model_ids"] = economy_ids
-        if "adaptive_quality_model_ids" in patch:
-            patch["adaptive_quality_model_ids"] = list(patch["adaptive_quality_model_ids"] or [])
-
-        enabled = patch.get("adaptive_routing_enabled", policy.adaptive_routing_enabled)
-        classifier_id = patch.get(
-            "adaptive_classifier_model_id", policy.adaptive_classifier_model_id
-        )
-        economy_ids = list(
-            patch.get("adaptive_economy_model_ids", policy.adaptive_economy_model_ids) or []
-        )
-        quality_ids = list(
-            patch.get("adaptive_quality_model_ids", policy.adaptive_quality_model_ids) or []
-        )
-        quality_on = bool(patch.get("adaptive_quality_enabled", policy.adaptive_quality_enabled))
-        if enabled and not classifier_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_classifier_required",
-            )
-        if enabled and not economy_ids:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_economy_models_required",
-            )
-        if enabled and len(economy_ids) > 3:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_economy_models_max_three",
-            )
-        if enabled and len(economy_ids) != len(set(economy_ids)):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_economy_models_must_be_distinct",
-            )
-        if enabled and not adaptive_routing.classifier_is_usable(
-            by_id.get(classifier_id or ""), allowed_model_ids=set()
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_classifier_must_be_zero_cost_strict_local",
-            )
-        if enabled and any(
-            not adaptive_routing.economy_is_baseline_usable(
-                by_id.get(model_id), allowed_model_ids=set()
-            )
-            for model_id in economy_ids
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_economy_models_invalid",
-            )
-        if quality_on and not classifier_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_classifier_required",
-            )
-        if quality_on and not quality_ids:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_quality_models_required",
-            )
-        if quality_on and not adaptive_routing.classifier_is_usable(
-            by_id.get(classifier_id or ""), allowed_model_ids=set()
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_classifier_must_be_zero_cost_strict_local",
-            )
-        if len(quality_ids) > 3:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_quality_models_max_three",
-            )
-        if len(quality_ids) != len(set(quality_ids)):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_quality_models_must_be_distinct",
-            )
-        if any(model_id not in by_id for model_id in quality_ids):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="adaptive_quality_models_invalid",
-            )
-    if "published_concurrency_max" in patch and patch["published_concurrency_max"] is None:
-        del patch["published_concurrency_max"]
     if "strict_local_web_search" in patch and patch["strict_local_web_search"] is None:
         # null is no setting: unchanged
         del patch["strict_local_web_search"]

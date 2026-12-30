@@ -26,22 +26,6 @@ export const PLACEHOLDER_CSS = '.doc-placeholder { background: #fff3bf; color: #
 // Elements whose text is never marked: code is literal, a link's words are its own.
 const SKIP_TAGS = /^(?:code|pre|a|script|style|textarea|title)$/i
 
-/** HTML with the placeholders in its text wrapped in `span.doc-placeholder`; tags untouched. */
-export function markPlaceholders(html: string): string {
-  let skipping = 0
-  let marked = false
-  return html.split(/(<[^>]{0,4000}>)/).map((part) => {
-    const tag = /^<(\/?)([A-Za-z][A-Za-z0-9-]*)/.exec(part)
-    if (tag) {
-      if (SKIP_TAGS.test(tag[2]) && !part.endsWith('/>')) skipping = Math.max(0, skipping + (tag[1] ? -1 : 1))
-      // Text already inside a mark (a blank head field) is not marked twice.
-      marked = !tag[1] && part.includes('doc-placeholder')
-      return part
-    }
-    return skipping || marked ? part : part.replace(PLACEHOLDER, '<span class="doc-placeholder">$&</span>')
-  }).join('')
-}
-
 type HastNode = {
   type: string
   tagName?: string

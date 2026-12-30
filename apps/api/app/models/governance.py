@@ -12,10 +12,6 @@ from app.core.config import settings
 from app.models.user import utcnow
 
 
-def _ids(value: str) -> list[str]:
-    return [part.strip() for part in value.split(",") if part.strip()]
-
-
 class Governance(SQLModel, table=True):
     __tablename__ = "governance"
 
@@ -35,30 +31,6 @@ class Governance(SQLModel, table=True):
     #: strict-local ids, revalidated against live catalogue
     privacy_safe_model_ids: list = Field(
         default_factory=list,
-        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
-    )
-    adaptive_routing_enabled: bool = Field(
-        default_factory=lambda: settings.adaptive_routing_default,
-        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
-    )
-    #: must resolve to a live, zero-priced strict-local model
-    adaptive_classifier_model_id: str | None = Field(
-        default_factory=lambda: settings.adaptive_classifier_model_default or None,
-        sa_column=Column(String, nullable=True),
-    )
-    #: ordered, revalidated every turn
-    adaptive_economy_model_ids: list = Field(
-        default_factory=lambda: _ids(settings.adaptive_economy_models_default),
-        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
-    )
-    #: independent of `adaptive_routing_enabled`
-    adaptive_quality_enabled: bool = Field(
-        default_factory=lambda: settings.adaptive_quality_default,
-        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
-    )
-    #: ordered, admin-curated (not price-sorted), revalidated every turn
-    adaptive_quality_model_ids: list = Field(
-        default_factory=lambda: _ids(settings.adaptive_quality_models_default),
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     )
     #: internal material forces strict-local: the `local/` model itself, else the first
@@ -82,10 +54,6 @@ class Governance(SQLModel, table=True):
     #: minutes; 0 disables. Browser-enforced (only it knows idleness).
     idle_timeout_minutes: int = Field(
         default=0, sa_column=Column(Integer, nullable=False, server_default="0")
-    )
-    #: instance-wide published-bot turn cap; overflow queues, then 429
-    published_concurrency_max: int = Field(
-        default=16, sa_column=Column(Integer, nullable=False, server_default="16")
     )
     retention_days: int = Field(
         default=0, sa_column=Column(Integer, nullable=False, server_default="0")

@@ -6,7 +6,7 @@ import { withNames } from '@/lib/shelfNames'
 import { useT } from '@/lib/useT'
 import { useStore } from '@/store/useStore'
 
-/** An answer of a project conversation pinned to the project's 메모함; nothing elsewhere. */
+/** An answer of a project conversation pinned to the project's 노트; nothing elsewhere. */
 export function PinNoteButton({ sessionId, messageId, content }: { sessionId: string; messageId: string; content: string }) {
   const t = useT()
   const projectId = useStore((s) => s.sessions.find((c) => c.id === sessionId)?.projectId ?? null)
@@ -19,7 +19,7 @@ export function PinNoteButton({ sessionId, messageId, content }: { sessionId: st
       setDone(true)
       setToast({ text: withNames(t('{notes}에 저장했습니다.'), t) })
     } catch (err) {
-      setToast({ text: errorMessage(err, t('메모로 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
+      setToast({ text: errorMessage(err, t('노트에 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
     }
   }
   const label = withNames(t('{notes}에 저장'), t)

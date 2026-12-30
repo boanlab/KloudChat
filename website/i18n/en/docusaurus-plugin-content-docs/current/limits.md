@@ -50,7 +50,6 @@ Search this page for the message exactly as you see it on screen.
 | Your request was blocked by an administrator policy | The request matches a blocked topic | Check the content of your request |
 | The answer was cut off. Only this much was saved | The connection dropped (closed tab or network problem) | Select **Retry** to generate the answer again from the start |
 | This includes internal material or personal data and needs an internal model, but none is available | No internal model is available to create an image, chart or diagram in a conversation with internal material, or to edit a document | Contact your administrator |
-| Documents with internal material or personal data can't be fact-checked on the web | Blocked because the text would be sent to external search engines | Check it against your sources yourself |
 | Couldn't find the attachment. Attach it again | The file was deleted | Attach it again |
 | The selected skills can't be used for this request | The skill's requirements (tool or model) aren't met | Remove the skill or change the model |
 | This agent follows the original's instructions, but the original was deleted or is no longer shared | The original of an agent with hidden contents isn't available | Contact its owner or use another agent |
@@ -80,4 +79,4 @@ Search this page for the message exactly as you see it on screen.
 
 ## Model limitations
 
-A model can state things it doesn't know as if they were facts. For information that changes or can't be memorized, such as details about your organization, dates and figures, turn on web search or attach source material. If an answer shows no sources, no search was run. Use **Fact check** to check a report against its sources. Calculations are verified with **Arithmetic check** or **Code execution**.
+A model can state things it doesn't know as if they were facts. For information that changes or can't be memorized, such as details about your organization, dates and figures, turn on web search or attach source material. If an answer shows no sources, no search was run. Calculations are verified with **Arithmetic check** or **Code execution**.

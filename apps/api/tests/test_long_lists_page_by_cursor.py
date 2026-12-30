@@ -1,21 +1,18 @@
-"""Long lists (file box, sidebar, a bot's conversations) page by cursor or limit with a total
+"""Long lists (file box, sidebar) page by cursor or limit with a total
 (real HTTP, SQLite)."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
+import chat_world
 import pytest
-import test_publishing
-from sqlmodel import select
-from test_publishing import _publish
 
 from app.models.chat import ChatSession, Message, Role
-from app.models.publishing import Publication
-from app.models.user import AuditEvent, utcnow
-from app.models.workspace import Agent, StoredFile
+from app.models.user import utcnow
+from app.models.workspace import StoredFile
 
-world = test_publishing.world
+world = chat_world.world
 
 
 async def _walk(client, path: str, **params) -> tuple[list[dict], list[dict]]:
@@ -37,7 +34,6 @@ async def _walk(client, path: str, **params) -> tuple[list[dict], list[dict]]:
 async def test_the_file_box_pages_with_counts_and_leaves_agents_knowledge_out(world):
     start = utcnow() - timedelta(days=1)
     async with world.local() as db:
-        db.add(Agent(id="copy-1", owner_id="owner", name="공개 사본", snapshot_of="agent-1"))
         for n in range(7):
             db.add(StoredFile(id=f"u{n:031d}", user_id="owner", name=f"회의록 {n}.txt",
                               created_at=start + timedelta(minutes=n)))
@@ -45,8 +41,7 @@ async def test_the_file_box_pages_with_counts_and_leaves_agents_knowledge_out(wo
             db.add(StoredFile(id=f"g{n:031d}", user_id="owner", name=f"차트 {n}.png",
                               origin="generated", session_id="s-1",
                               created_at=start + timedelta(minutes=10 + n)))
-        # a published copy's knowledge and someone else's file never show
-        db.add(StoredFile(id="c" * 32, user_id="owner", agent_id="copy-1", name="사본 자료.pdf"))
+        # someone else's file never shows
         db.add(StoredFile(id="o" * 32, user_id="other", name="남의 파일.txt"))
         await db.commit()
     world.as_("owner")
@@ -137,63 +132,6 @@ async def test_the_sidebar_takes_every_pin_and_a_limit_of_the_rest(world):
     assert [s["id"] for s in cut] == [s["id"] for s in whole][:5]
     for bad in (0, 501):
         assert (await world.client.get("/sessions", params={"limit": bad})).status_code == 422
-
-
-async def test_a_bots_conversations_page_to_the_oldest_for_the_owner_and_the_admin(world):
-    pub = await _publish(world)
-    start = datetime(2026, 3, 1, 12, tzinfo=UTC)
-    async with world.local() as db:
-        row = await db.get(Publication, pub["id"])
-        row.conversation_view = "off"
-        db.add(row)
-        for n in range(230):
-            db.add(ChatSession(id=f"b{n:031d}", user_id="owner", publication_id=pub["id"],
-                               title=f"문의 {n}", model="local/m",
-                               # every third one sent to the maker; the rest only viewable
-                               shared_at=start if n % 3 == 0 else None, viewable=True,
-                               updated_at=start + timedelta(days=n), created_at=start))
-        await db.commit()
-    newest = [f"b{n:031d}" for n in reversed(range(230))]
-    sent = [sid for sid in newest if int(sid[1:]) % 3 == 0]
-
-    world.as_("owner")
-    path = f"/publications/{pub['id']}/conversations/page"
-    mine, pages = await _walk(world.client, path, limit=30)
-    assert [c["id"] for c in mine] == sent and {p["total"] for p in pages} == {len(sent)}
-    assert set(mine[0]) >= {"id", "title", "updatedAt", "turns", "visitor"}
-
-    # 「대화 열람」 on: the viewable ones too, past the old 500-row scan
-    async with world.local() as db:
-        row = await db.get(Publication, pub["id"])
-        row.conversation_view = "on"
-        db.add(row)
-        await db.commit()
-    mine, pages = await _walk(world.client, path, limit=200)
-    assert [c["id"] for c in mine] == newest and pages[0]["total"] == 230
-    assert len(pages) == 2
-    world.as_("other")
-    assert (await world.client.get(path)).status_code == 404
-
-    world.as_("admin")
-    admin_path = f"/admin/publications/{pub['id']}/conversations/page"
-    assert (await world.client.get(admin_path)).status_code == 422
-    why = {"reason": "신고 접수 건 확인"}
-    seen, pages = await _walk(world.client, admin_path, limit=100, **why)
-    assert [c["id"] for c in seen] == newest and len(pages) == 3
-    async with world.local() as db:
-        audits = (await db.exec(select(AuditEvent).where(
-            AuditEvent.action == "publication.admin_list"))).all()
-    assert len(audits) == 3 and audits[0].event_metadata["reason"] == "신고 접수 건 확인"
-
-    # by last-activity date, both ends inclusive (UTC days): day 200 .. day 205
-    dated = (await world.client.get(admin_path, params={
-        **why, "date_from": "2026-09-17", "date_to": "2026-09-22"})).json()
-    assert [c["id"] for c in dated["items"]] == [f"b{n:031d}" for n in range(205, 199, -1)]
-    assert dated["total"] == 6 and dated["next"] is None
-    for bad in ({"date_from": "2026-13-01"}, {"date_from": "2026-09-22", "date_to": "2026-09-17"},
-                {"cursor": "%%%"}, {"limit": 500}):
-        response = await world.client.get(admin_path, params={**why, **bad})
-        assert response.status_code == 422, (bad, response.text)
 
 
 async def test_numbered_pages_ask_by_offset_and_agree_with_the_cursor_walk(world):

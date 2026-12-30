@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { chatId, composerFixture } from './composer-fixture'
 
 /**
- * 아티팩트 holds HTML pages, code files, charts and diagrams; 파일함 holds reports, decks,
- * pictures, sound, video and uploads. Old document and picture links redirect to the 파일함.
+ * 파일함: its 아티팩트 tab holds HTML pages, code files, charts and diagrams, the others reports,
+ * decks, pictures, sound, video and uploads. `/artifacts` links land on the tab that holds them.
  * Desktop, then 390px and 360px phones.
  */
 
@@ -27,7 +27,7 @@ const gallery = [
   row('a4', 'image', 'diagram', '수집·분석 흐름도', { kind: 'image', style: 'figure', source: 'graph TD; A-->B',
     src: `/api/files/${id('f9')}/content` }, { updatedAt: '2026-11-13T03:00:00.000Z' }),
 ]
-// not on the 아티팩트 page: a web report and a generated picture
+// not on the 아티팩트 tab: a web report and a generated picture
 const report = row('d1', 'report', 'document', '주간 업무 보고', { kind: 'report', sections: [] })
 const photo = row('m1', 'image', 'media', '고양이 사진', { kind: 'image', style: 'photo', src: `/api/files/${picture}/content` })
 
@@ -41,7 +41,7 @@ const files = [
   file('f2', '회의 요약 낭독.mp3', 'generated', { mime: 'audio/mpeg' }),
 ]
 
-/** The 아티팩트 page's and 작업 문서's own reads, as the server answers them. */
+/** The 아티팩트 tab's and 작업 문서's own reads, as the server answers them. */
 async function pages(page: Page) {
   const asked: URLSearchParams[] = []
   await page.route('**/api/artifacts/gallery*', (route) => {
@@ -81,14 +81,16 @@ async function shot(page: Page, name: string) {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true })
 }
 
-test('the 아티팩트 page lists pages, code files, charts and diagrams, by tab and by column', async ({ page }, info) => {
+test('the 아티팩트 tab lists pages, code files, charts and diagrams, by kind and by column', async ({ page }, info) => {
   const { unexpected } = await composerFixture(page, info, { files })
   const asked = await pages(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/artifacts')
   const rows = page.getByTestId('artifact-row')
   await expect(rows).toHaveCount(4)
-  await expect(page.getByRole('tablist').first().getByRole('tab'))
+  await expect(page).toHaveURL(/\/files\?tab=artifacts$/)
+  await expect(page.getByRole('tab', { name: '아티팩트' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('group', { name: '종류' }).getByRole('button'))
     .toHaveText([/^전체\s*4/, /^HTML\s*1/, /^코드 파일\s*1/, /^차트\s*1/, /^도식\s*1/])
   // newest edit first; each row says its kind, a code file its language too
   await expect(rows.first()).toContainText('출석 체크 페이지')
@@ -103,7 +105,7 @@ test('the 아티팩트 page lists pages, code files, charts and diagrams, by tab
   await expect(page).toHaveURL(/sort=title&dir=asc/)
   await expect(rows.first()).toContainText('column_mean.py')
 
-  await page.getByRole('tab', { name: /^차트/ }).click()
+  await page.getByRole('button', { name: /^차트/ }).click()
   await expect.poll(() => asked.at(-1)?.get('section')).toBe('chart')
   await expect(rows).toHaveCount(1)
   await page.getByLabel('아티팩트 검색').fill('없는 제목')
@@ -111,13 +113,13 @@ test('the 아티팩트 page lists pages, code files, charts and diagrams, by tab
 
   // 원래 대화로: the conversation, its artifact open beside it
   await page.getByLabel('아티팩트 검색').fill('')
-  await page.getByRole('tab', { name: /^HTML/ }).click()
+  await page.getByRole('button', { name: /^HTML/ }).click()
   await page.getByRole('button', { name: '출석 체크 페이지: 원래 대화 열기' }).click()
   await expect(page).toHaveURL(new RegExp(`/s/${chatId}`))
   expect(unexpected).toEqual([])
 })
 
-test('an old link to a document or a picture on the 아티팩트 page goes to where it lives now', async ({ page }, info) => {
+test('an old link to a document or a picture in the gallery goes to where it lives now', async ({ page }, info) => {
   const { unexpected } = await composerFixture(page, info, { files })
   await pages(page)
   await page.goto(`/artifacts?open=${photo.id}`)
@@ -128,7 +130,7 @@ test('an old link to a document or a picture on the 아티팩트 page goes to wh
   await page.goto(`/artifacts?open=${report.id}`)
   await expect(page).toHaveURL(new RegExp(`/s/${chatId}\\?artifact=${report.id}|/s/${chatId}$`))
 
-  // a code file still opens on the page itself
+  // a code file opens on the tab itself
   await page.goto(`/artifacts?open=${gallery[1].id}`)
   await expect(page.getByRole('dialog', { name: 'column_mean.py' })).toBeVisible()
   expect(unexpected).toEqual([])
@@ -160,7 +162,7 @@ test('파일함 keeps documents, generated files and uploads apart, with their c
 })
 
 for (const width of [390, 360]) {
-  test(`both pages fit a ${width}px phone and sort without headings @phone`, async ({ page }, info) => {
+  test(`every tab fits a ${width}px phone and sorts without headings @phone`, async ({ page }, info) => {
     const { unexpected } = await composerFixture(page, info, { files })
     const asked = await pages(page)
     await page.setViewportSize({ width, height: 844 })

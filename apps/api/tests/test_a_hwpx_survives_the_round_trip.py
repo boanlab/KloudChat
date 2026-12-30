@@ -6,7 +6,9 @@ from __future__ import annotations
 import io
 import zipfile
 
-from app.services import hwpx_import, report_export, richtext
+import hwpx_reader
+
+from app.services import report_export, richtext
 
 _NS = (
     'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" '
@@ -74,7 +76,7 @@ _DOCUMENT = _archive(
 )
 
 
-def _trip(title: str, parts: list[hwpx_import.Section]) -> hwpx_import.Document:
+def _trip(title: str, parts: list[hwpx_reader.Section]) -> hwpx_reader.Document:
     """Exports sections to .hwpx and reads them back."""
     sections = [
         {
@@ -88,29 +90,29 @@ def _trip(title: str, parts: list[hwpx_import.Section]) -> hwpx_import.Document:
     ]
     # stored as the web report stores it: Markdown
     stored = [richtext.markdown_section(section) for section in sections]
-    return hwpx_import.read(report_export.to_hwpx(title, richtext.normalise(stored)))
+    return hwpx_reader.read(report_export.to_hwpx(title, richtext.normalise(stored)))
 
 
-def _opened() -> tuple[str, list[hwpx_import.Section]]:
-    document = hwpx_import.read(_DOCUMENT)
+def _opened() -> tuple[str, list[hwpx_reader.Section]]:
+    document = hwpx_reader.read(_DOCUMENT)
     return document.title, document.sections
 
 
 def test_three_trips_change_nothing() -> None:
     """After the first trip (merges flattened) more trips leave the document shape unchanged."""
     first = _trip(*_opened())
-    before = hwpx_import.shape(first.sections)
+    before = hwpx_reader.shape(first.sections)
 
     document = first
     for _ in range(3):
         document = _trip(document.title, document.sections)
 
-    assert hwpx_import.differences(before, hwpx_import.shape(document.sections)) == []
+    assert hwpx_reader.differences(before, hwpx_reader.shape(document.sections)) == []
 
 
 def test_the_title_is_the_title_and_not_a_section() -> None:
     """The centred top line is the title, not a section, and stays so after a trip."""
-    document = hwpx_import.read(_DOCUMENT)
+    document = hwpx_reader.read(_DOCUMENT)
 
     assert document.title == "전교생 AI기초 교육 의무화"
     assert [p.heading for p in document.sections] == ["2-3. 이수체계 개편", "가. 세부 추진전략"]
@@ -123,8 +125,8 @@ def test_the_title_is_the_title_and_not_a_section() -> None:
 
 def test_a_korean_date_keeps_its_apostrophe() -> None:
     """A leading backtick in a Korean date (`28.03) survives the round trip."""
-    opened = hwpx_import.read(_DOCUMENT)
-    shape = hwpx_import.shape(_trip(opened.title, opened.sections).sections)
+    opened = hwpx_reader.read(_DOCUMENT)
+    shape = hwpx_reader.shape(_trip(opened.title, opened.sections).sections)
 
     cells = [cell[0] for table in shape["tables"] for row in table for cell in row]
     assert "`28.03" in cells
@@ -136,7 +138,7 @@ def test_a_merged_cell_keeps_its_text_but_not_its_span() -> None:
     """Markdown tables hold no merges: spans are flattened; text and in-cell breaks stay."""
     trip = _trip(*_opened())
 
-    tables = hwpx_import.shape(trip.sections)["tables"]
+    tables = hwpx_reader.shape(trip.sections)["tables"]
     merged = next(t for t in tables if any(c[0].startswith("1. 단과대학") for r in t for c in r))
     assert merged[0][0] == ("1. 단과대학별 AI-PD", 1, 1)
     assert all(cell[1:] == (1, 1) for row in merged for cell in row)

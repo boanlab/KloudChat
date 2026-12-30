@@ -161,7 +161,7 @@ No services required.
 ```bash
 cd apps/web
 npm run test:e2e:ci                                                    # whole suite
-npx playwright test -c playwright.ci.config.ts e2e/publishing.spec.ts  # one file
+npx playwright test -c playwright.ci.config.ts e2e/composer-plus.spec.ts  # one file
 E2E_SHARD=1/5 npx playwright test -c playwright.ci.config.ts           # one CI shard
 ```
 

@@ -12,7 +12,7 @@ Memory stores information to use across conversations, such as your affiliation,
 
 - **Save automatically**: Turn on **Save memories automatically** under Settings → Preferences. After each answer, information that will stay useful is saved. This is off by default, and information that's already saved isn't saved again. When something is saved, "Saved n memories" appears below the answer.
 - **Add manually**: Go to **Settings** → **Memory** → New memory.
-- **Project memory**: Manage it on the Memory tab of the project. Conclusions an agent saves as shared notes are also kept there.
+- **Project memory**: Manage it on the Memory tab of the project. Conclusions an agent saves while working are also kept there. Text you collect for yourself goes in [Notes](./knowledge-shelf.md#notes) on the Knowledge tab, not in memory.
 
 ## Fields
 

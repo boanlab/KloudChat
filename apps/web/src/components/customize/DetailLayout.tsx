@@ -166,7 +166,7 @@ export function DetailLayout({
         <div className="space-y-8 pt-6">{children}</div>
       </PageBody>
       <div
-        className="fixed inset-x-0 bottom-0 z-30 hidden gap-2 border-t border-line bg-bg/95 px-4 pt-3 max-sm:flex"
+        className="fixed inset-x-0 bottom-0 z-30 hidden gap-2 border-t border-line bg-bg px-4 pt-3 max-sm:flex"
         style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         data-testid="detail-bottom-bar"
       >

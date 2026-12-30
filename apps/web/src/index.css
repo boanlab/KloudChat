@@ -42,6 +42,11 @@
    Text tokens must keep WCAG AA (4.5:1) against all four surfaces in both themes. */
 :root {
   color-scheme: light;
+  /* `text-md` to `text-xs`: a phone sets its own. */
+  --size-md: 0.9375rem;
+  --size-base: 0.8125rem;
+  --size-sm: 0.75rem;
+  --size-xs: 0.6875rem;
 
   --bg: #ffffff;
   --panel: #ffffff;
@@ -124,13 +129,13 @@
   /* Type scale: Tailwind's names, one step smaller than its defaults (base = 13px). */
   --text-2xs: 0.625rem;
   --text-2xs--line-height: 1.4;
-  --text-xs: 0.6875rem;
+  --text-xs: var(--size-xs);
   --text-xs--line-height: 1.45;
-  --text-sm: 0.75rem;
+  --text-sm: var(--size-sm);
   --text-sm--line-height: 1.5;
-  --text-base: 0.8125rem;
+  --text-base: var(--size-base);
   --text-base--line-height: 1.55;
-  --text-md: 0.9375rem;
+  --text-md: var(--size-md);
   --text-md--line-height: 1.6;
   --text-lg: 1.0625rem;
   --text-lg--line-height: 1.5;
@@ -147,8 +152,15 @@
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Phone: the type scale steps up with the root (13px base reads as 18px). */
+/* Phone: spacing and touch targets step up with the root. */
 @media (pointer: coarse) and (max-width: 64rem), (max-width: 40rem) {
+  /* Text steps up less than the root: 18, 16.5, 14.5 and 13.6px beside a 17px message. */
+  :root {
+    --size-md: 0.82rem;
+    --size-base: 0.75rem;
+    --size-sm: 0.66rem;
+    --size-xs: 0.62rem;
+  }
   html {
     font-size: 137.5%;
   }
@@ -166,6 +178,8 @@ body,
   height: 100%;
   /* dvh tracks the visible viewport under mobile browser chrome; 100% is the fallback. */
   height: 100dvh;
+  /* Set while a keyboard covers part of the screen (lib/keyboardViewport). */
+  height: var(--app-height, 100dvh);
 }
 
 body {
@@ -180,14 +194,14 @@ body {
   overflow-wrap: break-word;
 }
 
-*,
-*::before,
-*::after {
-  border-color: var(--border);
-}
-
 /* Short centred messages break evenly, other text avoids a lone last word; in the base layer so a `text-*` utility still wins. */
 @layer base {
+  /* In the base layer: unlayered it would beat every `border-*` colour utility. */
+  *,
+  *::before,
+  *::after {
+    border-color: var(--border);
+  }
   :where(p, li, dd, label) {
     text-wrap: pretty;
   }
@@ -372,7 +386,25 @@ body {
   }
 }
 
+/* `RowActions` on a phone: icon buttons as full rows, their `title` as the words. Unlayered, over the
+ * buttons' own size utilities. */
+.row-actions-sheet button[title] {
+  display: flex;
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  font-size: var(--text-base);
+  font-weight: 400;
+}
+.row-actions-sheet button[title]::after {
+  content: attr(title);
+}
+
 @layer components {
+
   /* Template-authored section HTML in the web view; the template's own styles stay in the paged shadow root. */
   /* A report reads as a document: paragraphs justified, Korean words kept whole. */
   .report-prose p,

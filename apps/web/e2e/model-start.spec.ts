@@ -14,7 +14,7 @@ test('새 대화는 화면의 기본 모델로 시작하고, 선택기에는 모
   await page.getByLabel('프롬프트 입력').fill('안녕')
   await page.getByLabel('프롬프트 입력').press('Enter')
   await expect.poll(() => state.creates.length).toBe(1)
-  expect(state.creates[0]).toMatchObject({ kind: 'chat', model: 'local/flash', routingMode: 'manual' })
+  expect(state.creates[0]).toMatchObject({ kind: 'chat', model: 'local/flash' })
 })
 
 test('고른 모델은 그 대화에만 쓰이고, 「기본값으로 저장」하면 다른 기기에서도 그 모델로 시작한다 @phone', async ({ page, browser }) => {

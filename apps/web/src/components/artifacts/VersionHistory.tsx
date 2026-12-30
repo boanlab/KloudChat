@@ -95,8 +95,8 @@ export function VersionHistory({
   currentData?: unknown
   /** No own button: opened by `request`. */
   bare?: boolean
-  /** Opens history (new `nonce` each time), previewing an earlier `version`. */
-  request?: { nonce: number; version?: number } | null
+  /** Opens history (new `nonce` each time). */
+  request?: { nonce: number } | null
 }) {
   const t = useT()
   const tDiff = useTIn('versionDiff')
@@ -158,12 +158,20 @@ export function VersionHistory({
     }
   }
 
+  const versionAsk = useStore((s) => (s.versionAsk?.artifactId === artifact.id ? s.versionAsk : null))
+  const clearVersionAsk = useStore((s) => s.clearVersionAsk)
+  useEffect(() => {
+    if (!versionAsk) return
+    clearVersionAsk()
+    void openHistory().then(() => previewVersion(versionAsk.version))
+    // Only a new ask opens it; functions recreated every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versionAsk])
+
   const asked = request?.nonce
   useEffect(() => {
     if (!asked || !request) return
-    void openHistory().then(() => {
-      if (request.version !== undefined && request.version < artifact.version) void previewVersion(request.version)
-    })
+    void openHistory()
     // Only a new request opens it; functions recreated every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked])

@@ -43,6 +43,7 @@ from app.schemas.admin import (
     AllowedModelsRequest,
     ApproveRequest,
     KloudChatKeyOut,
+    ModelPicksReset,
     ReplaceKeyRequest,
     ResetPasswordRequest,
     SetCreditsRequest,
@@ -62,6 +63,7 @@ from app.services import (
     connector_defaults,
     csv_export,
     digest_jobs,
+    model_picks,
     ocr,
     settings_store,
     tools_gateway,
@@ -340,7 +342,7 @@ async def get_settings(admin: AdminUser, db: DbSession):
             "baseUrlSource": await _base_url_source(stored_base),
             # the admin's own saved address ("" = none): `baseUrl` is the one in force
             "baseUrlOverride": stored_base,
-            # the KloudLLM gateway: LiteLLM at /litellm, GPU metrics at /metrics
+            # the KloudLLM gateway: LiteLLM at /litellm
             "kloudllmBaseUrl": values.get(settings_store.KLOUDLLM_BASE_URL, ""),
             "kloudllmBaseUrlEffective": await settings_store.kloudllm_base(),
             "appKeySet": bool(key),
@@ -1263,6 +1265,48 @@ async def delete_user(
         removed = file_service.remove_user_files(user.id)
         if removed:
             log.info("user.delete: removed %d bytes of files for %s", removed, email)
+
+
+async def _live_catalogue() -> dict:
+    """The catalogue as the gateway answers now. An outage or an empty list would make every
+    saved choice look gone, so neither is judged by."""
+    catalogue = await model_service.list_models(force=True)
+    if catalogue.get("litellmAvailable") is not True or not catalogue.get("models"):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="model_catalogue_unavailable"
+        )
+    return catalogue
+
+
+@router.get("/model-picks")
+async def model_picks_report(admin: AdminUser, db: DbSession):
+    """Saved model choices the gateway no longer serves."""
+    return (await model_picks.report(db, (await _live_catalogue())["models"])).wire()
+
+
+@router.post("/model-picks/reset")
+async def reset_model_picks(
+    payload: ModelPicksReset, request: Request, admin: AdminUser, db: DbSession
+):
+    """Clears saved choices, which then follow the admin's defaults."""
+    catalogue = await _live_catalogue()
+    if not catalogue.get("defaultChatModel"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="default_model_unavailable"
+        )
+    before = await model_picks.report(db, catalogue["models"])
+    done = await model_picks.reset(
+        db, catalogue["models"], everything=payload.scope == "all"
+    )
+    scope = "모든 사용자" if payload.scope == "all" else "없어진 모델만"
+    _audit(
+        db, request, admin, "user.model_picks_reset", "",
+        f"{scope} · 사용자 {done['users']}명 · 대화 {done['conversations']}개"
+        f" · 에이전트 {done['agents']}개",
+        metadata={"scope": payload.scope, **done, "models": sorted(before.models)[:50]},
+    )
+    await db.commit()
+    return {"changed": done, **(await model_picks.report(db, catalogue["models"])).wire()}
 
 
 @router.post("/users/{user_id}/models", response_model=UserOut)

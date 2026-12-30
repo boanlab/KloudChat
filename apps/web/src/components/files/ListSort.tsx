@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import { useCallback } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, Select } from '@/components/ui'
 import { SortHeader } from '@/components/ui/DataTable'
@@ -86,11 +86,14 @@ export function PhoneSort<F extends string>({
   sort,
   onSort,
   className,
+  trailing,
 }: {
   fields: SortField<F>[]
   sort: ListSortState<F>
   onSort: (next: ListSortState<F>) => void
   className?: string
+  /** At the row's far end (「선택」). */
+  trailing?: ReactNode
 }) {
   const t = useT()
   const up = sort.dir === 'asc'
@@ -119,6 +122,7 @@ export function PhoneSort<F extends string>({
       >
         {up ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
       </Button>
+      {trailing && <span className="ml-auto">{trailing}</span>}
     </div>
   )
 }

@@ -12,7 +12,6 @@ const session = (changes: Record<string, unknown> = {}) => ({
   projectId: null,
   agentId: null,
   model: 'external/one',
-  routingMode: 'manual',
   artifactId: 'artifact-latest',
   renderTemplateId: null,
   pinned: false,

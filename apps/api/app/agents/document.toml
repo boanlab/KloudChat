@@ -2,7 +2,7 @@
 
 key = "document"
 # Withdrawn (D21): offered to no one for new use; its abilities are the 「document-drafting」 skill.
-# The rows, copies, conversations and published bots built on it keep working.
+# The rows, copies and conversations built on it keep working.
 withdrawn = true
 order = 5
 draft = true

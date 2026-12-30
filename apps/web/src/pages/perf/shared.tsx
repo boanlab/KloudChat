@@ -298,7 +298,7 @@ export function Tile({
       <p className="text-xs text-faint">{label}</p>
       <p
         className={cn(
-          'mt-1 text-xl font-semibold tabular-nums',
+          'mt-1 text-xl font-semibold whitespace-nowrap tabular-nums max-sm:text-lg',
           tone === 'warn' && 'text-warn',
           tone === 'danger' && 'text-danger',
         )}
@@ -306,7 +306,7 @@ export function Tile({
         {value}
       </p>
       {meter && <div className="mt-2">{meter}</div>}
-      {sub && <p className="mt-1 truncate text-xs text-faint">{sub}</p>}
+      {sub && <p className="mt-1 text-xs text-faint">{sub}</p>}
     </>
   )
   const border = cn(tone === 'warn' && 'border-warn/40', tone === 'danger' && 'border-danger/40')
@@ -426,7 +426,7 @@ function PerfNav() {
   return (
     <nav
       aria-label={t('성능 메뉴')}
-      className="mb-5 flex gap-1 border-b border-line max-sm:flex-wrap sm:overflow-x-auto [scrollbar-width:none]"
+      className="mb-5 flex gap-1 border-b border-line overflow-x-auto [scrollbar-width:none]"
     >
       {TABS.map((tab) => (
         <NavLink
@@ -435,7 +435,7 @@ function PerfNav() {
           end={tab.end}
           className={({ isActive }) =>
             cn(
-              '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-base font-medium transition-colors',
+              '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 max-sm:px-2 text-base font-medium transition-colors',
               isActive ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg',
             )
           }
@@ -454,13 +454,13 @@ export function PerfScreen({
   children,
 }: {
   perf: PerfData
-  description: string
+  description?: string
   children: React.ReactNode
 }) {
   const t = useT()
   return (
     <>
-      <TopBar left={t('성능 모니터링')} />
+      <TopBar left={<span className="text-base font-medium">{t('성능 모니터링')}</span>} />
       <PageBody className="max-w-6xl">
         <PageHeader title={t('성능 모니터링')} description={description} action={<RangeControls perf={perf} />} />
         <PerfNav />

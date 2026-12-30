@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { answer, at, chatId, composerFixture } from './composer-fixture'
+import { openTool } from './composer-tools'
 
 /** Fast typing loses nothing: early sends wait, new conversations keep the text, early attachments stay. */
 
@@ -97,8 +98,7 @@ test('picking an agent creates nothing; a file attached then creates the convers
   const models = await modelsServed(page)
   await page.goto('/')
   await expect.poll(models, { timeout: 15_000 }).toBe(true)
-  await page.getByRole('button', { name: '도구', exact: true }).click()
-  await page.getByRole('menuitem', { name: '에이전트' }).click()
+  await openTool(page, '에이전트')
   await page.getByRole('menuitem', { name: '논문 리뷰어' }).click()
   // The conversation opens at once, before anything is created.
   await expect(page).toHaveURL(/\/s\/[0-9a-f]{32}$/)
@@ -126,8 +126,7 @@ test('a file attached to a just-opened agent conversation says it is uploading, 
   const models = await modelsServed(page)
   await page.goto('/')
   await expect.poll(models, { timeout: 15_000 }).toBe(true)
-  await page.getByRole('button', { name: '도구', exact: true }).click()
-  await page.getByRole('menuitem', { name: '에이전트' }).click()
+  await openTool(page, '에이전트')
   await page.getByRole('menuitem', { name: '논문 리뷰어' }).click()
   await expect(page).toHaveURL(/\/s\//)
   await expect(page.getByTitle('이 대화의 에이전트')).toContainText('논문 리뷰어')
@@ -150,8 +149,7 @@ test('a file that fails to upload to a just-opened agent conversation is reporte
   const models = await modelsServed(page)
   await page.goto('/')
   await expect.poll(models, { timeout: 15_000 }).toBe(true)
-  await page.getByRole('button', { name: '도구', exact: true }).click()
-  await page.getByRole('menuitem', { name: '에이전트' }).click()
+  await openTool(page, '에이전트')
   await page.getByRole('menuitem', { name: '논문 리뷰어' }).click()
   await expect(page).toHaveURL(/\/s\//)
   await expect(page.getByTitle('이 대화의 에이전트')).toContainText('논문 리뷰어')
@@ -168,8 +166,7 @@ test('an agent conversation left before its first send leaves nothing behind', a
   const models = await modelsServed(page)
   await page.goto('/')
   await expect.poll(models, { timeout: 15_000 }).toBe(true)
-  await page.getByRole('button', { name: '도구', exact: true }).click()
-  await page.getByRole('menuitem', { name: '에이전트' }).click()
+  await openTool(page, '에이전트')
   await page.getByRole('menuitem', { name: '논문 리뷰어' }).click()
   await expect(page).toHaveURL(/\/s\/[0-9a-f]{32}$/)
   await page.reload()
@@ -364,7 +361,7 @@ test('a document asked for in a conversation takes the conversation with it', as
   await page.route('**/api/sessions/*/handoff', async (route) => {
     handed.push(route.request().url())
     await route.fulfill({ status: 201, json: { session: {
-      id: reportId, kind: 'report', title: '새 대화', model: 'fixture/model', routingMode: 'manual', projectId: null,
+      id: reportId, kind: 'report', title: '새 대화', model: 'fixture/model', projectId: null,
       agentId: null, artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false,
       messageCount: 0, createdAt: '2026-10-09T07:00:00.000Z', updatedAt: '2026-10-09T07:00:00.000Z',
       messages: [], preview: null, made: null }, attachments: [transcript] } })
@@ -389,7 +386,7 @@ test('an approved outline card is spent: it does not stay live to write the docu
   }
   const reportId = 'c0000000000000000000000000000009'
   const row = {
-    id: reportId, kind: 'report', title: '신입생 OT 결과 보고서', model: 'fixture/model', routingMode: 'manual',
+    id: reportId, kind: 'report', title: '신입생 OT 결과 보고서', model: 'fixture/model',
     projectId: null, agentId: null, artifactId: null, pending, skillIds: [], renderTemplateId: null, pinned: false,
     messageCount: 1, createdAt: '2026-10-09T07:00:00.000Z', updatedAt: '2026-10-09T07:00:00.000Z', preview: null,
     made: null, messages: [{ id: 'm0000000000000000000000000000091', role: 'user', content: '신입생 OT 결과 보고서',
@@ -420,7 +417,7 @@ test('a conversation opened by its address stays when the conversation list answ
   const { unexpected } = await composerFixture(page, info)
   const id = 'c0000000000000000000000000000010'
   const row = {
-    id, kind: 'chat', title: '목록에 없는 대화', model: 'fixture/model', routingMode: 'manual',
+    id, kind: 'chat', title: '목록에 없는 대화', model: 'fixture/model',
     projectId: null, agentId: null, artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false,
     messageCount: 1, createdAt: '2026-10-09T07:00:00.000Z', updatedAt: '2026-10-09T07:00:00.000Z', preview: null,
     made: null, messages: [{ id: 'm0000000000000000000000000000101', role: 'user', content: '목록보다 먼저 온 대화',
@@ -474,7 +471,7 @@ test('a transcript that fails to load shows the failure and loads on its own ret
   await page.route(/\/api\/sessions(\?|$)/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback()
     await route.fulfill({ json: [{
-      id: chatId, kind: 'chat', title: '지원 사업 공고 정리', model: 'fixture/model', routingMode: 'manual',
+      id: chatId, kind: 'chat', title: '지원 사업 공고 정리', model: 'fixture/model',
       projectId: null, agentId: null, artifactId: null, pending: null, skillIds: [], renderTemplateId: null,
       pinned: false, messageCount: 2, createdAt: at, updatedAt: at, preview: null, made: null,
     }] })

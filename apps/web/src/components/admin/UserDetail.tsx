@@ -17,7 +17,7 @@ const STATUS_TONE = { active: 'success', pending: 'warn', suspended: 'danger' } 
 export function CreditBar({ user, className }: { user: User; className?: string }) {
   const pct = user.monthlyCredits > 0 ? (user.creditsUsed / user.monthlyCredits) * 100 : 0
   return (
-    <div className={cn('w-36', className)}>
+    <div className={className ?? 'w-36'}>
       <div className="h-1.5 overflow-hidden rounded-full bg-elevated">
         <div
           className={cn('h-full rounded-full', pct > 90 ? 'bg-danger' : 'bg-accent')}

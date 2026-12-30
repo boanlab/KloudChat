@@ -16,7 +16,6 @@ from app.models.workspace import (
     Connector,
     ConnectorStatus,
     ConnectorTool,
-    DesignSystem,
     Memory,
     MemoryType,
     Project,
@@ -30,8 +29,7 @@ from app.models.workspace import (
     Visibility,
 )
 from app.schemas.auth import Wire
-from app.services import design as design_service
-from app.services import design_templates, geoip, settings_store, skill_packages
+from app.services import geoip, settings_store, skill_packages
 
 JsonList = Annotated[list[str], BeforeValidator(lambda v: v or [])]
 JsonMap = Annotated[dict[str, str], BeforeValidator(lambda v: v or {})]
@@ -321,12 +319,6 @@ class ArtifactPatch(Wire):
     expected_version: int | None = None
 
 
-class SlideFactCheck(Wire):
-    """Which slide to check."""
-
-    slide_id: str
-
-
 class DiagramPicture(Wire):
     """Browser-rendered mermaid PNG; `key` = `report_export.diagram_key`."""
 
@@ -334,12 +326,6 @@ class DiagramPicture(Wire):
     key: str = Field(min_length=8, max_length=64)
     #: `data:` URL only
     src: str = Field(max_length=4_000_000)
-
-
-class SectionFactCheck(Wire):
-    """Which report section to check."""
-
-    section_id: str
 
 
 class SlideDiagramPicture(Wire):
@@ -351,27 +337,10 @@ class SlideDiagramPicture(Wire):
     src: str = Field(min_length=1, max_length=6_000_000)
 
 
-class SlideImage(Wire):
-    """Places an existing `image` artifact on one slide."""
-
-    slide_id: str = Field(min_length=1, max_length=64)
-    artifact_id: str = Field(min_length=1, max_length=64)
-    caption: str = Field(default="", max_length=200)
-
-
 class BlockImage(Wire):
     """Places an existing `image` artifact into one block of an HTML page."""
 
     index: int = Field(ge=0, le=63)
-    artifact_id: str = Field(min_length=1, max_length=64)
-    #: empty: no caption
-    caption: str = Field(default="", max_length=200)
-
-
-class SectionImage(Wire):
-    """Appends an `image` artifact to a report section as Markdown."""
-
-    section_id: str = Field(min_length=1, max_length=64)
     artifact_id: str = Field(min_length=1, max_length=64)
     #: empty: no caption
     caption: str = Field(default="", max_length=200)
@@ -383,22 +352,6 @@ class BlockRewrite(Wire):
     index: int = Field(ge=0, le=63)
     #: change request; empty = retry
     note: str = Field(default="", max_length=600)
-
-
-class SectionRewrite(Wire):
-    """Which report section to rewrite."""
-
-    section_id: str
-    #: change request; empty = retry
-    note: str = ""
-
-
-class SlideRewrite(Wire):
-    """Which slide to rewrite."""
-
-    slide_id: str
-    #: change request; empty = retry
-    note: str = ""
 
 
 class SkillServer(Wire):
@@ -616,6 +569,8 @@ class AgentOut(Wire):
     guide: str = ""
     starters: JsonList = Field(default_factory=list)
     share_mode: Literal["open", "sealed"] = "open"
+    #: others are answered from its files, unseen
+    share_knowledge: bool = False
     #: prompt withheld (sealed original for non-owner, or its copy)
     sealed: bool = False
     temperature: float
@@ -655,12 +610,12 @@ class AgentOut(Wire):
     has_knowledge: bool = False
     #: others' shared agent whose files stay with its owner: it answers without them here
     withheld_knowledge: bool = False
+    #: others' shared agent, or a copy of one, answering from its owner's files
+    lent_knowledge: bool = False
     #: own sealed original: others' copies that run on it, stopped when it is no longer shared
     sealed_copies: int = 0
     #: own sealed copy whose original is gone or no longer shared: it cannot answer
     origin_gone: bool = False
-    #: owner's published bot `{id, slug, status}`
-    publication: dict | None = None
     owner_id: str
     owner_name: str = ""
     updated_at: datetime
@@ -680,11 +635,9 @@ class AgentOut(Wire):
         #: caller id; sealed prompt withheld from non-owners
         viewer_id: str | None = None,
         process: dict | None = None,
-        publication: dict | None = None,
     ) -> AgentOut:
         out = cls.model_validate(a, from_attributes=True)
         out.process = process
-        out.publication = publication
         out.check_skills = None if a.check_skills is None else [str(k) for k in a.check_skills]
         out.check_options = dict(a.check_options) if a.check_options else None
         out.gap_questions = None if a.gap_questions is None else [dict(q) for q in a.gap_questions]
@@ -748,6 +701,7 @@ class AgentIn(Wire):
     guide: str = Field(default="", max_length=2000)
     starters: list[str] = Field(default_factory=list, max_length=6)
     share_mode: Literal["open", "sealed"] = "open"
+    share_knowledge: bool = False
     temperature: float = Field(default=0.7, ge=0, le=2)
     #: `auto` (the request's language), `ko`, `en`, `ja`, `zh`, or a language in free text
     output_language: Annotated[str, BeforeValidator(_language)] = Field(default="auto",
@@ -1008,63 +962,6 @@ class ApiKeyOut(Wire):
         return out
 
 
-class DesignSystemOut(Wire):
-    """Design system; `tokens` always complete."""
-
-    id: str
-    name: str
-    description: str
-    tokens: dict[str, str] = Field(default_factory=dict)
-    body: str
-    image_style: str
-    craft: JsonList = Field(default_factory=list)
-    shared: bool = False
-    mine: bool = True
-    #: False for an unlisted shipped theme (hidden in pickers)
-    listed: bool = True
-    updated_at: datetime
-
-    @classmethod
-    def of(cls, d: DesignSystem, *, owner_id: str | None = None,
-           catalog_owner: str | None = None) -> DesignSystemOut:
-        out = cls.model_validate(d, from_attributes=True)
-        out.tokens = design_service.tokens_of(d)
-        out.craft = design_service.craft_keys(d.craft)
-        out.mine = owner_id is None or d.owner_id == owner_id
-        from app.services import starter
-
-        out.listed = starter.design_listed(d.name, d.owner_id, catalog_owner)
-        return out
-
-
-class DesignExtractIn(Wire):
-    """Extraction source: exactly one."""
-
-    file_id: str | None = None
-    #: via the `fetch_url` scraper
-    url: str | None = Field(default=None, max_length=2000)
-
-
-class DesignExtractOut(Wire):
-    """Extracted draft shaped like `DesignSystemIn`; not stored."""
-
-    name: str
-    description: str
-    tokens: dict[str, str] = Field(default_factory=dict)
-    body: str = ""
-    image_style: str = ""
-    craft: JsonList = Field(default_factory=list)
-    source: str = ""
-    credits: int = 0
-
-
-class DesignTemplateUsageOut(Wire):
-    """Template use counts: caller's and global."""
-
-    mine: dict[str, int] = Field(default_factory=dict)
-    popular: dict[str, int] = Field(default_factory=dict)
-
-
 class DesignTemplateOut(Wire):
     """Rendering catalogue entry."""
 
@@ -1084,11 +981,6 @@ class DesignTemplateOut(Wire):
     example_prompt_en: str = ""
     #: Korean review checklist, one per line
     checks: JsonList = Field(default_factory=list)
-    #: blank Office form extension, or empty
-    form_format: str = ""
-    has_preview: bool = False
-    #: deck sample slides (`/preview?slide=N`); 0 otherwise
-    slide_count: int = 0
     #: user template (`ut-<id>`), own or shared
     user: bool = False
     mine: bool = False
@@ -1112,28 +1004,10 @@ class DesignTemplateOut(Wire):
             fills_en=list(t.fills_en),
             example_prompt_en=t.example_prompt_en,
             checks=list(t.checks),
-            form_format=t.form_file.rsplit(".", 1)[-1] if t.form_file else "",
-            has_preview=bool(getattr(t, "sample", "") and getattr(t, "seed", "")),
-            slide_count=(
-                len(design_templates.sample_slides(t))
-                if t.kind == "deck" and getattr(t, "sample", "")
-                else 0
-            ),
             user=bool(getattr(t, "owner_id", "")),
             mine=bool(viewer_id) and getattr(t, "owner_id", "") == viewer_id,
             listed=bool(getattr(t, "listed", True)),
         )
-
-
-class DesignSystemIn(Wire):
-    name: str = Field(min_length=1, max_length=60)
-    description: str = Field(default="", max_length=200)
-    tokens: dict[str, str] | None = None
-    body: str = Field(default="", max_length=design_service.MAX_BODY)
-    image_style: str = Field(default="", max_length=design_service.MAX_IMAGE_STYLE)
-    craft: list[str] | None = None
-    #: admin-only
-    shared: bool = False
 
 
 class KnowledgeUrl(Wire):

@@ -42,11 +42,11 @@ export function KeysTab() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start justify-between gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
         <div>
           <h2 className="text-base font-semibold">{t('API 키')}</h2>
           <p className="text-sm text-muted">
-            {t('내 코드에서 모델을 호출할 때 사용합니다. 사용량은 이 계정에 합산됩니다.')}
+            {t('코드에서 모델을 호출할 때 쓰며, 사용량은 이 계정에 합산됩니다.')}
           </p>
         </div>
         <Button variant="primary" onClick={() => setCreating(true)}>
@@ -75,9 +75,6 @@ export function KeysTab() {
       ) : apiKeys.length === 0 ? (
         <Card className="p-8 text-center">
           <p className="text-base font-medium">{t('발급한 키가 없습니다')}</p>
-          <p className="mt-1 text-base text-muted">
-            {t('키는 발급할 때 한 번만 표시됩니다.')}
-          </p>
         </Card>
       ) : (
         <div className="space-y-2">
@@ -143,7 +140,7 @@ export function KeysTab() {
         description={
           issued
             ? t('지금 키를 복사해 두세요. 이 창을 닫으면 다시 볼 수 없습니다.')
-            : t('키의 용도를 입력하세요.')
+            : undefined
         }
         footer={
           issued ? (

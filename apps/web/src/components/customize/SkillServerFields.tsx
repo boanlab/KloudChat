@@ -253,7 +253,7 @@ function DocumentFields({
   return (
     <div className="space-y-4 border-t border-line pt-4" data-testid="skill-document-fields">
       {catalogue.checks && (
-        <Block label={t('함께 실행할 검사')} hint={t('이 스킬을 켠 대화에서 작성 전후에 자동으로 실행됩니다.')}>
+        <Block label={t('함께 실행할 검사')} hint={t('스킬을 켠 대화에서 작성 전후에 자동 실행됩니다.')}>
           <RefList refs={catalogue.checks} value={value.checks ?? []} onChange={(checks) => set({ checks })} testId="skill-checks" />
         </Block>
       )}
@@ -289,7 +289,7 @@ function DocumentFields({
           </Select>
         </Field>
       </div>
-      <Block label={t('빠진 정보 질문')} hint={t('자료에서 답을 찾을 수 없으면 작성하기 전에 질문합니다.')}>
+      <Block label={t('빠진 정보 질문')} hint={t('자료에 답이 없으면 작성하기 전에 질문합니다.')}>
         <GapQuestionsEditor
           value={value.questions ?? []}
           onChange={(questions) => set({ questions })}

@@ -21,7 +21,7 @@ test('「+」 holds the tools; nothing else sits beside the input', async ({ pag
   await page.goto(`/s/${chatId}`)
   await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
 
-  expect(await toolNames(page)).toEqual(['파일·사진 첨부', '파일함에서 선택', '스킬', '웹 검색: 자동', 'MCP 서버 1개', '에이전트'])
+  expect(await toolNames(page)).toEqual(['파일·사진 첨부', '파일함에서 선택', '웹 검색: 자동', '이미지 만들기', '오디오 만들기', '에이전트', '스킬', '서비스 연결 1개'])
   // No separate toolbar buttons, and no model comparison.
   for (const gone of ['템플릿 선택', '스킬', '모델 비교', '도구 더보기', '첨부', '@']) {
     await expect(page.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
@@ -103,6 +103,8 @@ test('skills are found by name, and chips show and remove what is on', async ({ 
   await expect(page.getByRole('button', { name: '데이터 분석 제거' })).toBeVisible()
   // The menu row counts it.
   await page.getByRole('button', { name: '도구', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '더 보기' })).toContainText('1')
+  await page.getByRole('menuitem', { name: '더 보기' }).click()
   await expect(page.getByRole('menuitem', { name: '스킬' })).toContainText('1')
   await page.keyboard.press('Escape')
 
@@ -167,7 +169,7 @@ test('home: no example cards, the greeting and the prompt box remain', async ({ 
   expect(unexpected).toEqual([])
 })
 
-test('phone: one line, tools in a bottom sheet, answers full width, no sideways scroll at 360', { tag: '@phone' }, async ({ page }, info) => {
+test('phone: the controls on one line under the text, tools in a bottom sheet, answers full width, no sideways scroll at 360', { tag: '@phone' }, async ({ page }, info) => {
   test.skip(!phoneProject(), 'phone layout')
   const { unexpected } = await composerFixture(page, info)
   for (const width of [390, 360]) {
@@ -177,12 +179,12 @@ test('phone: one line, tools in a bottom sheet, answers full width, no sideways 
     await expect(input).toBeVisible()
     const plus = page.getByRole('button', { name: '도구', exact: true })
     const sendButton = page.getByRole('button', { name: '전송' })
-    // 「+」, the text and send share one line.
+    // 「+」 and send share one line, inside the box and under the text.
     const [p, i, s] = await Promise.all([plus.boundingBox(), input.boundingBox(), sendButton.boundingBox()])
     for (const box of [p, i, s]) expect(box).not.toBeNull()
     expect(Math.abs(p!.y + p!.height / 2 - (s!.y + s!.height / 2))).toBeLessThan(4)
-    expect(i!.x).toBeGreaterThan(p!.x + p!.width - 1)
-    expect(i!.x + i!.width).toBeLessThanOrEqual(s!.x + 1)
+    expect(i!.y + i!.height).toBeLessThanOrEqual(p!.y + 1)
+    expect(i!.width).toBeGreaterThan(width * 0.8)
     await expect(page.getByRole('button', { name: '도구 더보기' })).toHaveCount(0)
 
     // The answer starts at the column's edge: no mark beside it.
@@ -253,36 +255,21 @@ test('「+」 › 에이전트 lists every agent, each on its own screen, and of
   expect(unexpected.filter((u) => !u.startsWith('GET '))).toEqual([])
 })
 
-test('「+」 › 에이전트 puts others\' shared and published agents under 공유된 에이전트, with their makers', async ({ page }, info) => {
-  const { unexpected, created } = await composerFixture(page, info, {
+test('「+」 › 에이전트 puts others\' shared agents under 공유된 에이전트, with their makers', async ({ page }, info) => {
+  const { unexpected } = await composerFixture(page, info, {
     extraAgents: [fixtureAgent('b5'.padEnd(33, '5'), '공유 검토', { ownerId: 'u2', ownerName: '김동료', visibility: 'org' })],
   })
-  await page.route('**/api/bots', (route) => route.fulfill({ json: [
-    { slug: 'haksa-1a2b3c', title: '학사 안내', description: '', ownerName: '학사지원팀 김담당', mine: false, id: null,
-      status: 'approved', visibility: 'internal', color: '#0f766e', publishedAt: null, sharedAgentId: null, copied: false, copyable: false },
-    // The caller's own bot is managed from its agent, not picked here.
-    { slug: 'mine-9z', title: '내 안내 챗봇', description: '', ownerName: 'Fixture', mine: true, id: 'p1',
-      status: 'approved', visibility: 'internal', color: '#5b53e8', publishedAt: null },
-  ] }))
   await page.goto('/new/chat')
   await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
   await openTool(page, '에이전트')
   const menu = page.getByRole('menu', { name: '도구' })
   await expect(menu.getByText('공유된 에이전트', { exact: true })).toHaveCount(1)
-  const bot = menu.getByRole('menuitem', { name: '학사 안내 — 만든 사람: 학사지원팀 김담당' })
-  await expect(bot).toBeVisible()
-  await expect(menu.getByRole('menuitem', { name: /내 안내 챗봇/ })).toHaveCount(0)
   // Own agents first, then the shared ones under their makers' names.
   const names = await menu.getByRole('menuitem').allInnerTexts()
   const shared = names.findIndex((n) => n.includes('공유 검토'))
   expect(names.findIndex((n) => n.includes('논문 리뷰어'))).toBeLessThan(shared)
-  expect(shared).toBeLessThan(names.findIndex((n) => n.includes('학사 안내')))
   await expect(menu.getByRole('menuitem', { name: '공유 검토' })).toContainText('김동료')
-  // A published agent answers on its own page; no conversation is made here.
-  await bot.click()
-  await expect(page).toHaveURL(/\/b\/haksa-1a2b3c$/)
-  expect(created).toEqual([])
-  expect(unexpected.filter((u) => !u.startsWith('GET /b/'))).toEqual([])
+  expect(unexpected).toEqual([])
 })
 
 test('an agent row shows its own name once, the other screen as a badge, and one row per agent', async ({ page }, info) => {
@@ -322,7 +309,7 @@ test('an agent row shows its own name once, the other screen as a badge, and one
   const row = menu.getByRole('menuitem', { name: /개조식 보고서/ })
   // The name is never followed by the screen: the badge is apart from it and hidden from the name.
   await expect(row).toHaveAccessibleName('개조식 보고서 — 보고서 화면에서 열림')
-  await expect(row.locator('span.truncate')).toHaveText('개조식 보고서')
+  await expect(row.locator('span.flex-1')).toHaveText('개조식 보고서')
   await expect(row.getByTestId('agent-surface-badge')).toHaveText('보고서')
   // An agent of this screen carries no badge.
   await expect(menu.getByRole('menuitem', { name: '논문 리뷰어' }).getByTestId('agent-surface-badge')).toHaveCount(0)
@@ -351,5 +338,74 @@ test('a document asked for in chat takes the skills that are on along to the rep
   expect(created.map((row) => row.kind)).toEqual(['report'])
   // The skill rides on the report's first turn; the server keeps it on for the approval.
   expect(sends[0].body.activatedSkillIds).toEqual(['k'.padEnd(33, '1')])
+  expect(unexpected).toEqual([])
+})
+
+test('a chat makes a picture from 「+」, one message at a time, and goes on as a chat', { tag: '@phone' }, async ({ page }, info) => {
+  const { unexpected, sends, pictures, created } = await composerFixture(page, info)
+  await page.goto('/')
+  await openTool(page, '이미지 만들기')
+  const chip = page.getByTestId('maker-chip')
+  await expect(chip).toContainText('이미지')
+  // The price, the choices and the picture models are behind the chip; it stays open for the next choice.
+  await page.getByRole('button', { name: /^만들기 옵션/ }).click()
+  await expect(page.getByTestId('maker-price')).toContainText('예상 4 크레딧')
+  await page.getByRole('menuitemradio', { name: '1:1' }).click()
+  await page.getByRole('menuitemradio', { name: '인포그래픽' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: '만들기 옵션: 1:1 · 인포그래픽' })).toBeVisible()
+  await send(page, '파란 자물쇠')
+
+  // The conversation is a chat; the picture sits in it and the maker is off again.
+  await expect(page).toHaveURL(/\/s\/[^/]+$/)
+  await expect(page.getByRole('img', { name: '파란 자물쇠' })).toBeVisible()
+  await expect(chip).toHaveCount(0)
+  expect(created.map((row) => row.kind)).toEqual(['chat'])
+  expect(pictures[0].body).toMatchObject({ prompt: '파란 자물쇠', model: 'fixture/image' })
+  // A chat resend is not what an edit of this prompt would mean.
+  await expect(page.getByRole('button', { name: '메시지 수정' })).toHaveCount(0)
+
+  await send(page, '이어서 질문')
+  await expect.poll(() => sends.length).toBe(1)
+  expect(pictures).toHaveLength(1)
+  expect(unexpected).toEqual([])
+})
+
+test('a typed picture request is only offered, and a failed one is made again after a reload', async ({ page }, info) => {
+  const { unexpected, sends, pictures } = await composerFixture(page, info)
+  await page.goto(`/s/${chatId}`)
+  const input = page.getByLabel('프롬프트 입력')
+  await input.fill('매출 그래프 그려 줘')
+  await expect(page.getByTestId('suggest-maker')).toHaveCount(0)
+  await input.fill('고양이 그려 줘 실패')
+  await page.getByTestId('suggest-maker').click()
+  await expect(page.getByTestId('maker-chip')).toBeVisible()
+  await expect(input).toHaveValue('고양이 그려 줘 실패')
+  expect(pictures).toHaveLength(0)
+  await input.press('Enter')
+  await expect.poll(() => pictures.length).toBe(1)
+  await expect(page.getByRole('button', { name: '다시 시도' })).toBeVisible()
+
+  await page.reload()
+  await page.getByRole('button', { name: '다시 시도' }).click()
+  await expect.poll(() => pictures.length).toBe(2)
+  expect(sends).toHaveLength(0)
+  // × returns to the chat.
+  await openTool(page, '이미지 만들기')
+  await page.getByRole('button', { name: '이미지 만들기 취소' }).click()
+  await expect(page.getByTestId('maker-chip')).toHaveCount(0)
+  expect(unexpected).toEqual([])
+})
+
+test('/new/image opens the chat with the maker on; a feature that is off is not offered', async ({ page }, info) => {
+  const { unexpected } = await composerFixture(page, info, { kinds: ['chat', 'report', 'image'] })
+  await page.goto('/new/image')
+  await expect(page.getByTestId('maker-chip')).toContainText('이미지')
+  await page.goto('/')
+  await expect(page.getByLabel('프롬프트 입력')).toBeVisible()
+  const names = await toolNames(page)
+  expect(names).toContain('이미지 만들기')
+  expect(names).not.toContain('오디오 만들기')
+  await expect(page.getByRole('group', { name: '만들 항목' }).getByRole('button')).toHaveText(['챗', '보고서'])
   expect(unexpected).toEqual([])
 })

@@ -14,7 +14,7 @@ export function PerfModelsPage() {
   const overlay = data?.charts.find((c) => c.key === 'sessions_latency')
 
   return (
-    <PerfScreen perf={perf} description={t('세션 수와 모델 지연의 추이, 모델별 호출 기록을 확인합니다.')}>
+    <PerfScreen perf={perf}>
       {/* Sessions vs model latency: two panels on one time axis, one crosshair. */}
       {overlay && (
         <Section

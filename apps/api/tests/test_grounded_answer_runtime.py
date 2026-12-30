@@ -203,18 +203,13 @@ async def test_straightforward_and_claim_specific_answers_stay_unchanged(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("actual", ["synthetic/qwen", "synthetic/fallback"])
-@pytest.mark.parametrize("mode", ["auto", "auto_quality"])
-async def test_auto_actual_model_identity_controls_cutoff_without_overwriting_routing(
-    monkeypatch, actual, mode,
+async def test_actual_model_identity_controls_cutoff_without_overwriting_routing(
+    monkeypatch, actual,
 ):
     model = {**_external_model("synthetic/qwen"), "knowledgeCutoff": "2024-06"}
     route = {
         "actualModel": model["id"],
         "routedModels": [model["id"]],
-        "costRouting": {
-            "mode": mode, "decision": "routed", "reasonCode": "synthetic_route",
-            "routedModel": model["id"], "executedModel": model["id"],
-        },
     }
     events, rows, _, _, _ = await _turn(
         monkeypatch, request=QUESTIONS[0], model=model, routing=route,
@@ -230,8 +225,6 @@ async def test_auto_actual_model_identity_controls_cutoff_without_overwriting_ro
     answer = next(row for row in rows if isinstance(row, Message))
     assert answer.model == actual
     assert answer.routing["actualModel"] == actual
-    assert answer.routing["costRouting"]["executedModel"] == actual
-    assert answer.routing["costRouting"]["mode"] == mode
     assert answer.routing["accuracy"]["knowledgeCutoff"] == (
         "2024-06" if actual == model["id"] else None
     )

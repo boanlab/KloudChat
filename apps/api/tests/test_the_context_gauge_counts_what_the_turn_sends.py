@@ -7,7 +7,7 @@ import pytest
 from starlette.requests import Request
 
 from app.core.config import settings
-from app.models.chat import ChatSession, Message, Role, RoutingMode
+from app.models.chat import ChatSession, Message, Role
 from app.models.governance import Governance
 from app.models.user import User
 from app.routers import context_usage
@@ -242,27 +242,11 @@ async def test_an_external_models_window_is_taken_smaller_than_a_self_hosted_one
     assert external.reserve <= local.reserve or external.window < local.window
 
 
-@pytest.mark.asyncio
-async def test_under_auto_the_window_is_the_last_answering_models(monkeypatch):
-    user = _user()
-    session = ChatSession(id="s1", user_id=user.id, model=EXTERNAL["id"],
-                          routing_mode=RoutingMode.auto)
-    _patch(monkeypatch, [LOCAL, EXTERNAL], _history(1), session, WorkspaceContext((), ()))
-    gauge = await _gauge(user, session)
-    assert gauge.routed and gauge.routed_basis == "last"
-    assert gauge.model == LOCAL["id"]
-    fresh = ChatSession(id="s1", user_id=user.id, model=EXTERNAL["id"],
-                        routing_mode=RoutingMode.auto)
-    _patch(monkeypatch, [LOCAL, EXTERNAL], [], fresh, WorkspaceContext((), ()))
-    gauge = await _gauge(user, fresh)
-    assert gauge.routed_basis == "default" and gauge.model == EXTERNAL["id"]
-
-
 def test_the_route_answers_in_camel_case():
     out = context_usage.ContextUsage(
         model="m", stated_window=1, window=1, foreign_tokenizer=False, reserve=1, used=1,
         parts={}, summarised=False, summarised_messages=0, headroom=0,
-        last_turn=context_usage.LastTurn(input_tokens=3), routed=False,
+        last_turn=context_usage.LastTurn(input_tokens=3),
     ).model_dump(by_alias=True)
-    assert {"statedWindow", "summarisedMessages", "lastTurn", "routedBasis"} <= set(out)
+    assert {"statedWindow", "summarisedMessages", "lastTurn"} <= set(out)
     assert out["lastTurn"]["inputTokens"] == 3

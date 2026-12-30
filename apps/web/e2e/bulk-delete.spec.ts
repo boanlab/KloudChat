@@ -85,10 +85,10 @@ test('아티팩트·스킬·에이전트·MCP 서버 화면에도 같은 선택 
   )
 
   for (const [path, label] of [
-    ['/artifacts', '아티팩트'],
+    ['/files?tab=artifacts', '파일함'],
     ['/skills', '스킬'],
     ['/agents', '에이전트'],
-    ['/connectors', 'MCP 서버'],
+    ['/connectors', '서비스 연결'],
   ] as const) {
     await page.goto(path)
     const boxes = page.getByRole('checkbox', { name: /선택$/ })

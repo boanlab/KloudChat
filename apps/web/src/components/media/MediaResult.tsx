@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { VOICE_TONE } from '@/lib/voices'
 import { useStore } from '@/store/useStore'
 import type { AudioArtifact, ImageArtifact, VideoArtifact } from '@/types'
+import { usePhone } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
 import { ImageEditAction } from '@/components/media/ImageEditAction'
 import { BeforeAfter, ImageVersions } from '@/components/media/ImageVersions'
@@ -93,7 +94,12 @@ export function MediaResult({
   const audios = artifacts.filter((a): a is AudioArtifact => a.kind === 'audio')
   const videos = artifacts.filter((a): a is VideoArtifact => a.kind === 'video')
 
-  const modelLabel = (id: string) => models.find((m) => m.id === id)?.label ?? id
+  const phone = usePhone()
+  // A phone leaves the maker out, so the line stays one line.
+  const modelLabel = (id: string) => {
+    const model = models.find((m) => m.id === id)
+    return (phone && model?.name) || model?.label || id
+  }
   const charge = credits > 0 ? t.n('{n}크레딧 차감됨', credits) : ''
   const caption = (parts: string[]) => (
     <p className="mt-1.5 text-xs text-faint">{[...parts, charge].filter(Boolean).join(' · ')}</p>
@@ -175,7 +181,7 @@ export function MediaResult({
               </div>
             </div>
           )}
-          <div className="mt-2 flex flex-wrap items-center gap-1">
+          <div className="mt-2 flex flex-wrap items-center gap-1 phone:gap-0 phone:[&_:is(a,button)]:px-1.5">
             {images.map((img, i) => (
               <ButtonLink
                 key={img.id}
@@ -190,7 +196,7 @@ export function MediaResult({
                 }
               >
                 <Download size={13} />
-                {images.length > 1 ? String(i + 1) : t('내려받기')}
+                {images.length > 1 ? String(i + 1) : !phone && t('내려받기')}
               </ButtonLink>
             ))}
             {sessionId && images[0].prompt && (
@@ -198,6 +204,7 @@ export function MediaResult({
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label={t('다시 만들기')}
                   onClick={() =>
                     void (editedFrom
                       ? editImage(sessionId, images[0].prompt, editedFrom)
@@ -205,7 +212,7 @@ export function MediaResult({
                   }
                 >
                   <RefreshCw size={13} />
-                  {t('다시 만들기')}
+                  {!phone && t('다시 만들기')}
                 </Button>
                 <Button
                   variant="ghost"
@@ -219,6 +226,7 @@ export function MediaResult({
                       attachments: [],
                       activatedSkillIds: [],
                       error: '',
+                      making: editedFrom ? undefined : 'image',
                     })
                   }}
                 >

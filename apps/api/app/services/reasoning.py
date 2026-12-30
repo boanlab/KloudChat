@@ -1,5 +1,5 @@
 """Reasoning effort as `/llm` callers see it: per-model levels, and no-reasoning asks made
-answerable; and the composer's reasoning chip as request fields.
+answerable; and the composer's reasoning choice as request fields.
 
 Levels come from LiteLLM `model_info` (`kloudllm_reasoning_*`, written from the OpenRouter catalogue
 by KloudLLM's config generator).
@@ -11,7 +11,7 @@ from typing import Any
 
 from app.core.config import settings
 
-#: The composer's reasoning chip (`SendMessage.reasoning`), per conversation: `auto` leaves the
+#: The composer's reasoning choice (`SendMessage.reasoning`), per conversation: `auto` leaves the
 #: deployment's setting; `fast` turns reasoning off (its lowest level where it cannot be off);
 #: `deep` asks for the model's highest level.
 AUTO = "auto"

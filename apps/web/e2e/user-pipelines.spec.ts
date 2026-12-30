@@ -131,7 +131,7 @@ async function fixture(page: Page, testInfo: TestInfo, { admin = false } = {}) {
   ], { review: 'pending', ownerId: 'u2', ownerName: '김동료' })]
   const composed = {
     id: composedSession, kind: 'report', title: '사업자 견적 비교', projectId: null, agentId: null, model: 'fixture/base',
-    routingMode: 'manual', artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false,
+    artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false,
     createdAt: at, updatedAt: at, preview: null, messageCount: 2, made: null,
     messages: [
       { id: 'u1', role: 'user', content: '첨부한 두 견적을 비교해 1쪽 개조식으로 정리해 줘.', steps: null, attachments: null, variants: null,
@@ -167,7 +167,7 @@ async function fixture(page: Page, testInfo: TestInfo, { admin = false } = {}) {
     if (method === 'GET' && path === '/models') return route.fulfill({ json: { models: [{ id: 'fixture/base', label: 'Fixture',
       name: 'Fixture', vendor: 'Fixture', provider: 'fixture', kinds: ['chat', 'report', 'slides'], modality: 'chat',
       dataBoundary: 'external', creditCost: 1, inputCreditCost: 1, supportsTools: true, contextWindow: 64000 }],
-      defaultChatModel: 'fixture/base', litellmAvailable: false, autoRouting: { enabled: false, available: false } } })
+      defaultChatModel: 'fixture/base', litellmAvailable: false } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
     if (method === 'GET' && path === '/sessions') return route.fulfill({ json: [] })
     if (method === 'GET' && path === `/sessions/${composedSession}`) return route.fulfill({ json: composed })

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.sql import Join
 from sqlalchemy.sql.elements import BinaryExpression, BooleanClauseList, Grouping
 
 from app.models.user import User, UserRole
@@ -64,7 +65,6 @@ class _Db:
             "agents": list(agents or []),
             "users": list(users or []),
             "files": list(files or []),
-            "publications": [],
         }
         self.commits = 0
 
@@ -73,7 +73,10 @@ class _Db:
         return next((r for r in self.tables[table] if r.id == row_id), None)
 
     async def exec(self, query):
-        table = query.get_final_froms()[0].name
+        source = query.get_final_froms()[0]
+        if isinstance(source, Join):  # owners' files behind shared agents: none here
+            return _Result([])
+        table = source.name
         rows = [r for r in self.tables[table] if _matches(r, query.whereclause)]
         # Single-column selects want the column, not the row.
         selected = list(query.selected_columns.keys())

@@ -23,6 +23,8 @@ test('the project list pages by screen width and a search starts again at the fi
   const size = sizeAt(page.viewportSize()!.width)
   const rows = page.getByRole('checkbox', { name: /^프로젝트 \d+ 선택$/ })
   const pager = page.getByRole('navigation', { name: '프로젝트 목록 페이지' })
+  // A phone shows the checkboxes on request.
+  if (size === 10) await page.getByRole('button', { name: '선택', exact: true }).click()
   await expect(rows).toHaveCount(size)
   await expect(pager).toContainText(`1–${size} / 전체 60건`)
 

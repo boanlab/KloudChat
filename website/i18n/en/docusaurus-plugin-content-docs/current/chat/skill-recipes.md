@@ -8,7 +8,7 @@ For work such as minutes, a bullet-style briefing or comparing options, use **of
 
 ## Official skills
 
-These are skills the administrator has shared with everyone. They appear under **Official skills** in **+** → **Skills** in the composer. When you select one, it's added to your skills and turned on.
+These are skills the administrator has shared with everyone. They appear under **Official skills** in **+** → **Show more** → **Skills** in the composer. When you select one, it's added to your skills and turned on.
 
 | Skill | Screen | What it does |
 |---|---|---|
@@ -18,8 +18,8 @@ These are skills the administrator has shared with everyone. They appear under *
 | Official letters and drafts (공문·기안 초안) | Report | Drafts plans, results reports, approval documents and notices. Doesn't search the web, and adds images only when asked. |
 | Slide deck (슬라이드 구성) | Slides | Creates presentation slides with one claim per slide and the conclusion first. |
 | Data extraction and totals (자료 추출·집계) | Chat | Reads Excel and CSV files with code, extracts the columns you need, and creates tables and charts with totals by item. It also records the rows it removed or changed. |
-| YouTube transcript and summary (YouTube 영상 전사·요약) | Chat | Gets the captions, or a transcript of the audio if there are none, through the **YouTube transcript** MCP server and summarizes only that content. |
-| Deep research (심층 조사) | Chat | Searches the web and papers several times through the **Deep research** MCP server and organizes the findings with sources. This takes a few minutes. Include 「심층 리서치로」 (with deep research) in the request to run the detailed mode (5–15 minutes). The progress steps show whether quick or detailed research ran. |
+| YouTube transcript and summary (YouTube 영상 전사·요약) | Chat | Gets the captions, or a transcript of the audio if there are none, through the **YouTube transcript** service and summarizes only that content. |
+| Deep research (심층 조사) | Chat | Searches the web and papers several times through the **Deep research** service and organizes the findings with sources. This takes a few minutes. Include 「심층 리서치로」 (with deep research) in the request to run the detailed mode (5–15 minutes). The progress steps show whether quick or detailed research ran. |
 | Translation (번역) | Chat, Report | Translates everything between Korean and English, and other languages on request. Names, numbers, units, tables, lists and code are kept as is, and terms are translated consistently. Only ambiguous parts get a 「번역 메모」 (translator's note). Ask for 「직역」 (literal) or 「의역」 (free), and 「격식체」 (formal) or 「평어체」 (plain). |
 | Press release (보도자료) | Chat, Report | Writes a press release with a headline, subheadline, a who-what-when-where-why lead, a body that starts with the most important points, a description of the organization and contact details. Quotes use only statements in the source (if there's only a name, a draft quote is marked 「가안」), and figures that aren't in the source are never added. The release date, embargo and contact are left as brackets for you to fill in. You can set a length, such as 「A4 1장」 (one A4 page) or 「800자 이내」 (up to 800 characters). |
 | Create chart (차트 만들기) | Chat | Creates a bar, line or stacked bar chart from the numbers in a table and shows it next to the conversation. Only values in the source or calculated with code are used. |
@@ -28,14 +28,14 @@ These are skills the administrator has shared with everyone. They appear under *
 
 ## Other skills and what a skill includes
 
-Excel files are created on the [Sheet](../write/sheet) screen, not by a skill. Other skills are Spreadsheet cleanup, PDF table → Excel, Grounding check, Ask for missing details, Calculation and unit check, Mask personal data and Date calculation. If the **Time** MCP server is available, Date calculation gets today's date from it.
+Excel files are created on the [Sheet](../write/sheet) screen, not by a skill. Other skills are Spreadsheet cleanup, PDF table → Excel, Grounding check, Ask for missing details, Calculation and unit check, Mask personal data and Date calculation. If the **Time** service is available, Date calculation gets today's date from it.
 
 A skill includes its own document format, checks and missing-information questions. For example, if you turn on **Meeting minutes** on the report screen, the document is written in the **Minutes** format. You're asked for the meeting date and attendees before writing, and the evidence and format are checked afterwards. A skill stays on until the conversation ends, including when you approve the outline.
 
 ## Using a skill in a conversation
 
 1. Select **Report** on the home screen.
-2. In the composer, select **+** → **Skills** → **Meeting minutes**.
+2. In the composer, select **+** → **Show more** → **Skills** → **Meeting minutes**.
 3. Paste the meeting notes or transcript and send "Turn this into formal meeting minutes".
 
 Skills you turn on in Chat also apply when you ask for a document and the conversation switches to a report or slides. Skills that need tools and can't be used on that screen are left out, and a notification lists them.
@@ -79,18 +79,18 @@ Set **Comparison and decision report** to Always and the screen to **Report**. P
 
 Set **Data extraction and totals** to Always. Under Skills and tools › Tools, select **File operation**, **Draw chart** and **Calculation**, and set the screen to **Chat**. Upload a spreadsheet and ask for "totals and ratios by department in a table". If the deadline, period or denominator isn't clear from the data, you're asked first.
 
-## A regulations chatbot
+## A regulations agent
 
 1. Create an agent and set **Date calculation** to Always. In the instructions, include only what's always the same, such as "Find the relevant article in the regulations and cite it as [n], state which effective date the answer is based on, and if the sources don't cover it, say so and point to the department in charge".
 2. Upload the regulation files under **Sources** and enter **Department and contact**.
 3. Under **Extra work**, select **Pre-publication check** (Hold unsupported answers · Mask personal data).
-4. Test it, then [share it as a chatbot](bots.md). The chatbot answers with the skill instructions included in the shared version.
+4. Test it, then select **Share** to share it with your organization if needed. To let it answer from your sources too, turn on **Also answer from my attached files**. Otherwise people who add it need to upload their own.
 
 ## Video and research agents
 
-- **Lecture video notes**: Set **YouTube transcript and summary** to Always and the screen to **Chat**. In the instructions, describe the format you want, such as "five key points and a glossary table". The **YouTube transcript** MCP server must be on.
-- **Trend research**: Set **Deep research** (심층 조사) and **Grounding check** to Always and the screen to **Chat**. The **Deep research** MCP server must be on, and each run takes a few minutes.
+- **Lecture video notes**: Set **YouTube transcript and summary** to Always and the screen to **Chat**. In the instructions, describe the format you want, such as "five key points and a glossary table". The **YouTube transcript** service must be on.
+- **Trend research**: Set **Deep research** (심층 조사) and **Grounding check** to Always and the screen to **Chat**. The **Deep research** service must be on, and each run takes a few minutes.
 
 ## Creating your own version {#making-the-same-as-your-own-skill}
 
-You can create a skill that works like the official ones. Go to **Customize** → **Skills** → **Add** and write the steps. Under **Automatic checks and scripts**, set the **Checks to run**, how strict they are, **Web search** and **Image**, and **Missing-information questions**. If you upload a SKILL.md, put `checks`, `check_options`, `questions` and `process` in the YAML front matter.
+You can create a skill that works like the official ones. Go to **Customize** → **Advanced** → **Skills** → **Add** and write the steps. Under **Automatic checks and scripts**, set the **Checks to run**, how strict they are, **Web search** and **Image**, and **Missing-information questions**. If you upload a SKILL.md, put `checks`, `check_options`, `questions` and `process` in the YAML front matter.

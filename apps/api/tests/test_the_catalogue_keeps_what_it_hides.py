@@ -36,7 +36,7 @@ from app.models.workspace import (
 from app.routers import connectors
 from app.routers import sessions as sessions_router
 from app.routers import workspace as ws
-from app.schemas.workspace import ConnectorPatch, DesignSystemOut
+from app.schemas.workspace import ConnectorPatch
 from app.services import (
     bundles,
     deck_export,
@@ -134,35 +134,6 @@ def test_a_deck_in_a_hidden_template_still_exports(template_id):
     data = deck_export.to_pptx("점검", slides, template=template.pptx_template)
     assert data[:2] == b"PK"
     assert len(Presentation(io.BytesIO(data)).slides) == 2
-
-
-def test_the_presentation_theme_is_hidden_and_kept():
-    assert [d["name"] for d in starter._DESIGNS if d.get("listed") is not False] == [
-        "기본", "문서용 명조"]
-    row = DesignSystem(owner_id="admin", name="발표용 청록", tokens={"accent": "#0f766e"})
-    assert DesignSystemOut.of(row, owner_id="admin", catalog_owner="admin").listed is False
-    assert DesignSystemOut.of(DesignSystem(owner_id="admin", name="기본", tokens={}),
-                             owner_id="admin", catalog_owner="admin").listed
-    # A person's own theme of that name is theirs, not the catalogue's: it stays listed.
-    mine = DesignSystem(owner_id="u", name="발표용 청록", tokens={"accent": "#0f766e"})
-    assert DesignSystemOut.of(mine, owner_id="u", catalog_owner="admin").listed is True
-
-
-@pytest.mark.asyncio
-async def test_a_persons_own_theme_stays_listed_and_no_account_is_given_one(db):
-    """A member's own theme row stays theirs (hidden, not deleted); a new account is given none."""
-    old = User(email="old@example.com", name="Old", password_hash="x")
-    db.add(old)
-    await db.commit()
-    db.add(DesignSystem(owner_id=old.id, name="발표용 청록", tokens={"accent": "#0f766e"}))
-    await db.commit()
-    listed = {row.name: row.listed for row in await ws.list_designs(old, db)}
-    assert listed == {"발표용 청록": True}
-    new = User(email="new@example.com", name="New", password_hash="x")
-    db.add(new)
-    await db.commit()
-    await db.commit()
-    assert await ws.list_designs(new, db) == []
 
 
 # ── skills: the store and a person's own list ──────────────────────────

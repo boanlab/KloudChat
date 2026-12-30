@@ -3,7 +3,7 @@ import { filesApi, type FileRow, type FileSort, type OfficeKind, type SortDir } 
 
 export type FileOrigin = 'upload' | 'generated'
 /** The file box's tabs: files by origin, and the documents worked on (「작업 문서」). */
-export type FileBoxTab = FileOrigin | 'working'
+export type FileBoxTab = FileOrigin | 'working' | 'artifacts'
 export type FileBoxCounts = Record<FileOrigin, number> & { working?: number }
 
 /** Rows per file-box page. */

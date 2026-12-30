@@ -19,7 +19,7 @@ async function mockChat(page: Page) {
   })
   const row = {
     id: sessionId, title: '모바일 처리 내역', kind: 'chat', model: 'fixture/model',
-    routingMode: 'manual', projectId: null, agentId: null, artifactId: null, pinned: false,
+    projectId: null, agentId: null, artifactId: null, pinned: false,
     messageCount: 2, createdAt: now, updatedAt: now,
     messages: [
       { id: 'fixture-user-message', role: 'user', content: question, attachments: [], createdAt: now },
@@ -59,7 +59,6 @@ async function mockChat(page: Page) {
         strictLocal: false, privacyOnly: false, creditCost: 0, inputCreditCost: 0,
         supportsTools: true, supportsVision: false, contextWindow: 64000,
       }],
-      autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] },
     })
     if (path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (path === '/sessions' && request.method() === 'GET') return json([row])
@@ -131,9 +130,9 @@ for (const scenario of [
       expect.soft(computed.toggleDisplay).toBe(scenario.phone ? 'inline-block' : 'none')
       expect.soft(computed.badgeDisplay).toBe(scenario.phone ? 'none' : 'flex')
       expect.soft(computed.rootFontSize).toBe(scenario.phone ? '22px' : '16px')
-      expect.soft(computed.inputFontSize).toBe(scenario.phone ? '22px' : '15px')
-      expect.soft(computed.inputLineHeight).toBe(scenario.phone ? '35.2px' : '24.375px')
-      expect.soft(computed.bubbleFontSize).toBe(scenario.phone ? '22px' : '15px')
+      expect.soft(computed.inputFontSize).toBe(scenario.phone ? '17px' : '15px')
+      expect.soft(computed.inputLineHeight).toBe(scenario.phone ? '27.2px' : '24.375px')
+      expect.soft(computed.bubbleFontSize).toBe(scenario.phone ? '17px' : '15px')
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
       for (const control of [input, bubble]) {
         const bounds = await control.boundingBox()
@@ -175,9 +174,9 @@ for (const width of [390, 360]) {
         const main = page.getByRole('main')
         expect(await main.evaluate((el) => el.scrollWidth - el.clientWidth), tab).toBeLessThanOrEqual(0)
       }
-      // The drawer: 새 대화 · 프로젝트 · 아티팩트 · 파일함 · 사용자 지정, no separate 챗봇.
+      // The drawer: 새 대화 · 프로젝트 · 파일함; 사용자 지정 is in the account menu.
       await page.getByRole('button', { name: '사이드바 열기·닫기' }).click()
-      await expect(page.locator('aside nav').first().getByRole('link')).toHaveText(['새 대화', '프로젝트', '아티팩트', '파일함', '사용자 지정'])
+      await expect(page.locator('aside nav').first().getByRole('link')).toHaveText(['새 대화', '프로젝트', '파일함'])
       // The phone keeps 추가 in the top bar and filter and sort in one sheet.
       await page.goto('/customize?tab=agents&view=explore')
       await expect(page.locator('header').getByRole('button', { name: '추가' })).toBeVisible()

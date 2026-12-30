@@ -373,31 +373,6 @@ def _fold(points: list[Point], counts: bool) -> tuple[float, float]:
     return (total if counts else total / len(points)), max(p[2] for p in points)
 
 
-@router.get("/series")
-async def series(
-    admin: AdminUser,
-    db: DbSession,
-    range: str = RangeName,  # noqa: A002
-    names: str = Query(..., max_length=500),
-    source: str | None = Query(None, max_length=40),
-):
-    """Named series bucketed for range."""
-    now = datetime.now(UTC)
-    seconds, step = RANGES[range]
-    wanted = [n.strip() for n in names.split(",") if n.strip()][:20]
-    found = await store.series(
-        db, start=now - timedelta(seconds=seconds), end=now, step=step, names=wanted, source=source
-    )
-    return {
-        "range": range,
-        "stepSec": step,
-        "series": [
-            {"source": k[0], "name": k[1], "subject": k[2], "points": _points(v)}
-            for k, v in sorted(found.items())
-        ],
-    }
-
-
 @router.get("/metrics", response_class=PlainTextResponse)
 async def export(admin: AdminUser, db: DbSession) -> str:
     """Latest values, Prometheus text format."""

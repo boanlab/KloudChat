@@ -116,9 +116,9 @@ export function ApiSetupPage() {
     <>
       <TopBar left={<span className="text-base font-medium">{t('API 연동')}</span>} />
       <PageBody>
-        <h1 className="text-2xl font-semibold tracking-tight">{t('API 연동')}</h1>
-        <p className="mt-1 text-base text-muted">
-          {t('OpenAI·LiteLLM SDK를 사용해 이 서비스의 모델을 코드에서 호출합니다.')}
+        <h1 className="text-2xl font-semibold tracking-tight max-sm:sr-only">{t('API 연동')}</h1>
+        <p className="mt-1 text-base text-muted max-sm:text-sm">
+          {t('OpenAI·LiteLLM SDK로 모델을 코드에서 호출합니다.')}
         </p>
 
         <Card className="mt-6 flex flex-wrap items-center gap-3 p-4">
@@ -126,9 +126,6 @@ export function ApiSetupPage() {
           {/* Phone: button below. */}
           <div className="min-w-0 flex-1 basis-56">
             <p className="text-base font-medium">{t('먼저 키를 발급하세요')}</p>
-            <p className="text-base text-muted">
-              {t('키는 발급 직후 한 번만 표시되며 다시 확인할 수 없습니다.')}
-            </p>
           </div>
           <Link to="/settings/keys">
             <Button>
@@ -139,7 +136,7 @@ export function ApiSetupPage() {
 
         <section className="mt-6">
           <h2 className="text-base font-medium">{t('모델 선택')}</h2>
-          <p className="mt-1 mb-2 text-base text-muted">
+          <p className="mt-1 mb-2 text-base text-muted max-sm:text-sm">
             {t('선택한 모델 이름이 아래 예제에 자동으로 입력됩니다.')}
           </p>
           <Dropdown
@@ -168,7 +165,7 @@ export function ApiSetupPage() {
 
         <section className="mt-6">
           <h2 className="text-base font-medium">Python · OpenAI SDK</h2>
-          <p className="mt-1 mb-2 text-base text-muted">
+          <p className="mt-1 mb-2 text-base text-muted max-sm:text-sm">
             {t('base_url만 이 서비스 주소로 변경하면 됩니다.')}
           </p>
           <Snippet text={openaiSnippet} />
@@ -176,7 +173,7 @@ export function ApiSetupPage() {
 
         <section className="mt-5">
           <h2 className="text-base font-medium">{t('스트리밍')}</h2>
-          <p className="mt-1 mb-2 text-base text-muted">
+          <p className="mt-1 mb-2 text-base text-muted max-sm:text-sm">
             {t('긴 답변을 생성되는 대로 받습니다. 위에서 만든 client를 그대로 사용합니다.')}
           </p>
           <Snippet text={streamSnippet} />
@@ -185,8 +182,8 @@ export function ApiSetupPage() {
         {(dictationEnabled || speech) && (
           <section className="mt-5">
             <h2 className="text-base font-medium">{t('음성')}</h2>
-            <p className="mt-1 mb-2 text-base text-muted">
-              {t('녹음과 텍스트는 내부 모델에서만 처리되며 외부로 전송되지 않습니다.')}
+            <p className="mt-1 mb-2 text-base text-muted max-sm:text-sm">
+              {t('녹음과 텍스트는 내부 모델에서만 처리합니다.')}
             </p>
             <Snippet text={speechSnippet} />
           </section>
@@ -194,7 +191,7 @@ export function ApiSetupPage() {
 
         <section className="mt-5">
           <h2 className="text-base font-medium">Python · LiteLLM SDK</h2>
-          <p className="mt-1 mb-2 text-base text-muted">
+          <p className="mt-1 mb-2 text-base text-muted max-sm:text-sm">
             {t('이미 LiteLLM을 사용하는 코드에 적합합니다.')}
           </p>
           <Snippet text={litellmSnippet} />
@@ -202,7 +199,7 @@ export function ApiSetupPage() {
 
         <section className="mt-5">
           <h2 className="text-base font-medium">{t('바로 확인')}</h2>
-          <p className="mt-1 mb-2 text-base text-muted">
+          <p className="mt-1 mb-2 text-base text-muted max-sm:text-sm">
             {t('코드를 작성하기 전에 명령 한 줄로 키와 주소를 확인합니다.')}
           </p>
           <ShellSnippet
@@ -213,7 +210,7 @@ export function ApiSetupPage() {
 
         <section className="mt-6">
           <h2 className="text-base font-medium">{t('알아 두기')}</h2>
-          <ul className="mt-2 space-y-1.5 text-base text-muted">
+          <ul className="mt-2 space-y-1.5 text-base text-muted max-sm:text-sm">
             <li>
               {t('이 키의 사용량은 사용량 화면의 API 키 항목에 따로 집계됩니다.')}{' '}
               <Link to="/usage" className="underline">
@@ -221,12 +218,12 @@ export function ApiSetupPage() {
               </Link>
             </li>
             <li>
-              {t('월 한도는 계정 단위로 적용됩니다. 키를 추가해도 한도는 늘어나지 않습니다.')}
+              {t('월 한도는 계정 단위입니다. 키를 추가해도 늘지 않습니다.')}
             </li>
             <li>
               {t('임베딩도 같은 주소를 사용합니다: client.embeddings.create(model="local/bge-m3", input=[...])')}
             </li>
-            <li>{t('폐기한 키는 즉시 사용할 수 없습니다. 코드에서도 키를 제거하세요.')}</li>
+            <li>{t('폐기한 키는 바로 막힙니다. 코드에서도 지우세요.')}</li>
           </ul>
         </section>
       </PageBody>

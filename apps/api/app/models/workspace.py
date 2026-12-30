@@ -15,6 +15,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     event,
+    false,
     inspect,
 )
 from sqlalchemy.dialects.postgresql import ENUM as PgEnum
@@ -453,6 +454,8 @@ class Agent(SQLModel, table=True):
     retired: bool = Field(default=False)
     #: `open`: copy carries prompt; `sealed`: copy runs original's prompt unseen
     share_mode: str = Field(default="open")
+    #: others are answered from its files too (`services/agent_material.py`); files stay unseen
+    share_knowledge: bool = Field(default=False, sa_column_kwargs={"server_default": false()})
     #: sealed copy; prompt read from `origin_id` at run time
     sealed: bool = Field(default=False)
     #: 담당 부서·연락처, said verbatim; empty: 「담당 부서에 문의해 주세요」
@@ -486,8 +489,6 @@ class Agent(SQLModel, table=True):
     catalog_key: str | None = Field(default=None)
     #: copy source; same contract as `Skill.origin_id`
     origin_id: str | None = Field(default=None, index=True)
-    #: frozen publication copy of this agent id; bot-only
-    snapshot_of: str | None = Field(default=None, index=True)
     runs: int = Field(default=0)
     created_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))
     updated_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))
@@ -694,6 +695,8 @@ class UserTemplate(SQLModel, table=True):
     form_text: str = Field(default="")
     #: `private` or `org` (owner-only edits)
     visibility: str = Field(default="private", max_length=10)
+    #: the agent it was moved to (`user_templates.move_to_agents`)
+    agent_id: str | None = Field(default=None)
     created_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))
     updated_at: datetime = Field(default_factory=utcnow, sa_column=_ts(nullable=False))
 

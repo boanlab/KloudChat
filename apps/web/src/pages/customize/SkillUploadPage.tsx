@@ -7,6 +7,7 @@ import { ScriptRow } from '@/components/customize/SkillServerFields'
 import { Badge, Button, LoadingState } from '@/components/ui'
 import { errorMessage, skillsApi, type SkillImportFinding, type SkillImportPreview } from '@/lib/api'
 import { useT } from '@/lib/useT'
+import { usePhone } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
 
@@ -75,6 +76,7 @@ const fileKey = (file: File) => `${file.name}:${file.size}:${file.lastModified}`
 /** SKILL.md, .zip or .skill: previewed and scanned before kept. */
 export function SkillUploadPage() {
   const t = useT()
+  const phone = usePhone()
   const navigate = useNavigate()
   const loadWorkspace = useStore((s) => s.loadWorkspace)
   const setToast = useStore((s) => s.setToast)
@@ -159,8 +161,7 @@ export function SkillUploadPage() {
       <PageBody>
         <div className="mx-auto max-w-3xl pb-24" data-testid="skill-upload">
           <BackLink tab="skills" label="스킬" />
-          <h1 className="mb-1 text-2xl font-semibold tracking-tight">{t('스킬 올리기')}</h1>
-          <p className="mb-6 text-base text-muted">{t('다른 곳에서 만든 스킬 파일을 내 스킬로 가져옵니다.')}</p>
+          <h1 className="mb-6 text-2xl font-semibold tracking-tight">{t('스킬 올리기')}</h1>
 
           <div
             data-testid="skill-drop"
@@ -176,7 +177,7 @@ export function SkillUploadPage() {
             )}
           >
             <Upload size={22} className="text-faint" aria-hidden />
-            <p className="text-base text-fg">{t('스킬 파일을 여기로 끌어다 놓거나 「찾아보기」를 선택하세요.')}</p>
+            <p className="text-base text-fg">{phone ? t('스킬 파일을 선택하세요.') : t('스킬 파일을 여기로 끌어다 놓거나 「찾아보기」를 선택하세요.')}</p>
             <p className="text-sm text-muted">{t('여러 파일을 한 번에 추가할 수 있습니다.')}</p>
             <Button onClick={() => input.current?.click()}>{t('찾아보기')}</Button>
             <input

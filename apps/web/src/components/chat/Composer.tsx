@@ -1,4 +1,5 @@
 import {
+  Ellipsis,
   ArrowUp,
   AudioLines,
   AtSign,
@@ -8,14 +9,16 @@ import {
   FolderOpen,
   ChevronLeft,
   ChevronRight,
-  Gauge,
   Globe,
+  ImagePlus,
   Mic,
+  Music,
   Paperclip,
   Pencil,
   Plug,
   Loader2,
   Plus,
+  ChevronDown,
   Sparkles,
   Square,
   Table2,
@@ -39,7 +42,7 @@ import {
 import { DICTATION_EVENT, isMac } from '@/lib/shortcuts'
 import { readStoredDraft, writeStoredDraft } from '@/lib/drafts'
 import { FINDING_LABEL } from '@/lib/privacy'
-import { useMediaQuery } from '@/lib/useMediaQuery'
+import { usePhone } from '@/lib/useMediaQuery'
 import { useNavigate } from 'react-router-dom'
 import { agentStartKind, distinctAgents, kindMeta } from '@/lib/kinds'
 import { Badge, Button, Dropdown, MenuItem, MenuLabel, MenuSeparator, Modal, Select } from '@/components/ui'
@@ -56,9 +59,6 @@ import { ContextGauge } from './ContextGauge'
 import { ModelPicker } from './ModelPicker'
 import { VoicePanel } from './VoicePanel'
 import { setVoiceMode, useVoiceMode, voiceModeOn } from '@/lib/voiceSession'
-import { ReasoningChip } from './ReasoningChip'
-import { SharedBotItems } from './SharedBotItems'
-import { useHeldMemberBots } from '@/lib/publishing'
 import { useFileDrop, usePasteFiles } from '@/lib/useFileDrop'
 import { useT } from '@/lib/useT'
 import { askAboutEdits, hasOfficeEditor, LeaveCancelled } from '@/lib/officeGuard'
@@ -68,6 +68,7 @@ import { isWatching, mediaPreflight } from '@/lib/media'
 import { isReading, ocrNote, useOcrProgress } from '@/lib/ocr'
 import { ATTACH_ACCEPT, attachRefusal } from '@/lib/attachable'
 import { isImeKey } from '@/lib/ime'
+import { askedMedia } from '@/lib/mediaRequest'
 import { useBlankDocument } from '@/lib/useBlankDocument'
 import { useBlankSheet } from '@/lib/useBlankSheet'
 
@@ -112,6 +113,7 @@ const LABELS: { id: 'auto' | 'ko' | 'en' | 'none'; label: string }[] = [
   { id: 'en', label: '영어' },
   { id: 'none', label: '없음' },
 ]
+const MAKER_LABEL = { image: '이미지 만들기', av: '오디오 만들기' } as const
 const AUDIO_DURATIONS = [15, 30, 60, 120]
 // Nothing serves sound effects.
 const AUDIO_KINDS = ['narration', 'music'] as const
@@ -144,7 +146,7 @@ const SOURCE_LABEL: Record<string, string> = {
   tool_definitions: '도구 정의',
 }
 
-/** Chip selector for the image and a/v option bars. */
+/** One option of a new document, picture or clip. */
 function OptionGroup<T extends string | number>({
   label,
   value,
@@ -153,17 +155,51 @@ function OptionGroup<T extends string | number>({
   onChange,
   format,
   describe,
+  laidOut,
 }: {
   label: string
   value: T
   options: readonly T[]
-  /** Headed sections in place of `options`, a rule between them. */
+  /** Headed sections in place of `options`, where laid out. */
   groups?: readonly { label?: string; options: readonly T[] }[]
   onChange: (v: T) => void
   format?: (v: T) => string
-  /** A short line under each choice in the menu. */
+  /** A short line beside each choice, where laid out. */
   describe?: (v: T) => string | undefined
+  /** Every choice in view, inside a menu; else a chip that opens them. */
+  laidOut?: boolean
 }) {
+  if (laidOut) {
+    return (
+      <div role="group" aria-label={label} className="px-2 py-2">
+        <p className="mb-2 text-sm font-medium text-muted">{label}</p>
+        {(groups ?? [{ options }]).map((group, index) => (
+        <Fragment key={group.label ?? index}>
+        {/* The first section is what the heading already says. */}
+        {index > 0 && group.label && <p className="mt-3 mb-2 text-xs text-faint">{format ? format(group.label as T) : group.label}</p>}
+        <div className={cn('flex flex-wrap gap-2', index > 0 && !group.label && 'mt-2')}>
+          {group.options.map((o) => (
+            <button
+              key={String(o)}
+              type="button"
+              role="menuitemradio"
+              aria-checked={o === value}
+              onClick={() => onChange(o)}
+              className={cn(
+                'rounded-full border px-3.5 py-1.5 text-base transition-colors',
+                o === value ? 'border-accent bg-accent-soft font-medium text-accent' : 'border-line text-fg',
+              )}
+            >
+              {format ? format(o) : String(o)}
+              {describe?.(o) && <span className="ml-1.5 text-sm text-faint">{describe(o)}</span>}
+            </button>
+          ))}
+        </div>
+        </Fragment>
+        ))}
+      </div>
+    )
+  }
   return (
     <Dropdown
       trigger={({ open }) => (
@@ -178,16 +214,10 @@ function OptionGroup<T extends string | number>({
         </button>
       )}
     >
-      {(groups ?? [{ options }]).map((group, index) => (
-        <Fragment key={group.label ?? index}>
-          {index > 0 && <MenuSeparator />}
-          {group.label && <MenuLabel>{format ? format(group.label as T) : group.label}</MenuLabel>}
-          {group.options.map((o) => (
-            <MenuItem key={String(o)} onClick={() => onChange(o)} checked={o === value} hint={describe?.(o)}>
-              {format ? format(o) : String(o)}
-            </MenuItem>
-          ))}
-        </Fragment>
+      {options.map((o) => (
+        <MenuItem key={String(o)} onClick={() => onChange(o)} checked={o === value}>
+          {format ? format(o) : String(o)}
+        </MenuItem>
       ))}
     </Dropdown>
   )
@@ -275,12 +305,14 @@ function ImageOptions({ model }: { model: ModelInfo | undefined }) {
   return (
     <>
       <OptionGroup
+        laidOut
         label={t('비율')}
         value={servedAspect(imageOptions.aspect, model)}
         options={offered}
         onChange={(v) => setImageOptions({ aspect: v })}
       />
       <OptionGroup
+        laidOut
         label={t('스타일')}
         value={imageOptions.style}
         options={STYLES}
@@ -289,6 +321,7 @@ function ImageOptions({ model }: { model: ModelInfo | undefined }) {
         format={(v) => t(styleLabel(v))}
       />
       <OptionGroup
+        laidOut
         label={t('텍스트')}
         value={imageOptions.labels}
         options={LABELS.map((row) => row.id)}
@@ -299,7 +332,7 @@ function ImageOptions({ model }: { model: ModelInfo | undefined }) {
   )
 }
 
-/** Audio option chips. */
+/** Audio options. */
 function AvOptions() {
   const t = useT()
   const { avOptions, setAvOptions, models, modelByKind } = useStore()
@@ -307,6 +340,7 @@ function AvOptions() {
   return (
     <>
       <OptionGroup
+        laidOut
         label={t('유형')}
         value={avOptions.audioKind}
         options={AUDIO_KINDS}
@@ -315,6 +349,7 @@ function AvOptions() {
       />
       {avOptions.audioKind === 'narration' && (
         <OptionGroup
+        laidOut
           label={t('목소리')}
           value={voiceFor(avModel, avOptions.voice)}
           options={voicesOf(avModel)}
@@ -323,6 +358,7 @@ function AvOptions() {
         />
       )}
       <OptionGroup
+        laidOut
         label={t('길이')}
         value={avOptions.durationSec}
         options={AUDIO_DURATIONS}
@@ -334,7 +370,7 @@ function AvOptions() {
 }
 
 /** What the 「+」 menu shows: its list, or one tool's own choices in its place. */
-type PlusView = 'main' | 'skills' | 'web' | 'connectors' | 'agents'
+type PlusView = 'main' | 'more' | 'skills' | 'web' | 'connectors' | 'agents'
 
 /** A row of the 「+」 menu; `submenu` rows open their tool's choices in place. */
 function ToolItem({
@@ -500,6 +536,7 @@ export function Composer({
   onBlankDocument: onBlankProp,
   openingDocument: openingProp = null,
   openingStage: openingStageProp,
+  startMaking,
 }: {
   sessionId: string | null
   kind: SessionKind
@@ -517,6 +554,8 @@ export function Composer({
   openingDocument?: OfficeKind | null
   /** What the blank document's opening is doing now. */
   openingStage?: string
+  /** Opens a chat with a maker on (/new/image, /new/av). */
+  startMaking?: 'image' | 'av'
 }) {
   const t = useT()
   // The 형식 pick and 「빈 문서로 시작」: the home screen's when it passes them, else our own.
@@ -534,14 +573,22 @@ export function Composer({
   const onBlankDocument = onBlankProp ?? (chatEnabled ? (file: OfficeKind) => void ownBlank.start(file) : undefined)
   const openingDocument = onBlankProp ? openingProp : ownBlank.opening
   const openingStage = onBlankProp ? openingStageProp : ownBlank.stage
-  const isMedia = kind === 'image' || kind === 'av'
-  const canWebSearch = kind === 'chat' || kind === 'report' || kind === 'slides'
+  /** In a chat: the next message makes a picture or audio instead of asking the model. One message
+   *  only, since each costs credits. */
+  const [picked, setMaking] = useState<'image' | 'av' | null>(startMaking ?? null)
+  const enabledKinds = useStore((s) => s.enabledKinds)
+  const makers = kind === 'chat' ? (['image', 'av'] as const).filter((k) => enabledKinds.includes(k)) : []
   const messageEdit = useStore((s) => s.messageEdit)
   const accountEpoch = useStore((s) => s.accountEpoch)
   const clearMessageEdit = useStore((s) => s.clearMessageEdit)
   const setMessageEditBusy = useStore((s) => s.setMessageEditBusy)
   const forkBeforeMessage = useStore((s) => s.forkBeforeMessage)
   const editing = kind === 'chat' && messageEdit?.sessionId === sessionId ? messageEdit : null
+  const making = picked && makers.includes(picked) && !editing ? picked : null
+  /** What this message makes: the maker picked in a chat, else the conversation's kind. */
+  const turnKind: SessionKind = making ?? kind
+  const isMedia = turnKind === 'image' || turnKind === 'av'
+  const canWebSearch = turnKind === 'chat' || turnKind === 'report' || turnKind === 'slides'
   const editContext = useRef<{
     sessionId: string; messageId: string; sourceAttachmentIds: string[]
     forkId?: string; files?: FileRow[]; attachmentIdMap?: Record<string, string>
@@ -656,7 +703,7 @@ export function Composer({
     s.pendingAttachmentTo === null || s.pendingAttachmentTo === draftKey ? s.pendingAttachment : null)
   const [fileBoxOpen, setFileBoxOpen] = useState(false)
   // A phone opens 「+」 as a bottom sheet.
-  const phone = useMediaQuery('(pointer: coarse) and (max-width: 64rem), (max-width: 40rem)')
+  const phone = usePhone()
   const [plusOpen, setPlusOpen] = useState(false)
   const [plusView, setPlusView] = useState<PlusView>('main')
   const [skillQuery, setSkillQuery] = useState('')
@@ -683,6 +730,7 @@ export function Composer({
   useEffect(() => {
     if (!composerRestore || composerRestore.sessionId !== sessionId) return
     setComposerRestore(null)
+    if (composerRestore.making && kind === 'chat') setMaking(composerRestore.making)
     if (composerRestore.error) setChatError(composerRestore.error)
     // Skills persist after a send, so they are not newer input.
     if (liveValue.current || liveAttachments.current.length > 0) {
@@ -701,7 +749,7 @@ export function Composer({
     setAttachments(composerRestore.attachments)
     setActivatedSkillIds(skills)
     requestAnimationFrame(() => ref.current?.focus())
-  }, [composerRestore, sessionId, setComposerRestore])
+  }, [composerRestore, sessionId, kind, setComposerRestore])
 
   // Counted: a second pick may finish while the first is still going up.
   const [uploads, setUploads] = useState(0)
@@ -1004,7 +1052,7 @@ export function Composer({
   useEffect(() => {
     if (!pendingAttachment) return
     // Media surfaces take no attachments; drop it rather than leave it for the next chat turn.
-    if (isMedia) {
+    if (isMedia && !making) {
       setPendingAttachment(null)
       return
     }
@@ -1017,7 +1065,7 @@ export function Composer({
       return next
     })
     setPendingAttachment(null)
-  }, [isMedia, pendingAttachment, setPendingAttachment])
+  }, [isMedia, making, pendingAttachment, setPendingAttachment])
   // Session row may arrive after mount: its skills fill an empty picker once, never overriding a live choice.
   const standingSkillIds = useStore((s) =>
     sessionId ? s.sessions.find((c) => c.id === sessionId)?.skillIds : undefined,
@@ -1044,6 +1092,7 @@ export function Composer({
     models,
     modelByKind,
     imageOptions,
+    avOptions,
     uploadFile,
     newSession,
     setSessionSkills,
@@ -1138,7 +1187,7 @@ export function Composer({
     if (agentSearch && !started) setWebSearchMode(agentSearch)
   }, [sessionId, sessionAgent?.id, agentSearch, started])
   const model = sessionView(models.find(
-    (candidate) => candidate.id === effectiveModelId(session, kind, agents, modelByKind),
+    (candidate) => candidate.id === effectiveModelId(session, turnKind, agents, modelByKind),
   ), session)
   // A strict-local model gets no network tool: it asks before any query leaves (or sends queries
   // alone), unless the admin turned that off; the control follows the turn, not the preference.
@@ -1154,8 +1203,11 @@ export function Composer({
       ? 'auto'
       : true
   // 자동 is the default and needs no chip; 항상 and 끔 do, and so does a model that blocks search.
-  const webSearchChip = canWebSearch &&
-    (searchBlocked || searchAsks ? webSearch : webSearchMode !== 'auto')
+  // The default says nothing: an internal model's search asks when it comes to it. Search words
+  // that leave without asking are always said.
+  const webSearchChip = canWebSearch && (webSearchMode !== 'auto'
+    ? webSearch || !(searchBlocked || searchAsks)
+    : webSearch && searchAsks && strictLocalWebSearch === 'allow')
   const agentSkillAllowlist = sessionAgent?.skillIds
   const agentToolAllowlist = sessionAgent?.tools
   const recommended = new Set(project?.skillIds ?? [])
@@ -1196,7 +1248,7 @@ export function Composer({
         : t('먼저 웹 검색을 켜세요.')
     }
     const unavailable = skill.requiredTools.filter((name) => {
-      if (name === 'search_knowledge') return !sessionAgent?.hasKnowledge
+      if (name === 'search_knowledge') return !(sessionAgent?.hasKnowledge || sessionAgent?.lentKnowledge)
       return !availableTools.some((tool) => tool.name === name && tool.available)
     })
     return unavailable.length > 0
@@ -1218,23 +1270,9 @@ export function Composer({
         skill !== undefined && skillUnavailableReason(skill) === null,
     )
     .slice(0, 3)
-  const autoActive =
-    kind === 'chat' && (session?.routingMode === 'auto' || session?.routingMode === 'auto_quality')
-  const autoBypassPreview =
-    autoActive &&
-    Boolean(
-      project ||
-        sessionAgent ||
-        attachments.length > 0 ||
-        (effectiveWebSearch && webSearchMode === 'on') ||
-        activeSkills.length > 0,
-    )
   // Empty `kinds` = every surface; an own copy and its catalogue original shown once.
-  // Read when the menu's list opens (`SharedBotItems`), not with every message box.
-  const memberBots = useHeldMemberBots()
-  // One also published as a bot is listed as the bot (`SharedBotItems`), which answers from its files.
   const pickableAgents = distinctAgents(
-    agents.filter((a) => a.enabled && !a.originGone && !memberBots.some((b) => b.sharedAgentId === a.id)), user?.id)
+    agents.filter((a) => a.enabled && !a.originGone), user?.id)
   const usableAgents = pickableAgents.filter(
     (a) => a.enabled && (a.kinds.length === 0 || a.kinds.includes(kind)),
   )
@@ -1251,12 +1289,27 @@ export function Composer({
   const activeConnectors = usableConnectors.filter((c) => c.enabled && c.status === 'connected')
   // Per picture or per call — never `creditCost` (per 1k tokens).
   const estimate = isMedia
-    ? kind === 'image'
+    ? turnKind === 'image'
       ? (model?.creditPerImage ?? 0)
       : (model?.creditPerCall ?? model?.creditCost ?? 0)
     : 0
   // A narration model priced by tokens has no figure to show before it has run.
-  const tokenPricedAudio = kind === 'av' && !model?.creditPerCall && (model?.creditCost ?? 0) > 0
+  const tokenPricedAudio = turnKind === 'av' && !model?.creditPerCall && (model?.creditCost ?? 0) > 0
+  const codeFigure = turnKind === 'image' && !!FIGURE_STYLES[imageOptions.style] && !modelDrawsFigure(model)
+  const priceSentence = codeFigure
+    // Shapes drawn by code from a text model's flowchart, not priced as a picture.
+    ? t('도식은 텍스트 모델이 생성합니다 · 이미지 요금 없음')
+    : turnKind === 'image' && FIGURE_STYLES[imageOptions.style]
+      ? t.n('선택한 이미지 모델이 생성합니다 · 예상 {n} 크레딧', estimate)
+      : turnKind === 'av' && model && estimate === 0 && !tokenPricedAudio
+        ? t('무료')
+        : tokenPricedAudio
+          ? t('사용한 만큼 크레딧 차감')
+          : t.n('예상 {n} 크레딧', estimate)
+  // The choices that differ from the default, and the one figure each maker always has.
+  const optionSummary = turnKind === 'image'
+    ? [servedAspect(imageOptions.aspect, model), imageOptions.style !== '자동' && t(styleLabel(imageOptions.style))]
+    : [avOptions.audioKind === 'music' && t(AUDIO_KIND_LABEL.music), t.n('{n}초', avOptions.durationSec)]
   // This session's own turn only.
   const streaming = !!sessionId && !!running[sessionId]
   // Gateway notice stands until the turn shows: running, or an answer growing.
@@ -1268,6 +1321,8 @@ export function Composer({
     if (chatError === t(GATEWAY_NOTICE) && (streaming || lastAnswerLength > 0)) setChatError(null)
   }, [chatError, streaming, lastAnswerLength, t])
   const busy = streaming
+  // A picture or clip on its way cannot be stopped.
+  const makingNow = streaming && (isMedia || !!session?.messages.at(-1)?.media)
   // Before the model list has answered, a send would go out on a guessed model; it waits.
   const modelsSettled = useStore((s) => s.modelsSettled)
   const modelCount = useStore((s) => s.models.length)
@@ -1477,9 +1532,7 @@ export function Composer({
 
   /** Why a send was refused, by its code. */
   function refusedSentence(error: unknown): string {
-    return errorCode(error) === 'auto_quality_model_required'
-      ? t('Auto에 사용할 품질 모델을 다시 선택하세요. 초안과 첨부 파일은 그대로 남아 있습니다.')
-      : withRetryWait(refusalSentence(errorCode(error), t) ??
+    return withRetryWait(refusalSentence(errorCode(error), t) ??
         errorMessage(error, t('요청을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.')), error, t)
   }
 
@@ -1508,7 +1561,7 @@ export function Composer({
       el.style.height = 'auto'
       const full = el.scrollHeight
       // Short screen (phone, 200% zoom): at most a quarter of it, so the answer stays readable.
-      const most = Math.max(72, Math.min(COMPOSER_MAX_PX, Math.round(window.innerHeight * 0.25)))
+      const most = Math.max(72, Math.min(COMPOSER_MAX_PX, Math.round((window.visualViewport?.height ?? window.innerHeight) * 0.25)))
       el.style.height = `${Math.min(full, most)}px`
       el.style.overflowY = full > most ? 'auto' : 'hidden'
     }
@@ -1667,7 +1720,7 @@ export function Composer({
       return
     }
     if (startPending || !text || busy || composing.current || modelSelectionPending || uploading || editSending.current || pendingPrivacy) return
-    if (!editing && (kind === 'chat' || kind === 'report' || kind === 'slides' || kind === 'sheet') && !editsChecked && hasOfficeEditor(sessionId)) {
+    if (!editing && !making && (kind === 'chat' || kind === 'report' || kind === 'slides' || kind === 'sheet') && !editsChecked && hasOfficeEditor(sessionId)) {
       // the agent edits the saved file (an office document's, a sheet's, or the web slides'): unsaved hand
       // edits (asked of the editor now, not as last polled) are saved or dropped first
       if (checkingEdits.current) return
@@ -1757,7 +1810,7 @@ export function Composer({
     const sentSkillIds = activeSkills.map((skill) => skill.id)
     setChatError(null)
     const restoreToken = ++restoreSequence.current
-    activeRestoreToken.current = kind === 'chat' ? restoreToken : null
+    activeRestoreToken.current = turnKind === 'chat' ? restoreToken : null
     // A new conversation keeps the text read-only until the server takes the turn; skills stay on.
     const startSettled = () => {
       holdingStart.current = false
@@ -1773,8 +1826,11 @@ export function Composer({
       if (resyncFrom) void useStore.getState().openSession(resyncFrom)
     }, 15_000)
     if (sessionId) {
-      liveAttachments.current = []
-      setAttachments([])
+      // A maker does not read the attachments: they wait for the next question.
+      if (!making) {
+        liveAttachments.current = []
+        setAttachments([])
+      }
       if (!spoken) {
         // a spoken turn sends only what was said: the text typed before it stays
         liveValue.current = ''
@@ -1792,22 +1848,31 @@ export function Composer({
       void editImage(sessionId, text, editSource).finally(startSettled)
       return
     }
-    if (kind === 'av') {
+    // The conversation a maker starts from the home screen is a chat; what it does not use goes along.
+    const waiting = attachments
+    const releaseMade = (id: string) => {
+      releaseStart()
+      if (making) carriedComposer = { ...heldComposer(id), attachments: waiting }
+    }
+    if (making && sessionId) setMaking(null)
+    if (turnKind === 'av') {
       void generateAudio(sessionId, text, {
         projectId,
+        startIn: kind,
         onSession: (id) => {
-          releaseStart()
+          releaseMade(id)
           navigate(`/s/${id}`, { replace: true })
         },
       }).finally(startSettled)
       return
     }
-    if (kind === 'image') {
+    if (turnKind === 'image') {
       // Not streamed: `generateImages` writes both halves from one call.
       void generateImages(sessionId, text, {
         projectId,
+        startIn: kind,
         onSession: (id) => {
-          releaseStart()
+          releaseMade(id)
           navigate(`/s/${id}`, { replace: true })
         },
       }).finally(startSettled)
@@ -1968,6 +2033,18 @@ export function Composer({
     setStartPending(false)
     setQueuedSend(false)
   }, [sessionId, kind])
+  const makerScope = useRef(sessionId)
+  useEffect(() => {
+    if (makerScope.current === sessionId) return
+    makerScope.current = sessionId
+    setMaking(null)
+  }, [sessionId])
+  const pickMaker = (next: 'image' | 'av' | null) => {
+    setMaking(next)
+    requestAnimationFrame(() => ref.current?.focus())
+  }
+  const suggested = makers.length > 0 && !making && !editing && !editSource && !busy ? askedMedia(value) : null
+  const suggestedMaker = suggested && makers.includes(suggested) ? suggested : null
 
   const toggleSkill = (id: string, selected: boolean, _picked?: Skill) => {
     activeRestoreToken.current = null
@@ -2016,15 +2093,17 @@ export function Composer({
   const voiceModel =
     models.find((m) => m.id === defaultAudio && m.speechEndpoint && m.strictLocal && m.dataBoundary === 'self_hosted') ??
     models.find((m) => m.speechEndpoint && m.strictLocal && m.dataBoundary === 'self_hosted' && m.kinds.includes('av'))
-  const canVoice = canRecord && !!voiceModel && kind === 'chat'
+  const canVoice = canRecord && !!voiceModel && turnKind === 'chat'
   // Everything but dictation, model and send sits behind 「+」; active options show as chips.
   const showSkills = !isMedia
-  // On a phone the microphone moves into 「+」 unless it is recording.
-  const micInMenu = phone && canRecord && !recording && !transcribing
+  // A phone's row has room for one microphone: the voice conversation starts from 「+」.
   const voiceInMenu = phone && canVoice && !voiceMode
+  // Less common tools, one level down.
+  const hasMore = showSkills || (!making && (usableConnectors.length > 0 || menuAgents.length > 0 || !isMedia))
+  const pickedMore = activeSkills.length + (sessionAgent ? 1 : 0)
   const hasTools =
-    !isMedia || showSkills || canWebSearch || usableConnectors.length > 0 ||
-    menuAgents.length > 0 || micInMenu || voiceInMenu
+    !isMedia || makers.length > 0 || showSkills || canWebSearch || usableConnectors.length > 0 ||
+    menuAgents.length > 0 || voiceInMenu
   const closePlus = () => {
     setPlusOpen(false)
     setPlusView('main')
@@ -2046,9 +2125,9 @@ export function Composer({
     on: t('요청할 때마다 웹을 검색합니다.'),
     off: t('「검색해서」처럼 직접 요청할 때만 검색합니다.'),
   }
-  const back = (title: string) => (
+  const back = (title: string, to: PlusView = 'more') => (
     <>
-      <ToolItem back icon={<ChevronLeft size={15} />} onClick={() => openPlusView('main')}>
+      <ToolItem back icon={<ChevronLeft size={15} />} onClick={() => openPlusView(to)}>
         {t('뒤로')}
       </ToolItem>
       <MenuSeparator />
@@ -2064,12 +2143,12 @@ export function Composer({
       }}
       sheet={phone}
       label={t('도구')}
-      className={plusView === 'main' ? 'min-w-64' : 'min-w-72'}
+      className={plusView === 'main' || plusView === 'more' ? 'min-w-64' : 'min-w-72'}
       trigger={({ open }) => (
         <button
           type="button"
           aria-label={t('도구')}
-          title={t('파일·스킬·웹 검색·MCP 서버·에이전트')}
+          title={t('파일·이미지·웹 검색·스킬·에이전트')}
           className={cn(
             'grid size-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-elevated hover:text-fg',
             open ? 'bg-elevated text-fg' : 'text-muted',
@@ -2106,17 +2185,6 @@ export function Composer({
                 {t('파일함에서 선택')}
               </ToolItem>
             )}
-            {showSkills && (
-              <ToolItem
-                icon={<Sparkles size={15} />}
-                label={t('스킬')}
-                submenu
-                hint={activeSkills.length ? String(activeSkills.length) : undefined}
-                onClick={() => openPlusView('skills')}
-              >
-                {t('스킬')}
-              </ToolItem>
-            )}
             {canWebSearch && (
               <ToolItem
                 icon={<Globe size={15} />}
@@ -2128,32 +2196,21 @@ export function Composer({
                 {t('웹 검색')}
               </ToolItem>
             )}
-            {usableConnectors.length > 0 && (
+            {!editing && makers.map((maker) => (
               <ToolItem
-                icon={<Plug size={15} />}
-                label={
-                  activeConnectors.length
-                    ? t.n('MCP 서버 {n}개', activeConnectors.length)
-                    : t('MCP 서버')
-                }
-                submenu
-                hint={activeConnectors.length ? String(activeConnectors.length) : undefined}
-                onClick={() => openPlusView('connectors')}
+                key={maker}
+                icon={maker === 'image' ? <ImagePlus size={15} /> : <Music size={15} />}
+                hint={making === maker ? <Check size={14} /> : undefined}
+                onClick={() => {
+                  closePlus()
+                  setVoiceMode(false)
+                  if (editSource) setImageEdit(null)
+                  pickMaker(making === maker ? null : maker)
+                }}
               >
-                {t('MCP 서버')}
+                {t(MAKER_LABEL[maker])}
               </ToolItem>
-            )}
-            {(menuAgents.length > 0 || !isMedia) && (
-              <ToolItem
-                icon={<AtSign size={15} />}
-                label={t('에이전트')}
-                submenu
-                hint={sessionAgent?.name}
-                onClick={() => openPlusView('agents')}
-              >
-                {t('에이전트')}
-              </ToolItem>
-            )}
+            ))}
             {voiceInMenu && (
               <ToolItem
                 icon={<AudioLines size={15} />}
@@ -2166,16 +2223,58 @@ export function Composer({
                 {t('음성 대화')}
               </ToolItem>
             )}
-            {micInMenu && (
+            {hasMore && <MenuSeparator />}
+            {hasMore && (
               <ToolItem
-                icon={<Mic size={15} />}
-                label={t('음성 입력')}
-                onClick={() => {
-                  closePlus()
-                  void startRecording()
-                }}
+                icon={<Ellipsis size={15} />}
+                label={t('더 보기')}
+                submenu
+                hint={pickedMore ? String(pickedMore) : undefined}
+                onClick={() => openPlusView('more')}
               >
-                {t('음성 입력')}
+                {t('더 보기')}
+              </ToolItem>
+            )}
+          </>
+        )}
+        {plusView === 'more' && (
+          <>
+            {back(t('더 보기'), 'main')}
+            {!making && (menuAgents.length > 0 || !isMedia) && (
+              <ToolItem
+                icon={<AtSign size={15} />}
+                label={t('에이전트')}
+                submenu
+                hint={sessionAgent?.name}
+                onClick={() => openPlusView('agents')}
+              >
+                {t('에이전트')}
+              </ToolItem>
+            )}
+            {showSkills && (
+              <ToolItem
+                icon={<Sparkles size={15} />}
+                label={t('스킬')}
+                submenu
+                hint={activeSkills.length ? String(activeSkills.length) : undefined}
+                onClick={() => openPlusView('skills')}
+              >
+                {t('스킬')}
+              </ToolItem>
+            )}
+            {!making && usableConnectors.length > 0 && (
+              <ToolItem
+                icon={<Plug size={15} />}
+                label={
+                  activeConnectors.length
+                    ? t.n('서비스 연결 {n}개', activeConnectors.length)
+                    : t('서비스 연결')
+                }
+                submenu
+                hint={activeConnectors.length ? String(activeConnectors.length) : undefined}
+                onClick={() => openPlusView('connectors')}
+              >
+                {t('서비스 연결')}
               </ToolItem>
             )}
           </>
@@ -2263,10 +2362,15 @@ export function Composer({
         )}
         {plusView === 'web' && (
           <>
-            {back(t('웹 검색'))}
+            {back(t('웹 검색'), 'main')}
             {searchBlocked && (
               <p className="px-2.5 pb-1.5 text-xs text-warn">
                 {t('이 모델은 외부에 연결하지 않으므로 웹 검색을 사용할 수 없습니다.')}
+              </p>
+            )}
+            {searchAsks && strictLocalWebSearch !== 'allow' && (
+              <p className="px-2.5 pb-1.5 text-xs text-muted">
+                {t('검색이 필요하면 외부로 전송할 검색어를 보여 주고 확인을 요청합니다. 자료 내용은 전송하지 않습니다.')}
               </p>
             )}
             <div role="group" aria-label={t('웹 검색')}>
@@ -2297,7 +2401,7 @@ export function Composer({
         )}
         {plusView === 'connectors' && (
           <>
-            {back(t('MCP 서버'))}
+            {back(t('서비스 연결'))}
             {/* Account-wide, unlike the per-turn controls beside it. */}
             <p className="px-2.5 pb-1.5 text-xs text-faint">
               {t('계정 전체에 적용되는 설정입니다. 여기서 끄면 모든 대화에서 꺼집니다.')}
@@ -2315,7 +2419,7 @@ export function Composer({
             ))}
             <MenuSeparator />
             <MenuItem icon={<Plus size={14} />} onClick={() => navigate('/customize?tab=connectors')}>
-              {t('MCP 서버 관리')}
+              {t('서비스 연결 관리')}
             </MenuItem>
           </>
         )}
@@ -2370,7 +2474,6 @@ export function Composer({
                 </MenuItem>,
               ]
             })}
-            {!isMedia && <SharedBotItems withLabel={firstShared < 0} onPick={closePlus} />}
             {menuAgents.length > 0 && <MenuSeparator />}
             <MenuItem
               icon={<Plus size={14} />}
@@ -2386,10 +2489,7 @@ export function Composer({
       </div>
     </Dropdown>
   )
-  /** On a phone with nothing to send, the send button's place holds the microphone. */
-  const micInSendSlot = phone && canRecord && !voiceMode && !streaming && !editing &&
-    !value.trim() && !pasted.length
-  const micButton = canRecord && (!phone || recording || transcribing) && !micInSendSlot && (
+  const micButton = canRecord && !phone && (
     <button
       onClick={() => void (recording ? stopRecording() : startRecording())}
       disabled={transcribing}
@@ -2412,7 +2512,8 @@ export function Composer({
       )}
     </button>
   )
-  const holdMicButton = micInSendSlot && (
+  /** A phone's microphone: held to talk, or tapped to start and stop. */
+  const holdMicButton = phone && canRecord && !voiceMode && (
     <button
       type="button"
       disabled={transcribing}
@@ -2430,9 +2531,9 @@ export function Composer({
         if (e.detail === 0) void (recorder.current ? stopRecording() : startRecording())
       }}
       className={cn(
-        // The send button's size and shape: the root font already makes it a full touch target on a phone.
+        // The root font already makes it a full touch target on a phone.
         'grid size-9 shrink-0 touch-none select-none place-items-center rounded-full transition-colors [-webkit-touch-callout:none]',
-        recording ? 'bg-danger text-white' : 'bg-accent text-accent-fg',
+        recording ? 'bg-danger text-white' : 'text-muted',
         holding && 'ring-4 ring-danger/25',
       )}
       aria-label={recording ? t('녹음 끝내기') : t('음성 입력')}
@@ -2462,11 +2563,20 @@ export function Composer({
       <AudioLines size={16} />
     </button>
   )
-  const modelPicker = (
+  const modelPicker = (variant: 'toolbar' | 'menu') => (
     <fieldset disabled={!!editing} className="contents">
     <ModelPicker
-      key={editing ? 'editing' : 'normal'}
-      kind={kind}
+      key={editing ? 'editing' : turnKind}
+      kind={turnKind}
+      variant={variant}
+      // The conversation's reasoning, else the home screen's pick for the next one.
+      reasoning={offersReasoning(kind) && !isMedia && model?.reasoningControl === true ? {
+        value: session ? session.reasoningMode ?? 'auto' : reasoningPick[kind] ?? 'auto',
+        onChange: (mode) => {
+          if (session) void setSessionReasoning(session.id, mode)
+          else setReasoningPick(kind, mode)
+        },
+      } : undefined}
       sessionId={sessionId ?? reusableSessionId}
       homePick={startPick}
       onStartWithModel={async (model) => {
@@ -2474,7 +2584,7 @@ export function Composer({
         try {
           // a model picked before the conversation exists starts it, held in the browser;
           // the saved default is left alone
-          const id = await newSession(kind, { projectId, routingMode: 'manual', model })
+          const id = await newSession(kind, { projectId, model })
           carriedComposer = heldComposer(id)
           emptyStart(kind)
           setReusableSessionId(id)
@@ -2488,19 +2598,44 @@ export function Composer({
     />
     </fieldset>
   )
-  // The reasoning chip: the conversation's, else the home screen's pick for the next one.
-  const reasoningChip = offersReasoning(kind) && !isMedia ? (
-    <ReasoningChip
-      value={session ? session.reasoningMode ?? 'auto' : reasoningPick[kind] ?? 'auto'}
-      onChange={(mode) => {
-        if (session) void setSessionReasoning(session.id, mode)
-        else setReasoningPick(kind, mode)
-      }}
-      steerable={model?.reasoningControl === true}
-      disabled={!!editing}
-    />
-  ) : null
-  const contextGauge = (
+  // One chip for a maker: its choices, model and price are behind it, so the box stays a prompt.
+  const makerChip = isMedia && !editSource && (
+    <span className="flex h-9 min-w-0 items-center rounded-control bg-accent-soft text-sm font-medium text-accent" data-testid="maker-chip">
+      <Dropdown
+        sheet={phone}
+        label={t('만들기 옵션')}
+        className="sm:w-[340px]"
+        trigger={({ open }) => (
+          <button
+            type="button"
+            aria-label={`${t('만들기 옵션')}: ${optionSummary.filter(Boolean).join(' · ')}`}
+            title={priceSentence}
+            aria-expanded={open}
+            className={cn('flex h-9 items-center gap-1.5 rounded-control pl-2.5', making ? 'pr-1' : 'pr-2.5')}
+          >
+            {turnKind === 'image' ? <ImagePlus size={14} /> : <Music size={14} />}
+            {model ? t(kindMeta[turnKind].label) : t('기본 모델 없음 · 모델 선택')}
+            <ChevronDown size={13} aria-hidden />
+          </button>
+        )}
+      >
+        <p className="px-2.5 pt-2 pb-1 text-sm text-muted" data-testid="maker-price">{priceSentence}</p>
+        {turnKind === 'image' ? <ImageOptions model={model} /> : <AvOptions />}
+        <div className="mt-1 border-t border-line">{modelPicker('menu')}</div>
+      </Dropdown>
+      {making && (
+        <button
+          type="button"
+          onClick={() => pickMaker(null)}
+          aria-label={t(making === 'image' ? '이미지 만들기 취소' : '오디오 만들기 취소')}
+          className={cn(chipRemove, 'mr-1 text-accent')}
+        >
+          <X size={12} />
+        </button>
+      )}
+    </span>
+  )
+  const contextGauge = making ? null : (
     <ContextGauge
       sessionId={sessionId ?? reusableSessionId}
       kind={kind}
@@ -2514,7 +2649,7 @@ export function Composer({
   const sendButton = (
     <button
       onClick={streaming && sessionId ? () => stopStreaming(sessionId) : () => submit()}
-      disabled={(streaming && isMedia) || (!value.trim() && !pasted.length && !streaming) || typedLength > MESSAGE_LIMIT || modelSelectionPending || editPending || startPending || queuedSend || !!pendingPrivacy}
+      disabled={makingNow || (!value.trim() && !pasted.length && !streaming) || typedLength > MESSAGE_LIMIT || modelSelectionPending || editPending || startPending || queuedSend || !!pendingPrivacy}
       className={cn(
         'grid size-9 shrink-0 place-items-center rounded-full transition-colors',
         streaming
@@ -2523,7 +2658,7 @@ export function Composer({
       )}
       aria-label={streaming ? t('중지') : editing ? t('수정 후 다시 보내기') : t('전송')}
       title={
-        streaming && isMedia
+        makingNow
           ? t('이미지와 오디오는 만드는 중에 멈출 수 없습니다')
           : streaming
           ? t('생성을 멈춥니다')
@@ -2543,7 +2678,7 @@ export function Composer({
                     ? t('첨부 파일의 텍스트를 인식하는 중입니다({done}/{total}페이지). 지금 보내면 인식이 끝난 페이지만 사용합니다.')
                         .replace('{done}', String(readingAttachment.ocrDone ?? 0))
                         .replace('{total}', String(readingAttachment.ocrTotal ?? 0))
-                    : t('Enter로도 보낼 수 있습니다')
+                    : isMedia ? priceSentence : t('Enter로도 보낼 수 있습니다')
       }
     >
       {streaming ? (
@@ -2597,17 +2732,8 @@ export function Composer({
           uploading ||
           webSearchChip ||
           sessionAgent ||
-          activeSkills.length > 0 ||
-          autoBypassPreview) && (
+          (!making && activeSkills.length > 0)) && (
           <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
-            {autoBypassPreview && (
-              <Badge tone="warn" className="max-w-full whitespace-normal!">
-                <Gauge size={11} />
-                {session?.routingMode === 'auto_quality'
-                  ? t('Auto · 품질 우선 · 추가 기능을 사용하는 요청이므로 현재 모델 유지')
-                  : t('Auto · 추가 기능을 사용하는 요청이므로 품질 모델 유지')}
-              </Badge>
-            )}
             {webSearchChip &&
               (searchBlocked ? (
                 <Badge tone="warn">
@@ -2649,7 +2775,7 @@ export function Composer({
                 {project.emoji} {project.name}
               </Badge>
             )}
-            {activeSkills.map((skill) => (
+            {!making && activeSkills.map((skill) => (
               <Badge key={skill.id} tone="accent">
                 <Sparkles size={11} />
                 {skill.name}
@@ -2857,33 +2983,31 @@ export function Composer({
           </div>
         )}
 
-        {isMedia && (
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2">
-            {kind === 'image' ? <ImageOptions model={model} /> : <AvOptions />}
-            <span
-              className="ml-auto pr-1 text-xs text-faint"
+        {suggestedMaker && (
+          // Offered, never done by itself: a wrong guess would cost credits.
+          <div className="px-3 pt-2.5">
+            <button
+              type="button"
+              data-testid="suggest-maker"
+              onClick={() => pickMaker(suggestedMaker)}
+              className="flex items-center gap-1.5 rounded-control border border-accent/40 bg-accent-soft px-2.5 py-1 text-sm text-accent transition-colors hover:border-accent"
             >
-              {kind === 'image' && FIGURE_STYLES[imageOptions.style] && !modelDrawsFigure(model)
-                  // Shapes drawn by code from a text model's flowchart, not priced as a picture.
-                  ? t('도식은 텍스트 모델이 생성합니다 · 이미지 요금 없음')
-                  : kind === 'image' && FIGURE_STYLES[imageOptions.style]
-                    ? t.n('선택한 이미지 모델이 생성합니다 · 예상 {n} 크레딧', estimate)
-                    : kind === 'av' && model && estimate === 0
-                        && !tokenPricedAudio
-                      ? t('무료')
-                    : tokenPricedAudio
-                      ? t('사용한 만큼 크레딧 차감')
-                    : t.n('예상 {n} 크레딧', estimate)}
-            </span>
+              {suggestedMaker === 'image' ? <ImagePlus size={13} /> : <Music size={13} />}
+              {t(suggestedMaker === 'image' ? '이미지로 만들기' : '오디오로 만들기')}
+            </button>
           </div>
         )}
 
-        {/* A phone is one line — 「+」, the text, send — that grows with the text. */}
-        <div className={cn(phone && 'flex items-end gap-1 px-1.5 py-1.5')}>
-          {phone && plusMenu}
+        {making && attachments.length > 0 && (
+          <p className="px-4 pt-2.5 text-xs text-muted phone:px-3" data-testid="maker-note">
+            {t('첨부 파일은 사용하지 않으며 다음 질문까지 유지됩니다.')}
+          </p>
+        )}
+
           <textarea
             ref={ref}
-            autoFocus={autoFocus}
+            // On a phone focus opens the keyboard over what the person came to read.
+            autoFocus={autoFocus && !phone}
             rows={1}
             value={value}
             readOnly={editPending || startPending}
@@ -2922,10 +3046,13 @@ export function Composer({
                 ? t('듣고 있습니다. 스페이스바에서 손을 떼면 텍스트로 입력됩니다.')
                 : recording && holding
                   ? t('손을 떼면 텍스트로 입력됩니다.')
-                : recording && micInSendSlot
+                : recording && phone
                   ? t('다시 누르면 끝납니다.')
                 : transcribing
                   ? t('음성 인식 중…')
+                  : phone && (editSource || pending?.stage === 'outline' || (session?.artifactId && (kind === 'report' || kind === 'slides')))
+                    // One line on a phone: no example.
+                    ? t('수정할 내용을 입력하세요')
                   : editSource
                     ? t('수정할 내용을 입력하세요. 예: 배경을 밤하늘로 바꿔 줘')
                   : pending
@@ -2937,18 +3064,15 @@ export function Composer({
                       ? kind === 'slides'
                         ? t('수정할 내용을 입력하세요. 예: 3번 장을 표로 바꿔 주세요')
                         : t('수정할 내용을 입력하세요. 예: 2절을 더 짧게 써 주세요')
-                      : t(placeholders[kind])
+                      : phone && turnKind === 'report' ? t('보고서 주제를 입력하세요') : t(placeholders[turnKind])
             }
             aria-label={t('프롬프트 입력')}
             data-composer=""
             className={cn(
-              'block resize-none overflow-y-hidden bg-transparent text-md leading-relaxed text-fg placeholder:text-faint focus:outline-none phone:text-[1rem] phone:leading-[1.6]',
-              phone ? 'min-w-0 flex-1 self-center px-1.5 py-1' : 'w-full px-4 pt-3.5 pb-1',
+              'block resize-none overflow-y-hidden bg-transparent text-md leading-relaxed text-fg placeholder:text-faint focus:outline-none phone:text-[17px] phone:leading-[1.6]',
+              'w-full px-4 pt-3.5 pb-1 phone:px-3 phone:pt-2.5',
             )}
           />
-          {phone && micButton}
-          {phone && (holdMicButton || sendButton)}
-        </div>
 
         {!isMedia && (
           <input
@@ -2967,30 +3091,35 @@ export function Composer({
           />
         )}
 
-        {!phone && (
+        {phone ? (
+          <div className="relative flex items-center gap-0.5 px-1.5 pb-1.5" data-testid="composer-phone-row">
+            {plusMenu}
+            {makerChip || (
+              <span className="flex min-w-0 shrink [&>fieldset>div]:min-w-0 [&>fieldset>div]:max-w-full [&>fieldset>div]:shrink [&_button]:max-w-full">{modelPicker('toolbar')}</span>
+            )}
+            <div className="ml-auto flex shrink-0 items-center gap-0.5">
+              {contextGauge}
+              {holdMicButton}
+              {sendButton}
+            </div>
+          </div>
+        ) : (
           <div className="flex items-center gap-1 px-2 pb-2">
             {plusMenu}
+            {makerChip}
             {micButton}
             {voiceButton}
             <div className="ml-auto flex min-w-0 items-center gap-1">
               {contextGauge}
-              {reasoningChip}
               {/* A narrow column (a document open beside it): the model's name shortens inside the box. */}
-              <span className="flex min-w-0 shrink [&>fieldset>div]:min-w-0 [&>fieldset>div]:max-w-full [&>fieldset>div]:shrink [&_button]:max-w-full" data-testid="composer-model-slot">{modelPicker}</span>
+              {!makerChip && (
+                <span className="flex min-w-0 shrink [&>fieldset>div]:min-w-0 [&>fieldset>div]:max-w-full [&>fieldset>div]:shrink [&_button]:max-w-full" data-testid="composer-model-slot">{modelPicker('toolbar')}</span>
+              )}
               {sendButton}
             </div>
           </div>
         )}
       </div>
-      {/* The phone's line has no room for the model; it sits just under the box. */}
-      {/* Wraps: right-aligned content wider than the row would overflow the left gutter. */}
-      {phone && modelPicker && (
-        <div className="mt-1 flex min-w-0 flex-wrap items-center justify-end gap-1" data-testid="composer-phone-row">
-          {contextGauge}
-          {reasoningChip}
-          <span className="flex min-w-0 max-w-full [&>fieldset>div]:max-w-full [&>fieldset>div]:min-w-0 [&>fieldset>div]:shrink [&_button]:max-w-full">{modelPicker}</span>
-        </div>
-      )}
       {mediaError && (
         <p
           role="status"
@@ -3047,15 +3176,7 @@ export function Composer({
       )}
       {/* Keyboard hints mean nothing on a phone. */}
       <p className="mt-2 text-center text-xs text-faint phone:hidden">
-        {busy && isMedia
-            ? t('생성 중입니다. 완료되면 위 카드에 표시됩니다.')
-            : kind === 'image'
-              ? t('Enter로 생성 · 만든 이미지는 파일함에 저장됩니다')
-              : kind === 'av'
-                ? t('Enter로 생성 · 음성과 음악은 파일함에 저장됩니다')
-                  : kind === 'slides'
-                    ? t('Enter로 생성 · 구성을 정한 뒤 한 장씩 작성합니다')
-                    : `${t('Enter 전송, Shift+Enter 줄바꿈')}, ${isMac() ? 'Cmd' : 'Ctrl'}+/ ${t('단축키 보기')}`}
+        {`${t('Enter 전송, Shift+Enter 줄바꿈')}, ${isMac() ? 'Cmd' : 'Ctrl'}+/ ${t('단축키 보기')}`}
       </p>
 
       <Modal

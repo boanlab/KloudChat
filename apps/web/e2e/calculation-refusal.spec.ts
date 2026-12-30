@@ -13,7 +13,7 @@ async function mockCalculationRefusal(page: Page) {
   page.on('pageerror', (error) => unexpected.push(`pageerror: ${error.message}`))
   const row = {
     id: sessionId, title: '할인 금액 확인', kind: 'chat', model: 'fixture/calculation',
-    routingMode: 'manual', projectId: null, agentId: null, artifactId: null,
+    projectId: null, agentId: null, artifactId: null,
     pinned: false, messages: [], messageCount: 0, createdAt: now, updatedAt: now,
   }
   await page.route('**/api/**', async (route) => {

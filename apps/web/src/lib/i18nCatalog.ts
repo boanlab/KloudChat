@@ -23,5 +23,5 @@ export const EN_CATALOG: Record<string, string> = {
   '자료로 발표 슬라이드(PPTX로 내려받기)를 만들 때, 결정권자 보고용·팀 공유용 발표를 구성할 때.': 'When creating presentation slides from source material (downloadable as PPTX), such as a briefing for decision makers or an update for your team.',
   '정해진 서식이 없는 기관 문서(행사 계획서, 결과 보고, 기안, 안내문)의 초안이 필요할 때.': 'When you need a draft of an official document that has no set form, such as an event plan, result report, internal proposal, or notice.',
   '표의 숫자를 그래프로 보고 싶을 때, 항목 비교·월별 추이를 차트로 만들 때, 보고에 넣을 차트가 필요할 때.': 'When you want to see table figures as a chart, compare items or monthly trends, or need a chart for a report.',
-  '여러 사람이 읽는 답(공개 챗봇, 공지, 안내문, 회람)에 개인정보가 섞여 나가지 않게 할 때. 에이전트나 묶음에 붙이면 서버가 다 쓴 뒤에 가립니다.': 'When you want to keep personal data out of answers many people will read, such as a public chatbot, announcement, or circular. Once added to an agent or bundle, it masks the data automatically after writing.',
+  '여러 사람이 읽는 답(공지, 안내문, 회람)에 개인정보가 섞여 나가지 않게 할 때. 에이전트나 묶음에 붙이면 서버가 다 쓴 뒤에 가립니다.': 'When you want to keep personal data out of answers many people will read, such as an announcement or circular. Once added to an agent or bundle, it masks the data automatically after writing.',
 }

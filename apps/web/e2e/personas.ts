@@ -55,7 +55,6 @@ export const personas: Persona[] = [
       { id: 'biz-pptx', task: '.pptx로 내려받아 팀 템플릿에 붙인다', where: '슬라이드 내보내기' },
       { id: 'biz-share', task: '팀원에게 아티팩트 링크를 보낸다', where: '공유' },
       { id: 'biz-notes', task: '발표자 노트를 확인한다', where: '슬라이드 패널' },
-      { id: 'biz-factcheck', task: '발표에서 읽을 수치에 근거가 있는지 확인한다', where: '슬라이드 팩트체크' },
     ],
   },
   {

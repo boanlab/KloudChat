@@ -786,7 +786,7 @@ async def test_the_stored_answer_is_the_post_tool_answer_only(monkeypatch) -> No
     from app.models.chat import Message
     from app.routers import sessions as sessions_router
 
-    user, session, _, _, added = _database(monkeypatch)
+    user, session, added = _database(monkeypatch)
     hops = []
 
     async def stream(*_args, **_kwargs):

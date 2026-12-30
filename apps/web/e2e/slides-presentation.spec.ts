@@ -26,7 +26,7 @@ async function fixture(page: Page, testInfo: TestInfo, html = false) {
   const data = html ? { kind: 'html', content: '<!doctype html><html><head><style>body{margin:0;background:#fff;color:#111;font:16px sans-serif}.slide{box-sizing:border-box;padding:12px}h1{font-size:18px;margin:0}</style></head><body><section class="slide"><h1>A</h1><p>First</p></section><section class="slide"><h1>B</h1><p>Second</p></section></body></html>' } : deck.data
   const artifact = { id: artifactId, title, data, kind: data.kind, version: 1,
     partial: false, sessionId, projectId: null, createdAt: at, updatedAt: at }
-  const session = { id: sessionId, title, kind: 'slides', model: 'fixture/base', routingMode: 'manual',
+  const session = { id: sessionId, title, kind: 'slides', model: 'fixture/base',
     projectId: null, agentId: null, artifactId, pinned: false, messages: [], messageCount: 0,
     made: null, createdAt: at, updatedAt: at }
   await page.context().route('**/*', async (route) => {
@@ -49,13 +49,12 @@ async function fixture(page: Page, testInfo: TestInfo, html = false) {
     if (method === 'GET' && path === '/models') return route.fulfill({ json: { models: [{ id: 'fixture/base', label: 'Fixture',
       name: 'Fixture', vendor: 'Fixture', provider: 'fixture', kinds: ['chat', 'slides'], modality: 'chat',
       dataBoundary: 'external', creditCost: 1, inputCreditCost: 1, supportsTools: true, contextWindow: 64000 }],
-      defaultChatModel: 'fixture/base', litellmAvailable: false, autoRouting: { enabled: false, available: false } } })
+      defaultChatModel: 'fixture/base', litellmAvailable: false } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
     if (method === 'GET' && path === '/sessions') return route.fulfill({ json: [session] })
     if (method === 'GET' && path === `/sessions/${sessionId}`) return route.fulfill({ json: session })
     if (method === 'GET' && path === '/artifacts') return route.fulfill({ json: [artifact] })
     if (method === 'GET' && path === `/artifacts/${artifactId}`) return route.fulfill({ json: artifact })
-    if (method === 'POST' && path === `/artifacts/${artifactId}/deck-overflow`) return route.fulfill({ json: [] })
     if (method === 'GET' && path === '/artifacts/counts') return route.fulfill({ json: { counts: { [data.kind]: 1 }, total: 1 } })
     const shell = shellRead(method, path)
     if (shell) return route.fulfill(shell)

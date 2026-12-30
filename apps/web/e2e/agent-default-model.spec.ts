@@ -20,7 +20,6 @@ const catalogue = {
   litellmAvailable: true,
   defaultChatModel: 'local/qwen3.8-flash',
   defaultModelByKind: { report: 'local/qwen3.8-27b', slides: 'local/qwen3.8-27b' },
-  autoRouting: { enabled: false, available: false },
 }
 
 test('a new agent keeps the default model, named after the admin default, and is saved unpinned', async ({ page }, testInfo) => {

@@ -55,13 +55,11 @@ export function PreferencesTab() {
           {saveError ?? t('저장 중…')}
         </p>
       )}
-      <p className="text-sm text-muted">{t('기본 모델, 메모리, 입력 방식 등 사용 환경을 설정합니다.')}</p>
       <section className="space-y-3">
         <div>
           <h2 className="text-base font-semibold">{t('기본 모델')}</h2>
-          <p className="text-sm text-muted">{t('화면별로 처음에 선택되는 모델입니다.')}</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
           {kindOrder.flatMap((kind) => {
             const meta = kindMeta[kind]
             const Icon = meta.icon
@@ -139,7 +137,7 @@ export function PreferencesTab() {
           },
           {
             label: '메모리 자동 저장',
-            desc: '대화에서 나에 대한 정보를 찾아 메모리에 저장합니다.',
+            desc: '대화에서 나에 대한 정보를 저장합니다.',
             value: prefs?.autoMemory ?? false,
             set: (v: boolean) => set({ autoMemory: v }),
           },
@@ -151,7 +149,7 @@ export function PreferencesTab() {
           }] : []),
           {
             label: '토큰·크레딧 표시',
-            desc: '각 응답 아래에 모델·토큰·크레딧을 표시합니다.',
+            desc: '응답 아래에 모델·토큰·크레딧을 표시합니다.',
             value: prefs?.showUsage ?? true,
             set: (v: boolean) => set({ showUsage: v }),
           },
@@ -164,9 +162,6 @@ export function PreferencesTab() {
             <Switch checked={row.value} onChange={row.set} label={t(row.label)} />
           </div>
         ))}
-        <p className="pt-1 text-xs text-faint">
-          {t('다른 기기에도 동일하게 적용됩니다.')}
-        </p>
       </section>
 
 

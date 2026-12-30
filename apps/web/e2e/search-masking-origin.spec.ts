@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { switchToEnglish } from './helpers'
 import { shellRead } from './shell-mocks'
 
 const sessionId = 'masking-source-fixture'
@@ -95,7 +96,7 @@ async function mockMasking(page: Page, scenario: Scenario, saved: boolean, live 
   ]
   const row = {
     id: sessionId, title: '도구 결과 마스킹 안내', kind: 'chat', model: 'fixture/model',
-    routingMode: 'manual', projectId: null, agentId: null, artifactId: null, pinned: false,
+    projectId: null, agentId: null, artifactId: null, pinned: false,
     messages: saved ? messages : [], messageCount: saved ? 2 : 0, createdAt: now, updatedAt: now,
   }
   await page.route('**/api/**', async (route) => {
@@ -212,7 +213,7 @@ for (const viewport of [{ name: 'desktop', width: 1440, height: 900 }, { name: '
       }
       await page.reload()
       await assertBadges(page, 'tool')
-      await page.getByRole('button', { name: '언어 전환 · EN', exact: true }).click()
+      await switchToEnglish(page)
       await expect(page.getByText(scenarios.tool.english, { exact: true })).toBeVisible()
       await expect(page.getByText('Sent with personal data masked', { exact: true })).toHaveCount(0)
       expect(state.requests.map((request) => request.content)).toEqual(mode === 'saved' ? [] : [prompt])
@@ -226,7 +227,7 @@ for (const scenario of ['input', 'context', 'both', 'raw', 'strict', 'legacy', '
     const state = await mockMasking(page, scenario, true)
     await page.goto(`/s/${sessionId}`)
     await assertBadges(page, scenario)
-    await page.getByRole('button', { name: '언어 전환 · EN', exact: true }).click()
+    await switchToEnglish(page)
     await expect(page.getByText(scenarios[scenario].english, { exact: true })).toBeVisible()
     if (scenario === 'categories') {
       await expect(page.getByText(scenarios.categories.english, { exact: true })).toHaveAttribute(

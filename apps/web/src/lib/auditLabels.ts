@@ -24,6 +24,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'user.litellm_key': 'LiteLLM 키 교체',
   'user.delete': '계정 삭제',
   'user.models': '모델 허용 변경',
+  'user.model_picks_reset': '사용자 모델 선택 재설정',
   'credits.set': '크레딧 변경',
   'user.export': '사용자 목록 내보내기',
   'audit.export': '감사 로그 내보내기',
@@ -34,8 +35,8 @@ export const ACTION_LABEL: Record<string, string> = {
   'branding.logo': '로고 변경',
   'branding.logo.clear': '로고 삭제',
   'pipeline.approve': '진행 과정 승인',
-  'connector.catalog.save': 'MCP 서버 저장',
-  'connector.catalog.delete': 'MCP 서버 삭제',
+  'connector.catalog.save': '서비스 연결 저장',
+  'connector.catalog.delete': '서비스 연결 삭제',
   'connector.stdio_allow.save': '허용 실행 명령 저장',
   'pipeline.reject': '진행 과정 반려',
   'issue.update': '문제 신고 처리 변경',
@@ -60,6 +61,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'privacy.mask_tool_output': '도구 결과 가림',
   'privacy.strict_tool_output': '도구 결과를 내부 모델로 처리',
   'model.fallback': '다른 모델로 전환해 답변',
+  // Rows of the removed chatbot sharing; the trail keeps them.
   'publication.published': '챗봇 공유',
   'publication.requested': '챗봇 공유 범위 승인 요청',
   'publication.request_withdrawn': '챗봇 승인 요청 취소',
@@ -150,7 +152,7 @@ export function actionLabel(row: Pick<AuditRow, 'action' | 'detail'>): string {
 export const ACTION_GROUPS: { id: string; label: string; codes: string; side: 'system' | 'user' }[] = [
   { id: 'accounts', label: '사용자 관리', codes: 'user.*,credits.*', side: 'system' },
   { id: 'settings', label: '시스템 설정 · 정책', codes: 'settings.*,governance.*,branding.*,connector.*', side: 'system' },
-  { id: 'reviews', label: '검토 · 승인', codes: 'pipeline.approve,pipeline.reject,skill.approve,skill.reject,publication.reviewed,publication.admin_*', side: 'system' },
+  { id: 'reviews', label: '검토 · 승인', codes: 'pipeline.approve,pipeline.reject,skill.approve,skill.reject', side: 'system' },
   { id: 'issues', label: '문제 신고', codes: 'issue.*', side: 'system' },
   { id: 'storage', label: '저장 공간', codes: 'storage.*', side: 'system' },
   { id: 'exports', label: '내보내기', codes: 'audit.*', side: 'system' },
@@ -158,7 +160,6 @@ export const ACTION_GROUPS: { id: string; label: string; codes: string; side: 's
   { id: 'auth', label: '로그인 · 계정 보안', codes: 'login,signup,signup.*,logout,password.*,session.*', side: 'user' },
   { id: 'keys', label: 'API 키', codes: 'key.*', side: 'user' },
   { id: 'privacy', label: '개인정보 · 라우팅', codes: 'privacy.*,pii.*,filter.*,routing.*', side: 'user' },
-  { id: 'publications', label: '챗봇 공유 · 채널', codes: 'publication.*', side: 'user' },
   { id: 'skills', label: '스킬 올리기', codes: 'skill.import', side: 'user' },
   { id: 'deletions', label: '사용자 콘텐츠 삭제', codes: DELETION_CODES.join(','), side: 'user' },
 ]
@@ -369,6 +370,15 @@ export function detailWords(row: AuditRow, t: (s: string) => string): string {
   const detail = row.detail.trim()
   if (row.metadata && DELETION_ACTIONS.has(row.action)) {
     return deletionWords(row.metadata, t) || detail
+  }
+  if (row.metadata && row.action === 'user.model_picks_reset') {
+    const count = (key: string) => Number(row.metadata?.[key] ?? 0).toLocaleString()
+    return [
+      t(row.metadata.scope === 'all' ? '모든 사용자' : '없어진 모델만'),
+      t('사용자 {n}명').replace('{n}', count('users')),
+      t('대화 {n}개').replace('{n}', count('conversations')),
+      t('에이전트 {n}개').replace('{n}', count('agents')),
+    ].join(' · ')
   }
   // A chatbot row names the bot; an administrator's reading or closing also says why.
   const reason = typeof row.metadata?.reason === 'string' ? row.metadata.reason.trim() : ''

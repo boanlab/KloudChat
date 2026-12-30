@@ -6,8 +6,8 @@ from dataclasses import replace
 import pytest
 from test_privacy import _external_model
 
-from app.models.chat import ChatSession, Message, RoutingMode, TurnFailure
-from app.models.user import AuditEvent, User
+from app.models.chat import ChatSession, Message, TurnFailure
+from app.models.user import User
 from app.routers import sessions
 from app.services import agent
 from app.services.tools.arithmetic import CALCULATE
@@ -70,17 +70,9 @@ async def test_literal_error_emits_typed_origin_before_answer(monkeypatch):
     assert not any(event["type"] in {"model_route", "freshness_abstention"} for event in events)
 
 
-def _database(monkeypatch, *, mode=RoutingMode.manual):
+def _database(monkeypatch):
     user = User(id="synthetic-user", email="origin@example.test", password_hash="hash")
     session = ChatSession(id="synthetic-session", user_id=user.id, title="Provisional title")
-    cost_route = {
-        "mode": mode.value, "decision": "kept_quality", "reasonCode": "low_complexity",
-        "requestedModel": "synthetic/paid", "selectedModel": "synthetic/paid",
-        "classifierVersion": "synthetic-version", "classifierModel": "synthetic/classifier",
-        "classifierInputTokens": 44, "classifierOutputTokens": 9,
-    }
-    audit = AuditEvent(id="synthetic-audit", actor_id=user.id, action="routing.auto",
-                       target=session.id, event_metadata=dict(cost_route))
     added = []
 
     class Db:
@@ -91,8 +83,6 @@ def _database(monkeypatch, *, mode=RoutingMode.manual):
             return None
 
         async def get(self, model, key):
-            if model is AuditEvent and key == audit.id:
-                return audit
             return session if model is ChatSession else user if model is User else None
 
         def add(self, row):
@@ -102,17 +92,16 @@ def _database(monkeypatch, *, mode=RoutingMode.manual):
             pass
 
     monkeypatch.setattr(sessions, "SessionLocal", Db)
-    return user, session, cost_route, audit, added
+    return user, session, added
 
 
-@pytest.mark.parametrize("mode", list(RoutingMode))
 @pytest.mark.parametrize("search", [None, "ok", "failed"])
 @pytest.mark.parametrize("stop_after_answer", [False, True])
 @pytest.mark.parametrize("mask_at_rest", [False, True])
 async def test_literal_answer_persists_without_charging_or_enrichment_and_preserves_prior_work(
-    monkeypatch, mode, search, stop_after_answer, mask_at_rest,
+    monkeypatch, search, stop_after_answer, mask_at_rest,
 ):
-    user, session, cost_route, audit, added = _database(monkeypatch, mode=mode)
+    user, session, added = _database(monkeypatch)
     recorded_searches = []
 
     def forbidden(*_args, **_kwargs):
@@ -154,9 +143,7 @@ async def test_literal_answer_persists_without_charging_or_enrichment_and_preser
         preset_call=("web_search", {"query": "12/0"}) if search else None,
         routing={
             "action": "allow", "actualModel": "synthetic/paid",
-            **({"costRouting": cost_route} if mode != RoutingMode.manual else {}),
         },
-        routing_audit_id=audit.id if mode != RoutingMode.manual else None,
         mask_at_rest=mask_at_rest,
     )]
     events = [json.loads(chunk.removeprefix("data: ").strip()) for chunk in chunks]
@@ -172,17 +159,13 @@ async def test_literal_answer_persists_without_charging_or_enrichment_and_preser
     )
     assert not any(event["type"] == "model_route" for event in events[event_at:])
     assert next(event for event in events if event["type"] == "usage")["credits"] == 0
-    if mode != RoutingMode.manual:
-        assert audit.event_metadata == {
-            **cost_route, "action": "allow", **ORIGIN, "executedModel": None,
-        }
 
 
 @pytest.mark.parametrize("reports_model", [False, True])
 async def test_model_composed_failure_keeps_attempt_and_charge_even_with_zero_reported_tokens(
     monkeypatch, reports_model,
 ):
-    user, session, _, _, added = _database(monkeypatch)
+    user, session, added = _database(monkeypatch)
     settlements = []
     calls = []
 

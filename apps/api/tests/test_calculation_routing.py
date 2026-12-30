@@ -6,7 +6,7 @@ import pytest
 from fastapi import HTTPException
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
-from app.models.chat import ChatSession, Message, Role, RoutingMode
+from app.models.chat import ChatSession, Message, Role
 from app.models.governance import Governance
 from app.models.user import User
 from app.routers import sessions
@@ -15,14 +15,12 @@ from app.services.tools.arithmetic import CALCULATE
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", [RoutingMode.manual, RoutingMode.auto, RoutingMode.auto_quality])
 @pytest.mark.parametrize("tool", [CALCULATE, None])
 @pytest.mark.parametrize(
     "request_kind", ["word_problem", "literal", "followup_add", "followup_percent"],
 )
-async def test_calculation_requirement_precedes_tool_free_routing_and_key_issue(
+async def test_calculation_requirement_precedes_key_issue(
     monkeypatch,
-    mode,
     tool,
     request_kind,
 ):
@@ -34,28 +32,11 @@ async def test_calculation_requirement_precedes_tool_free_routing_and_key_issue(
         "creditCost": 20,
         "contextWindow": 64_000,
     }
-    classifier = {
-        **_external_model("local/classifier"),
-        "dataBoundary": "self_hosted",
-        "strictLocal": True,
-        "privacyOnly": True,
-        "inputCreditCost": 0,
-        "creditCost": 0,
-        "contextWindow": 32_000,
-    }
-    economy = {
-        **_external_model("synthetic/economy"),
-        "inputCreditCost": 1,
-        "creditCost": 2,
-        "contextWindow": 32_000,
-        "supportsTools": False,
-    }
-    upgrade = {**model, "id": "synthetic/upgraded", "inputCreditCost": 20, "creditCost": 40}
-    session = ChatSession(user_id=user.id, model=model["id"], routing_mode=mode)
+    session = ChatSession(user_id=user.id, model=model["id"])
     await _patch_guard_dependencies(
         monkeypatch,
         session=session,
-        models=[model, classifier, economy, upgrade],
+        models=[model],
         blocks=[],
     )
     literal = request_kind == "literal"
@@ -82,7 +63,6 @@ async def test_calculation_requirement_precedes_tool_free_routing_and_key_issue(
         monkeypatch.setattr(sessions, "_history", stored_history)
     captured = {}
     keys = []
-    classifications = []
 
     async def tools(*_args, **_kwargs):
         return [tool] if tool else []
@@ -90,17 +70,7 @@ async def test_calculation_requirement_precedes_tool_free_routing_and_key_issue(
     async def policy(*_args, **_kwargs):
         return Governance(
             external_data_guard=True,
-            adaptive_routing_enabled=True,
-            adaptive_classifier_model_id=classifier["id"],
-            adaptive_economy_model_ids=[economy["id"]],
-            adaptive_quality_enabled=True,
-            adaptive_quality_model_ids=[upgrade["id"]],
         )
-
-    async def classify(**_kwargs):
-        assert mode == RoutingMode.auto_quality
-        classifications.append(True)
-        return sessions.adaptive_routing.Classification("high", 0.99, "multi_step", 10, 2)
 
     async def key(*_args, **_kwargs):
         keys.append(True)
@@ -120,7 +90,6 @@ async def test_calculation_requirement_precedes_tool_free_routing_and_key_issue(
     db = Db()
     monkeypatch.setattr(sessions, "build_tools", tools)
     monkeypatch.setattr(sessions.governance, "current_for_egress", policy)
-    monkeypatch.setattr(sessions.adaptive_routing, "classify", classify)
     monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
     monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
     monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
@@ -143,15 +112,13 @@ async def test_calculation_requirement_precedes_tool_free_routing_and_key_issue(
             await sessions.send_message(session.id, request, _request(), user, db)
         assert caught.value.status_code == 409
         assert caught.value.detail == "calculation_tool_unavailable"
-        assert db.added == [] and db.commits == 0 and keys == [] and classifications == []
+        assert db.added == [] and db.commits == 0 and keys == []
         return
     response = await sessions.send_message(session.id, request, _request(), user, db)
     _ = [part async for part in response.body_iterator]
     assert captured["preflight_tool"] == tool.name
     assert captured["tools"] == [tool]
-    assert captured["model"]["id"] == (
-        upgrade["id"] if mode == RoutingMode.auto_quality else model["id"]
-    )
+    assert captured["model"]["id"] == model["id"]
     assert [row["function"]["name"] for row in captured["tool_definitions"]] == [tool.name]
     assert "계산" in captured["messages"][0]["content"]
     assert captured["calculation_required"] is True
@@ -164,11 +131,4 @@ async def test_calculation_requirement_precedes_tool_free_routing_and_key_issue(
     assert captured["calculation_expression"] == (
         "17 * 23" if literal and tool is CALCULATE else None
     )
-    if mode == RoutingMode.auto:
-        route = captured["routing"]["costRouting"]
-        assert route["decision"] == "bypassed"
-        assert route["reasonCode"] == "calculation_required"
-    elif mode == RoutingMode.auto_quality:
-        assert len(classifications) == 1
-        assert captured["routing"]["costRouting"]["decision"] == "routed"
     assert "synthetic-unused-key" not in json.dumps(captured["messages"])

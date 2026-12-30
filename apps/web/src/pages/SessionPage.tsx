@@ -322,7 +322,7 @@ function Intro({
           }
           subtitle={
             agent
-              ? agent.description || t('이 에이전트로 대화를 시작합니다.')
+              ? agent.description
               : kind === 'chat'
                 ? t('무엇을 만들까요?')
                 : t(meta.tagline)
@@ -332,11 +332,6 @@ function Intro({
           <p className="mt-2 text-sm text-muted" data-testid="chain-start-note">
             {t.n('메시지를 보내면 {n}단계가 순서대로 실행됩니다: {chain}', agent.process.chain.length)
               .replace('{chain}', agent.process.chain.map((c) => t(c)).join(' → '))}
-          </p>
-        )}
-        {agent && !agent.guide && agent.process?.mode !== 'custom' && (
-          <p className="mt-2 text-sm text-faint">
-            {t('{kind} 화면에서 이 에이전트의 지침에 따라 답변합니다.').replace('{kind}', t(meta.label))}
           </p>
         )}
       </div>
@@ -524,6 +519,17 @@ export function SessionPage() {
     following.current = true
     scrollToBottom('smooth')
   }, [lastFailure, scrollToBottom])
+  // The room above the composer shrinks (keyboard, a longer draft): the last lines stay in view.
+  const hasTranscript = timeline.length > 0
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const resized = new ResizeObserver(() => {
+      if (following.current) scrollToBottom('auto')
+    })
+    resized.observe(el)
+    return () => resized.disconnect()
+  }, [hasTranscript, session?.id, scrollToBottom])
   // New conversation opens at the bottom.
   useEffect(() => {
     following.current = true

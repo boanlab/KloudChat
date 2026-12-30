@@ -83,7 +83,7 @@ export function FeaturesSection({
             <span className="min-w-0 flex-1">
               <span className="text-base font-medium">{t(kindMeta[kind].label)}</span>
               {NOTE[kind] && (
-                <span className="ml-2 text-sm text-muted">{t(NOTE[kind])}</span>
+                <span className="ml-2 text-sm text-muted max-sm:mt-0.5 max-sm:ml-0 max-sm:block">{t(NOTE[kind])}</span>
               )}
             </span>
           </label>

@@ -3,9 +3,12 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { reportUncaughtErrors } from './lib/clientErrors'
+import { followKeyboard } from './lib/keyboardViewport'
 import { leaveOffice, officeDirty } from './lib/officeGuard'
 import { BUILD_VERSION } from './lib/version'
 import './index.css'
+
+followKeyboard()
 
 /** After a deploy, a missing lazy chunk reloads once per bundle: the mark is keyed by this build, so a
  * second deploy inside the window still recovers, while one broken build cannot loop. */

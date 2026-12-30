@@ -37,7 +37,7 @@ def test_a_hangul_form_is_followed_now():
     row = StoredFile(user_id="u", name="신청서_별지1호.hwpx")
     row.form_profile = form_profile.profile(row.name, _form())
     turn = form_files.choose([row], None, "이 양식에 채워 줘")
-    assert turn.form_for("hwpx").file_id == row.id
+    assert turn.forms["hwpx"].file_id == row.id
 
 
 def test_the_form_starts_the_document_marked_with_its_value_cells():

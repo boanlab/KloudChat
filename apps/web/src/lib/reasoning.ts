@@ -1,6 +1,6 @@
 import type { ReasoningMode, SessionKind, TurnReasoning } from '@/types'
 
-/** The chip's three choices, in menu order. */
+/** The three choices, in menu order. */
 export const REASONING_MODES: readonly ReasoningMode[] = ['auto', 'fast', 'deep']
 
 export const REASONING_LABEL: Record<ReasoningMode, string> = {
@@ -16,12 +16,12 @@ export const REASONING_HINT: Record<ReasoningMode, string> = {
   deep: '이 모델에서 가장 높은 추론 강도로 답변합니다.',
 }
 
-/** Where the chip shows: the surfaces whose composer sends a written turn. */
+/** Where it is offered: the surfaces whose composer sends a written turn. */
 export function offersReasoning(kind: SessionKind): boolean {
   return kind === 'chat' || kind === 'report' || kind === 'slides'
 }
 
-/** 「깊게 · high」: the chip and the level the writer was sent, for the answer's line. */
+/** 「깊게 · high」: the choice and the level the writer was sent, for the answer's line. */
 export function reasoningLine(reasoning: TurnReasoning, t: (s: string) => string): string {
   const mode = t(REASONING_LABEL[reasoning.mode] ?? reasoning.mode)
   if (reasoning.unsupported) return `${mode} · ${t('이 모델은 조절 불가')}`

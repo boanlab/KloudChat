@@ -243,7 +243,7 @@ _BUILTIN_BLURB: dict[str, str] = {
     "run_code": "첨부한 엑셀·CSV·PDF 등의 파일을 읽고 수정합니다.",
     "create_artifact": "문서·코드·웹 페이지 등을 별도의 아티팩트로 만듭니다.",
     "create_chart": "수치를 차트로 그립니다.",
-    "share_note": "다음 단계에서 참고할 결론을 공유 메모에 남깁니다.",
+    "share_note": "다음 단계에서 참고할 결론을 메모리에 저장합니다.",
     "search_knowledge": "에이전트에 추가한 자료에서 검색합니다.",
 }
 

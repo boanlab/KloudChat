@@ -46,7 +46,6 @@ export function AddTextModal({
       open={open}
       onClose={() => !busy && onClose()}
       title={t('텍스트 붙여넣기')}
-      description={t('붙여넣은 텍스트를 프로젝트 자료로 저장합니다.')}
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>{t('취소')}</Button>

@@ -86,8 +86,7 @@ async def agents_for(db: DbSession, user: User) -> dict[str, compose.AgentInfo]:
     from app.services.workspace_context import agent_skill_rows, surface_body
 
     rows = list((await db.exec(
-        select(Agent).where((Agent.owner_id == user.id) | (Agent.visibility == Visibility.org),
-                            col(Agent.snapshot_of).is_(None))
+        select(Agent).where((Agent.owner_id == user.id) | (Agent.visibility == Visibility.org))
     )).all())
     by_id = {a.id: a for a in rows}
     origins = {a.origin_id for a in rows if a.origin_id and a.origin_id not in by_id}

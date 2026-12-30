@@ -8,8 +8,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import { BlankDocumentGuard } from '@/components/layout/BlankDocumentGuard'
 import { UnsavedLinkGuard } from '@/components/layout/UnsavedLinkGuard'
 import { NewVersionBar } from '@/components/layout/NewVersionBar'
-import { setBotEmbedded } from '@/lib/api'
-import { SHARED_AGENTS_PATH } from '@/lib/publishing'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { kindOrder } from '@/lib/kinds'
 import { registerServiceWorker, syncThisDevice } from '@/lib/push'
 import { HomePage } from '@/pages/HomePage'
@@ -19,7 +18,6 @@ import { SessionPage } from '@/pages/SessionPage'
 import { useStore } from '@/store/useStore'
 
 // Lazy screens: only home, session and login ship in the first bundle.
-const AdminPublicationsPage = lazy(() => import('@/pages/AdminPublicationsPage').then((m) => ({ default: m.AdminPublicationsPage })))
 const AdminIssuesPage = lazy(() => import('@/pages/AdminIssuesPage').then((m) => ({ default: m.AdminIssuesPage })))
 const AdminGovernancePage = lazy(() => import('@/pages/AdminGovernancePage').then((m) => ({ default: m.AdminGovernancePage })))
 const AdminSystemPage = lazy(() => import('@/pages/AdminSystemPage').then((m) => ({ default: m.AdminSystemPage })))
@@ -44,7 +42,6 @@ const SkillCreatePage = lazy(() => import('@/pages/customize/CreatePages').then(
 const SkillUploadPage = lazy(() => import('@/pages/customize/SkillUploadPage').then((m) => ({ default: m.SkillUploadPage })))
 const ChainPage = lazy(() => import('@/pages/customize/ChainPage').then((m) => ({ default: m.ChainPage })))
 const BundlesPage = lazy(() => import('@/pages/customize/BundlesPage').then((m) => ({ default: m.BundlesPage })))
-const ArtifactsPage = lazy(() => import('@/pages/ArtifactsPage').then((m) => ({ default: m.ArtifactsPage })))
 const FilesPage = lazy(() => import('@/pages/FilesPage').then((m) => ({ default: m.FilesPage })))
 const HistoryPage = lazy(() => import('@/pages/HistoryPage').then((m) => ({ default: m.HistoryPage })))
 const IssuesPage = lazy(() => import('@/pages/IssuesPage').then((m) => ({ default: m.IssuesPage })))
@@ -53,12 +50,14 @@ const ProjectDetailPage = lazy(() => import('@/pages/ProjectDetailPage').then((m
 const ProjectsPage = lazy(() => import('@/pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
-const PublicBotsPage = lazy(() => import('@/pages/PublicBotsPage').then((m) => ({ default: m.PublicBotsPage })))
 const SharedPage = lazy(() => import('@/pages/SharedPage').then((m) => ({ default: m.SharedPage })))
-const BotPage = lazy(() => import('@/pages/BotPage').then((m) => ({ default: m.BotPage })))
-const PublicationPage = lazy(() =>
-  import('@/pages/customize/PublicationPage').then((m) => ({ default: m.PublicationPage })),
-)
+
+/** The gallery's own address → its 파일함 tab, keeping the query. */
+function ToArtifacts() {
+  const to = new URLSearchParams(useLocation().search)
+  to.set('tab', 'artifacts')
+  return <Navigate to={`/files?${to.toString()}`} replace />
+}
 
 /** Hub addresses outside /customize → their tab, keeping the query. */
 function ToHub({ tab }: { tab: string }) {
@@ -149,45 +148,6 @@ function ShareRoute() {
   return <SharedPage onSignIn={() => setSigningIn(true)} />
 }
 
-/** Published bot page without the app shell; sign-in offered when required. */
-function BotRoute() {
-  const authenticated = useStore((s) => s.authenticated)
-  const authLoading = useStore((s) => s.authLoading)
-  const [signingIn, setSigningIn] = useState(false)
-  if (authLoading) return <Spinner />
-  if (signingIn && !authenticated) return <LoginPage />
-  return (
-    <Suspense fallback={<Spinner />}>
-      <BotPage onSignIn={() => setSigningIn(true)} />
-    </Suspense>
-  )
-}
-
-/** Bot framed on another site: always accountless, calls marked to keep the frame's cookie. */
-function EmbedRoute() {
-  useState(() => {
-    setBotEmbedded(true)
-    return true
-  })
-  // Tells the host loader (`/embed/widget.js`) the bot drew, and forwards Esc unless a bot dialog is open.
-  useEffect(() => {
-    if (window.parent === window) return
-    window.parent.postMessage({ type: 'kloudchat:ready' }, '*')
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.querySelector('[role="dialog"]')) {
-        window.parent.postMessage({ type: 'kloudchat:close' }, '*')
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-  return (
-    <Suspense fallback={<Spinner />}>
-      <BotPage embedded />
-    </Suspense>
-  )
-}
-
 function Authenticated() {
   const authenticated = useStore((s) => s.authenticated)
   const authLoading = useStore((s) => s.authLoading)
@@ -218,7 +178,7 @@ function Authenticated() {
 
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="projects/:projectId" element={<ProjectDetailPage />} />
-          <Route path="artifacts" element={<ArtifactsPage />} />
+          <Route path="artifacts" element={<ToArtifacts />} />
           <Route path="files" element={<FilesPage />} />
           <Route path="customize" element={<CustomizePage />} />
           <Route path="customize/agents/new" element={<AgentCreatePage />} />
@@ -229,9 +189,6 @@ function Authenticated() {
           <Route path="customize/skills/upload" element={<SkillUploadPage />} />
           <Route path="customize/skills/:skillId" element={<SkillDetailPage />} />
           <Route path="customize/bundles" element={<BundlesPage />} />
-          <Route path="customize/publications/:publicationId" element={<PublicationPage />} />
-          {/* Members' bots are agents in 사용자 지정, under the shared group. */}
-          <Route path="bots" element={<Navigate to={SHARED_AGENTS_PATH} replace />} />
           <Route path="customize/workflows/:pipelineId" element={<ToHub tab="agents" />} />
           <Route path="designs" element={<Navigate to="/settings" replace />} />
           <Route path="agents" element={<ToHub tab="agents" />} />
@@ -259,8 +216,6 @@ function Authenticated() {
             <Route path="governance" element={<AdminGovernancePage />} />
             <Route path="issues" element={<AdminIssuesPage />} />
             <Route path="issues/:issueId" element={<AdminIssuesPage />} />
-            <Route path="publications" element={<AdminPublicationsPage />} />
-            <Route path="publications/:publicationId" element={<AdminPublicationsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
 
@@ -280,11 +235,8 @@ function Root() {
     <>
       <Suspense fallback={<Spinner />}>
         <Routes>
-          {/* Share links and bots opened outside need no account, so these sit outside the auth gate. */}
+          {/* Share links need no account, so they sit outside the auth gate. */}
           <Route path="/share/:token" element={<ShareRoute />} />
-          <Route path="/b" element={<PublicBotsPage />} />
-          <Route path="/b/:slug" element={<BotRoute />} />
-          <Route path="/embed/b/:slug" element={<EmbedRoute />} />
           <Route path="*" element={<Authenticated />} />
         </Routes>
       </Suspense>
@@ -296,7 +248,8 @@ function Root() {
 }
 
 // A data router, for `useBlocker` (UnsavedLinkGuard); the screens keep their own `<Routes>` under one catch-all.
-const router = createBrowserRouter([{ path: '*', element: <Root /> }])
+// Inside the router, whose own fallback is a developer's page.
+const router = createBrowserRouter([{ path: '*', element: <ErrorBoundary><Root /></ErrorBoundary> }])
 
 export default function App() {
   const bootstrap = useStore((s) => s.bootstrap)

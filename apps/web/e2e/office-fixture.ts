@@ -41,6 +41,8 @@ export type OfficeOptions = {
   /** The chat is opened by its address alone (a reload, a link): its document is named only by
    *  the conversation's own fetch, as the server finds a chat's newest office document. */
   reopen?: boolean
+  /** The conversation already holds the answer that wrote v1, with its result card. */
+  answered?: boolean
   /** The conversation (`POST /sessions`) and the document (`POST /artifacts/{kind}`) wait for this. */
   holdCreate?: Promise<void>
   /** What `discard-if-blank` answers: the server dropped the untouched blank document (default), or kept it. */
@@ -94,12 +96,17 @@ export async function officeFixture(page: Page, options: OfficeOptions) {
     },
   }
   let file: Buffer = options.file
-  let messages: Record<string, unknown>[] = options.attachment
+  const answered = [
+    { id: 'q0', role: 'user', content: '문서를 만들어 줘', attachments: [], createdAt: at },
+    { id: 'a0', role: 'assistant', content: '문서를 만들었습니다.', attachments: [], model: 'fixture/base',
+      createdAt: at, artifactIds: [artifactId], artifactVersion: 1 },
+  ]
+  let messages: Record<string, unknown>[] = options.answered ? answered : options.attachment
     ? [{ id: 'q0', role: 'user', content: '이 공문을 채워 주세요', createdAt: at,
         attachments: [{ id: options.attachment.id, name: options.attachment.name, size: 38000 }] }]
     : []
   const session = {
-    id: sessionId, title: '연수 공문', kind: options.sessionKind ?? 'chat', model: 'fixture/base', routingMode: 'manual',
+    id: sessionId, title: '연수 공문', kind: options.sessionKind ?? 'chat', model: 'fixture/base',
     projectId: null, agentId: null, artifactId: options.reopen ? artifactId : null, pinned: false,
     messages,
     messageCount: messages.length, made: null, createdAt: at, updatedAt: at,
@@ -132,7 +139,6 @@ export async function officeFixture(page: Page, options: OfficeOptions) {
         provider: 'fixture', kinds: ['chat'], modality: 'chat', dataBoundary: 'external',
         creditCost: 1, inputCreditCost: 1, supportsTools: true, contextWindow: 64000,
       }],
-      autoRouting: { enabled: false, available: false },
     })
     if (path === '/credits') {
       return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
@@ -262,7 +268,12 @@ export async function officeFixture(page: Page, options: OfficeOptions) {
     }
     if (path === '/artifacts' && method === 'GET') return json([artifact])
     if (path === `/artifacts/${artifactId}` && method === 'GET') return json(artifact)
-    if (path === `/artifacts/${artifactId}/versions`) return json([])
+    if (path === `/artifacts/${artifactId}/versions`) {
+      return json(options.answered && artifact.version > 1 ? [{ version: 1, summary: '', createdAt: at }] : [])
+    }
+    if (options.answered && path === `/artifacts/${artifactId}/versions/1`) {
+      return json({ version: 1, summary: '', createdAt: at, data: { text: '처음 만든 본문' } })
+    }
     if (path === `/artifacts/${artifactId}/${kind}` && method === 'GET') {
       loads.push(String(artifact.version))
       if (options.failLoads?.includes(loads.length)) {

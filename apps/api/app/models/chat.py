@@ -8,7 +8,7 @@ from enum import StrEnum
 
 from sqlalchemy import Boolean, Column, DateTime, Index, String, false
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlmodel import Field, SQLModel, col
+from sqlmodel import Field, SQLModel
 
 from app.models.user import utcnow
 
@@ -30,14 +30,6 @@ class SessionKind(StrEnum):
     av = "av"
     #: spreadsheet surface; optional, off until an administrator enables it
     sheet = "sheet"
-
-
-class RoutingMode(StrEnum):
-    manual = "manual"
-    #: simple turns down to economy model
-    auto = "auto"
-    #: hard turns up to quality model (same classifier)
-    auto_quality = "auto_quality"
 
 
 class Role(StrEnum):
@@ -87,12 +79,7 @@ class ChatSession(SQLModel, table=True):
         default=False, sa_column=Column(Boolean, nullable=False, default=False,
                                         server_default=false())
     )
-    #: separate mode so a virtual picker entry never reaches LiteLLM
-    routing_mode: RoutingMode = Field(
-        default=RoutingMode.manual,
-        sa_column=Column(String, nullable=False, default=RoutingMode.manual.value),
-    )
-    #: the composer's reasoning chip (`reasoning.REASONING_MODES`); None is `auto`
+    #: the composer's reasoning choice (`reasoning.REASONING_MODES`); None is `auto`
     reasoning_mode: str | None = Field(default=None)
     artifact_id: str | None = Field(default=None)
     #: not a FK: catalogue ships in image; unknown id → no template
@@ -113,17 +100,6 @@ class ChatSession(SQLModel, table=True):
     running_turn: str | None = Field(default=None)
     running_since: datetime | None = Field(default=None, sa_column=_ts_column(nullable=True))
     pinned: bool = Field(default=False)
-    #: published-bot conversation: publisher-owned, excluded from owner lists (`owned_by`)
-    publication_id: str | None = Field(default=None, index=True)
-    visitor_id: str | None = Field(default=None, index=True)
-    publication_version_id: str | None = Field(default=None)
-    #: sent to the bot's maker (👎 or 「만든 사람에게 보내기」)
-    shared_at: datetime | None = Field(default=None, sa_column=_ts_column(nullable=True))
-    #: started under 「대화 열람」 with visitor consent
-    viewable: bool = Field(
-        default=False, sa_column=Column(Boolean, nullable=False, default=False,
-                                        server_default=false())
-    )
     #: user-set title; never auto-replaced
     title_set_by_user: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, default=False,
@@ -134,8 +110,8 @@ class ChatSession(SQLModel, table=True):
 
 
 def owned_by(user_id: str):
-    """Own conversations, excluding published-bot rows."""
-    return (ChatSession.user_id == user_id) & col(ChatSession.publication_id).is_(None)
+    """This person's conversations."""
+    return ChatSession.user_id == user_id
 
 
 class Message(SQLModel, table=True):
@@ -206,7 +182,6 @@ __all__ = [
     "MessageRating",
     "PipelineRun",
     "Role",
-    "RoutingMode",
     "SessionKind",
     "TurnFailure",
 ]

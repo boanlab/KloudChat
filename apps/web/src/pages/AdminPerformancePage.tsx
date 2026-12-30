@@ -31,7 +31,6 @@ export function AdminPerformancePage() {
   return (
     <PerfScreen
       perf={perf}
-      description={t('호스트와 API의 현재 상태, 모델별 호출량과 지연입니다.')}
     >
       {/* Verdict first: one line each, details on the host screen. */}
       <Card

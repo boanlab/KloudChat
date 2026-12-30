@@ -24,7 +24,7 @@ const catalogue = [flash, wafer, undisclosed, plain]
 
 async function startSession(page: import('@playwright/test').Page, runInfo?: AnswerRunInfo) {
   const state = await mockApp(page, undefined, { catalogue, runInfo })
-  state.sessions = [{ ...state.sessions[0], id: sessionId, kind: 'chat', title: '', projectId: null, agentId: null, model: 'local/flash', routingMode: 'manual', artifactId: null, pinned: false, createdAt: now, updatedAt: now, messages: [], preview: null, messageCount: 0 }]
+  state.sessions = [{ ...state.sessions[0], id: sessionId, kind: 'chat', title: '', projectId: null, agentId: null, model: 'local/flash', artifactId: null, pinned: false, createdAt: now, updatedAt: now, messages: [], preview: null, messageCount: 0 }]
   await page.goto(`/s/${sessionId}`)
   return state
 }
@@ -35,7 +35,7 @@ async function openPicker(page: import('@playwright/test').Page) {
   return state
 }
 
-test('모델 항목에는 짧은 칩 하나만, 알려진 경우에만 붙는다 @phone', async ({ page }) => {
+test('모델 항목에는 짧은 칩 하나만, 알려진 경우에만 붙는다', async ({ page }) => {
   await openPicker(page)
   const rows = page.getByTestId('model-row')
   await expect(rows.filter({ hasText: 'Mock · Flash' }).getByTestId('model-run-chip')).toHaveText('NVFP4')
@@ -46,15 +46,13 @@ test('모델 항목에는 짧은 칩 하나만, 알려진 경우에만 붙는다
   await expect(page.getByRole('menuitemradio', { name: /Mock · Flash/ })).not.toContainText('vLLM')
 })
 
-test('ⓘ를 눌러야 상세가 열리고, 호버로는 열리지 않으며 선택과 겹치지 않는다 @phone', async ({ page }) => {
+test('ⓘ를 눌러야 상세가 열리고, 호버로는 열리지 않으며 선택과 겹치지 않는다', async ({ page }) => {
   const state = await openPicker(page)
   const row = page.getByTestId('model-row').filter({ hasText: 'Mock · Kimi' })
   const button = row.getByTestId('model-info-button')
   await expect(button).toHaveAttribute('aria-expanded', 'false')
-  if (!page.viewportSize() || page.viewportSize()!.width >= 640) {
-    await button.hover()
-    await expect(row.getByTestId('model-info-panel')).toHaveCount(0)
-  }
+  await button.hover()
+  await expect(row.getByTestId('model-info-panel')).toHaveCount(0)
   await button.click()
   const panel = row.getByTestId('model-info-panel')
   await expect(panel).toBeVisible()
@@ -80,6 +78,50 @@ test('ⓘ를 눌러야 상세가 열리고, 호버로는 열리지 않으며 선
   await expect(panel).toHaveCount(0)
 })
 
+test('휴대폰의 모델 시트는 이름과 위치만 한 줄로 보여 주고, 아래 메뉴까지 화면 안에 있다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await startSession(page)
+  const trigger = page.getByRole('button', { name: /Mock · Flash/ })
+  const row = (await page.getByTestId('composer-phone-row').boundingBox())!
+  const chip = (await trigger.boundingBox())!
+  expect(chip.x + chip.width).toBeLessThanOrEqual(row.x + row.width)
+  await trigger.click()
+  const menu = page.getByRole('menu', { name: '모델' })
+  await expect(menu.getByRole('menuitemradio', { name: /Kimi/ })).toContainText('외부')
+  await expect(menu.getByTestId('model-info-button')).toHaveCount(0)
+  await expect(menu.getByTestId('model-run-chip')).toHaveCount(0)
+  await expect(menu.getByRole('menuitemcheckbox', { name: /내부 전용/ })).toBeInViewport({ ratio: 1 })
+  const box = (await menu.boundingBox())!
+  expect(box.x).toBe(0)
+  expect(box.width).toBe(390)
+})
+
+test('키보드가 화면을 가려도 입력창의 모델과 전송 버튼은 그 위에 있다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await startSession(page)
+  await page.getByLabel('프롬프트 입력').focus()
+  // iOS overlays the keyboard: only the visual viewport shrinks.
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, 'height', { configurable: true, get: () => 500 })
+    window.visualViewport!.dispatchEvent(new Event('resize'))
+  })
+  const bottom = async () => {
+    const box = (await page.getByTestId('composer-phone-row').boundingBox())!
+    return box.y + box.height
+  }
+  await expect.poll(bottom).toBeLessThanOrEqual(500)
+  await page.getByRole('button', { name: /Mock · Flash/ }).click()
+  const menu = (await page.getByRole('menu', { name: '모델' }).boundingBox())!
+  expect(menu.y).toBeGreaterThanOrEqual(0)
+  // Closed again: the app takes the whole screen back.
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, 'height', { configurable: true, get: () => window.innerHeight })
+    window.visualViewport!.dispatchEvent(new Event('resize'))
+  })
+  await expect.poll(bottom).toBeGreaterThan(700)
+})
+
 test('자체 호스팅 모델의 상세는 양자화·KV 캐시·엔진을, 미공개는 미공개로 말한다', async ({ page }) => {
   await openPicker(page)
   const flashRow = page.getByTestId('model-row').filter({ hasText: 'Mock · Flash' })
@@ -95,7 +137,7 @@ test('자체 호스팅 모델의 상세는 양자화·KV 캐시·엔진을, 미�
   await expect(ktRow.getByTestId('model-run-chip')).toHaveText('제공자: KT')
 })
 
-test('양자화·KV 캐시·엔진 중 하나도 없는 모델에는 ⓘ가 없다 @phone', async ({ page }) => {
+test('양자화·KV 캐시·엔진 중 하나도 없는 모델에는 ⓘ가 없다', async ({ page }) => {
   await openPicker(page)
   const rows = page.getByTestId('model-row')
   await expect(rows.filter({ hasText: 'Mock · Plain' }).getByTestId('model-info-button')).toHaveCount(0)

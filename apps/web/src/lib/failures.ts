@@ -41,8 +41,6 @@ const REFUSALS: Record<string, string> = {
   image_source_unreadable: '수정할 이미지를 읽지 못했습니다. 다른 이미지로 다시 시도하세요.',
   internal_data_requires_strict_local:
     '내부 자료나 개인정보가 포함되어 내부 모델이 필요하지만, 사용할 수 있는 모델이 없습니다. 관리자에게 문의하세요.',
-  factcheck_needs_web:
-    '내부 자료나 개인정보가 포함된 문서는 웹 검색으로 사실을 확인할 수 없습니다. 확인할 내용이 외부 검색 엔진으로 전송되기 때문입니다.',
   freshness_verification_unavailable:
     '최신 정보를 확인할 수 없어 답변하지 않았습니다. 확인할 수 있는 자료를 제공하거나 웹 검색을 사용할 수 있는 환경에서 다시 시도하세요.',
   calculation_tool_unavailable:
@@ -74,7 +72,7 @@ const REFUSALS: Record<string, string> = {
 
 /** 503s answered before anything is written. */
 const REFUSED_503 = new Set([
-  'governance_unavailable', 'no_models_available', 'strict_local_unavailable', 'published_model_unavailable',
+  'governance_unavailable', 'no_models_available', 'strict_local_unavailable',
 ])
 
 /**

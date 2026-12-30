@@ -10,7 +10,6 @@ const ROUTES: [RegExp, string][] = [
   [/^\/new\//, '새 대화'],
   [/^\/projects/, '프로젝트'],
   [/^\/s\//, '대화'],
-  [/^\/artifacts/, '아티팩트'],
   [/^\/files/, '파일함'],
   [/^\/customize/, '사용자 지정'],
   [/^\/history/, '대화 기록'],
@@ -32,8 +31,6 @@ const ROUTES: [RegExp, string][] = [
   [/^\/admin\/system/, '시스템 설정'],
   [/^\/admin\/governance/, '감사 로그'],
   [/^\/admin\/issues/, '문의·신고 관리'],
-  [/^\/admin\/publications/, '공유 챗봇 관리'],
-  [/^\/b\/?$/, '공유 챗봇'],
 ]
 
 /** The page's label for `pathname`, or null when the page names itself (a conversation, a project). */
@@ -77,7 +74,7 @@ export function claimPageTitle(name: string | null) {
   write()
 }
 
-/** A screen outside the app shell (a shared page, a bot, sign-in) names the tab while shown. */
+/** A screen outside the app shell (a shared page, sign-in) names the tab while shown. */
 export function usePageTitle(name: string | null | undefined) {
   useEffect(() => {
     if (!name) return

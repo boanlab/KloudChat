@@ -13,8 +13,13 @@ test('a push message shows as a notification with the conversation address', asy
   await context.grantPermissions(['notifications'])
   const { unexpected } = await composerFixture(page, testInfo)
   await page.goto('/settings')
+  // `ready` resolves while the worker is still activating; a push sent then waits for it to finish
   await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
+    const worker = (await navigator.serviceWorker.ready).active!
+    if (worker.state === 'activated') return
+    await new Promise<void>((resolve) => {
+      worker.addEventListener('statechange', () => worker.state === 'activated' && resolve())
+    })
   })
   const cdp = await context.newCDPSession(page)
   await cdp.send('ServiceWorker.enable')

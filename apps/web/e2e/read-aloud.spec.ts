@@ -60,7 +60,6 @@ async function stub(page: Page, { withVoice, seconds = 0.3 }: { withVoice: boole
       litellmAvailable: true, defaultChatModel: 'fixture/model',
       defaults: { chat: 'fixture/model' }, defaultModelByKind: withVoice ? { av: qwen.id } : {},
       models: [model('fixture/model', ['chat', 'report', 'slides']), ...(withVoice ? [qwen] : [])],
-      autoRouting: { enabled: false, available: false, reason: null, economyModelIds: [] },
     } })
   })
   await page.route('**/api/audio/speak', (route) => {

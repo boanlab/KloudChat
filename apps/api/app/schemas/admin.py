@@ -16,7 +16,7 @@ class SystemSettingsIn(Wire):
     base_url: str | None = None
     #: KloudChat's KloudLLM application key (`app create --admin`)
     app_key: str | None = None
-    #: KloudLLM gateway; LiteLLM (`/litellm`) and GPU metrics (`/metrics`) derived from it
+    #: KloudLLM gateway; LiteLLM (`/litellm`) derived from it
     kloudllm_base_url: str | None = None
 
     brand_name: str | None = None
@@ -135,6 +135,12 @@ class AllowedModelsRequest(Wire):
     models: list[str] = Field(default_factory=list, max_length=200)
 
 
+class ModelPicksReset(Wire):
+    """`unavailable`: choices the catalogue no longer serves; `all`: every account's too."""
+
+    scope: Literal["unavailable", "all"]
+
+
 class GovernanceIn(Wire):
     """Instance policy; all optional for single-switch updates."""
 
@@ -142,11 +148,6 @@ class GovernanceIn(Wire):
     external_data_guard: bool | None = None
     allow_user_raw_external: bool | None = None
     privacy_safe_model_ids: list[str] | None = Field(default=None, max_length=20)
-    adaptive_routing_enabled: bool | None = None
-    adaptive_classifier_model_id: str | None = Field(default=None, max_length=200)
-    adaptive_economy_model_ids: list[str] | None = Field(default=None, max_length=3)
-    adaptive_quality_enabled: bool | None = None
-    adaptive_quality_model_ids: list[str] | None = Field(default=None, max_length=3)
     internal_data_strict_local: bool | None = None
     #: strict-local turns' web search: `ask` each time, `allow` (queries only) or `off`
     strict_local_web_search: Literal["ask", "allow", "off"] | None = None
@@ -156,8 +157,6 @@ class GovernanceIn(Wire):
     retention_days: int | None = Field(default=None, ge=0, le=3650)
     #: 0 off; capped at a day (refresh cookie shorter beyond)
     idle_timeout_minutes: int | None = Field(default=None, ge=0, le=1440)
-    #: published-bot turns at once across the instance; overflow queues, then 429
-    published_concurrency_max: int | None = Field(default=None, ge=1, le=1000)
 
 
 class UserTabCounts(Wire):

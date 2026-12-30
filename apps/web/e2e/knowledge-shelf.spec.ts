@@ -3,7 +3,7 @@ import { shellRead } from './shell-mocks'
 
 /**
  * 지식 서가: the conversation's 자료 panel, citation to source viewer, the project's 스튜디오
- * and 메모함. API answered by fixtures.
+ * and 노트. API answered by fixtures.
  */
 
 test.use({ serviceWorkers: 'block' })
@@ -72,7 +72,7 @@ async function fixture(page: Page, info: TestInfo, opts: { strict?: boolean } = 
     files: SOURCES.map(({ kind: _k, digest: _d, guideState: _g, readable: _r, ...file }) => file),
   }
   const session = {
-    id: sessionId, title: '시계 질문', kind: 'chat', model: 'local/qwen3.8-27b', routingMode: 'manual',
+    id: sessionId, title: '시계 질문', kind: 'chat', model: 'local/qwen3.8-27b',
     projectId, agentId: null, artifactId: null, pending: null, renderTemplateId: null, pinned: false,
     createdAt: at, updatedAt: at, preview: null, messageCount: 2, made: null,
     messages: [
@@ -96,7 +96,7 @@ async function fixture(page: Page, info: TestInfo, opts: { strict?: boolean } = 
         privacy: { externalDataGuard: false }, passwordResetEnabled: false, dictationEnabled: false })
     }
     if (method === 'GET' && path === '/models') return json({ models: [], defaultChatModel: '',
-      litellmAvailable: false, autoRouting: { enabled: false, available: false } })
+      litellmAvailable: false })
     if (method === 'GET' && path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (method === 'GET' && path === '/projects') return json([project])
     if (method === 'GET' && path === `/projects/${projectId}`) return json(project)
@@ -185,7 +185,6 @@ test('a conversation keeps its own source switches, and a citation opens the cit
   await page.getByRole('button', { name: '자료', exact: true }).click()
   const panel = page.getByTestId('sources-panel')
   await expect(panel.getByTestId('sources-count')).toHaveText('3/3개 사용')
-  await expect(panel.getByText('이 자료는 내부 모델로만 처리합니다.')).toBeVisible()
 
   await panel.getByLabel('05강 래프트.mp4 사용').uncheck()
   await expect(panel.getByTestId('sources-count')).toHaveText('2/3개 사용')
@@ -219,7 +218,7 @@ test('a conversation keeps its own source switches, and a citation opens the cit
 test('an answer is pinned to the notes from the conversation', async ({ page }, info) => {
   const state = await fixture(page, info)
   await page.goto(`/s/${sessionId}`)
-  await page.getByRole('button', { name: '메모함에 저장' }).first().click()
+  await page.getByRole('button', { name: '노트에 저장' }).first().click()
   await expect.poll(() => state.writes.find((w) => w.path.endsWith('/notes'))?.data).toMatchObject({
     origin: 'answer', sessionId, messageId: 'm2' })
   expect(state.unexpected).toEqual([])
@@ -266,14 +265,15 @@ test('the studio shows the estimate first, then a quiz is played and the wrong o
 test('a note edit that lost the race offers both versions, and a note becomes a source', async ({ page }, info) => {
   const state = await fixture(page, info)
   await page.goto(`/projects/${projectId}`)
-  await page.getByRole('tab', { name: '메모함' }).click()
+  await page.getByRole('tab', { name: /^지식/ }).click()
+  await page.getByRole('button', { name: '노트', exact: true }).click()
   const note = page.locator('[data-note="n1"]')
   await note.getByRole('button', { name: '수정' }).click()
-  const editor = page.getByRole('dialog', { name: '메모 수정' })
+  const editor = page.getByRole('dialog', { name: '노트 수정' })
   await editor.getByLabel('내용').fill('6~10강, 비잔틴 포함')
   await expect(editor.getByText('저장 안 됨')).toBeVisible()
   await editor.getByRole('button', { name: '저장' }).click()
-  await expect(editor.getByRole('alert')).toContainText('이 메모가 다른 곳에서 먼저 저장되었습니다')
+  await expect(editor.getByRole('alert')).toContainText('이 노트가 다른 곳에서 먼저 저장되었습니다')
   await expect(editor.getByRole('button', { name: '내 편집 내려받기' })).toBeVisible()
   expect(state.writes.find((w) => w.method === 'PATCH')?.data).toMatchObject({ expected: at })
   // closing with the edit unsaved asks first

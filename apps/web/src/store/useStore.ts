@@ -21,7 +21,6 @@ import {
   authConfig,
   auth,
   connectorsApi,
-  designsApi,
   designTemplatesApi,
   keysApi,
   filesApi,
@@ -47,12 +46,10 @@ import type {
   StoreEntry,
   ConnectorPatch,
   ConnectorRow,
-  DesignRow,
   DesignTemplateRow,
   FileRow,
   MemoryRow,
   MessageRow,
-  ModelCatalogue,
   ProjectRow,
   SessionRow,
   SkillRow,
@@ -66,6 +63,7 @@ import type {
   PipelineStage,
   Connector,
   MemoryEntry,
+  MediaTurn,
   Message,
   ModelInfo,
   MessageAttachment,
@@ -134,7 +132,7 @@ export class ChatSendRecoveryError extends Error {
 const sessionPersistence = new Map<string, Promise<void>>()
 
 type UnsentPatch = { title?: string; pinned?: boolean; renderTemplateId?: string; skillIds?: string[] }
-  & Partial<Pick<Session, 'model' | 'routingMode' | 'localOnly' | 'projectId'>> & { reasoningMode?: ReasoningMode }
+  & Partial<Pick<Session, 'model' | 'localOnly' | 'projectId'>> & { reasoningMode?: ReasoningMode }
 /** Settings changed on an unsent conversation, applied right after it is created. */
 const unsentPatches = new Map<string, UnsentPatch>()
 /** An unsent conversation as its first creation request carried it, until the server holds it all. */
@@ -277,19 +275,6 @@ type SendOptions = {
   reconcileBeforeRetry?: boolean
 }
 
-/** What the result card asks of the panel it opens. */
-interface ArtifactIntent {
-  artifactId: string
-  /** Changes on every request, so the same request twice is seen twice. */
-  nonce: number
-  /** The review pane: a report's sources and checks, a deck's review notes. */
-  pane?: 'review'
-  /** A deck slide by index. */
-  slide?: number
-  /** An earlier version, previewed from the version history. */
-  version?: number
-}
-
 interface State {
   // ── auth ──────────────────────────────────────────────────────────────
   user: User | null
@@ -351,7 +336,6 @@ interface State {
   skillStoreLoading: boolean
   /** Whether the shared skill list has answered once; until then 탐색 is loading, not empty. */
   skillStoreLoaded: boolean
-  designs: DesignRow[]
   /** Server-shipped, read-only. */
   designTemplates: DesignTemplateRow[]
   availableTools: ToolCatalogEntry[]
@@ -373,7 +357,6 @@ interface State {
   litellmAvailable: boolean
   /** Strict-local picture model the server uses when the person picked none. */
   strictImageDefault: string
-  autoRouting: ModelCatalogue['autoRouting']
   loadModels: () => Promise<void>
 
   // ── session / generation ──────────────────────────────────────────────
@@ -383,13 +366,10 @@ interface State {
   modelByKind: Record<SessionKind, string>
   /** Saves the account-wide default model for a surface; per-conversation picks use `setSessionModel`. */
   setModel: (kind: SessionKind, id: string) => void
-  /** Forgets the home-screen pick for a surface: its new conversations start on the admin default. */
-  clearModelPick: (kind: SessionKind) => void
   /** One remembered model per av mode; `modelByKind.av` mirrors the current mode's. */
   /** Changes one conversation's model; the surface default is left alone. */
   setSessionModel: (sessionId: string, modelId: string) => Promise<void>
   /** Auto is stored as a session mode, never as a synthetic model id. */
-  setSessionRoutingMode: (sessionId: string, mode: Session['routingMode']) => Promise<void>
   /** Keeps the conversation to self-hosted models; off only before its first turn. */
   setSessionLocalOnly: (sessionId: string, localOnly: boolean) => Promise<void>
   setActiveSession: (id: string | null) => void
@@ -425,7 +405,6 @@ interface State {
     opts?: {
       projectId?: string | null
       agentId?: string | null
-      routingMode?: Session['routingMode']
       /** A model picked for this conversation only (the surface's default is left alone). */
       model?: string
     },
@@ -462,7 +441,6 @@ interface State {
   renameSession: (id: string, title: string) => Promise<void>
   /** Sets the skills that stay on for a conversation; `[]` switches them all off. */
   setSessionSkills: (id: string, skillIds: string[]) => Promise<void>
-  setSessionTemplate: (id: string, templateId: string | null) => Promise<void>
   moveSessionToProject: (id: string, projectId: string | null) => Promise<void>
   /** `files`: the files attached or made in it go too; else they stay in the file box. */
   deleteSession: (id: string, opts?: { files?: boolean }) => Promise<void>
@@ -476,11 +454,11 @@ interface State {
     files?: boolean
   }) => Promise<number>
   /** Sends a failed picture or narration prompt again, as a second turn. */
-  retryMediaTurn: (sessionId: string, prompt: string) => Promise<void>
+  retryMediaTurn: (sessionId: string, prompt: string, media?: MediaTurn) => Promise<void>
   generateAudio: (
     sessionId: string | null,
     prompt: string,
-    opts?: { projectId?: string | null; onSession?: (id: string) => void },
+    opts?: { projectId?: string | null; onSession?: (id: string) => void; startIn?: SessionKind },
   ) => Promise<void>
   generateImages: (
     sessionId: string | null,
@@ -490,6 +468,8 @@ interface State {
       onSession?: (id: string) => void
       /** Send the prompt as it stands, without planning. */
       raw?: boolean
+      /** The kind of conversation started when there is none yet. */
+      startIn?: SessionKind
     },
   ) => Promise<void>
   togglePinSession: (id: string) => Promise<void>
@@ -512,8 +492,6 @@ interface State {
   governance: GovernancePolicy | null
   loadGovernance: () => Promise<void>
   setGovernance: (patch: Partial<GovernancePolicy>) => Promise<number>
-  /** Non-optimistic save, throws on failure. */
-  saveGovernance: (patch: Partial<GovernancePolicy>) => Promise<number>
 
   // ── image / audio-video ───────────────────────────────────────────────
   imageOptions: { aspect: string; style: string; labels: 'auto' | 'ko' | 'en' | 'none' }
@@ -523,11 +501,11 @@ interface State {
   /** The composer `draft` is for (`composerKey`); null: whichever is mounted. */
   draftTo: string | null
   setDraft: (text: string, to?: string | null) => void
-  /** Where an opened artifact should land: its review pane, a slide, an earlier version. Read once by the panel. */
-  artifactIntent: ArtifactIntent | null
-  /** Opens the panel on `id` and hands it `intent`. */
-  openArtifactAt: (id: string, intent: Omit<ArtifactIntent, 'artifactId' | 'nonce'>) => void
-  clearArtifactIntent: () => void
+  /** An earlier version asked for from its card: the panel's version history opens on it, once. */
+  versionAsk: { artifactId: string; version: number } | null
+  /** Opens the panel on `id`, at an earlier `version` when given. */
+  openArtifactAt: (id: string, version?: number) => void
+  clearVersionAsk: () => void
   /** Form file a picked template carries to the composer. Consumed once. */
   pendingAttachment: FileRow | null
   /** The composer `pendingAttachment` is for (`composerKey`); null: whichever is mounted. */
@@ -540,6 +518,8 @@ interface State {
     attachments: FileRow[]
     activatedSkillIds: string[]
     error: string
+    /** The restored text asks for a picture or audio, not an answer. */
+    making?: 'image' | 'av'
   } | null
   setComposerRestore: (restore: State['composerRestore']) => void
   /** Shell-level failure sentence for actions with no screen of their own. Cleared by the bar that shows it. */
@@ -550,9 +530,6 @@ interface State {
   /** The server's password rule (`/auth/config`), for every form that sets one. */
   passwordMinLength: number
   setToast: (toast: { text: string; action?: { label: string; run: () => void } } | null) => void
-  /** Rendering template picked in the gallery, waiting for the turn that will use it. */
-  pendingTemplate: DesignTemplateRow | null
-  setPendingTemplate: (template: DesignTemplateRow | null) => void
   /** The 형식 picked for a report or deck not yet sent (home screen or an empty session);
    *  null lets the request decide. One place, so a remount or a refused send keeps it. */
   outputPick: { report: ReportOutput | null; slides: SlidesOutput | null }
@@ -611,7 +588,7 @@ interface State {
   deleteProject: (id: string) => Promise<void>
   /** Bulk delete behind a confirm; no undo window. */
   deleteMany: (
-    kind: 'projects' | 'artifacts' | 'skills' | 'agents' | 'designs' | 'connectors',
+    kind: 'projects' | 'artifacts' | 'skills' | 'agents' | 'connectors',
     ids: string[],
   ) => Promise<number>
   uploadFile: (file: File, opts?: { projectId?: string; sessionId?: string; onProgress?: UploadProgress }) => Promise<FileRow>
@@ -628,16 +605,9 @@ interface State {
   ensureDesignTemplates: () => Promise<void>
   /** Page one, for the current filter or the one passed in. */
   loadArtifacts: (filter?: ArtifactFilter) => Promise<void>
-  /** The page after the oldest row on screen. */
-  loadMoreArtifacts: () => Promise<void>
   artifactFilter: ArtifactFilter
-  artifactsHasMore: boolean
-  artifactsLoadingMore: boolean
-  /** The last `loadMoreArtifacts` failed: the gallery offers 다시 시도. */
-  artifactsMoreFailed: boolean
   /** Per-kind totals for this filter, from a separate count query. */
   artifactCounts: Record<string, number> | null
-  deleteArtifact: (id: string) => Promise<void>
 
   // ── MCP connectors ────────────────────────────────────────────────────
   connectors: Connector[]
@@ -947,11 +917,13 @@ export function composerKey(sessionId: string | null, kind: SessionKind): string
 }
 
 export function effectiveModelId(
-  session: Pick<Session, 'model' | 'agentId'> | undefined,
+  session: Pick<Session, 'kind' | 'model' | 'agentId'> | undefined,
   kind: SessionKind,
   agents: Agent[],
   modelByKind: Record<SessionKind, string>,
 ): string {
+  // A picture or clip made in another kind of conversation runs on the person's own pick for it.
+  if (session && (kind === 'image' || kind === 'av') && session.kind !== kind) return modelByKind[kind]
   if (session?.model) return session.model
   const agent = session?.agentId ? agents.find((a) => a.id === session.agentId) : undefined
   return agent?.model || modelByKind[kind]
@@ -1091,7 +1063,6 @@ function dropAccountData(set: Set) {
     skills: [],
     skillStore: [],
     skillStoreLoaded: false,
-    designs: [],
     designTemplates: [],
     availableTools: [],
     memories: [],
@@ -1345,26 +1316,13 @@ export const useStore = create<State>((set, get) => ({
   modelsSettled: false,
   workspaceLoading: true,
   artifactsLoading: true,
-  artifactsLoadingMore: false,
-  artifactsMoreFailed: false,
   sessionsFailed: false,
-  artifactsHasMore: false,
   artifactFilter: {},
   artifactCounts: null,
   workspaceFailed: false,
   artifactsFailed: false,
   litellmAvailable: true,
   strictImageDefault: '',
-  autoRouting: {
-    enabled: false,
-    available: false,
-    reason: 'disabled',
-    classifierModelId: null,
-    economyModelIds: [],
-    qualityAvailable: false,
-    qualityReason: 'disabled',
-    qualityModelIds: [],
-  },
 
   sessions: [],
   projects: [],
@@ -1373,7 +1331,6 @@ export const useStore = create<State>((set, get) => ({
   skillStore: [],
   skillStoreLoading: false,
   skillStoreLoaded: false,
-  designs: [],
   designTemplates: [],
   availableTools: [],
   memories: [],
@@ -1404,7 +1361,6 @@ export const useStore = create<State>((set, get) => ({
         each(agentsApi.list(), (rows) => ({ agents: notGone(rows).map(toAgent) })),
         each(projectsApi.list(), (rows) => ({ projects: rows.map(shownProject) })),
         each(skillsApi.list(), (rows) => ({ skills: notGone(rows).map(toSkill) })),
-        each(designsApi.list(), (rows) => ({ designs: rows })),
         each(designTemplatesApi.list(), (rows) => ({ designTemplates: rows })),
         each(memoryApi.list(), (rows) => ({ memories: notGone(rows).map(toMemory) })),
         each(connectorsApi.list(), (rows) => ({ connectors: rows.map(toConnector) })),
@@ -1467,11 +1423,6 @@ export const useStore = create<State>((set, get) => ({
     await get().loadGovernance()
     return result?.clearedMessages ?? 0
   },
-  saveGovernance: async (patch) => {
-    const result = await usageApi.setGovernance(patch)
-    await get().loadGovernance()
-    return result.clearedMessages
-  },
 
   loadModels: async () => {
     set({ modelsLoading: true })
@@ -1482,22 +1433,11 @@ export const useStore = create<State>((set, get) => ({
         defaultChatModel,
         defaultModelByKind,
         strictImageDefault,
-        autoRouting,
       } = await modelsApi.list()
       set((s) => ({
         models: live,
         litellmAvailable,
         strictImageDefault: strictImageDefault ?? '',
-        autoRouting: autoRouting ?? {
-          enabled: false,
-          available: false,
-          reason: 'disabled',
-          classifierModelId: null,
-          economyModelIds: [],
-          qualityAvailable: false,
-          qualityReason: 'disabled',
-          qualityModelIds: [],
-        },
         modelsLoading: false,
         modelsSettled: true,
         modelByKind: reconcileDefaults(
@@ -1549,31 +1489,23 @@ export const useStore = create<State>((set, get) => ({
           : {}),
       }
     }),
-  clearModelPick: (kind) =>
-    set((s) => {
-      const picks = accountPicks(s.user?.preferences.modelByKind)
-      if (!(kind in picks)) return {}
-      delete picks[kind]
-      if (s.user) rememberOnAccount({ modelByKind: picks })
-      return s.user ? { user: { ...s.user, preferences: { ...s.user.preferences, modelByKind: picks } } } : {}
-    }),
   setSessionModel: async (sessionId, modelId) => {
-    if (holdUnsent(set, get, sessionId, { model: modelId, routingMode: 'manual' })) return
+    if (holdUnsent(set, get, sessionId, { model: modelId })) return
     const previous = get().sessions.find((session) => session.id === sessionId)
     set((s) => ({
       sessions: s.sessions.map((c) =>
-        c.id === sessionId ? { ...c, model: modelId, routingMode: 'manual' } : c,
+        c.id === sessionId ? { ...c, model: modelId } : c,
       ),
     }))
     try {
       await queueSessionPersistence(sessionId, () =>
         sessionsApi
-          .update(sessionId, { model: modelId, routingMode: 'manual' })
+          .update(sessionId, { model: modelId })
           .then(() => undefined),
       )
     } catch {
       const current = get().sessions.find((session) => session.id === sessionId)
-      if (previous && current?.model === modelId && current.routingMode === 'manual') {
+      if (previous && current?.model === modelId) {
         set((s) => ({
           sessions: s.sessions.map((session) =>
             session.id === sessionId ? previous : session,
@@ -1581,31 +1513,6 @@ export const useStore = create<State>((set, get) => ({
         }))
       }
       void get().loadSessions()
-    }
-  },
-  setSessionRoutingMode: async (sessionId, mode) => {
-    if (holdUnsent(set, get, sessionId, { routingMode: mode })) return
-    const previous = get().sessions.find((session) => session.id === sessionId)?.routingMode
-    set((s) => ({
-      sessions: s.sessions.map((session) =>
-        session.id === sessionId ? { ...session, routingMode: mode } : session,
-      ),
-    }))
-    try {
-      await queueSessionPersistence(sessionId, () =>
-        sessionsApi.update(sessionId, { routingMode: mode }).then(() => undefined),
-      )
-    } catch (error) {
-      const current = get().sessions.find((session) => session.id === sessionId)
-      if (previous && current?.routingMode === mode) {
-        set((s) => ({
-          sessions: s.sessions.map((session) =>
-            session.id === sessionId ? { ...session, routingMode: previous } : session,
-          ),
-        }))
-      }
-      void get().loadSessions()
-      throw error
     }
   },
   setSessionLocalOnly: async (sessionId, localOnly) => {
@@ -1754,7 +1661,7 @@ export const useStore = create<State>((set, get) => ({
 
   newSession: async (
     kind,
-    { projectId = null, agentId = null, routingMode, model } = {},
+    { projectId = null, agentId = null, model } = {},
   ) => {
     // the panel closes for the new conversation: its document's unsaved edits are asked about first
     if (get().openArtifactId && officeDirty() && !(await leaveOffice())) throw new LeaveCancelled()
@@ -1766,7 +1673,6 @@ export const useStore = create<State>((set, get) => ({
       id: unsentId(), kind, title: tr('새 작업'), projectId, agentId, pipelineId: null,
       // A session model outranks the agent's, so an agent that pins one gets none here.
       model: model ?? (agent?.model ? '' : (state.modelByKind[kind] ?? '')),
-      routingMode: routingMode ?? 'manual',
       // the home screen's chip goes with the conversation it starts
       reasoningMode: state.reasoningPick[kind] && state.reasoningPick[kind] !== 'auto'
         ? state.reasoningPick[kind] : null,
@@ -1796,7 +1702,7 @@ export const useStore = create<State>((set, get) => ({
       createdWith.set(id, firstSent)
       let made = await sessionsApi.create({
         id, kind: row.kind, projectId: row.projectId, agentId: row.agentId,
-        model: row.model || null, routingMode: row.routingMode,
+        model: row.model || null,
         localOnly: row.localOnly ?? false,
         reasoningMode: row.reasoningMode ?? null,
       })
@@ -2206,19 +2112,6 @@ export const useStore = create<State>((set, get) => ({
     })
   },
 
-  setSessionTemplate: async (id, templateId) => {
-    if (holdUnsent(set, get, id, { renderTemplateId: templateId }, { renderTemplateId: templateId ?? '' })) return
-    set((s) => ({
-      sessions: s.sessions.map((c) =>
-        c.id === id ? { ...c, renderTemplateId: templateId } : c,
-      ),
-    }))
-    // `''` clears it; `null` on the wire reads as "field not mentioned".
-    await sessionsApi
-      .update(id, { renderTemplateId: templateId ?? '' })
-      .catch(() => get().loadSessions())
-  },
-
   moveSessionToProject: async (id, projectId) => {
     if (holdUnsent(set, get, id, { projectId })) return
     set((s) => ({
@@ -2237,15 +2130,20 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ sessions: s.sessions.map((c) => (c.id === id ? { ...c, skillIds } : c)) }))
     await sessionsApi.update(id, { skillIds }).catch(() => get().loadSessions())
   },
-  retryMediaTurn: async (sessionId, prompt) => {
-    const kind = get().sessions.find((c) => c.id === sessionId)?.kind
-    if (kind === 'image') await get().generateImages(sessionId, prompt)
+  retryMediaTurn: async (sessionId, prompt, media) => {
+    const kind = media ?? get().sessions.find((c) => c.id === sessionId)?.kind
+    if (kind === 'image_edit') {
+      const source = get().imageEdit
+      if (source?.sessionId === sessionId) return get().editImage(sessionId, prompt, source)
+      // The picture is not held after a reload: a fresh drawing would not be the edit asked for.
+      set({ notice: tr('수정할 이미지를 다시 선택하세요. 이미지 아래의 「이미지 수정」을 누르면 됩니다.') })
+    } else if (kind === 'image') await get().generateImages(sessionId, prompt)
     else if (kind === 'av') await get().generateAudio(sessionId, prompt)
   },
 
   generateAudio: async (sessionId, prompt, opts = {}) => {
     const { avOptions } = get()
-    const fresh = sessionId ? null : await get().newSession('av', { projectId: opts.projectId ?? null })
+    const fresh = sessionId ? null : await get().newSession(opts.startIn ?? 'av', { projectId: opts.projectId ?? null })
     let id: string
     try {
       id = await get().ensureSession(sessionId ?? fresh!)
@@ -2255,7 +2153,7 @@ export const useStore = create<State>((set, get) => ({
       return
     }
     if (fresh) opts.onSession?.(id)
-    const { promptId, answerId } = beginMediaTurn(set, id, prompt)
+    const { promptId, answerId } = beginMediaTurn(set, id, prompt, 'av')
     beginRun(set, id)
     try {
       const row = await sessionsApi.audio(id, {
@@ -2283,7 +2181,7 @@ export const useStore = create<State>((set, get) => ({
   },
   generateImages: async (sessionId, prompt, opts = {}) => {
     const { imageOptions, modelByKind } = get()
-    const fresh = sessionId ? null : await get().newSession('image', { projectId: opts.projectId ?? null })
+    const fresh = sessionId ? null : await get().newSession(opts.startIn ?? 'image', { projectId: opts.projectId ?? null })
     let id: string
     try {
       id = await get().ensureSession(sessionId ?? fresh!)
@@ -2293,7 +2191,7 @@ export const useStore = create<State>((set, get) => ({
       return
     }
     if (fresh) opts.onSession?.(id)
-    const { promptId, answerId } = beginMediaTurn(set, id, prompt)
+    const { promptId, answerId } = beginMediaTurn(set, id, prompt, 'image')
     beginRun(set, id)
     try {
       // Figure chips go to a language model as a flowchart drawn with the deck-export shapes, unless the picked
@@ -2471,20 +2369,18 @@ export const useStore = create<State>((set, get) => ({
   pendingAttachment: null,
   pendingAttachmentTo: null,
   setPendingAttachment: (pendingAttachment, to = null) => set({ pendingAttachment, pendingAttachmentTo: to }),
-  artifactIntent: null,
-  openArtifactAt: (id, intent) => {
-    set({ artifactIntent: { ...intent, artifactId: id, nonce: Date.now() } })
+  versionAsk: null,
+  openArtifactAt: (id, version) => {
+    set({ versionAsk: version === undefined ? null : { artifactId: id, version } })
     get().openArtifact(id)
   },
-  clearArtifactIntent: () => set({ artifactIntent: null }),
+  clearVersionAsk: () => set({ versionAsk: null }),
   composerRestore: null,
   setComposerRestore: (composerRestore) => set({ composerRestore }),
   notice: null,
   setNotice: (notice) => set({ notice }),
   toast: null,
   setToast: (toast) => set({ toast }),
-  pendingTemplate: null,
-  setPendingTemplate: (pendingTemplate) => set({ pendingTemplate }),
   outputPick: { report: null, slides: null },
   setOutputPick: (surface, value) => set((s) => ({ outputPick: { ...s.outputPick, [surface]: value } })),
   reasoningPick: {},
@@ -2524,7 +2420,7 @@ export const useStore = create<State>((set, get) => ({
       set({ mediaError: errorMessage(err, tr('이미지를 수정하지 못했습니다. 잠시 뒤 다시 시도하세요.')) })
       return
     }
-    const { promptId, answerId } = beginMediaTurn(set, id, prompt)
+    const { promptId, answerId } = beginMediaTurn(set, id, prompt, 'image_edit')
     beginRun(set, id)
     try {
       const session = get().sessions.find((c) => c.id === id)
@@ -2637,7 +2533,6 @@ export const useStore = create<State>((set, get) => ({
       artifacts: artifactsApi,
       skills: skillsApi,
       agents: agentsApi,
-      designs: designsApi,
       connectors: connectorsApi,
     }[kind]
     const { deleted } = await api.removeMany(ids)
@@ -2647,7 +2542,6 @@ export const useStore = create<State>((set, get) => ({
       artifacts: kind === 'artifacts' ? s.artifacts.filter((r) => !gone.has(r.id)) : s.artifacts,
       skills: kind === 'skills' ? s.skills.filter((r) => !gone.has(r.id)) : s.skills,
       agents: kind === 'agents' ? s.agents.filter((r) => !gone.has(r.id)) : s.agents,
-      designs: kind === 'designs' ? s.designs.filter((r) => !gone.has(r.id)) : s.designs,
       connectors:
         kind === 'connectors' ? s.connectors.filter((r) => !gone.has(r.id)) : s.connectors,
       // The server detaches sessions rather than deleting them.
@@ -2656,10 +2550,7 @@ export const useStore = create<State>((set, get) => ({
           ? s.sessions.map((c) => (c.projectId && gone.has(c.projectId) ? { ...c, projectId: null } : c))
           : s.sessions,
     }))
-    if (kind === 'projects' || kind === 'designs') {
-      // Projects and designs reference each other.
-      await get().loadWorkspace()
-    }
+    if (kind === 'projects') await get().loadWorkspace()
     // Gallery counts come from a separate query.
     if (kind === 'artifacts') await get().loadArtifacts()
     return deleted
@@ -2787,68 +2678,11 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({
       artifacts: rows ? withShown(mergeArtifacts(notGone(rows).map(toArtifact), s.artifacts), s) : s.artifacts,
       artifactFilter: next,
-      artifactsHasMore: rows ? rows.length === ARTIFACT_PAGE : s.artifactsHasMore,
       artifactCounts: counts ? counts.counts : s.artifactCounts,
       artifactsLoading: false,
       artifactsFailed: rows === null,
       artifactsMoreFailed: false,
     }))
-  },
-  /** Keyset paging: the order key moves on edit, so an offset would skip or repeat rows. */
-  loadMoreArtifacts: async () => {
-    const held = get().artifacts
-    const last = held.at(-1)
-    if (!last || get().artifactsLoadingMore) return
-    set({ artifactsLoadingMore: true, artifactsMoreFailed: false })
-    const rows = await artifactsApi
-      .list({
-        ...get().artifactFilter,
-        limit: ARTIFACT_PAGE,
-        beforeAt: last.updatedAt,
-        beforeId: last.id,
-      })
-      .catch(() => null)
-    set((s) => ({
-      artifacts: rows
-        ? [
-            ...s.artifacts,
-            ...mergeArtifacts(rows.map(toArtifact), s.artifacts).filter(
-              (row) => !s.artifacts.some((a) => a.id === row.id),
-            ),
-          ]
-        : s.artifacts,
-      artifactsHasMore: rows ? rows.length === ARTIFACT_PAGE : s.artifactsHasMore,
-      artifactsLoadingMore: false,
-      // Shown by the gallery under the cards, with 다시 시도.
-      artifactsMoreFailed: rows === null,
-    }))
-  },
-  deleteArtifact: async (id) => {
-    touchWorkspace()
-    const removed = get().artifacts.find((x) => x.id === id)
-    set((s) => ({ artifacts: s.artifacts.filter((a) => a.id !== id) }))
-    if (!removed) return
-    goneRows.add(id)
-    const restore = () => {
-      goneRows.delete(id)
-      set((s) => ({
-        artifacts: s.artifacts.some((x) => x.id === id) ? s.artifacts : [removed, ...s.artifacts],
-        pendingDelete: null,
-      }))
-    }
-    await holdDelete(set, get, {
-      label: nameOf(removed),
-      restore,
-      // Gallery counts come from a separate query.
-      commit: () =>
-        artifactsApi
-          .remove(id)
-          .catch((err: unknown) => {
-            goneRows.delete(id)
-            set({ notice: errorMessage(err, tr('삭제하지 못했습니다: {name}').replace('{name}', nameOf(removed))) })
-          })
-          .then(() => get().loadArtifacts()),
-    })
   },
 
   connectors: [],
@@ -2869,7 +2703,7 @@ export const useStore = create<State>((set, get) => ({
     } catch (err) {
       set((s) => ({
         connectors: s.connectors.map((c) => (c.id === id ? { ...c, enabled: !enabled } : c)),
-        notice: errorMessage(err, enabled ? tr('MCP 서버를 켜지 못했습니다. 잠시 뒤 다시 시도하세요.') : tr('MCP 서버를 끄지 못했습니다. 잠시 뒤 다시 시도하세요.')),
+        notice: errorMessage(err, enabled ? tr('서비스를 켜지 못했습니다. 잠시 뒤 다시 시도하세요.') : tr('서비스를 끄지 못했습니다. 잠시 뒤 다시 시도하세요.')),
       }))
     }
   },
@@ -3111,6 +2945,7 @@ export const useStore = create<State>((set, get) => ({
       contact: (a.contact ?? '').trim(),
       starters: a.starters.map((x) => x.trim()).filter(Boolean),
       shareMode: a.shareMode,
+      shareKnowledge: a.shareKnowledge,
       temperature: a.temperature,
       outputLanguage: a.outputLanguage ?? 'auto',
       webSearchDefault: a.webSearchDefault ?? 'auto',
@@ -3215,7 +3050,6 @@ type Get = () => State
 function changedSettings(sent: Session, now: Session): UnsentPatch {
   return {
     ...(now.model !== sent.model ? { model: now.model } : {}),
-    ...(now.routingMode !== sent.routingMode ? { routingMode: now.routingMode } : {}),
     ...((now.localOnly ?? false) !== (sent.localOnly ?? false) ? { localOnly: now.localOnly ?? false } : {}),
     ...(now.projectId !== sent.projectId ? { projectId: now.projectId } : {}),
     ...(now.reasoningMode !== sent.reasoningMode ? { reasoningMode: now.reasoningMode ?? 'auto' } : {}),
@@ -3559,6 +3393,7 @@ function toMessage(raw: MessageRow): Message {
     artifactIds: raw.artifactIds ?? undefined,
     artifactVersion: raw.artifactVersion ?? undefined,
     failure: raw.failure ?? undefined,
+    media: (raw.routing as { media?: MediaTurn } | null)?.media,
     liked: raw.rating ?? null,
     superseded: raw.superseded ?? undefined,
   }
@@ -3579,7 +3414,6 @@ function toSession(raw: SessionRow, keepMessages?: Message[]): Session {
     agentId: raw.agentId,
     pipelineId: raw.pipelineId ?? null,
     model: raw.model,
-    routingMode: raw.routingMode ?? 'manual',
     localOnly: raw.localOnly ?? false,
     reasoningMode: raw.reasoningMode ?? null,
     artifactId: raw.artifactId,
@@ -3777,9 +3611,9 @@ function toAgent(a: AgentRow): Agent {
     formFiles: a.formFiles ?? {},
     guide: a.guide ?? '',
     contact: a.contact ?? '',
-    publication: a.publication ?? null,
     starters: a.starters ?? [],
     shareMode: a.shareMode ?? 'open',
+    shareKnowledge: a.shareKnowledge ?? false,
     sealed: a.sealed ?? false,
     temperature: a.temperature,
     outputLanguage: a.outputLanguage ?? 'auto',
@@ -3797,6 +3631,7 @@ function toAgent(a: AgentRow): Agent {
     runs: a.runs,
     hasKnowledge: a.hasKnowledge,
     withheldKnowledge: a.withheldKnowledge ?? false,
+    lentKnowledge: a.lentKnowledge ?? false,
     sealedCopies: a.sealedCopies ?? 0,
     originGone: a.originGone ?? false,
     updatedAt: a.updatedAt,
@@ -4002,8 +3837,7 @@ async function streamTurn(
           patch((m) => {
             // Keep privacy decisions, not the previously selected model.
             const previous = m.routing && 'action' in m.routing ? m.routing : undefined
-            const { costRouting: _costRouting, ...privacy } = previous ?? {}
-            return { ...m, model: null, routing: { ...privacy, ...origin } }
+            return { ...m, model: null, routing: { ...previous, ...origin } }
           })
           break
         }
@@ -4022,13 +3856,7 @@ async function streamTurn(
                   : m.model,
             routing:
               'effectiveModels' in event
-                ? {
-                    ...event,
-                    costRouting:
-                      m.routing && 'action' in m.routing
-                        ? m.routing.costRouting ?? event.costRouting
-                        : event.costRouting,
-                  }
+                ? event
                 : 'source' in event
                   ? m.routing && 'action' in m.routing
                     ? {
@@ -4045,28 +3873,6 @@ async function streamTurn(
                     : m.routing,
           }))
           break
-        case 'model_route': {
-          // Only the adaptive-routing event carries this complete shape.
-          if (!event.decision || !event.requestedModel || !event.selectedModel) break
-          const { type: _type, ...costRouting } = event
-          patch((m) => ({
-            ...m,
-            model: event.executedModel ?? event.selectedModel,
-            routing: m.routing && 'action' in m.routing
-              ? { ...m.routing, costRouting }
-              : {
-                  requestedModels: [event.requestedModel],
-                  routedModels: [event.selectedModel],
-                  effectiveModels: [event.selectedModel],
-                  actualModels: event.executedModel ? [event.executedModel] : [],
-                  actualModel: event.executedModel,
-                  action: 'none',
-                  dataBoundary: 'unknown',
-                  costRouting,
-                },
-          }))
-          break
-        }
         case 'delta':
           if (live) queueDelta(event.text)
           else buffered += event.text
@@ -4800,7 +4606,7 @@ function patchMessage(set: Set, sessionId: string, messageId: string, fn: (m: Me
 }
 
 /** Optimistic prompt row plus an empty answer row. */
-function beginMediaTurn(set: Set, sessionId: string, prompt: string) {
+function beginMediaTurn(set: Set, sessionId: string, prompt: string, media: MediaTurn) {
   const promptId = uid('m')
   const answerId = uid('m')
   const now = new Date().toISOString()
@@ -4813,8 +4619,8 @@ function beginMediaTurn(set: Set, sessionId: string, prompt: string) {
             updatedAt: now,
             messages: [
               ...c.messages,
-              { id: promptId, role: 'user' as const, content: prompt, createdAt: now },
-              { id: answerId, role: 'assistant' as const, content: '', createdAt: now },
+              { id: promptId, role: 'user' as const, content: prompt, createdAt: now, media },
+              { id: answerId, role: 'assistant' as const, content: '', createdAt: now, media },
             ],
           }
         : c,
@@ -4886,7 +4692,8 @@ async function watchForTheAnswer(set: Set, get: Get, sessionId: string) {
     if (session?.pending) return true
     const messages = session?.messages ?? []
     const last = messages[messages.length - 1]
-    return !last || last.role !== 'user'
+    // A question already marked failed has nothing on its way.
+    return !last || last.role !== 'user' || !!last.failure
   }
   if (answered() || get().running[sessionId]) return
 

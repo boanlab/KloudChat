@@ -316,13 +316,13 @@ async def test_event_switches_and_defaults(stack, monkeypatch):
     seen = mock_push(monkeypatch, 201)
     # every event is on by default
     assert await push.deliver("me", push.Notice(event="issue", title="t")) == 1
-    assert await push.deliver("me", push.Notice(event="shared", title="t")) == 1
+    assert await push.deliver("me", push.Notice(event="decided", title="t")) == 1
     async with local() as db:
         user = await db.get(User, "me")
-        user.preferences = {"push_events": {"shared": False, "issue": False}}
+        user.preferences = {"push_events": {"decided": False, "issue": False}}
         db.add(user)
         await db.commit()
-    assert await push.deliver("me", push.Notice(event="shared", title="t")) == 0
+    assert await push.deliver("me", push.Notice(event="decided", title="t")) == 0
     assert await push.deliver("me", push.Notice(event="issue", title="t")) == 0
     assert len(seen) == 2
 
@@ -394,17 +394,6 @@ async def test_an_explicit_off_for_the_credit_warning_is_kept(stack, monkeypatch
         await db.commit()
     await push.drain()
     assert seen == []
-
-
-async def test_a_published_bots_visitor_turn_sends_nothing(stack, monkeypatch):
-    _, local = stack
-    sent: list = []
-    monkeypatch.setattr(push, "notify", lambda *a, **k: sent.append(a))
-    async with local() as db:
-        session = await db.get(ChatSession, "s1")
-        session.publication_id = "pub1"
-        await push.notify_job(db, session, "report", ok=True)
-    assert sent == []
 
 
 async def test_admins_hear_of_review_requests_but_not_the_one_who_asked(stack, monkeypatch):

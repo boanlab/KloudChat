@@ -94,7 +94,7 @@ export function SourceGuide({
       {running && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted">
           <Loader2 size={13} className="animate-spin" />
-          {withNames(t('{guide} 만드는 중… 자료는 내부 모델로만 처리합니다.'), t)}
+          {withNames(t('{guide} 만드는 중…'), t)}
         </p>
       )}
       {guide?.state === 'failed' && (

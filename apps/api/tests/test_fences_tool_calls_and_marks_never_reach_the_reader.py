@@ -8,7 +8,6 @@ import re
 import pytest
 
 from app.pipeline import chat_stages, registry
-from app.routers import bot_api
 from app.services import (
     agent,
     block_fences,
@@ -70,13 +69,6 @@ def test_a_json_chart_is_a_table_and_an_unreadable_one_is_dropped() -> None:
 def test_other_fences_are_left_as_written() -> None:
     text = "```python\nprint('```kpi')\n```\n\n```mermaid\nflowchart LR\nA-->B\n```"
     assert block_fences.plain(text) == text
-
-
-def test_the_bot_api_answer_carries_no_block_fence() -> None:
-    answer, cited = bot_api.citations_of(
-        "요약입니다.\n\n```kpi\n42% | 응답률\n```\n\n### Sources\n- [1] [보고서](https://a.example/r)")
-    assert answer == "요약입니다.\n\n- **42%** — 응답률"
-    assert cited == [{"index": 1, "source": "보고서", "url": "https://a.example/r"}]
 
 
 # ── 2. a tool call written as the answer (second turn) ───────────────────────

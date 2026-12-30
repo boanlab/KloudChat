@@ -1,36 +1,38 @@
-"""A picture made inside a report or deck session does not move `session.artifact_id`."""
+"""A picture made outside a picture conversation does not move `session.artifact_id`."""
 
 from __future__ import annotations
 
-import inspect
-
 import pytest
 
-from app.models.chat import SessionKind
+from app.models.chat import ChatSession, Message, SessionKind
+from app.models.workspace import Artifact, ArtifactKind
 from app.routers import sessions as router
 
 
-@pytest.mark.parametrize("kind", [SessionKind.report, SessionKind.slides])
-def test_a_surface_with_its_own_document_keeps_pointing_at_it(kind) -> None:
-    source = inspect.getsource(router._record_media)
-    assert "SessionKind.report" in source and "SessionKind.slides" in source
-    # The guard must precede the assignment.
-    assignment = source.index("session.artifact_id = made[-1].id")
-    guard = source.index("if session.kind not in")
-    assert guard < assignment
-    assert kind.value in ("report", "slides")
+def _record(kind: SessionKind, media: str = "image") -> tuple[ChatSession, list[Message]]:
+    added: list[object] = []
+    session = ChatSession(id="s1", user_id="u1", kind=kind, artifact_id="document-1")
+    made = Artifact(id="picture-1", user_id="u1", session_id="s1", kind=ArtifactKind.image,
+                    title="여우", data={"kind": "image"})
+    db = type("Db", (), {"add": lambda self, row: added.append(row)})()
+    router._record_media(db, session, "여우 그림", [made], media=media)
+    return session, [row for row in added if isinstance(row, Message)]
 
 
-@pytest.mark.parametrize("kind", [SessionKind.image, SessionKind.av, SessionKind.chat])
-def test_the_other_surfaces_still_follow_what_was_just_made(kind) -> None:
-    """Image, av and chat sessions are not guarded."""
-    assert kind not in (SessionKind.report, SessionKind.slides)
+@pytest.mark.parametrize("kind", [SessionKind.report, SessionKind.slides, SessionKind.chat])
+def test_a_conversation_keeps_pointing_at_its_document(kind) -> None:
+    session, messages = _record(kind)
+    assert session.artifact_id == "document-1"
+    # The turn is recorded all the same.
+    assert len(messages) == 2 and messages[1].artifact_ids == ["picture-1"]
 
 
-def test_the_turn_is_still_recorded_either_way() -> None:
-    """The media prompt and answer are recorded before the pointer guard."""
-    source = inspect.getsource(router._record_media)
-    prompt = source.index("chat_service.media_prompt")
-    answer = source.index("chat_service.media_answer")
-    guard = source.index("if session.kind not in")
-    assert prompt < guard and answer < guard
+@pytest.mark.parametrize("kind", [SessionKind.image, SessionKind.av])
+def test_a_media_conversation_follows_what_was_just_made(kind) -> None:
+    assert _record(kind)[0].artifact_id == "picture-1"
+
+
+def test_both_halves_say_what_was_made() -> None:
+    """A retry after a reload makes the same thing again, not a chat answer."""
+    _, messages = _record(SessionKind.chat, media="av")
+    assert [m.routing for m in messages] == [{"media": "av"}, {"media": "av"}]

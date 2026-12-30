@@ -316,17 +316,6 @@ PATTERNS: tuple[Pattern, ...] = (
 BY_NAME: dict[str, Pattern] = {p.name: p for p in PATTERNS}
 NAMES: tuple[str, ...] = tuple(p.name for p in PATTERNS)
 NUMERIC: frozenset[str] = frozenset(p.name for p in PATTERNS if p.numeric)
-SHAPE_FIELD = {
-    "pairs": "items", "columns": "columns", "metrics": "metrics", "chart": "chart", "text": "body",
-}
-
-
-def field_of(name: str) -> str | None:
-    """Slide field a pattern fills."""
-    pattern = BY_NAME.get(name)
-    return SHAPE_FIELD[pattern.shape] if pattern else None
-
-
 def catalogue() -> str:
     """Planner catalogue: 「name: 용도」 per line."""
     return "\n".join(f"- {p.name}: {p.use}" for p in PATTERNS)

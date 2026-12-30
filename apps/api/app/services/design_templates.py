@@ -16,9 +16,7 @@ from app.models.chat import SessionKind
 from app.services import (
     deck_preview,
     design,
-    doc_formats,
     doc_type,
-    format_css,
     pictures,
     table_figures,
 )
@@ -134,7 +132,6 @@ class DesignTemplate:
     wrap_group: str
     #: Checker bounds; empty → general bounds.
     limits: dict[str, int]
-    sample: str
     #: Catalogue skills auto-applied, by `catalog_key`.
     skills: tuple[str, ...]
     #: Explicit `skills = []` (intentional, not omitted).
@@ -308,7 +305,6 @@ def _template(folder: Path, meta: dict[str, Any]) -> DesignTemplate:
         no_skills=meta.get("skills") == [],
         check_skills=tuple(str(k) for k in (meta.get("check_skills") or [])),
         body_face_from_design=meta.get("body_face") == "design",
-        sample=_read(folder, "sample.html"),
         doc_format=str(meta.get("doc_format") or ""),
         genre=_read(folder, "genre.md").strip(),
         questions=_questions(folder, meta),
@@ -625,50 +621,6 @@ def render(template: DesignTemplate, *, title: str, tokens: dict[str, str], body
     )
 
 
-def preview(template: DesignTemplate, tokens: dict[str, str]) -> str:
-    """Gallery card page: seed around `sample.html`, with the bound format's rules."""
-    if template.kind == "deck":
-        page = render(template, title=template.name, tokens=tokens, body=template.sample)
-        # body step the deck would settle on
-        style = deck_preview.deck_style(sample_slides(template), template.seed)
-        return _HEAD_END.sub(lambda _m: style + "</head>", page, count=1)
-    if template.kind != "document":
-        return render(template, title=template.name, tokens=tokens, body=template.sample)
-    fmt = doc_formats.BY_ID.get(template.doc_format)
-    if fmt is None:
-        # no format: title, sections, blanks marked
-        css = f"{format_css.PLACEHOLDER_CSS}\n{format_css.PAGED_CSS}"
-        body = format_css.mark_placeholders(template.sample)
-    else:
-        css, body = format_css.preview(fmt, template.sample)
-    page = render(template, title=template.name, tokens=tokens, body=body)
-    return page.replace("</head>", f"<style>\n{css}\n</style>\n</head>", 1)
-
-
-#: One deck sample slide (slides never nest).
-_SLIDE = re.compile(r"<section\b[^>]*\bclass=\"slide\b[^\"]*\"[^>]*>.*?</section\s*>", re.S | re.I)
-
-#: Single slide fills the frame, no scroll.
-_ONE_SLIDE = "<style>html, body { overflow: hidden; } .slide { height: 100vh; }</style>\n"
-
-
-def sample_slides(template: DesignTemplate) -> list[str]:
-    """Deck sample slides in order; empty for other kinds."""
-    if template.kind != "deck":
-        return []
-    return _SLIDE.findall(template.sample)
-
-
-def render_slide(template: DesignTemplate, *, tokens: dict[str, str], n: int) -> str | None:
-    """Seed around sample slide `n` (1-based), or None."""
-    slides = sample_slides(template)
-    if not 1 <= n <= len(slides):
-        return None
-    page = render(template, title=template.name, tokens=tokens, body=slides[n - 1])
-    style = _ONE_SLIDE + deck_preview.slide_style(slides, template.seed, n)
-    return _HEAD_END.sub(lambda _m: style + "</head>", page, count=1)
-
-
 _STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style\s*>", re.S | re.I)
 
 
@@ -749,7 +701,6 @@ __all__ = [
     "escape",
     "figure",
     "pictures_in",
-    "preview",
     "for_surface",
     "offered",
     "get",

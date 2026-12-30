@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { switchToEnglish } from './helpers'
 import { shellRead } from './shell-mocks'
 
 const sessionId = 'legacy-freshness-fixture'
@@ -12,7 +13,7 @@ async function savedLegacyAnswer(page: Page, reason: string) {
     freshness: { status: 'unverified', reason } }
   const row = {
     id: sessionId, title: '이전 정책 답변', kind: 'chat', model: 'fixture/qwen',
-    routingMode: 'manual', projectId: null, agentId: null, artifactId: null, pinned: false,
+    projectId: null, agentId: null, artifactId: null, pinned: false,
     messages: [
       { id: 'question', role: 'user', content: '저장된 과거 질문', createdAt: now },
       { id: 'answer', role: 'assistant', content: answer, model: null, routing,
@@ -63,7 +64,7 @@ for (const viewport of [
       await expect(page.getByText('모델 사용 안 함 · 0 in · 0 out · 0 크레딧', { exact: true })).toBeVisible()
       await page.reload()
       await expect(page.getByText(answer, { exact: true })).toBeVisible()
-      await page.getByRole('button', { name: '언어 전환 · EN', exact: true }).click()
+      await switchToEnglish(page)
       await expect(page.getByText('Service policy notice · Current information couldn\'t be verified · No model used', { exact: true })).toBeVisible()
       expect(unexpected).toEqual([])
     })

@@ -32,7 +32,6 @@ const PAGES = [
   '/admin/system/mail',
   '/admin/system/signup',
   '/admin/system/policy',
-  '/admin/publications',
 ]
 
 /** What does not fit, in words; empty when the screen fits. */

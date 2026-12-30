@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.routers.sessions import _widens_boundary
+from app.services.models import widens_boundary
 
 LOCAL = {"id": "local/a", "dataBoundary": "self_hosted"}
 STRICT = {"id": "local/strict", "dataBoundary": "self_hosted", "strictLocal": True}
@@ -15,29 +15,29 @@ UNKNOWN = {"id": "vendor/d", "dataBoundary": "unknown"}
 
 @pytest.mark.parametrize("planner", [EXTERNAL, HYBRID, UNKNOWN])
 def test_a_contained_turn_refuses_a_planner_that_leaves(planner):
-    assert _widens_boundary(planner, LOCAL) is True
+    assert widens_boundary(planner, LOCAL) is True
 
 
 @pytest.mark.parametrize("planner", [LOCAL, STRICT])
 def test_a_planner_that_stays_inside_is_allowed(planner):
-    assert _widens_boundary(planner, LOCAL) is False
+    assert widens_boundary(planner, LOCAL) is False
 
 
 def test_strict_local_is_a_stronger_claim_than_self_hosted():
     """A strict-local turn accepts no self-hosted planner with an external fallback."""
-    assert _widens_boundary(LOCAL, STRICT) is True
-    assert _widens_boundary(STRICT, STRICT) is False
+    assert widens_boundary(LOCAL, STRICT) is True
+    assert widens_boundary(STRICT, STRICT) is False
 
 
 def test_an_external_turn_may_plan_anywhere():
     """An external turn may plan on any model."""
-    assert _widens_boundary(LOCAL, EXTERNAL) is False
-    assert _widens_boundary(HYBRID, EXTERNAL) is False
+    assert widens_boundary(LOCAL, EXTERNAL) is False
+    assert widens_boundary(HYBRID, EXTERNAL) is False
 
 
 def test_a_boundary_nobody_established_counts_as_the_far_side():
-    assert _widens_boundary(UNKNOWN, LOCAL) is True
-    assert _widens_boundary({"id": "x"}, LOCAL) is True
+    assert widens_boundary(UNKNOWN, LOCAL) is True
+    assert widens_boundary({"id": "x"}, LOCAL) is True
 
 
 # ── the decision itself ────────────────────────────────────────────────

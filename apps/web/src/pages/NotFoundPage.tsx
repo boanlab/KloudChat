@@ -29,7 +29,7 @@ export function NotFoundPage() {
           <div className="space-y-1">
             <h1 className="text-xl font-semibold">{t('요청한 페이지가 존재하지 않습니다.')}</h1>
             <p className="max-w-sm text-base text-muted">
-              {t('주소가 변경되었거나 링크가 잘못되었습니다.')}
+              {t('주소가 바뀌었거나 링크가 잘못되었습니다.')}
             </p>
             <p className="font-mono text-xs break-all text-faint">{pathname}</p>
           </div>

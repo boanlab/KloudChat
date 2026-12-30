@@ -1,8 +1,7 @@
-import { Bot, Copy, ExternalLink, Lock, Settings2, Share2, Trash2 } from 'lucide-react'
+import { Bot, Copy, Lock, Share2, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ProcessChain } from '@/components/agents/ProcessSection'
-import { PublishDialog } from '@/components/publishing/PublishDialog'
 import { Markdown } from '@/components/chat/Markdown'
 import { PageBody } from '@/components/layout/AppShell'
 import { AgentForm } from '@/components/customize/AgentForm'
@@ -10,11 +9,10 @@ import { DetailLayout, DetailSection, HubTopBar, type MenuAction } from '@/compo
 import { agentItem } from '@/components/customize/hubItems'
 import { ShareDialog } from '@/components/customize/ShareDialog'
 import { useItemActions } from '@/components/customize/tryItem'
-import { Badge, ConfirmDialog, EmptyState, LoadingState, Switch } from '@/components/ui'
+import { ConfirmDialog, EmptyState, LoadingState, Switch } from '@/components/ui'
 import { errorMessage } from '@/lib/api'
 import { startFailure } from '@/lib/failures'
 import { agentStartKind } from '@/lib/kinds'
-import { shareBadge } from '@/lib/publishing'
 import { useT, useTIn } from '@/lib/useT'
 import { uid } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
@@ -27,7 +25,6 @@ export function AgentDetailPage() {
   const { agentId = '' } = useParams()
   const agents = useStore((s) => s.agents)
   const me = useStore((s) => s.user?.id)
-  const loadWorkspace = useStore((s) => s.loadWorkspace)
   const ensureWorkspace = useStore((s) => s.ensureWorkspace)
   const workspaceLoading = useStore((s) => s.workspaceLoading)
   const ensureDesignTemplates = useStore((s) => s.ensureDesignTemplates)
@@ -38,7 +35,6 @@ export function AgentDetailPage() {
   const setNotice = useStore((s) => s.setNotice)
   const { tryItem, addItem } = useItemActions()
   const [sharing, setSharing] = useState(false)
-  const [publishing, setPublishing] = useState(false)
   const [confirming, setConfirming] = useState(false)
 
   useEffect(() => {
@@ -81,10 +77,6 @@ export function AgentDetailPage() {
 
   const menu: MenuAction[] = []
   if (editable) menu.push({ label: '공유', icon: <Share2 size={14} />, run: () => setSharing(true) })
-  // Own chat agent, publishable as a bot (공유 챗봇).
-  const chatAgent = (agent.surface ?? agent.kinds[0] ?? 'chat') === 'chat'
-  // Publishing: the owner's main button; once published, the 챗봇 section manages it.
-  const canPublish = editable && chatAgent && !agent.publication
   if (editable) {
     menu.push({
       label: '복제',
@@ -117,8 +109,8 @@ export function AgentDetailPage() {
         primary={
           mine
             ? // The settings form is on this page already: no 편집 button that only scrolls to it.
-              canPublish
-              ? { label: '공유하기', run: () => setPublishing(true) }
+              editable && agent.visibility !== 'org'
+              ? { label: '공유하기', run: () => setSharing(true) }
               : undefined
             : {
                 label: agent.installed ? '추가됨' : '추가',
@@ -144,6 +136,11 @@ export function AgentDetailPage() {
         {agent.originGone && (
           <p role="alert" className="rounded-card border border-danger/30 bg-danger/10 px-4 py-3 text-base text-danger">
             {t('원본이 삭제되었거나 공유가 해제되어 이 에이전트를 사용할 수 없습니다.')}
+          </p>
+        )}
+        {agent.lentKnowledge && (
+          <p className="rounded-card border border-line bg-panel px-4 py-3 text-base text-muted" data-testid="lent-files">
+            {t('만든 사람의 자료를 찾아 답변합니다. 자료 파일은 만든 사람만 열 수 있습니다.')}
           </p>
         )}
         {agent.withheldKnowledge && (
@@ -187,27 +184,6 @@ export function AgentDetailPage() {
           )}
         </DetailSection>
 
-        {mine && agent.publication && (
-          <DetailSection title={t('챗봇')}>
-            <div className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-panel px-4 py-3" data-testid="agent-publication">
-              <Badge tone={agent.publication.status === 'approved' ? 'success' : 'warn'} data-testid="agent-share-badge">
-                {shareBadge(agent.publication, t)}
-              </Badge>
-              <span className="min-w-0 flex-1 truncate text-base text-muted">
-                {t('공유한 버전에 질문할 수 있습니다.')}
-              </span>
-              <a href={`/b/${agent.publication.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-                <ExternalLink size={13} aria-hidden />
-                {t('열기')}
-              </a>
-              <Link to={`/customize/publications/${agent.publication.id}`} className="inline-flex items-center gap-1 text-sm text-accent hover:underline">
-                <Settings2 size={13} aria-hidden />
-                {t('관리')}
-              </Link>
-            </div>
-          </DetailSection>
-        )}
-
         {/* Editable 지시 lives in the form below; not repeated. */}
         {!editable && (
         <DetailSection title={t('지침')}>
@@ -234,14 +210,6 @@ export function AgentDetailPage() {
       </DetailLayout>
 
       {sharing && <ShareDialog open onClose={() => setSharing(false)} agent={agent} />}
-      {publishing && (
-        <PublishDialog
-          agent={agent}
-          open
-          onClose={() => setPublishing(false)}
-          onPublished={() => void loadWorkspace()}
-        />
-      )}
       <ConfirmDialog
         open={confirming}
         onClose={() => setConfirming(false)}

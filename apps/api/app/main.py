@@ -17,7 +17,6 @@ from app.core.request_id import RequestIdMiddleware, tag_log_lines
 from app.routers import (
     admin,
     auth,
-    bot_api,
     branding,
     client_errors,
     connectors,
@@ -34,7 +33,6 @@ from app.routers import (
     perf,
     pipelines,
     pptx,
-    publications,
     push,
     runs,
     search,
@@ -60,7 +58,6 @@ from app.services import (
     index_cleanup,
     litellm,
     ocr_jobs,
-    publishing,
     settings_store,
     starter,
     stop_signal,
@@ -68,6 +65,7 @@ from app.services import (
     video_jobs,
 )
 from app.services import push as push_service
+from app.services import user_templates as user_template_service
 from app.services.perf import collector as perf_collector
 from app.services.perf import live as perf_live
 
@@ -170,13 +168,17 @@ async def lifespan(app: FastAPI):
         await starter.sync_catalog_at_startup(SessionLocal)
     except Exception as exc:  # noqa: BLE001 — the owner's next sign-in syncs it
         log.warning("catalogue not synced at startup: %s", exc)
+    # templates are agents now: any left over are moved
+    try:
+        if moved := await user_template_service.move_to_agents(SessionLocal):
+            log.info("%d templates moved to agents", moved)
+    except Exception as exc:  # noqa: BLE001 — tried again at the next start
+        log.warning("templates not moved to agents: %s", exc)
     # keys minted before the `local/` rename: allowlists pushed again, once
     resync = asyncio.create_task(_resync_allowlists())
     # 기본 제공 copies anyone lacks; background: servers may be slow to list tools
     defaults = asyncio.create_task(_provide_defaults())
     sweeper = asyncio.create_task(storage.watch())
-    # published bots: retention, pausing unaffordable bots
-    bots = asyncio.create_task(publishing.watch())
     reader = asyncio.create_task(ocr_jobs.watch())
     # per-file digests of project material, by a strict-local model
     digester = asyncio.create_task(digest_jobs.watch())
@@ -195,7 +197,7 @@ async def lifespan(app: FastAPI):
         if stop_signal.needed()
         else None
     )
-    # one replica also samples host and GPUs
+    # one replica also samples the host and containers
     perf_task = asyncio.create_task(perf_collector.run()) if settings.perf_monitoring else None
     # a crash of this container left its turns claimed; free them now, not after the TTL
     await sessions.free_claims_of_earlier_boots()
@@ -211,7 +213,6 @@ async def lifespan(app: FastAPI):
     defaults.cancel()
     resync.cancel()
     sweeper.cancel()
-    bots.cancel()
     reader.cancel()
     digester.cancel()
     watcher.cancel()
@@ -276,10 +277,7 @@ app.include_router(keys.router, prefix=settings.api_prefix)
 app.include_router(transcriptions.router, prefix=settings.api_prefix)
 app.include_router(speak.router, prefix=settings.api_prefix)
 app.include_router(shares.router, prefix=settings.api_prefix)
-app.include_router(publications.router, prefix=settings.api_prefix)
 app.include_router(push.router, prefix=settings.api_prefix)
-# published bots: API, MCP, frame policy
-app.include_router(bot_api.router, prefix=settings.api_prefix)
 app.include_router(issues.router, prefix=settings.api_prefix)
 app.include_router(perf.router, prefix=settings.api_prefix)
 app.include_router(client_errors.router, prefix=settings.api_prefix)

@@ -14,6 +14,7 @@ export function emptyAgent(model: string): Agent {
     contact: '',
     starters: [],
     shareMode: 'open',
+    shareKnowledge: false,
     sealed: false,
     tools: null,
     skillIds: null,

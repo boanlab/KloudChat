@@ -105,6 +105,7 @@ export function DocumentHeader({
       {icon}
       {/* actions wrap first; at phone width they stay on one row and the title gives way */}
       <p className={cn('flex-1 truncate text-base font-medium', oneRow ? 'min-w-0' : 'min-w-20 basis-20', titleInBar && 'sr-only')} title={title}>{title}</p>
+      {titleInBar && <span className="flex-1" />}
       <Badge>v{version}</Badge>
       {dirty && !compact && <span className="shrink-0 text-xs text-warn">{t('저장 안 됨')}</span>}
       {extra}
@@ -249,7 +250,7 @@ export function DocumentReadOnlyNote({
       <Eye size={13} className="shrink-0" />
       {text ??
         (readOnly
-        ? t('휴대폰에서는 읽기만 할 수 있습니다. 수정이 필요하면 대화에서 에이전트에게 요청하세요.')
+        ? t('읽기 전용입니다. 수정은 대화로 요청하세요.')
         : t('현재 화면 너비에서는 읽기만 할 수 있습니다. 편집 내용을 먼저 저장하거나 버리세요.'))}
     </p>
   )

@@ -166,7 +166,7 @@ async def test_a_chat_turn_measures_rewrites_and_records_the_counts(monkeypatch)
     from app.models.chat import Message
     from app.services import agent, report
 
-    user, session, _, _, added = _database(monkeypatch)
+    user, session, added = _database(monkeypatch)
     answer = "답안입니다.\n\n[제출용 답안 1]\n" + "가" * 720 + "\n"
 
     async def stream(*_args, **_kwargs):

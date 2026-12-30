@@ -346,16 +346,6 @@ async def test_a_theme_is_never_read_only_the_design_brief(db):
     assert context.design_tokens is None
 
 
-@pytest.mark.asyncio
-async def test_deleting_a_design_detaches_the_agents_using_it(db):
-    author, _, design = await _people(db)
-    agent = await ws.create_agent(_proposal_agent(design.id), author, db)
-    await ws.delete_design(design.id, author, db)
-    row = await db.get(Agent, agent.id)
-    await db.refresh(row)
-    assert row.design_system_id is None
-
-
 # ── handoff ────────────────────────────────────────────────────────────
 
 

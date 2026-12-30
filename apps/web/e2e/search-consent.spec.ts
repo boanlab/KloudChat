@@ -58,7 +58,7 @@ async function mock(page: Page, { saved = true }: { saved?: boolean } = {}) {
   const unexpected: string[] = []
   page.on('pageerror', (error) => unexpected.push(`pageerror: ${error.message}`))
   const row = {
-    id: sessionId, title: '선행 연구 확인', kind: 'chat', model, routingMode: 'manual',
+    id: sessionId, title: '선행 연구 확인', kind: 'chat', model,
     projectId: null, agentId: null, artifactId: null, pinned: false,
     messages: saved ? [questionRow, pausedRow] : [] as unknown[],
     messageCount: saved ? 2 : 0, createdAt: now, updatedAt: now,
@@ -246,7 +246,7 @@ test('스트리밍으로 받은 카드도 바로 답할 수 있다(질문 id는 
 test('예전 답의 배지는 strict-local 이동을 외부 전송이라고 하지 않는다', async ({ page }) => {
   const state = await mock(page)
   await page.route(`**/api/sessions/${sessionId}`, (route) => route.fulfill({ json: {
-    id: sessionId, title: '선행 연구 확인', kind: 'chat', model, routingMode: 'manual', projectId: null,
+    id: sessionId, title: '선행 연구 확인', kind: 'chat', model, projectId: null,
     agentId: null, artifactId: null, pinned: false, messageCount: 2, createdAt: now, updatedAt: now,
     messages: [questionRow, { ...pausedRow, content: '관련 연구 절에 따르면 …', routing: strictRouting }],
   } }))

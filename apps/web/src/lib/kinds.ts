@@ -24,21 +24,21 @@ export const kindMeta: Record<
     label: '보고서',
     icon: FileText,
     color: '#0e8a5f',
-    tagline: '한글·Word 파일로 작성합니다. 양식 파일을 첨부하면 그 양식에 맞춥니다.',
+    tagline: '한글·Word 파일로 작성하고, 첨부한 양식에 맞춥니다.',
     panelLabel: '보고서 열기',
   },
   slides: {
     label: '슬라이드',
     icon: Presentation,
     color: '#b4780a',
-    tagline: 'PowerPoint 파일로 만듭니다. 양식 파일을 첨부하면 그 양식에 맞춥니다.',
+    tagline: 'PowerPoint 파일로 만들고, 첨부한 양식에 맞춥니다.',
     panelLabel: '슬라이드 열기',
   },
   image: {
     label: '이미지',
     icon: Image,
     color: '#8b5cf6',
-    tagline: '비율과 스타일을 정해 여러 장을 한 번에 만듭니다.',
+    tagline: '비율과 스타일을 정해 이미지를 만듭니다.',
     panelLabel: '이미지 열기',
   },
   av: {
@@ -58,6 +58,9 @@ export const kindMeta: Record<
 }
 
 export const kindOrder: SessionKind[] = ['chat', 'report', 'sheet', 'slides', 'image', 'av']
+
+/** Made inside a chat (「+」 › 이미지 만들기), not started as a conversation of their own. */
+export const isMediaKind = (kind: SessionKind): kind is 'image' | 'av' => kind === 'image' || kind === 'av'
 
 /** Surfaces an agent offers, in `kindOrder`; all of them when it names none. */
 export function agentKinds(agent: Pick<Agent, 'kinds'>): SessionKind[] {

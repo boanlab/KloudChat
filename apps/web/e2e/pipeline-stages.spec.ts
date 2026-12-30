@@ -95,7 +95,7 @@ function message(id: string, role: 'user' | 'assistant', content: string, extra:
 }
 
 function sessionRow(id: string, kind: string, title: string, messages: unknown[], extra: Record<string, unknown> = {}) {
-  return { id, kind, title, projectId: null, agentId: null, model: 'fixture/base', routingMode: 'manual',
+  return { id, kind, title, projectId: null, agentId: null, model: 'fixture/base',
     artifactId: null, pending: null, skillIds: [], renderTemplateId: null, pinned: false, createdAt: at, updatedAt: at,
     messages, preview: null, messageCount: messages.length, made: null, ...extra }
 }
@@ -189,7 +189,7 @@ async function fixture(page: Page, testInfo: TestInfo) {
     if (method === 'GET' && path === '/models') return route.fulfill({ json: { models: [{ id: 'fixture/base', label: 'Fixture',
       name: 'Fixture', vendor: 'Fixture', provider: 'fixture', kinds: ['chat', 'report', 'slides'], modality: 'chat',
       dataBoundary: 'external', creditCost: 1, inputCreditCost: 1, supportsTools: true, contextWindow: 64000 }],
-      defaultChatModel: 'fixture/base', litellmAvailable: false, autoRouting: { enabled: false, available: false } } })
+      defaultChatModel: 'fixture/base', litellmAvailable: false } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
     if (method === 'GET' && path === '/sessions') return route.fulfill({ json: sessions.map((s) => ({ ...s, messages: null })) })
     const one = sessions.find((s) => path === `/sessions/${s.id}`)
@@ -299,8 +299,7 @@ test('home: composer docked at the bottom, empty textarea without a scrollbar', 
   const state = await fixture(page, testInfo)
   const shot = shooter(page, testInfo)
   const stamp = process.env.HOME_SHOT_TAG ?? 'after'
-  await page.goto('/')
-  await page.getByRole('button', { name: '보고서', exact: true }).first().click()
+  await page.goto('/new/report')
   const box = page.locator('textarea[data-composer]')
   await expect(box).toBeVisible({ timeout: 15_000 })
   await page.waitForTimeout(400)
@@ -311,6 +310,7 @@ test('home: composer docked at the bottom, empty textarea without a scrollbar', 
   console.log('home composer gap to bottom', docked)
   if (stamp === 'after') {
     expect(overflow.style).toBe('hidden')
+    // Where a conversation keeps it.
     expect(docked).toBeLessThan(140)
   }
   await page.goto(`/s/${chatSession}`)

@@ -80,11 +80,6 @@ LEAST_REASONING = {"effort": "low"}
 THINK_ROOM = 4000
 
 
-def mandatory(model: str) -> bool:
-    """Whether the gateway refused to turn this model's reasoning off (learned per process)."""
-    return model in _MANDATORY
-
-
 def room(model: str, max_tokens: int) -> int:
     """`max_tokens` plus thinking room when reasoning cannot be turned off."""
     return max_tokens + THINK_ROOM if model in _MANDATORY else max_tokens

@@ -37,7 +37,7 @@ LITELLM_TEAM_ID = "litellm.team_id"
 #: (`litellm.resync_allowlists_once`)
 LITELLM_ALLOWLISTS_RESYNCED = "litellm.allowlists_resynced"
 
-#: KloudLLM gateway: LiteLLM at `/litellm`, GPU metrics at `/metrics`
+#: KloudLLM gateway: LiteLLM at `/litellm`
 KLOUDLLM_BASE_URL = "backend.base_url"
 #: tools gateway (`docker-compose.tools.yml`); per-feature URL overrides
 TOOLS_BASE_URL = "tools.base_url"

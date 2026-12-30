@@ -62,10 +62,19 @@ test('tabs, 내 항목 / 탐색, search, filter and sort are kept in the address
   await page.reload()
   await expect(page.getByTestId('item-card')).toHaveCount(2, { timeout: 15_000 })
 
-  // Three tabs, like an assistant's own settings: no 워크플로, 메모리, 양식 or 디자인 tab.
+  // Agents alone until 「고급」 opens skills and connections; no 워크플로, 메모리, 양식 or 디자인 tab.
   const strip = page.getByRole('tablist', { name: '사용자 지정' })
-  await expect(strip.getByRole('tab')).toHaveText(['에이전트', '스킬', 'MCP 서버'])
+  const advanced = page.getByRole('button', { name: '고급', exact: true })
+  await expect(strip.getByRole('tab')).toHaveText(['에이전트'])
+  await advanced.click()
+  await expect(strip.getByRole('tab')).toHaveText(['에이전트', '스킬', '서비스 연결'])
   await expect(page.getByText(/워크플로|작동 단계/)).toHaveCount(0)
+  // Closed from another tab, it goes back to agents.
+  await strip.getByRole('tab', { name: '스킬' }).click()
+  await advanced.click()
+  await expect(strip.getByRole('tab')).toHaveText(['에이전트'])
+  await expect(strip.getByRole('tab')).toHaveAttribute('aria-selected', 'true')
+  await advanced.click()
 
   // 묶음 live with the agents that tick them.
   await page.getByRole('button', { name: '내 항목' }).click()
@@ -76,7 +85,7 @@ test('tabs, 내 항목 / 탐색, search, filter and sort are kept in the address
   await expect(page.getByRole('region', { name: '내 묶음' })).toContainText('두 번 검토하고 PDF로')
   await page.goBack()
 
-  await page.getByRole('tab', { name: 'MCP 서버' }).click()
+  await page.getByRole('tab', { name: '서비스 연결' }).click()
   // Same frame as agents and skills: 내 항목 / 탐색 segment.
   await expect(page.getByRole('button', { name: '내 항목', exact: true })).toBeVisible()
   // The catalogue is one flat list, official first: no category headings, no category chips.
@@ -142,7 +151,7 @@ test('탐색 says it is loading, not empty, until the lists answer, and shows ea
   for (const tab of ['agents', 'skills']) {
     await page.goto(`/customize?tab=${tab}&view=explore`)
     await expect(page.getByRole('status').filter({ hasText: '불러오는 중' })).toBeVisible()
-    await expect(page.getByText(/아직 공유된 .* 항목이 없습니다/)).toHaveCount(0)
+    await expect(page.getByText(/공유된 .* 항목이 없습니다/)).toHaveCount(0)
     await expect(page.getByRole('status').filter({ hasText: '불러오는 중' })).toHaveCount(0, { timeout: 15_000 })
     // A card in 가장 많이 추가된 is not repeated under 새.
     const cards = page.getByTestId('item-card')
@@ -169,8 +178,6 @@ const redirects: [string, RegExp][] = [
   ['/designs', /\/settings$/],
   ['/memory', /\/settings\/memory$/],
   ['/customize?tab=memory', /\/settings\/memory$/],
-  // Members' published bots: shared agents.
-  ['/bots', /\/customize\?tab=agents&view=explore$/],
 ]
 
 test('every old address lands where its screen went', async ({ page }, testInfo) => {
@@ -185,19 +192,19 @@ test('every old address lands where its screen went', async ({ page }, testInfo)
   expect(state.problems).toEqual([])
 })
 
-test('account menu: one 사용자 지정 item, 대화 기록 beside it, 계정 unchanged; sidebar has it too', { tag: '@phone' }, async ({ page }, testInfo) => {
+test('account menu: one 사용자 지정 item, 대화 기록 beside it, 계정 unchanged; the sidebar keeps three', { tag: '@phone' }, async ({ page }, testInfo) => {
   const state = await hubFixture(page, testInfo)
   await page.goto('/customize')
   await expect(page.getByRole('heading', { level: 1, name: '사용자 지정' })).toBeVisible({ timeout: 15_000 })
   if (viewport(testInfo) === 'phone') await page.getByRole('button', { name: '사이드바 열기·닫기' }).click()
-  await expect(page.getByRole('link', { name: '사용자 지정' })).toBeVisible()
-  // No separate 챗봇: members' published agents are in 사용자 지정 › 에이전트.
-  await expect(page.locator('aside nav').first().getByRole('link')).toHaveText(['새 대화', '프로젝트', '아티팩트', '파일함', '사용자 지정'])
+  await expect(page.locator('aside nav').first().getByRole('link')).toHaveText(['새 대화', '프로젝트', '파일함'])
   await page.getByRole('button', { name: /^계정 메뉴/ }).filter({ visible: true }).first().click()
   const menu = page.getByRole('menu')
   const names = (await menu.getByRole('menuitem').allTextContents()).map((n) => n.replace(/(Ctrl|⌘) \/$/, '').trim())
-  expect(names).toEqual(['사용자 지정', '대화 기록', 'AI 에이전트 연동', 'API 연동', '사용량', '설정', '문의·신고', '키보드 단축키', '로그아웃'])
-  for (const gone of ['에이전트', '스킬', '워크플로', 'MCP 서버', '메모리', '디자인']) {
+  expect(names).toEqual(['사용자 지정', '대화 기록', '설정', '사용량', '문의·신고',
+    // no keyboard on a phone
+    ...(viewport(testInfo) === 'phone' ? [] : ['키보드 단축키']), 'AI 에이전트 연동', 'API 연동', '로그아웃'])
+  for (const gone of ['에이전트', '스킬', '워크플로', '서비스 연결', '메모리', '디자인']) {
     await expect(menu.getByRole('menuitem', { name: gone, exact: true })).toHaveCount(0)
   }
   await menu.getByRole('menuitem', { name: '사용자 지정' }).click()
@@ -239,6 +246,7 @@ test('묶음 만들기 opens the bundle editor, its items from the same steps �
   test.skip(viewport(testInfo) !== 'desktop')
   const state = await hubFixture(page, testInfo)
   await page.goto('/customize?tab=agents&view=mine')
+  await page.getByRole('button', { name: '고급', exact: true }).click()
   await page.getByRole('button', { name: '추가', exact: true }).filter({ visible: true }).first().click()
   await page.getByRole('menuitem', { name: '묶음 만들기' }).click()
   await expect(page).toHaveURL(/\/customize\/bundles\?new=1$/)
@@ -268,7 +276,7 @@ test('a built-in connector is marked and can be switched off, not removed', asyn
   await expect(time.getByRole('switch', { name: '시간 사용' })).toBeVisible()
   await time.getByRole('button', { name: /시간/ }).first().click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('기본 제공 MCP 서버는 제거할 수 없습니다')
+  await expect(dialog).toContainText('기본 제공 서비스는 제거할 수 없습니다')
   await expect(dialog.getByRole('button', { name: '제거', exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)

@@ -48,4 +48,4 @@ If the administrator has set an idle time, you're signed out automatically after
 
 ## Interface language
 
-Use the **EN** button at the top right to switch the interface language. Answers are in **the language you asked in**, whatever the interface language is.
+Use the **EN** button at the top right (on a phone, at the top of the left menu) to switch the interface language. Answers are in **the language you asked in**, whatever the interface language is.

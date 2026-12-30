@@ -12,7 +12,6 @@ from app.models.chat import (
     Message,
     MessageRating,
     Role,
-    RoutingMode,
     SessionKind,
     TurnFailure,
 )
@@ -233,10 +232,9 @@ class SessionOut(Wire):
     agent_id: str | None
     pipeline_id: str | None = None
     model: str
-    routing_mode: RoutingMode
     #: the conversation keeps to self-hosted models (`ChatSession.local_only`)
     local_only: bool = False
-    #: the composer's reasoning chip; None is `auto`
+    #: the composer's reasoning choice; None is `auto`
     reasoning_mode: str | None = None
     artifact_id: str | None
     render_template_id: str | None = None
@@ -304,10 +302,9 @@ class SessionCreate(Wire):
     agent_id: str | None = None
     model: str | None = None
     #: omitted: `manual`
-    routing_mode: RoutingMode | None = None
     #: keep the conversation to self-hosted models (`ChatSession.local_only`)
     local_only: bool = False
-    #: the reasoning chip picked before the first send
+    #: the reasoning choice picked before the first send
     reasoning_mode: Literal["auto", "fast", "deep"] | None = None
 
 
@@ -336,23 +333,14 @@ class SessionPatch(Wire):
     title: str | None = Field(default=None, max_length=200)
     pinned: bool | None = None
     model: str | None = None
-    routing_mode: RoutingMode | None = None
     #: on at any time; off only before the first turn (`ChatSession.local_only`)
     local_only: bool | None = None
     project_id: str | None = None
     render_template_id: str | None = Field(default=None, max_length=60)
     #: `[]` clears
     skill_ids: list[str] | None = Field(default=None, max_length=3)
-    #: the composer's reasoning chip; `auto` clears
+    #: the composer's reasoning choice; `auto` clears
     reasoning_mode: Literal["auto", "fast", "deep"] | None = None
-
-    @field_validator("routing_mode", mode="before")
-    @classmethod
-    def routing_mode_cannot_be_null(cls, value):
-        # omitted = unchanged; column non-null
-        if value is None:
-            raise ValueError("routing_mode_must_not_be_null")
-        return value
 
 
 class OpenArtifact(Wire):
@@ -415,7 +403,7 @@ class SendMessage(Wire):
     open_artifact: OpenArtifact | None = None
     #: answer to the search card on the answer `retry_of` reruns (`search_consent`)
     search_consent: SearchConsentAnswer | None = None
-    #: reasoning chip (`reasoning.REASONING_MODES`), stored on conversation and turn; None:
+    #: reasoning choice (`reasoning.REASONING_MODES`), stored on conversation and turn; None:
     #: the conversation's
     reasoning: Literal["auto", "fast", "deep"] | None = None
 

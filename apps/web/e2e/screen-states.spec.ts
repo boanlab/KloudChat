@@ -62,7 +62,6 @@ const TEMPLATES = [
   id, kind: 'document', surface: 'report', name, description: `${name} 서식 · 결재란, 개조식 본문, 붙임`,
   category, fills: ['회의 이름', '일시·장소·참석자', '다룰 안건과 담당'], examplePrompt: `${name}을 써 줘.`,
   nameEn: name, descriptionEn: '', categoryEn: category, fillsEn: [], examplePromptEn: '', checks: [],
-  formFormat: '', hasPreview: true, slideCount: 0,
 }))
 
 type Options = { empty?: boolean; files?: boolean; longModel?: boolean }
@@ -83,7 +82,7 @@ async function fixture(page: Page, info: TestInfo, options: Options = {}) {
     preferences: { autoMemory: false, showUsage: false, streamResponses: true },
   }
   const session = (id: string, kind: string, title: string, extra: Record<string, unknown>) => ({
-    id, kind, title, model: 'fixture/base', routingMode: 'manual', projectId, agentId: null, pipelineId: null,
+    id, kind, title, model: 'fixture/base', projectId, agentId: null, pipelineId: null,
     artifactId: null, pending: null, renderTemplateId: null, skillIds: [], pinned: false, createdAt: at, updatedAt: at,
     messages: null, preview: null, messageCount: 0, made: null, ...extra,
   })
@@ -135,8 +134,7 @@ async function fixture(page: Page, info: TestInfo, options: Options = {}) {
         privacy: { externalDataGuard: false }, passwordResetEnabled: false, dictationEnabled: false })
     }
     if (method === 'GET' && path === '/models') {
-      return json({ models, defaultChatModel: 'fixture/base', litellmAvailable: false,
-        autoRouting: { enabled: false, available: false } })
+      return json({ models, defaultChatModel: 'fixture/base', litellmAvailable: false })
     }
     if (method === 'GET' && path === '/credits') return json({ monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 })
     if (method === 'GET' && path === '/projects') return json(options.empty ? [] : [project])
@@ -368,7 +366,7 @@ test('@phone a knowledge row keeps its name and size on one line, the actions un
     await row.getByRole('button', { name: '자료 안내' }).click()
     await expect(row.getByText('평가 영역별 배점은 어떻게 되나요?')).toBeVisible()
     await shot(page, 'knowledge-guide', row)
-    await row.getByRole('button', { name: '저장된 내용 보기' }).click()
+    await row.getByRole('button', { name: '내용 보기' }).click()
     await expect(row.getByTestId('knowledge-preview')).toBeVisible()
     await shot(page, 'knowledge-read', row)
   }
@@ -383,8 +381,6 @@ test('@phone the project boxes keep their text readable beside or above their bu
     const heading = page.getByText(lang === 'en' ? 'Bring in an existing conversation' : '기존 대화 가져오기', { exact: true })
     await expect(heading).toBeVisible({ timeout: 15_000 })
     expect(await lines(heading)).toBeLessThanOrEqual(1)
-    const text = heading.locator('xpath=following-sibling::p[1]')
-    expect((await text.boundingBox())!.width).toBeGreaterThan(phone * 0.6)
     await fitsTheScreen(page)
     await shot(page, `project-bring-in-${lang}`, heading.locator('xpath=ancestor::div[contains(@class,"border-dashed")][1]'))
     await page.getByRole('tab', { name: lang === 'en' ? /^Knowledge/ : /^지식/ }).click()

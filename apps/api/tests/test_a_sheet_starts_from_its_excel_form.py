@@ -81,7 +81,7 @@ def test_a_form_workbook_attached_is_followed_and_a_data_one_is_material():
     data = StoredFile(user_id="u", name="월별 매출.xlsx")
     data.form_profile = form_profile.profile(data.name, _data_book())
     turn = form_files.choose([form, data], None, "이 자료로 견적서를 만들어 줘")
-    assert turn.form_for("xlsx").file_id == form.id and turn.material == [data.id]
+    assert turn.forms["xlsx"].file_id == form.id and turn.material == [data.id]
     # the chip decides over the look
     turn = form_files.choose([form], {form.id: "material"}, "요약해 줘")
     assert not turn.forms and turn.material == [form.id]

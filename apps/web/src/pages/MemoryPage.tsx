@@ -48,7 +48,7 @@ export function MemoryPage({ embedded = false }: { embedded?: boolean } = {}) {
         <PageHeader
           embedded={embedded}
           title={t('메모리')}
-          description={t('고정한 메모리와 최근 메모리를 최대 40개까지 챗 답변에 참고합니다.')}
+          description={t('고정·최근 메모리를 최대 40개까지 챗에서 참고합니다.')}
           action={
             <Button variant="primary" onClick={() => setDraft(emptyMemory())}>
               <Plus size={16} />

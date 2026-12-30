@@ -88,7 +88,7 @@ def retired_agents() -> frozenset[str]:
 
 def withdrawn_agents() -> frozenset[str]:
     """Withdrawn catalogue keys: not listed, installed or picked as a base; existing rows,
-    copies, conversations and published bots keep working."""
+    copies and conversations keep working."""
     return frozenset(spec["key"] for spec in _AGENTS if spec.get("withdrawn"))
 
 
@@ -118,50 +118,9 @@ def _process(spec: dict) -> dict | None:
     return dict(spec["process"]) if spec.get("process") else None
 
 
-def _hidden_design(name: str | None) -> bool:
-    return any(d["name"] == name and d.get("listed") is False for d in _DESIGNS)
-
-
-def design_listed(name: str | None, owner_id: str | None = None,
-                  catalog_owner: str | None = None) -> bool:
-    """Whether a theme shows in pickers; False only for the owner's unlisted shipped row."""
-    return not (_hidden_design(name) and owner_id is not None and owner_id == catalog_owner)
-
-
 def agent_checks(key: str | None) -> tuple[str, ...]:
     """Check skills a shipped agent attaches, by catalogue key."""
     return tuple(str(k) for k in (agent_spec(key) or {}).get("checks") or ())
-
-
-_DESIGNS: list[dict] = [
-    {
-        "name": "기본",
-        "description": "보라색 강조색과 고딕 서체만 적용한 단순한 테마입니다. "
-                       "문체 규칙은 없습니다.",
-        "tokens": {"accent": "#5b5bd6", "ink": "#1a1a1a", "muted": "#666666", "font": "gothic"},
-        "body": "",
-        "image_style": "clean uncluttered composition, generous whitespace",
-        "craft": ["restraint"],
-    },
-    {
-        "name": "문서용 명조",
-        "description": "보고서와 공문에 어울리는 먹색 명조 테마입니다. 인쇄해도 읽기 쉽습니다.",
-        "tokens": {"accent": "#334155", "ink": "#111827", "muted": "#6b7280", "font": "serif"},
-        "body": "제목은 명사구로 쓴다. 한 문장에 한 사실만 담고, 수식어를 덜어낸다.",
-        "image_style": "muted documentary photography, low saturation, natural light",
-        "craft": ["restraint", "typography"],
-    },
-    {
-        "name": "발표용 청록",
-        # off the pickers; existing users keep it
-        "listed": False,
-        "description": "슬라이드와 표지 이미지를 같은 청록색으로 통일합니다.",
-        "tokens": {"accent": "#0f766e", "ink": "#0f172a", "muted": "#64748b", "font": "gothic"},
-        "body": "청중이 소리 내어 읽을 문장으로 쓴다. 한 장에 주장 하나.",
-        "image_style": "bold high-contrast graphic, large negative space, teal accent",
-        "craft": ["restraint"],
-    },
-]
 
 
 def _server_fields(key: str) -> dict | None:

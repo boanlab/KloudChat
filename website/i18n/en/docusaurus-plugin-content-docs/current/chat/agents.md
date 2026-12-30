@@ -12,21 +12,21 @@ For examples of what to enter in each field, see [Agent examples](agent-examples
 
 ## Starting a conversation with an agent
 
-To start a new conversation with an agent, select it under **+** → **Agents** in the composer, or select **Run** in the agent list.
+To start a new conversation with an agent, select it under **+** → **Show more** → **Agents** in the composer, or select **Run** in the agent list.
 
-For work such as minutes or a bullet-style briefing, use an **official skill**. On the report screen, select **+** → **Skills** → **Meeting minutes** in the composer, attach or paste a transcript or notes, and send "Organize this as meeting minutes". For work you do often, create your own agent with that skill applied ([Working with skills and building agents](skill-recipes)).
+For work such as minutes or a bullet-style briefing, use an **official skill**. On the report screen, select **+** → **Show more** → **Skills** → **Meeting minutes** in the composer, attach or paste a transcript or notes, and send "Organize this as meeting minutes". For work you do often, create your own agent with that skill applied ([Working with skills and building agents](skill-recipes)).
 
 When you turn an agent conversation into a report or slides, a menu opens where you select the format. Reports are created in HWP or Word, and slides in PowerPoint.
 
 - The first screen of the conversation shows the agent's **How to use** text and up to six **Conversation starters**. Select one to send it as is.
 - An agent conversation uses the model, tools and sources set for the agent. If the agent has sources, the model searches them with the **Search knowledge** tool. The full sources aren't sent with every request.
-- Within the same project, other conversations can refer to the conclusions the agent saved as **shared notes**.
+- Within the same project, other conversations can refer to the conclusions the agent saved to **project memory**.
 
 There are no built-in agents. Work such as Regulations and procedures, Bullet-style briefing, Compare and decide, Data extraction and totals, and Minutes is handled by official skills.
 
 ## Creating an agent
 
-Go to **Customize** → **Agents** → **Add** → **Create agent**, or select **Create agent** at the end of the **+** → **Agents** list in the composer.
+Go to **Customize** → **Agents** → **Add** → **Create agent**, or **Create agent** at the end of the composer's **+** → **Show more** → **Agents** list.
 
 ![The agent list](/img/guide/agents.png)
 
@@ -35,7 +35,7 @@ The screen has, in order:
 1. **Name**, **One-line description** and **Instructions** (the role and rules the agent always follows). To apply instructions to one screen only, write them below a line with `[채팅에서]` (chat), `[보고서에서]` (report) or `[슬라이드에서]` (slides). Text above these lines applies to every screen.
 2. **How it works**: Answer directly · Start from a base process · Custom (advanced). See "How it works" below.
 3. **Extra work**: the bundles to run (see "Bundles"). With Custom, you build steps instead.
-4. **Detailed settings**: shown only for agents that write reports (see "Detailed settings and your templates").
+4. **Detailed settings**: shown only for agents that write reports (see "Detailed settings").
 5. **Missing-information questions**: what to ask before writing when the sources don't say. With "Ask for missing information first" on, up to four are asked at a time. * marks a required field.
 6. Under **More settings**: **Format & design**, **Conversation start screen**, **Sources**, **Skills and tools**, **Advanced** and **Share** (see "Format, design and sources"). Under **Skills and tools** › **Skills**, set each skill to **Always** or **When needed** (see "An agent's skills").
 
@@ -87,7 +87,7 @@ A bundle is a group of tasks done before and after writing. Select bundles under
 
 ## Creating and sharing bundles
 
-- **My bundles**: Create one under **Customize** → **Agents** → **Add** → **Create bundle**, or with **Save this order as a bundle** in a custom process. They appear under Extra work for all your agents. Edit and share them under **Manage bundles**.
+- **My bundles**: Create one in **Customize**: open **Advanced**, then **Add** → **Create bundle**, or with **Save this order as a bundle** in a custom process. They appear under Extra work for all your agents. Edit and share them under **Manage bundles**.
 - Sharing works the same way as for skills (Only me · Your organization). A bundle or custom process that exports files, has another model review the work or calls another agent applies to others only after an administrator approves it under **Process review**. Agents that use only base processes and built-in bundles are shared right away.
 
 ## Format, design and sources {#format--design-and-sources}
@@ -104,11 +104,11 @@ These are under **More settings** on the Create agent screen.
 
 These are under **Advanced** on the Create agent screen.
 
-- **Output language**: Select **Auto (language of the request)**, 한국어, English, 日本語 or 中文, or type a language under **Enter a language**. All answers, reports and slides are then written in that language, whatever the language of the question or sources. If a message asks for another language ("in Korean"), that answer uses the requested language. The setting also applies to shared chatbots.
+- **Output language**: Select **Auto (language of the request)**, 한국어, English, 日本語 or 中文, or type a language under **Enter a language**. All answers, reports and slides are then written in that language, whatever the language of the question or sources. If a message asks for another language ("in Korean"), that answer uses the requested language.
 - **Web search default**: Sets whether web search in the composer starts as **Auto**, **Always** or **Off** in a new conversation with this agent. You can change it for each message in the composer. With **Off**, questions about current facts aren't searched first, but asking it to "search for it" still works. API requests that don't include a web search setting use this value.
-- **Use memory**: When this is off, your memories aren't used in this agent's conversations, and those conversations don't create automatic memories or shared notes.
+- **Use memory**: When this is off, your memories aren't used in this agent's conversations, and those conversations don't save new memories.
 
-## Detailed settings and your templates {#detailed-settings-and-templates-i-made}
+## Detailed settings
 
 For an agent that writes reports, turn on **Customize for this agent** under **Detailed settings**, below How it works, to change the settings of its document format. You start from the format's own values. When this is off, the format's calculations, checks and structure are used as they are.
 
@@ -119,7 +119,7 @@ For an agent that writes reports, turn on **Customize for this agent** under **D
 - **Calculation checks**, **AI-judged checks**, **Value corrections**, **Fill in missing content**: Select the built-in checks and correction steps to add.
 - **When sources disagree**: If you leave this blank, the text states which value was used and why.
 
-Under **Customize** › **Agents**, **Your templates** lists the document templates you made. **Move to an agent** copies a template's document format, questions, checks and process into a new agent, and the template is kept. For anything new, create an agent from the start and set the document's design with a form file or the design brief under **Format & design**.
+Set the document's design with a form file or the design brief under **Format & design**.
 
 ## An agent's skills
 
@@ -150,22 +150,22 @@ You can turn a good conversation into an agent. Select **Save as agent** in the 
 
 ## Workspace store
 
-Under **Customize** → **Agents** → **Explore**, **Shared agents** shows the agents other users have shared and the agents [shared with your organization as chatbots](bots.md), with their owners' names. An **Official** badge marks an item shared by an administrator. Select **Add** to create a **copy** in your own list.
+Under **Customize** → **Agents** → **Explore**, **Shared agents** shows the agents other users have shared, with their owners' names. An **Official** badge marks an item shared by an administrator. Select **Add** to create a **copy** in your own list.
 
-- A copy doesn't include the original author's knowledge files. The process and bundles are copied too. If a custom process is still awaiting approval, the copy uses the base process instead.
+- The source files themselves aren't copied. If the owner turned on **Also answer from my attached files**, the copy still searches those files and answers from them. Otherwise it answers without them. The setting is off by default. Other users can't open or download the files, but the contents can appear in answers. The process and bundles are copied too. If a custom process is still awaiting approval, the copy uses the base process instead.
 - You can't edit a copy of an agent shared with its contents hidden, and any change to the original also applies to the copy.
 - Other copies are managed independently, so changes to the original don't affect them.
 
 ## Skills
 
-A skill is a way of working that you apply to a conversation. Select up to three under **+** → **Skills** in the composer, and they stay on until the conversation ends. Select a skill again to turn it off. Skills you haven't selected can also be used when needed (see "Skills used when needed"). When you select an **official skill**, it's added to your skills and applied right away. A skill includes its own document format, checks and questions.
+A skill is a way of working that you apply to a conversation. Select up to three under **+** → **Show more** → **Skills** in the composer, and they stay on until the conversation ends. Select a skill again to turn it off. Skills you haven't selected can also be used when needed (see "Skills used when needed"). When you select an **official skill**, it's added to your skills and applied right away. A skill includes its own document format, checks and questions.
 
 ![The Skills screen](/img/guide/skills.png)
 
 ## Managing skills
 
-- Under **Customize** → **Skills**, you can install skills, stop using them, or create your own with a name, description, when to use it, steps, required tools and sharing scope. Under **Automatic checks and scripts**, you can also set the **Checks to run**, **Web search** and **Image**, and **Missing-information questions**. A shared skill is listed in the store, and others add a copy of it.
-- **Customize › Skills › Add › Upload skill** accepts a SKILL.md (.md) or a .zip or .skill file that contains one. You can upload several files at once. A .md file needs YAML front matter with `name` and `description`. The .md and .txt files under `resources/` are added to the end of the body as references. Before you upload, you see a preview and the security check results (blocked or warning) for each file. Python scripts under `scripts/` are stored with the skill and run only in the code execution sandbox. Other scripts (.sh, .js and so on) are left out. Others can copy a shared skill with scripts only after an administrator approves it under **Skill review**. The automatic checks can't find every risk. **Upload as draft** saves the skill turned off.
+- Under **Customize** → **Advanced** → **Skills**, you can install skills, stop using them, or create your own with a name, description, when to use it, steps, required tools and sharing scope. Under **Automatic checks and scripts**, you can also set the **Checks to run**, **Web search** and **Image**, and **Missing-information questions**. A shared skill is listed in the store, and others add a copy of it.
+- **Customize › Advanced › Skills › Add › Upload skill** accepts a SKILL.md (.md) or a .zip or .skill file that contains one. You can upload several files at once. A .md file needs YAML front matter with `name` and `description`. The .md and .txt files under `resources/` are added to the end of the body as references. Before you upload, you see a preview and the security check results (blocked or warning) for each file. Python scripts under `scripts/` are stored with the skill and run only in the code execution sandbox. Other scripts (.sh, .js and so on) are left out. Others can copy a shared skill with scripts only after an administrator approves it under **Skill review**. The automatic checks can't find every risk. **Upload as draft** saves the skill turned off.
 - Use **⋯ → Export (SKILL.md)** on a skill's detail screen to download your skill as a SKILL.md file. You can't share a skill that contains text that looks like a key or token, or invisible direction-control characters.
 - A skill that requires tools works only on the Chat screen, with a model that supports tool calling and with the tool connected. If a condition isn't met, the reason is shown.
 - Skills you select with **Choose skills** on a project's **Skills** tab appear first in that project's composer.
@@ -182,7 +182,7 @@ Some skills that need tools can also be selected on the Report and Slides screen
 
 ## Built-in skills
 
-Built-in skills are skills an administrator account created and shared with everyone. They appear under **Customize** › **Skills** › **Explore** as **Created by: Official**. Select **Add** to put a copy in your list. Copies are labeled **Original: Official**, and copies you've edited are labeled **Edited by me · Original: Official**. Unedited copies get the administrator's new versions, and edited copies stay as they are. The checks that agents and document formats use (grounding check, asking for missing details and so on) run even if you don't add the skills.
+Built-in skills are skills an administrator account created and shared with everyone. They appear under **Customize** › **Advanced** › **Skills** › **Explore** as **Created by: Official**. Select **Add** to put a copy in your list. Copies are labeled **Original: Official**, and copies you've edited are labeled **Edited by me · Original: Official**. Unedited copies get the administrator's new versions, and edited copies stay as they are. The checks that agents and document formats use (grounding check, asking for missing details and so on) run even if you don't add the skills.
 
 The lists show the thirteen work skills under [Official skills](skill-recipes#official-skills), plus **Grounding check**, **Ask for missing details**, **Calculation and unit check**, **Date calculation**, **Spreadsheet cleanup**, **PDF table → Excel** and **Mask personal data**.
 

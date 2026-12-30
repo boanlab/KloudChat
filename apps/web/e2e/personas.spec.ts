@@ -26,7 +26,6 @@ const KNOWN_OPEN: Record<string, string> = {
   'biz-share': '완성된 슬라이드 fixture가 없는 계정에서는 확인할 수 없음',
   'sal-share': '완성된 슬라이드 fixture가 없는 계정에서는 확인할 수 없음',
   'biz-notes': '완성된 슬라이드 fixture가 없는 계정에서는 확인할 수 없음',
-  'biz-factcheck': '완성된 슬라이드 fixture가 없는 계정에서는 확인할 수 없음',
   // Owned by persona-journeys.
   'grad-knowledge': 'persona-journeys의 프로젝트 업로드·검색 실사용 검증으로 대체',
   'res-agent-share': '에이전트 조직 공유 UI 미구현',
@@ -123,11 +122,6 @@ test.describe('페르소나 커버리지', () => {
                 await gotoSurface(page, 'chat')
                 await probe(page.getByRole('button', { name: '도구', exact: true }).first()).toBeVisible()
                 await probe(page.locator('input[type="file"]').first()).toBeAttached()
-                break
-
-              /* slide fact-checking */
-              case 'biz-factcheck':
-                await probe(page.getByRole('button', { name: /팩트체크/ })).toBeVisible()
                 break
 
               /* shared agent store */

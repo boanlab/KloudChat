@@ -23,7 +23,7 @@ async function fixture(page: Page, testInfo: TestInfo, options: {
   const artifact = { id: artifactId, title, kind, version: 1, partial: false,
     sessionId, projectId: null, createdAt: at, updatedAt: at,
     data: { kind, content, ...(options.language ? { language: options.language } : {}) } }
-  const session = { id: sessionId, title, kind: 'chat', model: 'fixture/base', routingMode: 'manual',
+  const session = { id: sessionId, title, kind: 'chat', model: 'fixture/base',
     projectId: null, agentId: null, artifactId, pinned: false, messages: [], messageCount: 0,
     made: null, createdAt: at, updatedAt: at }
   await page.context().routeWebSocket('**/*', (socket) => { unexpected.push('WebSocket'); socket.close() })
@@ -47,7 +47,7 @@ async function fixture(page: Page, testInfo: TestInfo, options: {
     if (method === 'GET' && path === '/models') return route.fulfill({ json: { models: [{ id: 'fixture/base', label: 'Fixture',
       name: 'Fixture', vendor: 'Fixture', provider: 'fixture', kinds: ['chat'], modality: 'chat',
       dataBoundary: 'external', creditCost: 1, inputCreditCost: 1, supportsTools: true, contextWindow: 64000 }],
-      defaultChatModel: 'fixture/base', litellmAvailable: false, autoRouting: { enabled: false, available: false } } })
+      defaultChatModel: 'fixture/base', litellmAvailable: false } })
     if (method === 'GET' && path === '/credits') return route.fulfill({ json: { monthlyCredits: 1000, creditsUsed: 0, creditsRemaining: 1000 } })
     if (method === 'GET' && path === '/sessions') return route.fulfill({ json: [session] })
     if (method === 'GET' && path === `/sessions/${sessionId}`) return route.fulfill({ json: session })
@@ -64,6 +64,8 @@ async function fixture(page: Page, testInfo: TestInfo, options: {
     if (method === 'GET' && path === '/artifacts/counts') return route.fulfill({ json: { counts: { [kind]: 1 }, total: 1 } })
     if (method === 'GET' && path === '/artifacts/gallery') return route.fulfill({ json: {
       items: [{ ...artifact, section: kind }], total: 1, next: null, counts: { [kind]: 1 } } })
+    if (method === 'GET' && path === '/files/page') return route.fulfill({ json: {
+      items: [], next: null, total: 0, counts: { upload: 0, generated: 0 } } })
     const shell = shellRead(method, path)
     if (shell) return route.fulfill(shell)
     if (method === 'GET' && [`/sessions/${sessionId}/messages`, `/sessions/${sessionId}/jobs`, '/projects',
@@ -167,7 +169,7 @@ test('HTML keeps its preview, source tabs and existing export formats', async ({
   expect(state.unexpected).toEqual([])
 })
 
-test('the 아티팩트 page dialog opens its 내려받기 menu above itself and downloads from it', async ({ page }, testInfo) => {
+test('the 아티팩트 tab dialog opens its 내려받기 menu above itself and downloads from it', async ({ page }, testInfo) => {
   const state = await fixture(page, testInfo, { kind: 'html', language: 'html' })
   await page.goto('/artifacts')
   await page.getByRole('button', { name: /열기$/ }).first().click()

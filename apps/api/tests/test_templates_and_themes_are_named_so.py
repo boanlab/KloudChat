@@ -2,12 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
-
-import pytest
-
 from app.pipeline import labels
-from app.services import design_extract, design_templates, report_checks
+from app.services import design_templates, report_checks
 
 
 def test_stage_labels_say_template() -> None:
@@ -28,14 +24,3 @@ def test_structure_findings_name_the_template() -> None:
     for code in ("section_missing", "section_order", "table_missing"):
         assert "템플릿" in report_checks.MODEL_LABELS[code]
         assert "서식" not in report_checks.MODEL_LABELS[code]
-
-
-@pytest.mark.parametrize("reply", ["not json at all", '{"name": ""}'])
-def test_an_unreadable_document_names_a_theme(monkeypatch: pytest.MonkeyPatch, reply: str) -> None:
-    async def fake_complete(model: str, prompt: str, api_key: str) -> tuple[str, dict[str, int]]:
-        return reply, {}
-
-    monkeypatch.setattr(design_extract, "_complete", fake_complete)
-    with pytest.raises(design_extract.ExtractError) as caught:
-        asyncio.run(design_extract.extract(source="공문 " * 40, model="m", api_key="k"))
-    assert str(caught.value) == "문서에서 테마를 가져오지 못했습니다. 잠시 뒤 다시 시도하세요."

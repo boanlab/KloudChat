@@ -225,7 +225,7 @@ function toolOption(tool: ToolCatalogEntry, hasKnowledge = false, t: (s: string)
     id: tool.name,
     title: tool.title || (connector ? tool.label.split(' · ').slice(1).join(' · ') || tool.label : tool.label),
     description: tool.description ?? '',
-    group: tool.group || (connector ? tool.label.split(' · ')[0] || 'MCP 서버' : BUILTIN),
+    group: tool.group || (connector ? tool.label.split(' · ')[0] || '서비스 연결' : BUILTIN),
     disabled: !runtime,
     why:
       tool.name === 'search_knowledge'
@@ -278,7 +278,7 @@ export function ToolPicker({
         />
       )}
       {inheritable && value === null && (
-        <p className="text-sm text-faint">{t('이 대화에서 사용할 수 있는 도구를 그대로 사용합니다.')}</p>
+        <p className="text-sm text-faint">{t('대화에서 쓸 수 있는 도구를 그대로 사용합니다.')}</p>
       )}
       {picking && (
         <>

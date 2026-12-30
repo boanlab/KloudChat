@@ -269,7 +269,7 @@ export function StepTimeline({
           className={cn('shrink-0 text-faint transition-transform', expanded && 'rotate-90')}
         />
         <HeadIcon size={13} className="shrink-0 text-accent" />
-        <span className={cn('min-w-0 truncate font-medium', phase === 'failed' ? 'text-danger' : 'text-fg')}>
+        <span className={cn('max-w-[75%] shrink-0 truncate font-medium', phase === 'failed' ? 'text-danger' : 'text-fg')}>
           {headline(phase, kind, undefined, awaiting, t)}
         </span>
         {/* Folded while live, the step under way is named beside the headline. */}
@@ -363,7 +363,7 @@ function StageGroup({
       >
         <ChevronRight size={13} className={cn('shrink-0 text-faint transition-transform', expanded && 'rotate-90')} />
         <Workflow size={13} className="shrink-0 text-accent" />
-        <span className={cn('min-w-0 truncate font-medium', phase === 'failed' ? 'text-danger' : 'text-fg')}>
+        <span className={cn('max-w-[75%] shrink-0 truncate font-medium', phase === 'failed' ? 'text-danger' : 'text-fg')}>
           {headline(phase, kind, run, awaiting, t)}
         </span>
         {live && current && !expanded && (
