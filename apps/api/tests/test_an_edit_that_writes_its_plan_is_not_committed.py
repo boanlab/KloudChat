@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import revise_stages
 from app.pipeline.stage import Context, Stop
@@ -102,7 +103,7 @@ def test_a_plan_written_into_the_rewrite_is_taken_out_by_code(monkeypatch, one_p
     async def complete(model, messages, api_key, max_tokens, **_kwargs):
         return PLAN + PLAN_INSIDE, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = _bundle(_sections())
     asyncio.run(_run(bundle))
     body = bundle.document.sections[0]["content"]
@@ -117,7 +118,7 @@ def test_a_rewrite_with_a_new_p0_is_sent_back_once_with_the_reason(monkeypatch, 
         asked.append(messages[-1]["content"])
         return (LEFTOVER if len(asked) == 1 else TEXT), {"inputTokens": 3, "outputTokens": 2}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = _bundle(_sections())
     asyncio.run(_run(bundle))
     assert len(asked) == 2
@@ -132,7 +133,7 @@ def test_a_rewrite_that_fails_twice_keeps_the_part_and_says_so(monkeypatch, one_
     async def complete(model, messages, api_key, max_tokens, **_kwargs):
         return LEFTOVER, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = _bundle(_sections())
     events: list[dict] = []
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 
 from app.services import models, report, word_fix
 
@@ -119,8 +120,8 @@ async def _write(monkeypatch, model: str, outline_model: str = "") -> tuple[str,
             return json.dumps(_FIXES, ensure_ascii=False), {"inputTokens": 1, "outputTokens": 1}
         return _BODY, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", complete)
+    events = [e async for e in report.writing.write(
         request="RAG 챗봇 연구 계획서의 연구 방법 절을 써 줘.", model=model, api_key="k",
         outline_model=outline_model, web_search=False,
         approved_plan={"title": "RAG 챗봇 평가 계획", "sections": [{"heading": "연구 방법"}]},
@@ -187,9 +188,9 @@ async def _deck(monkeypatch, model: str, checker: str) -> tuple[str, list[str]]:
     async def no_figures(**kwargs):
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(deck, "_complete", complete)
-    monkeypatch.setattr(deck.diagrams, "plan", no_figures)
-    events = [e async for e in deck._write_slides(
+    patch_package(monkeypatch, deck, "_complete", complete)
+    monkeypatch.setattr(deck.layouts.diagrams, "plan", no_figures)
+    events = [e async for e in deck.slides._write_slides(
         plan=[{"title": s["title"], "layout": s["layout"]} for s in draft["slides"]],
         title="평가 계획", subtitle="", accent="", request="RAG 챗봇 평가 계획 발표 자료",
         model=model, api_key="k", trusted_context=[], untrusted_context=[],

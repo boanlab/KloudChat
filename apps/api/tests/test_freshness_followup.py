@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from patching import patch_package
 from test_freshness_runtime import _capture_normal_route, _events, _RouteDb
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
@@ -47,7 +48,7 @@ def _pair(session, content=QUESTION):
         Message(
             session_id=session.id, role=Role.assistant, model=None,
             content="This text is not the authority; stored server routing is.",
-            routing=sessions._freshness_routing("verification_unavailable"),
+            routing=sessions.plans._freshness_routing("verification_unavailable"),
         ),
     ]
 
@@ -71,8 +72,8 @@ async def _setup(monkeypatch, history_factory):
         return [Tool(name="web_search", description="synthetic", parameters={"type": "object"},
                      run=unused, label="search", read_only=True)]
 
-    monkeypatch.setattr(sessions, "_history", previous)
-    monkeypatch.setattr(sessions, "build_tools", tools)
+    patch_package(monkeypatch, sessions, "_history", previous)
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
     return user, session, history
 
 
@@ -88,7 +89,7 @@ async def test_reprompt_after_legacy_hold_now_reaches_best_effort_model(
     user, session, history = await _setup(monkeypatch, history_for)
     captured = _capture_normal_route(monkeypatch)
     db = _RouteDb()
-    response = await sessions.send_message(
+    response = await sessions.send.send_message(
         session.id, SendMessage(content=text, web_search=False), _request(), user, db,
     )
     events = await _events(response)
@@ -113,9 +114,9 @@ async def test_topic_switch_after_hold_keeps_normal_route(monkeypatch, text):
     def reached(*_args):
         raise NormalRoute
 
-    monkeypatch.setattr(sessions, "has_headroom", reached)
+    patch_package(monkeypatch, sessions, "has_headroom", reached)
     with pytest.raises(NormalRoute):
-        await sessions.send_message(
+        await sessions.send.send_message(
             session.id, SendMessage(content=text, web_search=False), _request(), user, _NoWriteDb(),
         )
 
@@ -131,7 +132,9 @@ async def test_only_immediate_owned_server_policy_pairs_are_authoritative(monkey
         answer = history[-1]
         if invalid == "model_text":
             answer.routing = None
-            answer.content = json.dumps(sessions._freshness_routing("verification_unavailable"))
+            answer.content = json.dumps(
+                sessions.plans._freshness_routing("verification_unavailable")
+            )
         elif invalid == "model_origin":
             answer.routing["answerOrigin"] = "model"
         elif invalid == "verified":
@@ -151,7 +154,9 @@ async def test_only_immediate_owned_server_policy_pairs_are_authoritative(monkey
         return history
 
     user, session, history = await _setup(monkeypatch, history_for)
-    assert sessions._freshness_followup_index(history, session.id, "그럼 이름만 알려줘") is None
+    assert (
+        sessions.plans._freshness_followup_index(history, session.id, "그럼 이름만 알려줘") is None
+    )
 
     class NormalRoute(Exception):
         pass
@@ -159,9 +164,9 @@ async def test_only_immediate_owned_server_policy_pairs_are_authoritative(monkey
     def reached(*_args):
         raise NormalRoute
 
-    monkeypatch.setattr(sessions, "has_headroom", reached)
+    patch_package(monkeypatch, sessions, "has_headroom", reached)
     with pytest.raises(NormalRoute):
-        await sessions.send_message(
+        await sessions.send.send_message(
             session.id, SendMessage(content="그럼 이름만 알려줘", web_search=False),
             _request(), user, _NoWriteDb(),
         )
@@ -181,7 +186,7 @@ async def test_approved_search_uses_already_masked_original_question(monkeypatch
 
     async def run(**kwargs):
         captured.update(kwargs)
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     async def key(*_args):
         return None
@@ -193,13 +198,13 @@ async def test_approved_search_uses_already_masked_original_question(monkeypatch
         from app.models.governance import Governance
         return Governance(external_data_guard=False, pii_masking=True)
 
-    monkeypatch.setattr(sessions.governance, "current_for_egress", masking_policy)
-    monkeypatch.setattr(sessions, "_run_turn", run)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions.answer.governance, "current_for_egress", masking_policy)
+    patch_package(monkeypatch, sessions, "_run_turn", run)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
     db = Db()
-    response = await sessions.send_message(
+    response = await sessions.send.send_message(
         session.id, SendMessage(content=text, web_search=True), _request(), user, db,
     )
     await _events(response)
@@ -231,7 +236,7 @@ async def test_linked_question_search_optout_survives_implicit_nudge(
     user, session, _ = await _setup(monkeypatch, history_for)
     captured = _capture_normal_route(monkeypatch)
     db = _RouteDb()
-    response = await sessions.send_message(
+    response = await sessions.send.send_message(
         session.id, SendMessage(content="그럼 이름만 알려줘", web_search=toggle),
         _request(), user, db,
     )
@@ -259,9 +264,9 @@ async def test_grounded_answer_followup_preserves_original_search_optout(
         return history
 
     user, session, history = await _setup(monkeypatch, history_for)
-    assert sessions._freshness_followup_index(history, session.id, "그럼 이름만 알려줘") == 0
+    assert sessions.plans._freshness_followup_index(history, session.id, "그럼 이름만 알려줘") == 0
     captured = _capture_normal_route(monkeypatch)
-    response = await sessions.send_message(
+    response = await sessions.send.send_message(
         session.id, SendMessage(content="그럼 이름만 알려줘", web_search=toggle),
         _request(), user, _RouteDb(),
     )
@@ -287,7 +292,7 @@ async def test_explicit_new_permission_can_replace_the_linked_optout(monkeypatch
 
     async def run(**kwargs):
         captured.update(kwargs)
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     async def key(*_args):
         return None
@@ -295,11 +300,11 @@ async def test_explicit_new_permission_can_replace_the_linked_optout(monkeypatch
     async def credentials(*_args):
         return "synthetic-origin", "synthetic-noncredential"
 
-    monkeypatch.setattr(sessions, "_run_turn", run)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    response = await sessions.send_message(
+    patch_package(monkeypatch, sessions, "_run_turn", run)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    response = await sessions.send.send_message(
         session.id, SendMessage(content=text, web_search=toggle), _request(), user, Db(),
     )
     await _events(response)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 from test_calculation_hold_copy import CALCULATION_HOLD
 from test_tool_result_answer import _database
 
@@ -105,11 +106,21 @@ def test_the_strict_route_hands_the_calculation_to_the_outline_model_as_strict()
         {"id": "vendor/x", "dataBoundary": "external", "kinds": ["chat"]},
     ]
     writer = {"id": "local/qwen3.8-27b", "dataBoundary": "self_hosted", "strictLocal": True}
-    chosen = sessions._planner_model(FLASH, user=_User(), catalogue=catalogue, kind="chat",
-                                     writer=writer, strict_local=True)
+    chosen = sessions.model_choice._planner_model(
+        FLASH, user=_User(), catalogue=catalogue, kind="chat", writer=writer, strict_local=True
+    )
     assert chosen["id"] == FLASH and chosen["strictLocal"] is True
-    assert sessions._planner_model("vendor/x", user=_User(), catalogue=catalogue, kind="chat",
-                                   writer=writer, strict_local=True) is None
+    assert (
+        sessions.model_choice._planner_model(
+            "vendor/x",
+            user=_User(),
+            catalogue=catalogue,
+            kind="chat",
+            writer=writer,
+            strict_local=True,
+        )
+        is None
+    )
 
 
 async def test_when_the_hand_off_also_skips_the_note_stays(monkeypatch):
@@ -160,12 +171,12 @@ async def test_the_turn_bills_both_models_and_names_both_on_its_line(monkeypatch
     async def nothing(**_kwargs):
         return None
 
-    monkeypatch.setattr(sessions, "_store_artifacts", nothing)
-    monkeypatch.setattr(sessions, "_enrich_memory", nothing)
-    monkeypatch.setattr(sessions, "record_searches", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(sessions, "settle", lambda _db, _user, credits, **kwargs:
+    patch_package(monkeypatch, sessions, "_store_artifacts", nothing)
+    patch_package(monkeypatch, sessions, "_enrich_memory", nothing)
+    patch_package(monkeypatch, sessions, "record_searches", lambda *_args, **_kwargs: None)
+    patch_package(monkeypatch, sessions, "settle", lambda _db, _user, credits, **kwargs:
                         settlements.append((kwargs["reason"], credits, kwargs.get("model"))))
-    chunks = [chunk async for chunk in sessions._run_turn(
+    chunks = [chunk async for chunk in sessions.answer._run_turn(
         user_id=user.id, api_key="synthetic-noncredential", auto_memory=False,
         session_id=session.id, model=writer, messages=[{"role": "user", "content": QUESTION}],
         tools=[CALCULATE], first_user_message=QUESTION, is_first_turn=False,
@@ -178,8 +189,8 @@ async def test_the_turn_bills_both_models_and_names_both_on_its_line(monkeypatch
     assert answer.model == writer["id"]
     assert answer.routing["calculationModel"] == flash["id"]
     assert answer.usage[f"model:{flash['id']}:inputTokens"] == 100
-    writer_credits = sessions.charge_for_tokens(writer, 300, 30)
-    flash_credits = sessions.charge_for_tokens(flash, 100, 10)
+    writer_credits = sessions.answer.charge_for_tokens(writer, 300, 30)
+    flash_credits = sessions.answer.charge_for_tokens(flash, 100, 10)
     assert answer.usage["credits"] == writer_credits + flash_credits
     assert ("chat.calculation", flash_credits, flash["id"]) in settlements
     usage_event = next(json.loads(c.removeprefix("data: ")) for c in chunks
@@ -212,22 +223,24 @@ async def test_a_helper_call_a_twin_answered_is_billed_at_the_twins_price(monkey
     settlements: list[tuple] = []
     monkeypatch.setattr(agent, "_stream_once", stream)
     monkeypatch.setattr(saturation.model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions, "_store_artifacts", nothing)
-    monkeypatch.setattr(sessions, "_enrich_memory", nothing)
-    monkeypatch.setattr(sessions, "record_searches", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(sessions, "settle", lambda _db, _user, credits, **kwargs:
+    patch_package(monkeypatch, sessions, "_store_artifacts", nothing)
+    patch_package(monkeypatch, sessions, "_enrich_memory", nothing)
+    patch_package(monkeypatch, sessions, "record_searches", lambda *_args, **_kwargs: None)
+    patch_package(monkeypatch, sessions, "settle", lambda _db, _user, credits, **kwargs:
                         settlements.append((kwargs["reason"], credits, kwargs.get("model"))))
     saturation.open_ledger()
-    [chunk async for chunk in sessions._run_turn(
+    [chunk async for chunk in sessions.answer._run_turn(
         user_id=user.id, api_key="synthetic-noncredential", auto_memory=False,
         session_id=session.id, model=writer, messages=[{"role": "user", "content": "안녕"}],
         tools=[], first_user_message="안녕", is_first_turn=False,
     )]
-    twin_credits = sessions.charge_for_tokens(twin, 1000, 100)
+    twin_credits = sessions.answer.charge_for_tokens(twin, 1000, 100)
     assert twin_credits > 0
     assert ("chat.completion", twin_credits, twin["id"]) in settlements
     answer = next(row for row in added if getattr(row, "role", None) is not None
                   and getattr(row, "usage", None))
     assert answer.usage[f"model:{twin['id']}:inputTokens"] == 1000
-    assert answer.usage["credits"] == sessions.charge_for_tokens(writer, 100, 10) + twin_credits
+    assert (
+        answer.usage["credits"] == sessions.answer.charge_for_tokens(writer, 100, 10) + twin_credits
+    )
     assert saturation.ledger() == {}

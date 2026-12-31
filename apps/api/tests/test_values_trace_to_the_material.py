@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+from patching import patch_package
 
 from app.services import check_skills, skill_scripts
 
@@ -186,8 +187,8 @@ async def test_a_written_report_is_traced_and_the_step_records_it(monkeypatch):
     async def complete(model, messages, api_key, max_tokens, **kwargs):
         return draft, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", complete)
+    events = [e async for e in report.writing.write(
         request="연구실 미팅 메모야. 회의록으로 만들어 줘.", model="m", api_key="k",
         web_search=False,
         untrusted_context=[memo], template_id="doc-minutes",

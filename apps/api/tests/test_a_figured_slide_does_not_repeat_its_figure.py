@@ -26,15 +26,15 @@ def _slide(bullets: list[str]) -> dict:
 def test_bullets_that_list_the_steps_again_go_to_the_notes():
     slide = _slide(["철거: 기존 시설을 제거합니다", "설치: 배선과 조명을 교체합니다",
                     "구체: 가구를 배치합니다", "시범: 운영을 시험합니다"])
-    deck._words_under_figure(slide)
-    assert slide["bullets"] == [] and deck._figure_alone(slide)
+    deck.fit._words_under_figure(slide)
+    assert slide["bullets"] == [] and deck.fit._figure_alone(slide)
     assert "철거: 기존 시설을 제거합니다" in slide["notes"]
 
 
 def test_a_line_the_figure_does_not_say_stays_under_it():
     fact = "공사는 여름 휴가 3주 동안 하고 예산은 [금액]이다"
     slide = _slide(["철거: 기존 시설을 제거합니다", fact])
-    deck._words_under_figure(slide)
+    deck.fit._words_under_figure(slide)
     assert fact in slide["bullets"]
 
 
@@ -46,24 +46,24 @@ def test_cards_that_add_details_stay():
              ["휴식", "안쪽에 조용히 혼자 쉬는 1인 좌석"]]
     slide = {"layout": "cards", "title": "세 가지 공간 컨셉", "cards": [list(c) for c in cards],
              "diagram": {"source": tree}}
-    deck._words_under_figure(slide)
+    deck.fit._words_under_figure(slide)
     assert slide["cards"] == cards
     # …and a free-drawn box per card the cards already name is not drawn at all
     plain = {"layout": "cards", "title": "세 가지 공간 컨셉", "cards": cards}
-    assert deck._figure_adds_nothing(plain, {"source": tree})
+    assert deck.fit._figure_adds_nothing(plain, {"source": tree})
     other = "flowchart LR\n a[예약 시스템]-->b[출입]"
-    assert not deck._figure_adds_nothing(plain, {"source": other})
-    assert not deck._figure_adds_nothing(plain, {"source": SOURCE})  # a fixed shape stays
+    assert not deck.fit._figure_adds_nothing(plain, {"source": other})
+    assert not deck.fit._figure_adds_nothing(plain, {"source": SOURCE})  # a fixed shape stays
 
 
 def test_steps_alone_on_a_slide_are_rows_and_a_strip_keeps_its_arrows():
-    assert figure_kinds._layout(STEPS, deck.FIGURE_BODY)[1] is figure_kinds._steps_rows
+    assert figure_kinds._layout(STEPS, deck.fit.FIGURE_BODY)[1] is figure_kinds._steps_rows
     assert figure_kinds._layout(STEPS, (816, 120))[1] is figure_kinds._steps
     assert figure_kinds._layout(STEPS)[1] is figure_kinds._steps  # a report's figure
     bare = {**STEPS, "steps": [{"name": s["name"]} for s in STEPS["steps"]]}
-    assert figure_kinds._layout(bare, deck.FIGURE_BODY)[1] is figure_kinds._steps
+    assert figure_kinds._layout(bare, deck.fit.FIGURE_BODY)[1] is figure_kinds._steps
     # the picture the panel shows is drawn for the same box
-    blob = diagram_render.figure_deck(SOURCE, "#1e3a8a", box=deck.FIGURE_BODY)
+    blob = diagram_render.figure_deck(SOURCE, "#1e3a8a", box=deck.fit.FIGURE_BODY)
     texts = [s.text_frame.text for s in Presentation(io.BytesIO(blob)).slides[0].shapes
              if s.has_text_frame]
     assert "1단계" in texts and "직원 이용 후 의견 수렴" in texts
@@ -73,15 +73,15 @@ def test_a_figure_alone_fills_the_body_without_a_caption_repeating_the_title():
     slide = _slide([])
     slide["image"] = {"src": "data:image/png;base64,iVBORw0KGgo=", "caption": "공사 단계",
                       "diagram": True, "renderer": "pptx", "size": "full"}
-    out = Presentation(io.BytesIO(deck_export.to_pptx("덱", [slide])))
+    out = Presentation(io.BytesIO(deck_export.pptx.to_pptx("덱", [slide])))
     texts = [s.text_frame.text for s in out.slides[0].shapes if s.has_text_frame]
     assert texts.count("공사 단계") == 1  # the title, no caption under the figure
     rows = [s for s in out.slides[0].shapes if s.has_text_frame and "단계" in s.text_frame.text
             and s.text_frame.text != "공사 단계"]
     assert len(rows) == 4
-    assert deck_export._unless_title("공사 단계 흐름도", {"title": "공사 단계"}) == ""
-    assert deck_export._unless_title("공사 단계", {"title": "공사 4단계"}) == ""
-    assert deck_export._unless_title("현재와 리뉴얼 뒤", {"title": "공사 단계"})
+    assert deck_export.common._unless_title("공사 단계 흐름도", {"title": "공사 단계"}) == ""
+    assert deck_export.common._unless_title("공사 단계", {"title": "공사 4단계"}) == ""
+    assert deck_export.common._unless_title("현재와 리뉴얼 뒤", {"title": "공사 단계"})
     # and a figure that carries its own words is not a finding
     codes = [f["code"] for f in quality_gate.deck_findings([slide])]
     assert "figure_without_words" not in codes
@@ -100,5 +100,5 @@ def test_lines_about_parts_a_figure_draws_by_name_only_stay_under_it():
     slide = {"layout": "bullets", "title": "2027년 확대 계획", "bullets": list(plan), "notes": "",
              "diagram": {"source": "flowchart TB\n  g(\"2027년 확대 계획\")\n" + figure_kinds.MARK
                          + json.dumps(house, ensure_ascii=False)}}
-    deck._words_under_figure(slide)
+    deck.fit._words_under_figure(slide)
     assert slide["bullets"] == plan

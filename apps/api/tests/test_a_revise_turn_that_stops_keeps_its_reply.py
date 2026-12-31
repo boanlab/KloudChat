@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 from sqlmodel import select
@@ -35,7 +36,7 @@ async def maker(monkeypatch):
         for statement in _DDL:
             await conn.exec_driver_sql(statement)
     made = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    monkeypatch.setattr(sessions, "SessionLocal", made)
+    patch_package(monkeypatch, sessions, "SessionLocal", made)
     yield made
     await engine.dispose()
 
@@ -55,7 +56,7 @@ async def _deck_session(maker) -> str:
 
 async def _turn(session_id: str, instruction: str, plan: revise.Plan | None = None) -> list:
     return [json.loads(chunk.removeprefix("data: "))
-            async for chunk in sessions._revise_document(
+            async for chunk in sessions.revisions._revise_document(
                 user_id="u1", api_key="k", session_id=session_id, model={"id": "m"},
                 instruction=instruction, plan=plan)]
 
@@ -83,9 +84,9 @@ async def test_the_ask_back_about_charts_is_the_kept_reply(maker, monkeypatch):
 async def test_a_rewrite_that_could_not_be_read_keeps_a_failed_reply_with_its_reason(
         maker, monkeypatch):
     async def unreadable(**_kwargs):
-        raise deck.SlideNotWritten("빈 슬라이드", {"inputTokens": 1, "outputTokens": 1})
+        raise deck.rewrite.SlideNotWritten("빈 슬라이드", {"inputTokens": 1, "outputTokens": 1})
 
-    monkeypatch.setattr(deck, "rewrite_slide", unreadable)
+    patch_package(monkeypatch, deck, "rewrite_slide", unreadable)
     session_id = await _deck_session(maker)
     events = await _turn(session_id, "3장을 더 자세히 써 줘",
                          revise.Plan(scope="parts", targets=[2], note="자세히"))

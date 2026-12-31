@@ -67,34 +67,38 @@ def test_a_note_under_an_item_stands_at_that_item_s_depth():
     )
     # Not after an item: a note of its own.
     assert doc_formats.gaejo_markdown("※ 9월 기준\n- 현황") == "※ 9월 기준\n\n- 현황"
-    block = report_export._title_block(BLOCK)
-    lines = report_export._section_lines(SECTIONS[2], block, False, "  ")
+    block = report_export.layout._title_block(BLOCK)
+    lines = report_export.layout._section_lines(SECTIONS[2], block, False, "  ")
     note = next(line for line in lines if "방학 기간" in str(line[1]))
     assert note[0] == "remark" and note[2] == "※" and note[3] == 1
     assert not any(str(text).startswith("※") for kind, text, *_ in lines if kind == "gaejo")
 
 
 def test_the_attachment_is_the_closing_lines_not_a_section():
-    block = report_export._title_block(BLOCK)
-    lines = report_export._section_lines(SECTIONS[3], block, True, "  ")
+    block = report_export.layout._title_block(BLOCK)
+    lines = report_export.layout._section_lines(SECTIONS[3], block, True, "  ")
     item = "1. 본관 엘리베이터 교체 견적서 및 안전검사 결과서 1부.  끝."
     assert lines == [("attach", item, "붙임", 0)]
-    numbers = report_export._HeadingNumbers(block)
+    numbers = report_export.layout._HeadingNumbers(block)
     assert [numbers.section(s) for s in SECTIONS] == ["1. ", "2. ", "3. ", ""]
     # Typed as a list item, or with nothing attached.
     typed = {"heading": "붙임", "content": "- 붙임\n1. 견적서 1부.\n2. 결과서 1부."}
-    assert [line[0] for line in report_export._section_lines(typed, block, True, "  ")] == [
+    assert [line[0] for line in report_export.layout._section_lines(typed, block, True, "  ")] == [
         "attach", "attach"
     ]
-    assert report_export._drawn_sections([*SECTIONS[:1], {"heading": "붙임", "content": "없음"}],
-                                         block) == SECTIONS[:1]
+    assert (
+        report_export.layout._drawn_sections(
+            [*SECTIONS[:1], {"heading": "붙임", "content": "없음"}], block
+        )
+        == SECTIONS[:1]
+    )
 
 
 def test_a_table_moved_to_the_attachment_follows_the_closing_on_its_own_page():
-    block = report_export._title_block(BLOCK)
+    block = report_export.layout._title_block(BLOCK)
     moved = {"heading": "붙임", "content": (
         "1. 견적서 1부.\n\n붙임 1.\n표: 대안 비교\n| 안 | 비용 |\n|---|---|\n| 순차 | 3억 |")}
-    lines = report_export._section_lines(moved, block, True, "  ")
+    lines = report_export.layout._section_lines(moved, block, True, "  ")
     kinds = [(kind, str(text)) for kind, text, *_ in lines]
     assert kinds[0] == ("attach", "1. 견적서 1부.  끝.")
     assert kinds[1][0] == "pagebreak" and ("table" in [k for k, _ in kinds[2:]])
@@ -118,7 +122,7 @@ def _pdf_runs(data: bytes) -> list[tuple[str, float, float]]:
 
 
 def test_the_pdf_closes_with_the_attachment_lines_and_a_bare_note_marker():
-    data = report_export.to_pdf(TITLE, SECTIONS, tokens=SERIF, title_block=BLOCK)
+    data = report_export.pdf.to_pdf(TITLE, SECTIONS, tokens=SERIF, title_block=BLOCK)
     from pypdf import PdfReader
 
     text = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(data)).pages)
@@ -128,8 +132,8 @@ def test_the_pdf_closes_with_the_attachment_lines_and_a_bare_note_marker():
 
 @needs_faces
 def test_the_pdf_sets_the_memo_scale_and_fits_one_page():
-    data = report_export.to_pdf(TITLE, SECTIONS, tokens=SERIF, title_block=BLOCK)
-    assert report_export.pdf_pages(data) == (1, 1)
+    data = report_export.pdf.to_pdf(TITLE, SECTIONS, tokens=SERIF, title_block=BLOCK)
+    assert report_export.pages.pdf_pages(data) == (1, 1)
     runs = _pdf_runs(data)
     body = [r for r in runs if r[0].startswith("2025년 고장") or r[0].startswith("2026년(1~9월)")]
     assert len(body) == 2 and all(abs(size - GAEJO["body"]) < 0.01 for _, size, _ in body)
@@ -141,7 +145,10 @@ def test_the_pdf_sets_the_memo_scale_and_fits_one_page():
 
 @needs_faces
 def test_the_hwpx_estimate_fits_one_page():
-    assert report_export.hwpx_pages(TITLE, SECTIONS, tokens=SERIF, title_block=BLOCK) == (1, 1)
+    assert report_export.pages.hwpx_pages(TITLE, SECTIONS, tokens=SERIF, title_block=BLOCK) == (
+        1,
+        1,
+    )
 
 
 # ── DOCX ───────────────────────────────────────────────────────────────
@@ -153,7 +160,7 @@ def _docx():
     from app.services import design_templates
 
     template = design_templates.get("doc-gaejo-report")
-    data = report_export.to_docx(
+    data = report_export.docx.to_docx(
         TITLE, SECTIONS, tokens=SERIF, template=template.docx_template if template else "",
         title_block=BLOCK, body_from_design=True,
     )
@@ -197,7 +204,7 @@ def test_the_docx_carries_the_memo_scale_spacing_and_page():
 
 
 def _hwpx() -> tuple[str, str]:
-    data = report_export.to_hwpx(TITLE, SECTIONS, tokens=SERIF, title_block=BLOCK)
+    data = report_export.hwpx.to_hwpx(TITLE, SECTIONS, tokens=SERIF, title_block=BLOCK)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         section = archive.read("Contents/section0.xml").decode()
         return section, archive.read("Contents/header.xml").decode()

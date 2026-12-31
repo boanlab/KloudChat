@@ -33,18 +33,22 @@ def test_the_next_meetings_room_and_day_are_not_this_meetings():
 
 def test_a_yearless_head_day_gets_the_year_nearest_today():
     head = {"format": "minutes", "fields": [["회의명", "주간회의"], ["일시", "10/14"]]}
-    pre = report_checks.Prepass(format_id="minutes")
-    assert report_checks.minutes_head(head, pre, TODAY)["fields"][1] == ["일시", "2026-10-14(수)"]
+    pre = report_checks.record.Prepass(format_id="minutes")
+    assert report_checks.minutes_head.minutes_head(head, pre, TODAY)["fields"][1] == [
+        "일시",
+        "2026-10-14(수)",
+    ]
     timed = {**head, "fields": [["회의명", "x"], ["일시", "10월 14일 10시"]]}
-    assert report_checks.minutes_head(timed, pre, TODAY)["fields"][1] == [
+    assert report_checks.minutes_head.minutes_head(timed, pre, TODAY)["fields"][1] == [
         "일시", "2026-10-14(수) 10시"]
     # the weekday the person wrote stays, flagged
     said = {**head, "fields": [["회의명", "x"], ["일시", "10/14 화 10시"]]}
-    assert report_checks.minutes_head(said, pre, TODAY)["fields"][1] == [
+    assert report_checks.minutes_head.minutes_head(said, pre, TODAY)["fields"][1] == [
         "일시", "2026-10-14(화, 확인 필요: 달력상 수요일) 10시"]
     # far from today: the year is the person's to fill
-    assert report_checks.minutes_head(head, pre, dt.date(2026, 4, 14))["fields"][1] == [
-        "일시", "[연도] 10월 14일"]
+    assert report_checks.minutes_head.minutes_head(head, pre, dt.date(2026, 4, 14))["fields"][
+        1
+    ] == ["일시", "[연도] 10월 14일"]
     # a full date is left alone
     full = {**head, "fields": [["회의명", "x"], ["일시", "2025-10-14 10:00"]]}
-    assert report_checks.minutes_head(full, pre, TODAY) is None
+    assert report_checks.minutes_head.minutes_head(full, pre, TODAY) is None

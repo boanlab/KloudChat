@@ -117,9 +117,9 @@ def _report():
 
 
 async def _written(*args, **kwargs) -> tuple[str, dict]:
-    """`report._complete` for the draft and a section, asked once more when the connection
+    """`report.calls._complete` for the draft and a section, asked once more when the connection
     dropped (a section otherwise ends 「이 섹션을 쓰지 못했습니다」)."""
-    return await model_retry.once_more(lambda: _report()._complete(*args, **kwargs),
+    return await model_retry.once_more(lambda: _report().calls._complete(*args, **kwargs),
                                        "report call")
 
 
@@ -201,22 +201,22 @@ class Research(Base):
         web_search = req.web_search
         # no search: own-material docs, 경력기술서, work docs with material, unless the ask
         # names outside facts (「시장 규모(공개 자료 기준)」)
-        if web_search and not report.asks_public_sources(req.text) and (
-                report._own_material(req.text) or not bundle.spec.settings.search
-                or report.material_complete(req.text, bundle.spec.format_id,
+        if web_search and not report.genres.asks_public_sources(req.text) and (
+                report.genres._own_material(req.text) or not bundle.spec.settings.search
+                or report.genres.material_complete(req.text, bundle.spec.format_id,
                                             has_files=bool(req.untrusted))):
             web_search = False
-        if web_search and req.project_sources and report.uses_project_material(req.text):
+        if web_search and req.project_sources and report.genres.uses_project_material(req.text):
             # 「프로젝트 논문 중 해당되는 것들을 인용」: the project's files are the sources
             web_search = False
         # approved outline: carry over its research pages; search again only the headings they miss
         kept = (research.from_carried(req.approved_plan.get(PLAN_RESEARCH))
                 if req.approved_plan is not None and (
-                    web_search or not report.uses_project_material(req.text)) else None)
+                    web_search or not report.genres.uses_project_material(req.text)) else None)
         if kept is not None:
             web_search = True
             findings = kept
-            headings = [h for h in map(report._heading_of,
+            headings = [h for h in map(report.outline._heading_of,
                                        req.approved_plan.get("sections") or []) if h]
             gaps = research.uncovered(headings, kept.context)
             if gaps and await research.available():
@@ -225,7 +225,7 @@ class Research(Base):
                 more = await research.run(
                     "자료를 더 찾을 부분: " + ", ".join(gaps) + "\n\n원래 요청:\n" + req.text,
                     model=req.outline_model or req.model, api_key=req.api_key,
-                    scholarly=report.scholarly_document(req.text))
+                    scholarly=report.genres.scholarly_document(req.text))
                 findings = research.merge(
                     kept, more, most=max(3, research.MAX_SOURCES - len(kept.sources)))
                 apart = bool(req.outline_model)
@@ -244,7 +244,7 @@ class Research(Base):
             yield {"type": "step", "id": "sources", "label": "자료 찾는 중", "status": "running"}
             planner = req.outline_model or req.model
             findings = await research.run(req.text, model=planner, api_key=req.api_key,
-                                          scholarly=report.scholarly_document(req.text),
+                                          scholarly=report.genres.scholarly_document(req.text),
                                           deep=bundle.spec.settings.deep_search)
             # product comparison: each product's own pages too
             findings = await research.deepen_for_products(
@@ -272,8 +272,8 @@ class Research(Base):
             and web_search
             and findings.searched
             and bundle.material.web_selected == 0
-            and report._from_the_web(req.text)
-            and not report._carries_material(req.text)
+            and report.markup._from_the_web(req.text)
+            and not report.genres._carries_material(req.text)
             and not any(block.strip() for block in req.untrusted)
         ):
             # trend/literature with no results: ask instead of writing
@@ -411,7 +411,7 @@ class Assemble(Base):
                 "number. Do not make up numbers that are not on the list.\n"
                 + "\n".join(project_reference_lines),
                 "project"))
-        mat.grounded = deck_rules.has_numbers(req.text, mat.document)
+        mat.grounded = deck_rules.layouts.has_numbers(req.text, mat.document)
         if block := research.context_block(findings):
             mat.parts.append(Part(block, "research"))
 
@@ -435,30 +435,30 @@ class Outline(Base):
         request, usage = req.text, bundle.usage
         untrusted = list(req.untrusted)
         yield {"type": "step", "id": "outline", "label": "개요 작성 중", "status": "running"}
-        wanted = report.requested_sections(request)
+        wanted = report.outline.requested_sections(request)
         # an each-item request (「20개 전체를 주차별로」) plans for every project file: room for
         # one section each past the usual ceiling, and a 목차 that reaches them all
         each = (coverage_items(req, mat.sources)
                 if not wanted and coverage.asks_each(request) else [])
         each = each if len(each) >= 2 else []
-        most = report.most_sections(len(each))
-        each_rule = report.each_item_rule(len(each), most) if each else ""
+        most = report.outline.most_sections(len(each))
+        each_rule = report.outline.each_item_rule(len(each), most) if each else ""
         # 「프로젝트 논문 중 해당되는 것들을 인용」: each relevant paper gets its own place
         if paper_cites.asks_project_papers(request):
             each_rule += paper_cites.rule(paper_cites.papers_of(req.project_sources, mat.sources))
 
         async def ask(nudge: str = "") -> tuple[str, dict[str, int]]:
-            prompt = report._OUTLINE_PROMPT.format(
+            prompt = report.prompts._OUTLINE_PROMPT.format(
                 ask_rule=grounding.ASK_RULE if req.may_ask else grounding.PROCEED_RULE,
-                lo=wanted or report._MIN_SECTIONS,
+                lo=wanted or report.outline._MIN_SECTIONS,
                 hi=wanted or most,
                 genre=bundle.spec.genre,
                 request=prompt_request(request, 2000),
             ) + each_rule + (_UNASKED_FRAME if one_pass(bundle) else "") + nudge
             planner = req.outline_model or req.model
-            return await report._complete(
+            return await report.calls._complete(
                 planner, _messages(bundle, prompt, planner), req.api_key,
-                report.outline_tokens(most))
+                report.outline.outline_tokens(most))
 
         try:
             text, spent = await ask()
@@ -477,7 +477,7 @@ class Outline(Base):
             yield {"type": "needs", "questions": [q.wire() for q in asked]}
             yield _usage(bundle)
             raise Stop("needs: the planner asked")
-        if req.may_ask and report._results_without_data(request, untrusted, web=_searched(mat)):
+        if req.may_ask and report.markup._results_without_data(request, untrusted, web=_searched(mat)):
             yield {"type": "step", "id": "outline", "label": "확인이 필요합니다", "status": "done"}
             yield {
                 "type": "needs",
@@ -500,7 +500,7 @@ class Outline(Base):
             }
             yield _usage(bundle)
             raise Stop("needs: results without data")
-        if req.may_ask and report._subject_missing(text, request, "\n".join(untrusted)):
+        if req.may_ask and report.writing._subject_missing(text, request, "\n".join(untrusted)):
             yield {"type": "step", "id": "outline", "label": "확인이 필요합니다", "status": "done"}
             yield {
                 "type": "needs",
@@ -516,7 +516,7 @@ class Outline(Base):
             raise Stop("needs: no subject")
         # carried on the plan for the separate writing request — see `_FRAME_RULE`
         frame = not req.may_ask and (
-            report._results_without_data(request, untrusted, web=_searched(mat))
+            report.markup._results_without_data(request, untrusted, web=_searched(mat))
             or grounding.subject_missing(text, request, "\n".join(untrusted))
         )
         findings = mat.research
@@ -526,28 +526,28 @@ class Outline(Base):
             and mat.web_search
             and findings.searched
             and mat.web_selected == 0
-            and report._from_the_web(request)
+            and report.markup._from_the_web(request)
         )
-        title, headings = report._parse_outline(text, most)
+        title, headings = report.outline._parse_outline(text, most)
         # pasted outline: person's sections; then the order the agent's 지시 gives; 개조식
         # keeps its fixed shape
-        instructed = report.instructed_sections(
+        instructed = report.outline.instructed_sections(
             "\n".join(workspace_context.standing_of(req.trusted)))
         # a Word form's chapters, then a pasted outline, then the agent's order
-        fixed = list(req.form_outline) or report.given_outline(request) or (
+        fixed = list(req.form_outline) or report.outline.given_outline(request) or (
             (instructed or list(bundle.spec.settings.outline)) if not wanted else []
         )
         if fixed:
             headings = fixed
         # 1-2 section fixed outline (서식 「본문」) is the person's shape
-        least = 1 if (wanted or fixed) else report._MIN_SECTIONS
+        least = 1 if (wanted or fixed) else report.outline._MIN_SECTIONS
         headings = [
-            report.without_instruction_aside(h, request)
-            for h in report.with_listed_sections(headings, request)
+            report.outline.without_instruction_aside(h, request)
+            for h in report.outline.with_listed_sections(headings, request)
         ]
         if bundle.spec.format_id == "press" and not fixed:
             # 제목·부제 are the title block; 리드 opens the 본문 section
-            headings = report.press_headings(headings)
+            headings = report.outline.press_headings(headings)
         if wanted and len(headings) != wanted:
             try:
                 retry_text, retry_spent = await ask(
@@ -559,7 +559,7 @@ class Outline(Base):
                 log.warning("report outline size retry failed: %s", exc)
             else:
                 _count(bundle, retry_spent, planner=True)
-                retry_title, retry_headings = report._parse_outline(retry_text, most)
+                retry_title, retry_headings = report.outline._parse_outline(retry_text, most)
                 if len(retry_headings) == wanted:
                     title, headings = retry_title or title, retry_headings
             if len(headings) != wanted:
@@ -571,7 +571,7 @@ class Outline(Base):
                 }
                 yield _usage(bundle)
                 raise Stop("outline: wrong size")
-        if not fixed and not report.outline_is_json(text):
+        if not fixed and not report.outline.outline_is_json(text):
             # model wrote prose about the outline: one more JSON ask; prose list is the fallback
             log.info("report outline came as prose, asking for the JSON: %r", text[:300])
             try:
@@ -583,11 +583,11 @@ class Outline(Base):
                 log.warning("report outline JSON retry failed: %s", exc)
             else:
                 _count(bundle, json_spent, planner=True)
-                if report.outline_is_json(json_text):
-                    json_title, json_headings = report._parse_outline(json_text, most)
+                if report.outline.outline_is_json(json_text):
+                    json_title, json_headings = report.outline._parse_outline(json_text, most)
                     json_headings = [
-                        report.without_instruction_aside(h, request)
-                        for h in report.with_listed_sections(json_headings, request)
+                        report.outline.without_instruction_aside(h, request)
+                        for h in report.outline.with_listed_sections(json_headings, request)
                     ]
                     if len(json_headings) >= least:
                         title, headings, text = json_title or title, json_headings, json_text
@@ -604,10 +604,10 @@ class Outline(Base):
                 log.warning("report outline retry failed: %s", exc)
             else:
                 _count(bundle, again_spent, planner=True)
-                again_title, again_headings = report._parse_outline(again_text, most)
+                again_title, again_headings = report.outline._parse_outline(again_text, most)
                 again_headings = [
-                    report.without_instruction_aside(h, request)
-                    for h in report.with_listed_sections(fixed or again_headings, request)
+                    report.outline.without_instruction_aside(h, request)
+                    for h in report.outline.with_listed_sections(fixed or again_headings, request)
                 ]
                 if len(again_headings) > len(headings):
                     title, headings, text = again_title or title, again_headings, again_text
@@ -629,10 +629,10 @@ class Outline(Base):
                     log.warning("report outline coverage retry failed: %s", exc)
                 else:
                     _count(bundle, more_spent, planner=True)
-                    more_title, more_headings = report._parse_outline(more_text, most)
+                    more_title, more_headings = report.outline._parse_outline(more_text, most)
                     more_headings = [
-                        report.without_instruction_aside(h, request)
-                        for h in report.with_listed_sections(more_headings, request)
+                        report.outline.without_instruction_aside(h, request)
+                        for h in report.outline.with_listed_sections(more_headings, request)
                     ]
                     if (len(more_headings) >= least
                             and len(coverage.outline_gaps(each, more_headings)) < len(left)):
@@ -667,7 +667,7 @@ class Outline(Base):
             "visualStyle": (
                 design.visual_style_for(request)
                 if design.visual_style_for(request) != "editorial"
-                else (report._outline_style(text) or "editorial")
+                else (report.outline._outline_style(text) or "editorial")
             ),
         }
         if frame:
@@ -724,7 +724,7 @@ async def _named_title(bundle: Bundle, title: str) -> str:
     report, req = _report(), bundle.request
     model = req.outline_model or req.model
     try:
-        text, spent = await report._complete(
+        text, spent = await report.calls._complete(
             model, _messages(bundle, _TITLE_PROMPT.format(
                 request=prompt_request(req.text, 600)), model), req.api_key, 60)
     except _CAUGHT as exc:
@@ -783,7 +783,7 @@ class ApprovedPlan(Base):
         if doc_title.echoes_request(plan.title, bundle.request.text):
             # an older plan carrying the request as its title: the code's name for it
             plan.title = _fallback_title(bundle) or plan.title
-        plan.headings = [h for h in map(report._heading_of, approved.get("sections") or []) if h]
+        plan.headings = [h for h in map(report.outline._heading_of, approved.get("sections") or []) if h]
         plan.frame = bool(approved.get("frame"))
         plan.unverified = bool(approved.get("unverified"))
         if not plan.headings:
@@ -805,7 +805,7 @@ class ApprovedPlan(Base):
 def _given(bundle: Bundle) -> str:
     """Person-given material: request, files, code output."""
     req = bundle.request
-    return "\n\n".join([_report()._request_material(req.text), *req.untrusted,
+    return "\n\n".join([_report().writing._request_material(req.text), *req.untrusted,
                          *req.tool_outputs]).strip()
 
 
@@ -827,7 +827,7 @@ def _meeting_material(bundle: Bundle) -> str:
     given = bundle.material.given or _given(bundle)
     if not _records_meeting(bundle) or (part := _named_part(bundle)) is None:
         return given
-    return "\n\n".join(x for x in (_report()._request_material(bundle.request.text), part.text)
+    return "\n\n".join(x for x in (_report().writing._request_material(bundle.request.text), part.text)
                        if x).strip()
 
 
@@ -837,7 +837,7 @@ def _head_material(bundle: Bundle) -> str:
     if _records_meeting(bundle):
         return _meeting_material(bundle)
     req = bundle.request
-    return "\n\n".join([_report()._request_material(req.text),
+    return "\n\n".join([_report().writing._request_material(req.text),
                          *source_focus.without_knowledge(req.untrusted),
                          *req.tool_outputs]).strip()
 
@@ -876,7 +876,7 @@ class Calc(Base):
         yield {"type": "step", "id": "calc", "label": "코드로 수치 계산 중", "status": "running"}
         # planner model: more accurate values, always closes the code block
         computed, spent, status = await calc.computed_values(
-            req.text, bundle.material.grounds, complete=report._complete, model=req.judge,
+            req.text, bundle.material.grounds, complete=report.calls._complete, model=req.judge,
             api_key=req.api_key, always=bundle.spec.settings.code_calc)
         _count(bundle, spent, planner=True)
         bundle.computed.calc_status = status
@@ -945,7 +945,7 @@ class Settle(Base):
         try:
             # judgement: planner model when set
             settled, bundle.computed.conflicts, spent = await key_figures.settle_all(
-                given, report._complete, req.judge, req.api_key)
+                given, report.calls._complete, req.judge, req.api_key)
             _count(bundle, spent, planner=True)
         except Exception as exc:  # noqa: BLE001 — written without them
             log.info("key figures not settled: %s", exc)
@@ -971,19 +971,19 @@ class Prepass(Base):
             # the meeting the request names, not the first dated meeting of another file
             given = _meeting_material(bundle)
         quiet = bundle.spec.settings.prepass_quiet
-        prepass: report_checks.Prepass | None = None
+        prepass: report_checks.record.Prepass | None = None
         if not given and bundle.spec.settings.date_base == "meeting":
             # minutes from a memo typed as the request: its dates still count from the meeting
             given = req.text
         if given:
             prepass_usage: dict[str, int] = {"inputTokens": 0, "outputTokens": 0}
             try:
-                prepass = await report.report_checks.prepare(
-                    format_id, req.text, given, complete=report._complete,
+                prepass = await report.dates.report_checks.prepass.prepare(
+                    format_id, req.text, given, complete=report.calls._complete,
                     model=req.judge, api_key=req.api_key, usage=prepass_usage,
                     today=dt.datetime.now(ZoneInfo(settings.timezone)).date(),
-                    tiebreak_model=report._tiebreak_model(req.judge),
-                    process=bundle.spec.settings, deliberate=report._complete_thinking,
+                    tiebreak_model=report.calls._tiebreak_model(req.judge),
+                    process=bundle.spec.settings, deliberate=report.calls._complete_thinking,
                     strong=req.strong,
                 )
             except Exception as exc:  # noqa: BLE001 — written without it; the step says so
@@ -997,7 +997,7 @@ class Prepass(Base):
                    "detail": "요청과 첨부에 계산할 자료가 없음"}
         if bundle.spec.settings.prepass_always and prepass is None:
             # 개조식 shape/page check even with nothing attached
-            prepass = report_checks.Prepass(format_id=format_id,
+            prepass = report_checks.record.Prepass(format_id=format_id,
                                             process=bundle.spec.settings)
         bundle.computed.prepass = prepass
         computed = bundle.computed.values
@@ -1056,7 +1056,7 @@ class WriterNotes(Base):
 
 
 class Draft(Base):
-    """One-call draft for consistency, cut by headings; long docs section by section (`report._long_form`)."""
+    """One-call draft for consistency, cut by headings; long docs section by section (`report.length._long_form`)."""
 
     name = "draft"
     kind = "model"
@@ -1066,7 +1066,7 @@ class Draft(Base):
     async def run(self, bundle: Bundle, ctx: Context) -> AsyncIterator[dict]:
         report, req, plan = _report(), bundle.request, bundle.plan
         single = one_pass(bundle)
-        long_form = report._long_form(req.text) and not single
+        long_form = report.length._long_form(req.text) and not single
         bundle.document.long_form = long_form
         if long_form:
             yield {"type": "step", "id": "draft", "label": "절별로 자세히 작성 중", "status": "done"}
@@ -1075,12 +1075,12 @@ class Draft(Base):
         genre, sources = bundle.spec.genre, bundle.material.sources
         headings = list(plan.headings)
         try:
-            draft_prompt = report._shaped(
-                report._DRAFT_PROMPT.format(
+            draft_prompt = report.genres._shaped(
+                report.prompts._DRAFT_PROMPT.format(
                     outline="\n".join(f"## {h}" for h in headings),
-                    refs=report._refs_block(sources),
-                    facts=report._FRAME_RULE if plan.frame
-                    else report._facts_line(
+                    refs=report.sections._refs_block(sources),
+                    facts=report.prompts._FRAME_RULE if plan.frame
+                    else report.facts._facts_line(
                         req.text, sources, "\n".join(bundle.material.grounds)),
                     genre=genre,
                     request=prompt_request(req.text, 1500),
@@ -1088,8 +1088,8 @@ class Draft(Base):
                 genre,
             )
             # the pages asked, shared out by section (「A4 3~5쪽」 → about 1,300자 each)
-            targets = report.section_targets(req.text, headings)
-            draft_prompt += report.length_block(targets, headings)
+            targets = report.length.section_targets(req.text, headings)
+            draft_prompt += report.length.length_block(targets, headings)
             draft_text, spent = await _written(
                 req.model,
                 _messages(bundle, draft_prompt, req.model),
@@ -1098,8 +1098,8 @@ class Draft(Base):
                     1400 * len(headings), sum(targets.values()) + 500 * len(headings))),
             )
             _count(bundle, spent)
-            bundle.document.drafted = report._carry_table(
-                req.text, headings, report._split_draft(draft_text, headings))
+            bundle.document.drafted = report.writing._carry_table(
+                req.text, headings, report.writing._split_draft(draft_text, headings))
             yield {"type": "step", "id": "draft", "label": "초안 작성 중", "status": "done"}
         except _CAUGHT as exc:
             log.warning("report draft failed, writing section by section: %s", exc)
@@ -1120,7 +1120,7 @@ class Sections(Base):
         request, sections, drafted = req.text, bundle.document.sections, bundle.document.drafted
         long_form, written = bundle.document.long_form, bundle.document.written
         genre, sources, headings = bundle.spec.genre, bundle.material.sources, plan.headings
-        wanted_figures, refs = plan.figures, report._refs_block(sources)
+        wanted_figures, refs = plan.figures, report.sections._refs_block(sources)
         outline_text = "\n".join(f"{i + 1}. {h}" for i, h in enumerate(headings))
         document_context = bundle.material.document
 
@@ -1128,14 +1128,14 @@ class Sections(Base):
         assumptions: dict = {"text": "", "index": -1}
 
         # the pages asked, shared out by section; {} when the request sets none
-        targets = report.section_targets(request, list(headings))
+        targets = report.length.section_targets(request, list(headings))
 
         async def write_section(index: int, section: dict, written: list[str],
                                 tokens: int = 0):
             """One section's call; `tokens` overrides its budget."""
-            role = report._section_role(section["heading"], index, len(sections),
+            role = report.sections._section_role(section["heading"], index, len(sections),
                                         "\n".join(written))
-            prompt = (report._shaped(report._SECTION_PROMPT.format(
+            prompt = (report.genres._shaped(report.prompts._SECTION_PROMPT.format(
                     heading=section["heading"],
                     outline=outline_text,
                     # tail only: whole doc crowds out the instruction
@@ -1144,9 +1144,9 @@ class Sections(Base):
                     request=prompt_request(request, 1500),
                     role=role[0],
                     blocks=role[1],
-                    others=report._others_line(headings, index),
-                    facts=report._FRAME_RULE if plan.frame
-                    else report._facts_line(
+                    others=report.facts._others_line(headings, index),
+                    facts=report.prompts._FRAME_RULE if plan.frame
+                    else report.facts._facts_line(
                         request, sources or [], "\n".join(bundle.material.grounds)),
                     genre=genre,
                 ), genre)
@@ -1180,7 +1180,7 @@ class Sections(Base):
                     if long_form
                     else ""
                 )
-                    + (f"\n\n{report.length_line(targets[index])}"
+                    + (f"\n\n{report.length.length_line(targets[index])}"
                        if index in targets and not long_form else ""))
             room = 2400 if long_form else max(1200, targets.get(index, 0) + 600)
             return await _written(req.model, _messages(bundle, prompt, req.model), req.api_key,
@@ -1246,13 +1246,13 @@ class Sections(Base):
                         if index in prefetched
                         else write_section(index, section, written)
                     )
-                if report.error_text(body, req.text):
+                if report.markup.error_text(body, req.text):
                     # a tool or error message in place of the section: written once more
                     log.warning("section %r came back as an error message; written again",
                                 section["heading"])
                     _count(bundle, spent)
                     body, spent = await write_section(index, section, written)
-                    if report.error_text(body, req.text):
+                    if report.markup.error_text(body, req.text):
                         raise ValueError("error message in place of the section")
                 if internal_words.has_tool_call(body):
                     # a tool call written out (no tools while writing): written once more
@@ -1278,7 +1278,7 @@ class Sections(Base):
                                                        4800 if long_form else 2400)
                     again = internal_words.strip_work_notes(
                         internal_words.strip_tool_calls(again), request=req.text, document=True)
-                    if (again.strip() and not report.error_text(again, req.text)
+                    if (again.strip() and not report.markup.error_text(again, req.text)
                             and not internal_words.cut_mid_sentence(again, min_chars=150)):
                         body = again
                 if not body.strip():
@@ -1301,7 +1301,7 @@ class Sections(Base):
                                                       4800 if long_form else 3000)
                     body = internal_words.strip_work_notes(
                         internal_words.strip_tool_calls(body), request=req.text, document=True)
-                    if report.error_text(body, req.text):
+                    if report.markup.error_text(body, req.text):
                         body = ""
                 except _CAUGHT as again:
                     log.warning("report section %r failed again: %s", section["heading"], again)
@@ -1327,32 +1327,32 @@ class Sections(Base):
 
             _count(bundle, spent)
             # a section cut off mid-sentence ends at its last whole sentence
-            body = report.cut_unfinished_tail(body)
+            body = report.markup.cut_unfinished_tail(body)
             # stray ideographs to Hangul, table gaps closed once before storing
-            body = richtext.detach_tables(report.unwrap_json_prose(body))
-            if report.placeholder_heavy(body) and any(re.search(r"\d", m or "")
+            body = richtext.detach_tables(report.finish.unwrap_json_prose(body))
+            if report.review.placeholder_heavy(body) and any(re.search(r"\d", m or "")
                                                       for m in document_context):
                 # 「[측정값]」 cells under an attached numeric table: asked once more with the data
                 try:
                     refilled, more = await _written(
-                        req.model, _messages(bundle, report._FILL_PROMPT.format(
+                        req.model, _messages(bundle, report.prompts._FILL_PROMPT.format(
                             heading=section["heading"], body=body[:6000]), req.model),
                         req.api_key, 1600)
                 except _CAUGHT as exc:
                     log.info("placeholder refill of %r failed: %s", section["heading"], exc)
                 else:
                     _count(bundle, more)
-                    refilled = richtext.detach_tables(report.unwrap_json_prose(refilled))
-                    if refilled.strip() and not report.placeholder_heavy(refilled):
+                    refilled = richtext.detach_tables(report.finish.unwrap_json_prose(refilled))
+                    if refilled.strip() and not report.review.placeholder_heavy(refilled):
                         body = refilled
-            if slipped := report.chinese_paragraphs(body, _slip_vocabulary(bundle)):
+            if slipped := report.review.chinese_paragraphs(body, _slip_vocabulary(bundle)):
                 # Chinese slipped into Korean: those paragraphs sent back to the writer, read
                 # in Hanja only where the writer's paragraph does not hold
                 body = await _korean_again(bundle, section["heading"], body, slipped)
             if word_fix.wanted(req.group, body):
                 # a self-hosted writer's odd words: the judge names them, code swaps the safe ones
                 body, more = await word_fix.fix(
-                    body, model=word_fix.checker(req.model, req.judge), complete=report._complete,
+                    body, model=word_fix.checker(req.model, req.judge), complete=report.calls._complete,
                     api_key=req.api_key, given=f"{section['heading']}\n{_slip_vocabulary(bundle)}")
                 _count(bundle, more, planner=True)
             section["content"] = _cleaned(bundle, index, section, body)
@@ -1363,11 +1363,11 @@ class Sections(Base):
                 try:
                     again, more = await write_section(index, section, written)
                     _count(bundle, more)
-                    again = richtext.detach_tables(report.unwrap_json_prose(
+                    again = richtext.detach_tables(report.finish.unwrap_json_prose(
                         internal_words.strip_work_notes(internal_words.strip_tool_calls(again),
                                                         request=req.text, document=True)))
                     section["content"] = _cleaned(bundle, index, section,
-                                                  report.cut_unfinished_tail(again))
+                                                  report.markup.cut_unfinished_tail(again))
                     body = again
                 except _CAUGHT as exc:
                     log.warning("section %r not written again: %s", section["heading"], exc)
@@ -1378,7 +1378,7 @@ class Sections(Base):
                 # rows dropped or not adding up: written once more with the defects named
                 try:
                     redone, more = await _written(
-                        req.model, _messages(bundle, report._TABLE_FIX_PROMPT.format(
+                        req.model, _messages(bundle, report.prompts._TABLE_FIX_PROMPT.format(
                             heading=section["heading"],
                             problems="\n".join(f"- {g}" for g in gaps),
                             body=section["content"][:6000]), req.model),
@@ -1388,7 +1388,7 @@ class Sections(Base):
                 else:
                     _count(bundle, more)
                     redone = _cleaned(bundle, index, section, richtext.detach_tables(
-                        report.unwrap_json_prose(redone)))
+                        report.finish.unwrap_json_prose(redone)))
                     if redone.strip() and len(table_integrity.problems(redone, material)) < len(gaps):
                         section["content"] = redone
                 section["content"] = table_integrity.mend(section["content"], material)
@@ -1402,7 +1402,7 @@ class Sections(Base):
                     "status": "running",
                     "progress": progress,
                 }
-                picture = await report._draw(drawing, req.image_model, req.api_key)
+                picture = await report.writing._draw(drawing, req.image_model, req.api_key)
                 if picture is None:
                     yield {
                         "type": "step",
@@ -1438,7 +1438,7 @@ class Sections(Base):
                 "type": "section",
                 "sectionId": section["id"],
                 "heading": section["heading"],
-                "content": report.shown_while_writing(body),
+                "content": report.markup.shown_while_writing(body),
                 "done": True,
             }
         if sections and len(failed) == len(sections):
@@ -1487,12 +1487,12 @@ async def _summary_last(bundle: Bundle, sections: list[dict]) -> None:
         log.info("summary not said again: %s", exc)
         return
     _count(bundle, spent)
-    said = richtext.detach_tables(report.unwrap_json_prose(
+    said = richtext.detach_tables(report.finish.unwrap_json_prose(
         internal_words.strip_work_notes(said, request=req.text, document=True))).strip()
     rest = "\n".join(str(s.get("content") or "") for s in sections[1:])
     figures = {n.replace(",", "") for n in _NUMBER_TOKEN.findall(said)}
     known = {n.replace(",", "") for n in _NUMBER_TOKEN.findall(rest + "\n" + old + "\n" + req.text)}
-    if (not said or report.error_text(said, req.text) or not figures <= known
+    if (not said or report.markup.error_text(said, req.text) or not figures <= known
             or not 0.5 * len(old) <= len(said) <= 1.8 * len(old) + 200):
         log.info("summary said again was not kept")
         return
@@ -1505,10 +1505,10 @@ _LENGTHEN_AT_MOST = 4
 
 async def _lengthened(bundle: Bundle, sections: list[dict], targets: dict[int, int],
                       outline: str) -> AsyncIterator[dict]:
-    """Short sections (`report.short_sections`) lengthened once by the writer; an answer that
+    """Short sections (`report.length.short_sections`) lengthened once by the writer; an answer that
     changes what was written, or adds nothing, is rejected."""
     report, req = _report(), bundle.request
-    short = [i for i in report.short_sections(sections, targets)
+    short = [i for i in report.length.short_sections(sections, targets)
              if sections[i].get("content") != FAILED_SECTION][:_LENGTHEN_AT_MOST]
     if not short:
         return
@@ -1517,9 +1517,9 @@ async def _lengthened(bundle: Bundle, sections: list[dict], targets: dict[int, i
 
     async def one(index: int):
         content = str(sections[index].get("content") or "")
-        prompt = report.lengthen_prompt(
+        prompt = report.length.lengthen_prompt(
             heading=str(sections[index]["heading"]), content=content,
-            have=report.body_chars(content), want=targets[index], outline=outline,
+            have=report.length.body_chars(content), want=targets[index], outline=outline,
             material=material)
         async with gate:
             return await _written(req.model, _messages(bundle, prompt, req.model), req.api_key,
@@ -1536,32 +1536,32 @@ async def _lengthened(bundle: Bundle, sections: list[dict], targets: dict[int, i
         # a figure appended after the prose stays last
         figure = re.search(r"\n\n!\[[^\]]*\]\([^)]*\)\s*$", before)
         prose = before[:figure.start()] if figure else before
-        added = richtext.detach_tables(report.unwrap_json_prose(
+        added = richtext.detach_tables(report.finish.unwrap_json_prose(
             internal_words.strip_work_notes(text, request=req.text, document=True))).strip()
         # the prompt's 「절:」 label read back, as the first line or before a part it repeats
-        added = report.cut_unfinished_tail(
+        added = report.markup.cut_unfinished_tail(
             re.sub(r"(?m)^[ \t]*절[ \t]*[:：][ \t]*(?:\n|$)", "", added).strip())
-        if not report.only_added(prose, added):
+        if not report.additions.only_added(prose, added):
             log.info("lengthened %r not taken: existing text changed", sections[index]["heading"])
             continue
         # an added sentence holding a value the material does not give (a target, a day, a
         # threshold the writer set itself) goes, and one leaning on it with it
-        added, unbacked = report.grounded_addition(
+        added, unbacked = report.numbers.grounded_addition(
             prose, added, [material], request=req.text,
             worked="\n".join(str(s.get("content") or "") for s in sections) + "\n" + added)
         if unbacked:
             log.info("lengthening %r: %d added sentence(s) without backing cut: %s",
                      sections[index]["heading"], len(unbacked), unbacked[0][:80])
-        if report.body_chars(added) < report.body_chars(prose) + 200:
+        if report.length.body_chars(added) < report.length.body_chars(prose) + 200:
             log.info("lengthened %r not taken", sections[index]["heading"])
             continue
         added = _cleaned(bundle, index, sections[index], added)
         sections[index]["content"] = added + (before[figure.start():] if figure else "")
         log.info("lengthened %r: %d → %d chars", sections[index]["heading"],
-                 report.body_chars(before), report.body_chars(sections[index]["content"]))
+                 report.length.body_chars(before), report.length.body_chars(sections[index]["content"]))
         yield {"type": "section", "sectionId": sections[index]["id"],
                "heading": sections[index]["heading"],
-               "content": report.shown_while_writing(sections[index]["content"]),
+               "content": report.markup.shown_while_writing(sections[index]["content"]),
                "done": True}
 
 
@@ -1590,7 +1590,7 @@ async def _korean_again(bundle: Bundle, heading: str, body: str,
                 req.model,
                 # the paragraph alone, no material: only its words change
                 build_document_messages(
-                    SessionKind.report, report._KOREAN_AGAIN_PROMPT.format(
+                    SessionKind.report, report.prompts._KOREAN_AGAIN_PROMPT.format(
                         heading=heading, words=", ".join(f"「{w}」" for w in slips[:8]),
                         paragraph=paragraphs[i][:4000]), request=req.text, model=req.model),
                 req.api_key, min(2400, 200 + len(paragraphs[i])),
@@ -1600,7 +1600,7 @@ async def _korean_again(bundle: Bundle, heading: str, body: str,
             return i, paragraphs[i]
         _count(bundle, spent)
         text = internal_words.strip_tool_calls(text).strip()
-        return i, text if report.korean_again(paragraphs[i], text, given) else paragraphs[i]
+        return i, text if report.review.korean_again(paragraphs[i], text, given) else paragraphs[i]
 
     for i, text in await asyncio.gather(*(again(i, w) for i, w in slipped[:_SLIPS_SENT_BACK])):
         if text != paragraphs[i]:
@@ -1628,30 +1628,30 @@ def _cleaned(bundle: Bundle, index: int, section: dict, body: str) -> str:
         # minutes state a decision, its discussion and the next meeting each in its own part
         earlier = []
     # reference lists exempt from prose number/owner guards
-    is_reference = bool(report._REFERENCE_HEADING.search(str(section["heading"] or "")))
+    is_reference = bool(report.genres._REFERENCE_HEADING.search(str(section["heading"] or "")))
     trimmed: list[str] = []
     # a strong writer's sentences are its own: no code cut on a reading of 「restated」
     if not is_reference and not bundle.request.strong:
-        body, trimmed = report.trim_restatements(
+        body, trimmed = report.echo.trim_restatements(
             body, earlier, keep_items=doc_format is not None and doc_format.lists == "gaejo",
-            question=bool(report.QUESTION_HEADING.search(str(section["heading"] or ""))),
+            question=bool(report.echo.QUESTION_HEADING.search(str(section["heading"] or ""))),
         )
     if trimmed:
         log.info("trimmed %d sentence(s) from %r: %s", len(trimmed), section["heading"],
                  trimmed[0][:80])
-    clean, _ = hangul.read_back(report._without_own_heading(body, section["heading"]))
+    clean, _ = hangul.read_back(report.markup._without_own_heading(body, section["heading"]))
     # a script neither Korean nor the material's left after the writer's second try: the run goes
     clean = hangul.drop_foreign_runs(clean, _slip_vocabulary(bundle))[0]
     # a written-out picture that does not open is the writer's invention; a fence around
     # it (or around a table) taken off first, never left holding the table
-    clean = pictures.drop_broken(richtext.unquote_tables(report.unfence_pictures(clean)))
+    clean = pictures.drop_broken(richtext.unquote_tables(report.markup.unfence_pictures(clean)))
     # section = level-two heading; subheadings below
-    clean = report._FIGURE_MARK.sub(lambda m: f"\n\n{m.group(0)}\n\n", clean)
-    clean = report.split_long_paragraphs(
-        report.demote_subheadings(
+    clean = report.markup._FIGURE_MARK.sub(lambda m: f"\n\n{m.group(0)}\n\n", clean)
+    clean = report.markup.split_long_paragraphs(
+        report.markup.demote_subheadings(
             # fences onto own lines, then counted and paired
-            report.balance_fences(report.unglue_blocks(report.repair_pipe_tables(
-                report.split_glued_tables(clean))))
+            report.markup.balance_fences(report.markup.unglue_blocks(report.markup.repair_pipe_tables(
+                report.markup.split_glued_tables(clean))))
         )
     )
     clean = hangul.tidy_spacing(clean)
@@ -1659,9 +1659,9 @@ def _cleaned(bundle: Bundle, index: int, section: dict, body: str) -> str:
         return clean
     given_text = "\n".join([request, *document_context])
     clean = units.fix_magnitude_slips(units.fix_unit_labels(clean, given_text), given_text)
-    clean = report.drop_kpi(report.drop_repeated_figures(clean))
+    clean = report.echo.drop_kpi(report.echo.drop_repeated_figures(clean))
     # owners and dates from request, material or source only
-    clean = report._unsourced_owner_dates(
+    clean = report.dates._unsourced_owner_dates(
         clean,
         "\n".join(
             [request, *document_context, *[str(s.get("quote") or "") for s in sources or []]]
@@ -1670,30 +1670,30 @@ def _cleaned(bundle: Bundle, index: int, section: dict, body: str) -> str:
     )
     # a row that restates a source action item holds that item's owner and day
     clean = action_rows.fix(clean, action_rows.items_of(document_context), request)
-    today = report.local_today()
+    today = report.dates.local_today()
     computed = {str(d.get("date") or "") for d in (prepass.dates if prepass is not None else [])}
     if (doc_format is not None and doc_format.id == "minutes"
             and today.isoformat() not in computed):
         # minutes carry the memo's dates; the writer's today is none of them
-        clean = report.blank_today(clean, "\n".join([request, *document_context]), today)
+        clean = report.dates.blank_today(clean, "\n".join([request, *document_context]), today)
     if bundle.plan.unverified and index == 0:
         # stated at the head of the first section
-        clean = report._UNVERIFIED_NOTE + "\n\n" + clean
+        clean = report.prompts._UNVERIFIED_NOTE + "\n\n" + clean
     # 「A × B = C」 checked by arithmetic
-    clean = report.fix_restated_amounts(
-        report.fix_table_formulas(units.fix_written_sums(
+    clean = report.numbers.fix_restated_amounts(
+        report.numbers.fix_table_formulas(units.fix_written_sums(
             units.fix_written_arithmetic(clean), printed=[bundle.computed.values])),
         given_text,
     )
     # a formula a unit off and a profit its own figures do not leave: marked
     clean = units.mark_profit_contradictions(units.mark_slipped_formulas(clean))
-    clean = report._grounded_figures(
-        report.trim_table_echo(
-            report.fix_point_units(
-                report.undouble_words(
-                    report.fix_percent_formulas(
-                        report.fix_ledger_magnitudes(
-                            report.fix_value_then_product(report.fix_products(clean)),
+    clean = report.writing._grounded_figures(
+        report.echo.trim_table_echo(
+            report.numbers.fix_point_units(
+                report.markup.undouble_words(
+                    report.numbers.fix_percent_formulas(
+                        report.numbers.fix_ledger_magnitudes(
+                            report.numbers.fix_value_then_product(report.numbers.fix_products(clean)),
                             request,
                         )
                     )
@@ -1704,7 +1704,7 @@ def _cleaned(bundle: Bundle, index: int, section: dict, body: str) -> str:
     )
     # after the arithmetic fixes, so a mark never splits a formula they read
     clean = _unbacked_marked(
-        clean, [given_text, *(report._source_text(row) for row in sources or [])],
+        clean, [given_text, *(report.writing._source_text(row) for row in sources or [])],
         computed=bundle.computed.values or "", grounded=bundle.material.grounded,
         worked="\n".join(str(s.get("content") or "") for s in sections[:index]))
     return richtext.tidy_tables(clean)
@@ -1716,9 +1716,9 @@ def _unbacked_marked(text: str, evidence: list[str], *, computed: str, grounded:
     has no figures; an unstated fraction of a count is marked. `worked`: earlier sections whose formulas back results here."""
     report = _report()
     if not grounded:
-        text = report._without_invented_money(text, evidence)
-    text = report._without_fractional_counts(text, evidence)
-    return report._without_invented_percents(text, [*evidence, computed], worked)
+        text = report.numbers._without_invented_money(text, evidence)
+    text = report.numbers._without_fractional_counts(text, evidence)
+    return report.numbers._without_invented_percents(text, [*evidence, computed], worked)
 
 
 def _figure_says_more(made: dict, sections: list[dict], asked: bool,
@@ -1736,11 +1736,11 @@ def _figure_says_more(made: dict, sections: list[dict], asked: bool,
         return False
     for section in sections:
         content = str(section.get("content") or "")
-        for table in report._TABLE.finditer(content):
+        for table in report.writing._TABLE.finditer(content):
             if diagrams.repeats_table(made, table.group(0)):
                 if not asked:
                     return False
-                section["content"] = report.drop_table(content, table.group(0))
+                section["content"] = report.markup.drop_table(content, table.group(0))
                 return True
     return True
 
@@ -1759,11 +1759,11 @@ class Figures(Base):
         # a mark written inside a table row stands after the table (its row would break it)
         for section in sections:
             if isinstance(section.get("content"), str):
-                section["content"] = report.figure_marks_out_of_tables(section["content"])
+                section["content"] = report.markup.figure_marks_out_of_tables(section["content"])
         # planned on written sections; skipped for peer review, one-page 개조식, 회의록;
         # approved pictures kept
-        draws_nothing = report._genre_rule(request).startswith("Genre: 학회 피어리뷰") or (
-            (bundle.spec.settings.draws == "when-asked" or report.form_document(request))
+        draws_nothing = report.genres._genre_rule(request).startswith("Genre: 학회 피어리뷰") or (
+            (bundle.spec.settings.draws == "when-asked" or report.genres.form_document(request))
             and not diagrams.asks_for_diagrams(instruction_part(request))
         )
         figure_cap = min(5, max(diagrams.MAX_FIGURES, len(sections) // 2 + 1))
@@ -1777,14 +1777,14 @@ class Figures(Base):
         flows: list[str] = []
         steps = diagrams.given_steps(instruction_part(request))
         for index, section in enumerate(sections):
-            marks = report.figure_marks(str(section.get("content") or ""))
+            marks = report.markup.figure_marks(str(section.get("content") or ""))
             for mark in marks:
                 content = str(section.get("content") or "")
                 again = mark["kind"] == "flow" and not diagrams.drop_repeated_flows(
                     [diagrams.Planned(index, "flow", mark["description"], mark["caption"])],
                     flows)
                 if not mark["kind"] or draws_nothing or drawn >= figure_cap or again:
-                    section["content"] = report.drop_figure(content, mark["mark"])
+                    section["content"] = report.markup.drop_figure(content, mark["mark"])
                     continue
                 name = mark["caption"] or diagrams.FIGURES[mark["kind"]]
                 progress = {"current": index + 1, "total": len(sections)}
@@ -1801,20 +1801,20 @@ class Figures(Base):
                     )
                 except Exception as exc:  # noqa: BLE001 — the text stands without its figure
                     log.warning("placed figure %r not drawn: %s", name, exc)
-                    section["content"] = report.drop_figure(content, mark["mark"])
+                    section["content"] = report.markup.drop_figure(content, mark["mark"])
                     yield {"type": "step", "id": f"dia{index}", "label": name,
                            "status": "error", "progress": progress}
                     continue
                 _count(bundle, spent)
                 if not _figure_says_more(made, sections, asked, section):
                     log.info("placed figure %r left out: it repeats the text", name)
-                    section["content"] = report.drop_figure(content, mark["mark"])
+                    section["content"] = report.markup.drop_figure(content, mark["mark"])
                     yield {"type": "step", "id": f"dia{index}", "label": name,
                            "status": "done", "progress": progress}
                     continue
                 content = str(section.get("content") or "")
                 section["content"] = content.replace(
-                    mark["mark"], report._figure_markdown(made, png), 1)
+                    mark["mark"], report.markup._figure_markdown(made, png), 1)
                 drawn += 1
                 if made.get("figure") == "flow":
                     flows.append(str(made.get("source") or ""))
@@ -1847,7 +1847,7 @@ class Figures(Base):
             request=request,
             model=req.model,
             api_key=req.api_key,
-            complete=report._complete,
+            complete=report.calls._complete,
             slide=False,
             # ~1 per 2 sections, 3–5, writer's counted
             limit=max(1, figure_cap - drawn),
@@ -1893,7 +1893,7 @@ class Figures(Base):
                        "status": "done", "progress": progress}
                 continue
             section["content"] = (f"{section['content'].rstrip()}\n\n"
-                                  f"{report._figure_markdown(made, png)}")
+                                  f"{report.markup._figure_markdown(made, png)}")
             yield {
                 "type": "step",
                 "id": f"dia{row.index}",
@@ -1929,7 +1929,7 @@ async def _chart_tables(bundle: Bundle, sections: list[dict], language: str,
     for index, section in enumerate(sections):
         if made >= table_charts.MAX_CHARTS:
             break
-        if report._REFERENCE_HEADING.search(str(section.get("heading") or "")):
+        if report.genres._REFERENCE_HEADING.search(str(section.get("heading") or "")):
             continue
         content = str(section.get("content") or "")
         for chart in table_charts.find(content, request=req.text, english=language == "en",
@@ -1973,7 +1973,7 @@ async def _illustrate(bundle: Bundle, sections: list[dict]) -> AsyncIterator[dic
         request=req.text,
         model=req.model,
         api_key=req.api_key,
-        complete=report._complete,
+        complete=report.calls._complete,
         slide=False,
         wrap=lambda prompt: _messages(bundle, prompt),
         limit=1 if len(sections) < 5 else illustrations.MAX_PICTURES,
@@ -2014,11 +2014,11 @@ class Additions(Base):
         report, req = _report(), bundle.request
         sections = bundle.document.sections
         material_text = _material_text(bundle)
-        for index, addition in report.additions_needed(sections, req.text, material_text):
+        for index, addition in report.additions.additions_needed(sections, req.text, material_text):
             try:
-                amended, spent = await report._complete(
+                amended, spent = await report.calls._complete(
                     req.model,
-                    [{"role": "user", "content": report._AMEND_PROMPT.format(
+                    [{"role": "user", "content": report.prompts._AMEND_PROMPT.format(
                         instruction=addition, content=sections[index]["content"]
                     )}],
                     req.api_key,
@@ -2028,8 +2028,8 @@ class Additions(Base):
                 log.info("amending %r failed: %s", sections[index]["heading"], exc)
                 continue
             _count(bundle, spent)
-            amended = richtext.detach_tables(report.unwrap_json_prose(amended)).strip()
-            if report.only_added(sections[index]["content"], amended):
+            amended = richtext.detach_tables(report.finish.unwrap_json_prose(amended)).strip()
+            if report.additions.only_added(sections[index]["content"], amended):
                 sections[index] = {**sections[index], "content": amended}
             else:
                 log.info("amendment of %r changed the text; kept the draft",
@@ -2037,10 +2037,10 @@ class Additions(Base):
         findings, sources = bundle.material.research, bundle.material.sources
         # references looked up when search is on; unfound marked, not removed
         if findings.searched:
-            sections = await report._mark_unverified_references(sections)
-        sections = report.add_missing_endpoints(sections, material_text)
+            sections = await report.additions._mark_unverified_references(sections)
+        sections = report.additions.add_missing_endpoints(sections, material_text)
         # person's material only, not search pages
-        sections = report.carry_question_set(sections, bundle.material.given, req.text)
+        sections = report.questions.carry_question_set(sections, bundle.material.given, req.text)
         # writer-rebuilt computed table replaced by the computed one
         if computed := bundle.computed.values:
             sections, replaced = calc.replace_tables(sections, computed)
@@ -2049,7 +2049,7 @@ class Additions(Base):
         # open comparison cell (「배포 방식 명시 없음」) gets its own search
         if findings.searched and sources is not None:
             try:
-                sections, spent = await report.fill_gaps_from_search(
+                sections, spent = await report.gaps.fill_gaps_from_search(
                     sections, sources, model=req.judge, api_key=req.api_key
                 )
                 _count(bundle, spent, planner=True)
@@ -2069,20 +2069,20 @@ class Normalize(Base):
 
     async def apply(self, bundle: Bundle, ctx: Context) -> None:
         report = _report()
-        sections = report.normalize_document(
+        sections = report.finish.normalize_document(
             bundle.document.sections, settled=bundle.computed.settled,
             sources=bundle.material.sources, request=bundle.request.text,
             context=_material_text(bundle))
         if not bundle.material.grounded:
-            sections = report.unmark_worked(sections, [
+            sections = report.numbers.unmark_worked(sections, [
                 bundle.request.text, *bundle.material.document,
-                *(report._source_text(row) for row in bundle.material.sources or [])])
-        sections = report.gaejo_body(sections, bundle.spec.format)
+                *(report.writing._source_text(row) for row in bundle.material.sources or [])])
+        sections = report.genres.gaejo_body(sections, bundle.spec.format)
         sections = _figures_marked(bundle, sections)
-        if bundle.spec.format_id in report.PLAIN_FORMATS or report.form_document(
+        if bundle.spec.format_id in report.genres.PLAIN_FORMATS or report.genres.form_document(
                 bundle.request.text):
             whole = "\n".join(str(s.get("content") or "") for s in sections)
-            sections = [{**s, "content": report.plain_blocks(str(s.get("content") or ""), whole)}
+            sections = [{**s, "content": report.genres.plain_blocks(str(s.get("content") or ""), whole)}
                         for s in sections]
         bundle.document.sections = sections
 
@@ -2102,7 +2102,7 @@ def _figures_marked(bundle: Bundle, sections: list[dict]) -> list[dict]:
     out = []
     for sec in sections:
         content = str(sec.get("content") or "")
-        if not content or report._REFERENCE_HEADING.search(str(sec.get("heading") or "")):
+        if not content or report.genres._REFERENCE_HEADING.search(str(sec.get("heading") or "")):
             out.append(sec)
             continue
         marked = units.label_assumptions(units.mark_scaled_restatements(content, whole), person)
@@ -2128,14 +2128,14 @@ class TitleBlock(Base):
         # the agent's 지시 fills the head too (「작성자는 …로 적는다」, 「…께 올리는 보고」)
         given = "\n".join([_head_material(bundle),
                            *workspace_context.standing_of(req.trusted)]).strip()
-        block, spent = await report.title_block_for(
+        block, spent = await report.genres.title_block_for(
             bundle.spec.format, req.text, bundle.plan.title, req.judge, req.api_key, given)
         bundle.usage["inputTokens"] += spent.get("inputTokens", 0)
         bundle.usage["outputTokens"] += spent.get("outputTokens", 0)
         usage_fields.add_cached(bundle.usage, spent)
         if prepass is not None and prepass.rfp and "rfp-client" in prepass.settings.head:
             # cover names the RFP's client, never a guess or the proposer
-            head_fixed, client_problem = report_checks.client_head(
+            head_fixed, client_problem = report_checks.rfp.client_head(
                 block, prepass.rfp, f"{req.text}\n{given}")
             bundle.findings.head_fixed = head_fixed
             bundle.findings.client_problem = client_problem
@@ -2144,7 +2144,7 @@ class TitleBlock(Base):
                 str(s.get("content") or "") for s in bundle.document.sections)):
             # an English document's head in English: 「Date」, 「Location」, 「[Location]」
             block = doc_formats.in_english(block) or block
-        block = report_checks.minutes_head(block, prepass, report.local_today()) or block
+        block = report_checks.minutes_head.minutes_head(block, prepass, report.dates.local_today()) or block
         if prepass is not None and "meeting-date" in prepass.settings.head:
             # an empty 회의명·장소·참석자 or a clockless 일시 the memo gives, by code
             block = meeting_memo.fill_head(block, _meeting_given(bundle)) or block
@@ -2171,17 +2171,17 @@ def checks_of(bundle: Bundle) -> tuple[list, list]:
     if bundle.material.web_search:
         run_checks.append(fact_check.web_facts(judge, req.api_key))
     run_checks.append(fact_check.solve_questions(judge, req.api_key))
-    format_checks = report_checks.checks(prepass)
+    format_checks = report_checks.families.checks(prepass)
     run_checks.extend(format_checks)
     # judged format checks: one call each, shown, never rewritten
-    run_checks.extend(report_checks.model_checks(
-        prepass, complete=report._complete, judge=judge, api_key=req.api_key))
+    run_checks.extend(report_checks.structure.model_checks(
+        prepass, complete=report.calls._complete, judge=judge, api_key=req.api_key))
     if prepass is None and bundle.spec.settings.rules and judge:
         # 검토 규칙 judged with or without a pre-pass
-        run_checks.append(report_checks.judge_rules(bundle.spec.settings.rules,
-                                                    report._complete, judge, req.api_key))
+        run_checks.append(report_checks.judge.judge_rules(bundle.spec.settings.rules,
+                                                    report.calls._complete, judge, req.api_key))
     # 서식 structure rules: shown, never rewritten
-    run_checks.extend(report_checks.structure_checks(bundle.spec.settings))
+    run_checks.extend(report_checks.structure.structure_checks(bundle.spec.settings))
     return run_checks, format_checks
 
 
@@ -2205,7 +2205,7 @@ class ChecksPlan(Base):
         report, req, found = _report(), bundle.request, bundle.findings
         settled = bundle.computed.settled
         bundle.document.sections = [
-            sec if report._REFERENCE_HEADING.search(str(sec.get("heading") or ""))
+            sec if report.genres._REFERENCE_HEADING.search(str(sec.get("heading") or ""))
             else {**sec, "content": key_figures.mend_rows(str(sec.get("content") or ""),
                                                           settled)}
             for sec in bundle.document.sections
@@ -2240,27 +2240,27 @@ class MinutesRepair(Base):
     async def apply(self, bundle: Bundle, ctx: Context) -> None:
         prepass, before = bundle.computed.prepass, bundle.findings.before
         known = f"{bundle.request.text}\n{bundle.material.given}"
-        sections, widened = report_checks.minutes_columns(bundle.document.sections,
+        sections, widened = report_checks.minutes.minutes_columns(bundle.document.sections,
                                                           prepass.dates)
         before += ["minutes_columns"] * widened
         # one meeting, no mail: a 출처 column of 「회의」 on every row says nothing
-        sections, _ = report_checks.minutes_one_source(sections, prepass.dates)
+        sections, _ = report_checks.minutes.minutes_one_source(sections, prepass.dates)
         # 「미정(사유)」: reason to 비고 by code, so no rewrite reads it as an owner
-        sections, _ = report_checks.minutes_deferred(sections)
-        sections, filled = report_checks.minutes_due_fill(sections, prepass.dates)
-        sections = report_checks.minutes_head_day(sections, bundle.document.head_block, prepass)
+        sections, _ = report_checks.minutes.minutes_deferred(sections)
+        sections, filled = report_checks.minutes.minutes_due_fill(sections, prepass.dates)
+        sections = report_checks.minutes_head.minutes_head_day(sections, bundle.document.head_block, prepass)
         # a column the memo never names and no cell fills (「납기 | 미정」)
-        sections, blank = report_checks.minutes_blank_columns(sections, known)
+        sections, blank = report_checks.minutes.minutes_blank_columns(sections, known)
         before += ["minutes_blank_column"] * blank
         before += ["minutes_due"] * filled
         if prepass.undated:
             # no meeting date: nothing dated as the meeting's
-            sections, undated = report_checks.minutes_undated(sections, prepass.dates, known)
+            sections, undated = report_checks.minutes_head.minutes_undated(sections, prepass.dates, known)
             before += undated
         # 「오전 10시」 for the memo's bare 「10시」: the 오전 off by code, the clock kept
         sections, _ = stated_meeting.bare_clocks(sections, _meeting_given(bundle))
         # owners/quantities repaired by code, rechecked after verify rewrites
-        repaired, ungrounded = report_checks.minutes_grounding(sections, known)
+        repaired, ungrounded = report_checks.minutes.minutes_grounding(sections, known)
         before += ungrounded
         bundle.document.sections = settled_sections(sections, repaired, [known])
 
@@ -2396,7 +2396,7 @@ def mark_policy(sections: list[dict], still: list, doc: verify.Doc | None = None
                 for f in still if getattr(f, "code", "") == "unsourced_policy"]
     if doc is not None:
         material, quotes = checks.policy_material(doc)
-        refs = _report()._REFERENCE_HEADING
+        refs = _report().genres._REFERENCE_HEADING
         standing += stated_policy.findings(out, material, refs, quotes)
         standing += stated_days.findings(out, material, refs)
     for index, sentence, said in standing:
@@ -2462,12 +2462,12 @@ class Verify(Base):
                 _doc(bundle),
                 bundle.findings.checks,
                 # the repair stage's upper model when the turn has one
-                complete=report._complete,
+                complete=report.calls._complete,
                 # a strong writer's sentences are repaired by the writer, never a weaker model
                 model=req.reviser,
                 api_key=req.api_key,
                 clean=lambda s: units.fix_written_sums(units.fix_written_arithmetic(s)),
-                normalize=lambda secs: report.normalize_document(
+                normalize=lambda secs: report.finish.normalize_document(
                     secs, settled=settled, sources=sources, request=req.text,
                     context=context_text
                 ),
@@ -2489,7 +2489,7 @@ class Verify(Base):
             try:
                 bundle.document.sections, unfixed, spent = await verify.repair(
                     _doc(bundle), [dataclasses.replace(f, auto=True) for f in disputed],
-                    complete=report._complete, model=req.reviser, api_key=req.api_key)
+                    complete=report.calls._complete, model=req.reviser, api_key=req.api_key)
                 _count(bundle, spent, planner=True)
                 kept = {(f.section, f.sentence) for f in unfixed}
                 still = [f for f in still if f not in disputed
@@ -2512,7 +2512,7 @@ class Verify(Base):
                 bundle.document.sections, unfixed, spent = await verify.repair(
                     _doc(bundle), [bound_repair(f, bound[id(f)]) if id(f) in bound
                                    else dataclasses.replace(f, auto=True) for f in confirmed],
-                    complete=report._complete, model=req.reviser, api_key=req.api_key,
+                    complete=report.calls._complete, model=req.reviser, api_key=req.api_key,
                     clean=lambda s: units.fix_written_sums(units.fix_written_arithmetic(s)))
                 _count(bundle, spent, planner=True)
                 kept = {(f.section, f.sentence) for f in unfixed}
@@ -2524,7 +2524,7 @@ class Verify(Base):
         if (pre := bundle.computed.prepass) is not None and pre.musts and not req.strong:
             # a recommendation still against the must-have matrix: the code's verdict instead;
             # a strong writer's recommendation stands, the finding reported
-            bundle.document.sections, still = report_checks.settle_verdict(
+            bundle.document.sections, still = report_checks.compare.settle_verdict(
                 bundle.document.sections, still, pre.musts, pre.scores)
         if _MARKS_ASKED.search(req.text or ""):
             # the person asked for unconfirmed points to be marked: a sentence a check found at
@@ -2543,11 +2543,11 @@ class Verify(Base):
             # unsourced meeting length, month part, open question or ownerless row after repair:
             # marked for a strong writer, else removed
             doc = _doc(bundle)
-            bundle.document.sections = report_checks.settle_unsourced(
+            bundle.document.sections = report_checks.minutes.settle_unsourced(
                 bundle.document.sections, doc.memo or doc.given or doc.material,
                 strong=req.strong)
         bundle.findings.still = still
-        format_codes = set(report_checks.LABELS)
+        format_codes = set(report_checks.record.LABELS)
         bundle.findings.after += [f.code for f in still if f.code in format_codes]
 
 
@@ -2568,18 +2568,18 @@ class MinutesReground(Base):
     async def apply(self, bundle: Bundle, ctx: Context) -> None:
         known = f"{bundle.request.text}\n{bundle.material.given}"
         # a due the checks blanked to 「[기한]」 gets the material's date back
-        sections, _ = report_checks.minutes_due_fill(bundle.document.sections,
+        sections, _ = report_checks.minutes.minutes_due_fill(bundle.document.sections,
                                                      bundle.computed.prepass.dates, blanked=True)
-        sections, again = report_checks.minutes_grounding(sections, known)
+        sections, again = report_checks.minutes.minutes_grounding(sections, known)
         if again:
-            sections, left = report_checks.minutes_grounding(sections, known)
+            sections, left = report_checks.minutes.minutes_grounding(sections, known)
             bundle.findings.after += left
         sections = settled_sections(bundle.document.sections, sections, [known])
         # prose calling a deadline open that its action row dates from the memo
-        sections, _ = report_checks.minutes_open_due(sections, bundle.computed.prepass.dates)
+        sections, _ = report_checks.minutes.minutes_open_due(sections, bundle.computed.prepass.dates)
         if "minutes-rows" in bundle.computed.prepass.settings.code_checks:
             # what the memo never says, written again by a repair after the verify settle
-            sections = report_checks.settle_unsourced(sections, _meeting_given(bundle),
+            sections = report_checks.minutes.settle_unsourced(sections, _meeting_given(bundle),
                                                       strong=bundle.request.strong)
         # false absences (day, clock, place, 「다음 회의」 deadline), changed decision values,
         # duplicate rows, stale counts
@@ -2597,7 +2597,7 @@ class MinutesReground(Base):
         sections, _ = meeting_memo.restated_checks(sections)
         sections, _ = weekdays.flag_once(sections)
         # the meeting held told in the past; what comes next stays ahead
-        bundle.document.sections, _ = meeting_tense.held(sections, _report()._REFERENCE_HEADING)
+        bundle.document.sections, _ = meeting_tense.held(sections, _report().genres._REFERENCE_HEADING)
 
 
 class FormatAmend(Base):
@@ -2617,7 +2617,7 @@ class FormatAmend(Base):
         prepass, sections = bundle.computed.prepass, bundle.document.sections
         if prepass is None:
             return
-        for amendment in report_checks.amendments(
+        for amendment in report_checks.amend.amendments(
             prepass, sections, bundle.material.given, req.text, bundle.computed.conflicts,
             bundle.document.head_block
         ):
@@ -2633,12 +2633,12 @@ class FormatAmend(Base):
                 try:
                     amended, spent = await _written(
                         req.model, [
-                            {"role": "user", "content": report._AMEND_PROMPT.format(
+                            {"role": "user", "content": report.prompts._AMEND_PROMPT.format(
                                 instruction=amendment.instruction, content=content)}],
                         req.api_key, min(9000, 2 * len(content) + 1500))
                     _count(bundle, spent)
-                    amended = richtext.detach_tables(report.unwrap_json_prose(amended)).strip()
-                    if report.only_added(content, amended):
+                    amended = richtext.detach_tables(report.finish.unwrap_json_prose(amended)).strip()
+                    if report.additions.only_added(content, amended):
                         sections[index] = {**sections[index], "content": amended}
                 except _CAUGHT as exc:
                     log.info("amendment %s failed: %s", amendment.code, exc)
@@ -2657,7 +2657,7 @@ class CareerPeriods(Base):
         return "" if bundle.spec.settings.has_stage(self.name) else "not set for this document"
 
     async def apply(self, bundle: Bundle, ctx: Context) -> None:
-        bundle.document.sections, tidied = report_checks.tidy_periods(bundle.document.sections)
+        bundle.document.sections, tidied = report_checks.careers.tidy_periods(bundle.document.sections)
         if tidied:
             log.info("career periods written one way: %d", tidied)
 
@@ -2678,7 +2678,7 @@ class PageLimit(Base):
     async def apply(self, bundle: Bundle, ctx: Context) -> None:
         report, req, found = _report(), bundle.request, bundle.findings
         doc_format, process = bundle.spec.format, bundle.spec.settings
-        limit = (report_checks.page_limit(process, req.text, bundle.material.given)
+        limit = (report_checks.pages.page_limit(process, req.text, bundle.material.given)
                  if bundle.computed.prepass is not None or process.structure.page_limit
                  else None)
         if not limit:
@@ -2689,12 +2689,12 @@ class PageLimit(Base):
         by_hwpx = bool(process.structure.page_limit)
 
         async def counted(rows: list[dict]) -> tuple[int | None, str]:
-            body = report.gaejo_body(rows, doc_format)
+            body = report.genres.gaejo_body(rows, doc_format)
             if by_hwpx:
-                hwpx, pdf = await report_checks.body_pages(title, body, shown_block,
+                hwpx, pdf = await report_checks.pages.body_pages(title, body, shown_block,
                                                            design_tokens)
             else:
-                hwpx, pdf = None, await report_checks.page_count(
+                hwpx, pdf = None, await report_checks.pages.page_count(
                     title, body, shown_block, design_tokens)
             note = " · ".join(f"{name} {n}페이지" for name, n in (("HWPX", hwpx), ("PDF", pdf))
                               if n)
@@ -2709,9 +2709,9 @@ class PageLimit(Base):
         elif pages and pages > limit:
             found.added_before.append("page_over")
             # ≤2 rounds; round not shortening (or losing a number) dropped
-            for _ in range(report_checks.CONDENSE_ROUNDS):
-                condensed = await report_checks.condense(
-                    sections, pages=pages, limit=limit, complete=report._complete,
+            for _ in range(report_checks.pages.CONDENSE_ROUNDS):
+                condensed = await report_checks.pages.condense(
+                    sections, pages=pages, limit=limit, complete=report.calls._complete,
                     model=req.model, api_key=req.api_key, usage=bundle.usage,
                 )
                 again, again_counts = await counted(condensed)
@@ -2741,7 +2741,7 @@ class FormatStep(Base):
         if not (f.format_checks or f.added_before or f.pages_note or traced.found):
             return
         before, after = f.before, f.after
-        record = report_checks.summary(before + f.added_before, after + f.added_after)
+        record = report_checks.record.summary(before + f.added_before, after + f.added_after)
         if traced.found:
             record = " · ".join(x for x in (traced.summary, record) if x)
         yield {
@@ -2797,7 +2797,7 @@ _EMPTY_TABLE_MARK = "(확인 필요: 이 표에는 값이 없습니다)"
 def _markdown(sec: dict) -> bool:
     return (isinstance(sec.get("content"), str)
             and str(sec.get("format") or "markdown") == "markdown"
-            and not _report()._REFERENCE_HEADING.search(str(sec.get("heading") or "")))
+            and not _report().genres._REFERENCE_HEADING.search(str(sec.get("heading") or "")))
 
 
 def _rows_marked(body: str) -> str:
@@ -2826,7 +2826,7 @@ def mend_shapes(sections: list[dict], findings: list[dict], *, gaejo: bool = Fal
     out = [{**sec, "content": table_mend.rebuild(sec["content"])} if _markdown(sec) else sec
            for sec in sections]
     if out != sections or codes & {"table_without_caption", "stray_caption"}:
-        out = report.caption_figures_and_tables(out)
+        out = report.captions.caption_figures_and_tables(out)
     again = quality_gate.report_findings(out)
     for x in again:
         if x["code"] != "unmentioned":
@@ -2835,7 +2835,7 @@ def mend_shapes(sections: list[dict], findings: list[dict], *, gaejo: bool = Fal
             if _markdown(sec) and (cited := table_mend.cite(
                     sec["content"], x["where"], str(sec.get("heading") or ""),
                     gaejo=gaejo)) != sec["content"]:
-                out[index] = {**sec, "content": report.fix_number_particles(cited)}
+                out[index] = {**sec, "content": report.markup.fix_number_particles(cited)}
                 break
     loose = any(x["code"] == "pipe_rows_not_a_table" for x in again)
     for index, sec in enumerate(out):
@@ -2875,7 +2875,7 @@ class Quality(Base):
             sections = bundle.document.sections = restored
         if mark_web_disputes(sections, f.still, bundle.request.text):
             bundle.document.sections = sections
-        format_codes = set(report_checks.LABELS)
+        format_codes = set(report_checks.record.LABELS)
 
         def read(secs: list[dict]) -> list[dict]:
             found = quality_gate.report_findings(secs, material, bundle.computed.settled)
@@ -2901,7 +2901,7 @@ class Quality(Base):
         for x in [x for x in f.still if x.code in format_codes][:12]:
             findings.append({"code": x.code,
                              "where": str(sections[x.section].get("heading") or ""),
-                             "detail": f"{x.sentence[:80]} — {report.reader_note(x.code, x.why)}"})
+                             "detail": f"{x.sentence[:80]} — {report.review.reader_note(x.code, x.why)}"})
         for code in f.added_after:
             findings.append({"code": code, "where": "document",
                              "detail": f.pages_note if code == "page_over" else ""})
@@ -2909,7 +2909,7 @@ class Quality(Base):
         for x in [x for x in f.still if not x.auto][:12]:  # web, question, judged figures
             findings.append({"code": x.code,
                              "where": str(sections[x.section].get("heading") or ""),
-                             "detail": f"{x.sentence[:80]} — {report.reader_note(x.code, x.why)}"})
+                             "detail": f"{x.sentence[:80]} — {report.review.reader_note(x.code, x.why)}"})
         if findings:
             log.warning("report quality findings: %s",
                         logs.safe([(x["code"], x["where"]) for x in findings][:12], 2000))
@@ -2920,11 +2920,11 @@ class Quality(Base):
         # places to check: web/question findings no rule could confirm
         detail = " · ".join([f"채울 빈칸: {named}"] * bool(blanks)
                             + [x["detail"] for x in findings
-                               if x["code"] in report._TO_CHECK])[:1500]
+                               if x["code"] in report.review._TO_CHECK])[:1500]
         yield {
             "type": "step", "id": "quality",
             "label": ("품질 점검: 문제 없음" if not findings else f"품질 점검 {len(findings)}건: "
-                      + ", ".join(dict.fromkeys(report._QUALITY_LABELS.get(x["code"], x["code"])
+                      + ", ".join(dict.fromkeys(report.review._QUALITY_LABELS.get(x["code"], x["code"])
                                                 for x in findings)))
             + (f" · {mended_count}곳 수정" if mended_count else "")
             + (f" · 빈칸 {blanks}개" if blanks else ""),
@@ -2932,8 +2932,8 @@ class Quality(Base):
             **({"detail": detail} if detail else {}),
         }
         # list shape reset after repair rewrites
-        bundle.document.sections = report.untitled_body(
-            report.gaejo_body(sections, bundle.spec.format), bundle.spec.settings.outline)
+        bundle.document.sections = report.genres.untitled_body(
+            report.genres.gaejo_body(sections, bundle.spec.format), bundle.spec.settings.outline)
         yield {"type": "report", "sections": bundle.document.sections}
         yield _usage(bundle)
 
@@ -2970,7 +2970,7 @@ class Coverage(Base):
         sections = list(bundle.document.sections)
         # the body only: a file named in the reference list is cited, not covered
         whole = "\n".join(f"{s.get('heading') or ''}\n{s.get('content') or ''}" for s in sections
-                          if not report._REFERENCE_HEADING.search(str(s.get("heading") or "")))
+                          if not report.genres._REFERENCE_HEADING.search(str(s.get("heading") or "")))
         left = coverage.missing(items, whole)
         if not left:
             yield {"type": "step", "id": "coverage", "label": f"자료 {len(items)}건 모두 반영",
@@ -2978,7 +2978,7 @@ class Coverage(Base):
             return
         # the note closes the body, before the references
         at = next((i for i in range(len(sections) - 1, -1, -1)
-                   if not report._REFERENCE_HEADING.search(str(sections[i].get("heading") or ""))),
+                   if not report.genres._REFERENCE_HEADING.search(str(sections[i].get("heading") or ""))),
                   None)
         if at is None:
             return
@@ -3099,7 +3099,7 @@ class PaperCites(Base):
         report, req = _report(), bundle.request
         papers = paper_cites.papers_of(req.project_sources, bundle.material.sources)
         sections = list(bundle.document.sections)
-        heading = report._REFERENCE_HEADING
+        heading = report.genres._REFERENCE_HEADING
         material = bundle.material.document
         certain, maybe = paper_cites.required(papers, sections, req.text, material, heading)
         if not certain and not maybe:
@@ -3187,7 +3187,7 @@ class SourceConflicts(Base):
         if not found:
             return
         sections, marked = source_conflicts.mark(bundle.document.sections, found,
-                                                 report._REFERENCE_HEADING)
+                                                 report.genres._REFERENCE_HEADING)
         if not marked:
             return
         changed = [i for i, (a, b) in enumerate(zip(bundle.document.sections, sections,
@@ -3230,7 +3230,7 @@ def sibling_note(bound: doc_formats.DocFormat, asked: doc_formats.DocFormat) -> 
 
 
 def bundle_for(*, request: str, model: str, api_key: str, **kwargs: Any) -> Bundle:
-    """Report bundle from `report.write`'s arguments, format and genre settled."""
+    """Report bundle from `report.writing.write`'s arguments, format and genre settled."""
     from app.pipeline.bundle import Request, Spec
 
     report = _report()
@@ -3261,8 +3261,8 @@ def bundle_for(*, request: str, model: str, api_key: str, **kwargs: Any) -> Bund
         # 서식 strictness joins the agent's
         req.check_options = {**{k: True for k in governing.check_options},
                              **dict(req.check_options or {})}
-    genre = report._genre_rule(request, doc_format, req.template_id)
-    if not process.has_stage("page-limit") and (length := report.page_length_rule(request)):
+    genre = report.genres._genre_rule(request, doc_format, req.template_id)
+    if not process.has_stage("page-limit") and (length := report.length.page_length_rule(request)):
         # 「A4 2~3쪽」: the planner and the writer both held to it (a 서식 with its own page
         # limit stage counts the rendered pages instead)
         genre = f"{genre}\n{length}".strip()

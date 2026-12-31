@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from conftest import both_passes
 
-from app.services import deck, page, report
+from app.services import deck, page, report, settings_store
 from app.services import design_templates as dt
 
 
@@ -47,8 +47,7 @@ def gateway(monkeypatch):
     async def litellm_config():
         return "http://mock-litellm", "unused"
 
-    for module in (deck, page, report):
-        monkeypatch.setattr(module.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(settings_store, "litellm_config", litellm_config)
     return monkeypatch
 
 
@@ -65,7 +64,7 @@ _DECK_PLAN = (
 async def test_the_planner_writes_the_outline_and_the_writer_writes_the_rest(gateway):
     seen: list[str] = []
     replies = [_DECK_PLAN, *["<ul><li>내용</li></ul>"] * 6]
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
 
     await both_passes(deck, request="발표", model="writer", api_key="k", outline_model="planner")
 
@@ -77,7 +76,7 @@ async def test_the_planner_writes_the_outline_and_the_writer_writes_the_rest(gat
 async def test_without_one_the_writer_plans_as_before(gateway):
     seen: list[str] = []
     replies = [_DECK_PLAN, *["<ul><li>내용</li></ul>"] * 6]
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
 
     await both_passes(deck, request="발표", model="writer", api_key="k")
 
@@ -97,7 +96,7 @@ async def test_a_flat_plan_is_asked_once_more_and_the_planner_is_asked_again(gat
         '{"title": "라", "layout": "bullets"}]}'
     )
     replies = [flat, _DECK_PLAN, *["<ul><li>내용</li></ul>"] * 6]
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
 
     await both_passes(deck, request="발표", model="writer", api_key="k", outline_model="planner")
 
@@ -135,7 +134,7 @@ async def test_a_page_plans_with_it_too(gateway):
 async def test_a_report_plans_with_it_too(gateway):
     seen: list[str] = []
     replies = ['{"title": "제목", "sections": ["가", "나", "다", "라"]}', *["본문"] * 6]
-    gateway.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
+    gateway.setattr(report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
 
     await both_passes(
         report, request="보고서", model="writer", api_key="k", outline_model="planner"
@@ -150,7 +149,7 @@ async def test_the_planner_tokens_are_counted_apart_from_the_writer_tokens(gatew
     """Planner tokens are reported apart from writer tokens."""
     seen: list[str] = []
     replies = [_DECK_PLAN, *["<ul><li>내용</li></ul>"] * 6]
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
 
     events = await both_passes(
         deck, request="발표", model="writer", api_key="k", outline_model="planner"
@@ -169,7 +168,7 @@ async def test_the_planner_tokens_are_counted_apart_from_the_writer_tokens(gatew
 async def test_without_a_planner_the_outline_is_the_writer_s_own_cost(gateway):
     seen: list[str] = []
     replies = [_DECK_PLAN, *["<ul><li>내용</li></ul>"] * 6]
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, seen, **kw))
 
     events = await both_passes(deck, request="발표", model="writer", api_key="k")
     totals = [e for e in events if e["type"] == "usage"]

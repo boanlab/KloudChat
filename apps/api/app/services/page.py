@@ -101,7 +101,7 @@ async def _complete(
     model: str, messages: list[dict[str, str]], api_key: str, max_tokens: int
 ) -> tuple[str, dict[str, int]]:
     """One non-streaming call with 429 retry and one more try on a dropped connection; same
-    contract as `deck._complete`."""
+    contract as `deck.calls._complete`."""
     return await model_retry.once_more(
         lambda: _complete_once(model, messages, api_key, max_tokens), "page call")
 

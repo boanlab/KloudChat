@@ -6,6 +6,7 @@ import json
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 from test_privacy import _block, _external_model, _NoWriteDb, _patch_guard_dependencies
 from test_privacy import _request as _http_request
 from test_strict_local_reads_the_persons_words_unmasked import _send, _strict
@@ -24,9 +25,9 @@ FILE_EMAIL = "yujin@example.org"
 GUARD = Governance(pii_masking=True, external_data_guard=True)
 
 
-def _user_message(db) -> sessions_router.Message:
-    return next(row for row in db.added if isinstance(row, sessions_router.Message)
-                and row.role is sessions_router.Role.user)
+def _user_message(db) -> sessions_router.answer.Message:
+    return next(row for row in db.added if isinstance(row, sessions_router.answer.Message)
+                and row.role is sessions_router.answer.Role.user)
 
 
 @pytest.mark.asyncio
@@ -64,7 +65,7 @@ async def test_a_strict_local_turn_records_nothing_sent_out(monkeypatch):
 def test_the_record_is_cut_and_shows_only_parts_the_mask_touched():
     findings = [governance.Finding(category="email", source="current_input", count=1),
                 governance.Finding(category="api_key", source="tool_output", count=4)]
-    record = sessions_router._egress_record(findings, [
+    record = sessions_router.privacy._egress_record(findings, [
         ("prompt", ["[이메일] 확인"]),
         ("material", ["깨끗한 참고 자료"]),
         ("conversation_history", ["x" * 30_000 + "[이메일]"]),
@@ -73,10 +74,12 @@ def test_the_record_is_cut_and_shows_only_parts_the_mask_touched():
     assert record["masked"] == [{"category": "email", "label": "[이메일]", "count": 1}]
     parts = {part["source"]: part for part in record["parts"]}
     assert "material" not in parts
-    assert len(parts["conversation_history"]["text"]) == sessions_router._EGRESS_PART_CHARS
+    assert len(parts["conversation_history"]["text"]) == sessions_router.privacy._EGRESS_PART_CHARS
     assert parts["conversation_history"]["truncated"] is True
-    assert sum(len(p["text"]) for p in record["parts"]) <= sessions_router._EGRESS_TOTAL_CHARS
-    assert sessions_router._egress_record([], [("prompt", ["x"])]) is None
+    assert (
+        sum(len(p["text"]) for p in record["parts"]) <= sessions_router.privacy._EGRESS_TOTAL_CHARS
+    )
+    assert sessions_router.privacy._egress_record([], [("prompt", ["x"])]) is None
 
 
 @pytest.mark.parametrize("model", [_external_model("external/report"), _strict()],
@@ -108,12 +111,12 @@ async def test_a_report_keeps_what_it_sent_out_and_nothing_when_it_stayed_inside
         def is_modified(self, _value):
             return False
 
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", current)
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", current)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_args: True)
     monkeypatch.setattr(litellm_service, "ensure_key", ensure_key)
     monkeypatch.setattr(litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions_router, "_run_report", run_document)
-    response = await sessions_router.send_message(
+    patch_package(monkeypatch, sessions_router, "_run_report", run_document)
+    response = await sessions_router.send.send_message(
         session.id, SendMessage(content=f"{EMAIL} 고객 응대 보고서"), _http_request(), user,
         AcceptedDb())
     async for _chunk in response.body_iterator:
@@ -141,7 +144,7 @@ async def test_only_the_conversations_owner_reads_its_messages():
 
     stranger = User(id="stranger", email="x@example.test", password_hash="h", name="X")
     with pytest.raises(HTTPException) as refused:
-        await sessions_router.list_messages("s9", stranger, Db())
+        await sessions_router.crud.list_messages("s9", stranger, Db())
     assert refused.value.status_code == 404
 
 
@@ -178,12 +181,12 @@ async def test_a_report_over_personal_data_under_the_guard_stays_inside_or_is_ma
         def is_modified(self, _value):
             return False
 
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", current)
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", current)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_args: True)
     monkeypatch.setattr(litellm_service, "ensure_key", ensure_key)
     monkeypatch.setattr(litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions_router, "_run_report", run_document)
-    response = await sessions_router.send_message(
+    patch_package(monkeypatch, sessions_router, "_run_report", run_document)
+    response = await sessions_router.send.send_message(
         session.id, SendMessage(content=f"{EMAIL} 고객 응대 보고서"), _http_request(), user,
         AcceptedDb())
     async for _chunk in response.body_iterator:

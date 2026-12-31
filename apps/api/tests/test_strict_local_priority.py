@@ -13,7 +13,7 @@ from app.models.chat import ChatSession
 from app.models.governance import Governance
 from app.models.user import User, UserRole
 from app.routers import usage as usage_router
-from app.routers.sessions import _PrivacyResolution, _resolve_privacy, _safe_models
+from app.routers.sessions.privacy import _PrivacyResolution, _resolve_privacy, _safe_models
 from app.schemas.admin import GovernanceIn
 from app.services import governance
 

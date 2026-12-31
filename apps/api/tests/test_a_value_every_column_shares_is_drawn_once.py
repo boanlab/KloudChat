@@ -24,7 +24,7 @@ def _table(data: bytes):
 
 
 def test_a_shared_value_is_one_merged_cell_in_the_pptx() -> None:
-    table = _table(deck_export.to_pptx("Deck", [_SLIDE]))
+    table = _table(deck_export.pptx.to_pptx("Deck", [_SLIDE]))
     origin = table.cell(1, 1)
     assert origin.is_merge_origin and origin.span_width == 2
     assert table.cell(1, 2).is_spanned
@@ -37,7 +37,7 @@ def test_a_shared_value_is_one_merged_cell_in_the_pptx() -> None:
 
 
 def test_a_shared_value_is_written_once_in_the_pdf() -> None:
-    text = PdfReader(io.BytesIO(deck_export.to_pdf("Deck", [_SLIDE]))).pages[0].extract_text()
+    text = PdfReader(io.BytesIO(deck_export.pdf.to_pdf("Deck", [_SLIDE]))).pages[0].extract_text()
     assert text.count("3 raters") == 1
     assert text.count("Yes") == 2
 
@@ -67,5 +67,5 @@ def test_a_split_shared_item_comes_back_as_one_spanned_cell() -> None:
     new = [{"layout": "table", "title": "Setup",
             "rows": [["Metric", "On-Prem LLM", "Cloud API"], ["Tasks", "40 prompts", "3 raters"]]}]
     rows = revise.spread_rows(new, old)[0]["rows"]
-    table = _table(deck_export.to_pptx("Deck", [{**new[0], "rows": rows}]))
+    table = _table(deck_export.pptx.to_pptx("Deck", [{**new[0], "rows": rows}]))
     assert table.cell(1, 1).is_merge_origin and table.cell(1, 1).text == "40 prompts, 3 raters"

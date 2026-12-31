@@ -41,7 +41,7 @@ def test_the_event_marks_where_a_skill_came_from() -> None:
 
     from app.routers import sessions
 
-    source = inspect.getsource(sessions._template_skills)
+    source = inspect.getsource(sessions.agent_drafts._template_skills)
     assert '"fromTemplate": True' in source
 
 
@@ -76,8 +76,12 @@ async def test_a_tool_skill_named_by_a_template_is_left_out_of_a_report() -> Non
             return _Result()
 
     template = SimpleNamespace(skills=("calc-check", "evidence"))
-    blocks, event = await sessions._template_skills(_Db(), template, SessionKind.report, None)
+    blocks, event = await sessions.agent_drafts._template_skills(
+        _Db(), template, SessionKind.report, None
+    )
     assert blocks == ["# 서식 스킬 — 근거\n근거를 단다"]
     assert [s["catalogKey"] for s in event["skills"]] == ["evidence"]
-    chat_blocks, _ = await sessions._template_skills(_Db(), template, SessionKind.chat, None)
+    chat_blocks, _ = await sessions.agent_drafts._template_skills(
+        _Db(), template, SessionKind.chat, None
+    )
     assert len(chat_blocks) == 2

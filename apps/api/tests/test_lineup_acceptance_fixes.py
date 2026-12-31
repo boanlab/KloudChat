@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from patching import patch_package
+
 from app.services import report_checks
 
 # ── values a pasted table gives are not 「조건 미확인」 ─────────────────
@@ -30,17 +32,17 @@ OFFICE_READING = {
 
 
 def test_a_pasted_table_without_a_rule_line_is_read_per_option():
-    [table] = report_checks.material_tables(OFFICE_TABLE)
+    [table] = report_checks.compare.material_tables(OFFICE_TABLE)
     assert table["판교 A타워"]["직원 평균 통근(분)"] == "47"
     assert table["문정 C센터"]["보증금"] == "8천만 원"
 
 
 def test_commute_minutes_in_the_table_settle_the_must_have_by_code():
     given = f"{OFFICE_REQUEST}\n{OFFICE_TABLE}"
-    numbers = report_checks._material_numbers(given)
-    assert report_checks.must_status(OFFICE_READING, numbers)["options"]["판교 A타워"][
+    numbers = report_checks.quote._material_numbers(given)
+    assert report_checks.compare.must_status(OFFICE_READING, numbers)["options"]["판교 A타워"][
         "status"] == "조건 미확인"
-    result = report_checks.must_status(OFFICE_READING, numbers, given)
+    result = report_checks.compare.must_status(OFFICE_READING, numbers, given)
     assert {o: r["status"] for o, r in result["options"].items()} == {
         "판교 A타워": "충족", "성수 B빌딩": "탈락", "문정 C센터": "탈락"}
     assert "52분 > 조건 50분" in result["options"]["성수 B빌딩"]["failed"][0]
@@ -49,7 +51,9 @@ def test_commute_minutes_in_the_table_settle_the_must_have_by_code():
 def test_a_reading_with_no_options_takes_them_from_the_table():
     reading = {"musts": OFFICE_READING["musts"], "options": []}
     given = f"{OFFICE_REQUEST}\n{OFFICE_TABLE}"
-    result = report_checks.must_status(reading, report_checks._material_numbers(given), given)
+    result = report_checks.compare.must_status(
+        reading, report_checks.quote._material_numbers(given), given
+    )
     assert result["options"]["판교 A타워"]["status"] == "충족"
 
 
@@ -113,8 +117,9 @@ def test_prose_loses_the_sentence_that_names_a_block_and_keeps_the_rest():
 
 
 def test_final_sections_and_answers_are_scrubbed():
-    sections = report.final_tidy([{"heading": "실행 항목", "content": MINUTES_4_TABLE + "\n\n"
-                                   + MINUTES_1_DEADLINE_NOTE}])
+    sections = report.finish.final_tidy(
+        [{"heading": "실행 항목", "content": MINUTES_4_TABLE + "\n\n" + MINUTES_1_DEADLINE_NOTE}]
+    )
     assert not internal_words.found(sections[0]["content"])
     # An answer may say it ran code; it may not name a block or a step.
     answer = "코드로 계산한 결과 평균은 3.47입니다. 확정 수치 블록에 없는 값은 쓰지 않았습니다."
@@ -188,9 +193,9 @@ async def test_title_block_takes_code_values_and_asks_the_model_only_for_the_res
         # The model makes up a writer; it is not in the material, so it stays blank.
         return '{"fields": {"작성자": "김철수", "회의명": "엉뚱한 회의"}}', {}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     fmt = doc_formats.BY_ID["minutes"]
-    block, _ = await report.title_block_for(fmt, "회의록으로 만들어 "
+    block, _ = await report.genres.title_block_for(fmt, "회의록으로 만들어 "
                                                  "줘.", "OT 준비 회의록", "m", "k",
                                             OT_TRANSCRIPT)
     fields = dict(block["fields"])
@@ -198,7 +203,7 @@ async def test_title_block_takes_code_values_and_asks_the_model_only_for_the_res
     assert fields["장소"] == "학생회관 2층 회의실" and fields["작성자"] == ""
     assert asked and "학생회관 2층 회의실" in asked[0]
     asked.clear()
-    block, _ = await report.title_block_for(fmt, MINUTES_1, "회의록", "m", "k")
+    block, _ = await report.genres.title_block_for(fmt, MINUTES_1, "회의록", "m", "k")
     assert asked == [] and dict(block["fields"])["작성자"] == "조교 정다은"
 
 
@@ -234,7 +239,7 @@ MINUTES_5_ROWS = (
 
 
 def test_people_and_seats_the_transcript_gives_are_not_blanks():
-    found = report_checks.answerable_blanks(
+    found = report_checks.blanks.answerable_blanks(
         [{"heading": "미결", "content": MINUTES_4_OPEN}], OT_LINES)
     blanks = {blank for _, _, blank, _ in found}
     assert blanks == {"[인원]", "[석수]"}
@@ -245,8 +250,9 @@ def test_people_and_seats_the_transcript_gives_are_not_blanks():
 
 
 def test_first_meeting_deadlines_in_the_table_are_not_blanks():
-    found = report_checks.answerable_blanks([{"heading": "1차 실행", "content": MINUTES_5_ROWS}],
-                                            FIRST_MEETING)
+    found = report_checks.blanks.answerable_blanks(
+        [{"heading": "1차 실행", "content": MINUTES_5_ROWS}], FIRST_MEETING
+    )
     rows = {piece.split("|")[1].strip(): ev for _, piece, _, ev in found}
     assert rows["기조연사 섭외"] == ["| 기조연사 섭외 | 배교수 | 10/2 |"]
     assert rows["세미나실 예약"] == ["| 세미나실 예약 | 신조교 | 9/30 |"]
@@ -256,8 +262,8 @@ def test_a_blank_the_material_does_not_fill_stays():
     # 교무처 마감 11/2 is the office's deadline, already in 비고; the internal one is not given.
     row = "| 교무처 제출 서류 취합 | 정조교 | [기한] | 회의 | 교무처 마감 11/2 |"
     memo = "- 교무처 제출 서류 취합 → 정조교 (교무처 마감 11/2)"
-    assert report_checks.answerable_blanks([{"heading": "실행", "content": row}], memo) == []
-    assert report_checks.answerable_blanks(
+    assert report_checks.blanks.answerable_blanks([{"heading": "실행", "content": row}], memo) == []
+    assert report_checks.blanks.answerable_blanks(
         [{"heading": "결정", "content": "다과 단가는 [견적 금액]으로 "
                                       "남깁니다."}], "다과: 120명분") == []
 
@@ -265,8 +271,8 @@ def test_a_blank_the_material_does_not_fill_stays():
 async def test_the_blank_is_repaired_once_and_checked_again():
     sections = [{"heading": "1차 실행", "content": MINUTES_5_ROWS}]
     doc = verify.Doc(sections, FIRST_MEETING)
-    pre = report_checks.Prepass(format_id="minutes")
-    found, _ = await verify.find(doc, [report_checks.material_blanks])
+    pre = report_checks.record.Prepass(format_id="minutes")
+    found, _ = await verify.find(doc, [report_checks.blanks.material_blanks])
     assert [f.code for f in found] == ["placeholder_answerable"] * 2
 
     async def complete(model, messages, api_key, max_tokens, **kwargs):
@@ -276,9 +282,9 @@ async def test_the_blank_is_repaired_once_and_checked_again():
                 '인문관 대회의실 | 회의 |"]'), {"inputTokens": 1, "outputTokens": 1}
 
     fixed, left, _ = await verify.verify_and_repair(
-        doc, report_checks.checks(pre), complete=complete, model="m", api_key="k")
+        doc, report_checks.families.checks(pre), complete=complete, model="m", api_key="k")
     assert left == [] and "[기한]" not in fixed[0]["content"]
-    assert report_checks.LABELS["placeholder_answerable"]
+    assert report_checks.record.LABELS["placeholder_answerable"]
 
 
 # ── a chat answer: numeric blanks computed once; internal names taken out ──
@@ -434,10 +440,10 @@ async def test_the_old_recommendation_left_in_summary_and_conclusion_is_repaired
             {"name": "클래스온", "values": {"비용": None, "모바일 앱": "있음", "HR 연동": "있음"},
              "musts": {"SCORM": "없음"}}]}
     given = f"{LMS_REQUEST}\n추가 요청: {LMS_FOLLOW_UP}"
-    pre = report_checks.Prepass(format_id="comparison",
-                                scores=report_checks.scores(reading),
-                                musts=report_checks.must_status(
-                                    reading, report_checks._material_numbers(given)))
+    pre = report_checks.record.Prepass(format_id="comparison",
+                                scores=report_checks.scores.scores(reading),
+                                musts=report_checks.compare.must_status(
+                                    reading, report_checks.quote._material_numbers(given)))
     assert consistency._leader(pre) == "런큐브"
     parts = [{"heading": "요약", "content": LMS_SUMMARY},
              {"heading": "대안별 기본 정보와 비용 전제",
@@ -456,7 +462,7 @@ async def test_the_old_recommendation_left_in_summary_and_conclusion_is_repaired
                 "에듀노트를 권고합니다", "가중 점수 1위인 런큐브를 권고합니다"))
         return json.dumps(out, ensure_ascii=False), {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     fixed, step, _ = await consistency.align(
         parts, changed={1}, instruction=LMS_FOLLOW_UP, request=LMS_REQUEST, material="",
         pre=pre, model="m", api_key="k")
@@ -499,7 +505,7 @@ def test_the_start_month_the_follow_up_gave_is_not_a_blank():
     summary = ("총 경력을 계산하기 위해서는 '19년 봄'의 정확한 시작 월이 필요합니다. 아래 [경력 "
                "시작 월]을 "
                "확인해 주시면 해당 값을 계산해 넣겠습니다.")
-    found = report_checks.answerable_blanks(
+    found = report_checks.blanks.answerable_blanks(
         [{"heading": "경력 요약", "content": summary}],
         "추가 요청: 입사는 2019년 4월이었어. 총 경력 맞는지 다시 봐 줘.")
     assert [b for _, _, b, _ in found] == ["[경력 시작 월]"]
@@ -524,8 +530,8 @@ async def test_the_pre_pass_runs_again_with_the_follow_up_and_its_blocks_reach_t
             return json.dumps(weighted, ensure_ascii=False), {}
         return "{}", {}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    material = report._request_material(LMS_REQUEST)
+    patch_package(monkeypatch, report, "_complete", complete)
+    material = report.writing._request_material(LMS_REQUEST)
     pre = await consistency.settle_again("comparison", LMS_REQUEST, LMS_FOLLOW_UP, material,
                                          model="m", api_key="k")
     assert any("추가 요청: " + LMS_FOLLOW_UP in p for p in prompts
@@ -548,7 +554,7 @@ def test_the_revision_widens_settles_and_aligns():
     widen = inspect.getsource(revise_stages.Widen.run)
     assert widen.find("consistency.dependents(") < widen.find("consistency.settle_again(")
     rewrite = inspect.getsource(revise_stages.Rewrite.run)
-    assert "report.rewrite_section(" in rewrite and "internal_words.scrub(body)" in rewrite
+    assert "report.sections.rewrite_section(" in rewrite and "internal_words.scrub(body)" in rewrite
     assert "consistency.align(" in inspect.getsource(revise_stages.Consistency.run)
 
 
@@ -570,21 +576,23 @@ STAFF_SECOND_PARAGRAPH = ("본 사업에는 프로젝트 매니저 1명(AI 엔�
 
 
 def test_the_plan_s_people_and_mm_are_read_apart():
-    assert report_checks.staffing(STAFF_PLAN) == {
+    assert report_checks.staffing.staffing(STAFF_PLAN) == {
         "PM": {"people": 1.0, "mm": 1.0}, "AI 엔지니어": {"people": 1.0, "mm": 3.0},
         "데이터 엔지니어": {"people": 1.0, "mm": 1.5}}
     # quote-calc's reading fills a role the text does not pair.
-    more = report_checks.staffing("", {"items": [{"name": "퍼블리셔", "mm": 4, "people": 2}]})
+    more = report_checks.staffing.staffing(
+        "", {"items": [{"name": "퍼블리셔", "mm": 4, "people": 2}]}
+    )
     assert more == {"퍼블리셔": {"people": 2.0, "mm": 4.0}}
 
 
 async def test_mm_written_as_headcount_is_found_and_repaired_once():
-    roles = report_checks.staffing(STAFF_PLAN)
+    roles = report_checks.staffing.staffing(STAFF_PLAN)
     sections = [{"heading": "수행 조직", "content": STAFF_PARAGRAPH + "\n\n" + STAFF_TABLE},
                 {"heading": "투입 인력", "content": STAFF_SECOND_PARAGRAPH}]
-    pre = report_checks.Prepass(format_id="client_proposal", staff=roles)
+    pre = report_checks.record.Prepass(format_id="client_proposal", staff=roles)
     doc = verify.Doc(sections, STAFF_PLAN)
-    found, _ = await verify.find(doc, report_checks.checks(pre))
+    found, _ = await verify.find(doc, report_checks.families.checks(pre))
     staff = [f for f in found if f.code == "staff_headcount"]
     assert len(staff) == 4
     assert any("자료는 AI 엔지니어 1명 × 3MM" in f.why for f in staff)
@@ -606,13 +614,13 @@ async def test_mm_written_as_headcount_is_found_and_repaired_once():
                           ensure_ascii=False), {"inputTokens": 1, "outputTokens": 1}
 
     fixed, left, _ = await verify.verify_and_repair(
-        doc, report_checks.checks(pre), complete=complete, model="m", api_key="k")
+        doc, report_checks.families.checks(pre), complete=complete, model="m", api_key="k")
     assert [f for f in left if f.code == "staff_headcount"] == []
     assert "AI 엔지니어 3명" not in fixed[0]["content"] and "1.5명" not in fixed[1]["content"]
     # The quote table's 「3 | MM」 is effort, not people, and is left alone.
     quote_row = "| AI 엔지니어 | 3 | MM | 8,000,000 | 24,000,000 | |"
     quote = ("| 항목 | 수량 | 단위 | 단가 | 금액 | 비고 |\n|---|---|---|---|---|---|\n"
              + quote_row)
-    found, _ = await report_checks.staff_counts(
+    found, _ = await report_checks.staffing.staff_counts(
         verify.Doc([{"heading": "견적", "content": quote}]), roles)
     assert found == []

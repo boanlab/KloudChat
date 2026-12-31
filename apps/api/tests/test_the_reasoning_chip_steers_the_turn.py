@@ -86,17 +86,17 @@ def test_the_line_names_what_was_sent(fields, expected: str) -> None:
     ],
 )
 def test_a_hand_picked_model_takes_the_chips_effort(model, mode, sent, effort) -> None:
-    fields, note = sessions_router._turn_reasoning_fields(mode, model)
+    fields, note = sessions_router.model_choice._turn_reasoning_fields(mode, model)
     assert (fields or {}).get(model["id"]) == sent
     assert note == {"mode": mode, "effort": effort}
 
 
 @pytest.mark.parametrize("mode", [chip.FAST, chip.DEEP])
 def test_a_model_without_reasoning_control_is_not_pretended(mode: str) -> None:
-    fields, note = sessions_router._turn_reasoning_fields(mode, PLAIN)
+    fields, note = sessions_router.model_choice._turn_reasoning_fields(mode, PLAIN)
     assert fields is None
     assert note == {"mode": mode, "effort": "default", "unsupported": True}
-    fields, note = sessions_router._turn_reasoning_fields(
+    fields, note = sessions_router.model_choice._turn_reasoning_fields(
         mode, _model("local/qwen3.8-27b", boundary="self_hosted", strict=True))
     assert fields is None and note["unsupported"] is True
 
@@ -144,11 +144,11 @@ async def test_the_conversation_keeps_the_chip_without_moving_up_the_list() -> N
     user = User(email="r@example.test", password_hash="h", name="R")
     session = ChatSession(user_id=user.id, kind=SessionKind.chat)
     before = session.updated_at
-    out = await sessions_router.patch_session(
+    out = await sessions_router.crud.patch_session(
         session.id, SessionPatch(reasoning_mode="deep"), user, _Db(session))
     assert out.reasoning_mode == "deep" and session.reasoning_mode == "deep"
     assert session.updated_at == before
-    out = await sessions_router.patch_session(
+    out = await sessions_router.crud.patch_session(
         session.id, SessionPatch(reasoning_mode="auto"), user, _Db(session))
     # 자동 is stored as nothing: the behaviour before the chip
     assert out.reasoning_mode is None
@@ -160,8 +160,8 @@ def test_the_chip_is_a_turn_option_and_part_of_the_send() -> None:
     assert SendMessage(content="질문", reasoning="fast").reasoning == "fast"
     with pytest.raises(ValueError):
         SendMessage(content="질문", reasoning="turbo")
-    assert sessions_router._stored_reasoning("auto") is None
-    assert sessions_router._stored_reasoning("deep") == "deep"
+    assert sessions_router.model_choice._stored_reasoning("auto") is None
+    assert sessions_router.model_choice._stored_reasoning("deep") == "deep"
 
 
 def test_migration_adds_the_column_and_takes_it_back() -> None:

@@ -1,6 +1,6 @@
 """PowerPoint document artifacts: one `.pptx` blob per version (`office_doc`); `.ppt` is not opened.
 
-Distinct from the `deck` kind (`deck.py`), which KloudChat writes itself."""
+Distinct from the `deck` kind (`services/deck`), which KloudChat writes itself."""
 
 from __future__ import annotations
 
@@ -66,12 +66,12 @@ def blank(*, tokens: dict[str, str] | None = None, template: str = "",
     """A new deck with one empty title slide.
 
     Default is 16:9 (`pptx_edit.blank_deck`); with `tokens` or `template`, an empty cover in that
-    look (`deck_export.to_pptx`); with a `form`, its own cover minus the sample slides."""
+    look (`deck_export.pptx.to_pptx`); with a `form`, its own cover minus the sample slides."""
     if form is not None:
         return on_form(form, "", [{"layout": "title", "title": "", "body": ""}])
     if not tokens and not template:
         return pptx_edit.blank_deck()
-    return deck_export.to_pptx(
+    return deck_export.pptx.to_pptx(
         "", [{"layout": "title", "title": "", "body": ""}], tokens=tokens, template=template
     )
 
@@ -129,7 +129,9 @@ def deck(
         return on_form(form, title, made)
     # `to_pptx` leaves no master bullet under a plain line (`written_bullets_only`)
     # `overflow` gets each slide whose text runs past its place at the floor size
-    return deck_export.to_pptx(title, made, tokens=tokens, template=template, overflow=overflow)
+    return deck_export.pptx.to_pptx(
+        title, made, tokens=tokens, template=template, overflow=overflow
+    )
 
 
 #: lines kept visible under a wide figure

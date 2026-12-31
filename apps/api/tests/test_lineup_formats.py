@@ -95,7 +95,7 @@ def test_the_heads_carry_the_business_fields_not_the_student_ones():
     ],
 )
 def test_each_format_brings_its_genre_rules(format_id: str, musts: tuple[str, ...]):
-    rule = report._genre_rule("아무 문서", doc_formats.BY_ID[format_id])
+    rule = report.genres._genre_rule("아무 문서", doc_formats.BY_ID[format_id])
     for must in musts:
         assert must in rule, (format_id, must)
     # The words reach the same rule without a 서식.
@@ -104,9 +104,11 @@ def test_each_format_brings_its_genre_rules(format_id: str, musts: tuple[str, ..
         "comparison": "협업 툴 비교 분석 보고서 써 줘",
         "career_history": "경력기술서 만들어 줘",
     }[format_id]
-    assert report._genre_rule(request) == rule
+    assert report.genres._genre_rule(request) == rule
 
 
 def test_the_capstone_genre_no_longer_claims_a_business_proposal():
-    assert report._genre_rule("사업 제안서 써 줘").startswith("Genre: 고객 제안서")
-    assert report._genre_rule("캡스톤 프로젝트 제안서 써 줘").startswith("Genre: 프로젝트 제안서")
+    assert report.genres._genre_rule("사업 제안서 써 줘").startswith("Genre: 고객 제안서")
+    assert report.genres._genre_rule("캡스톤 프로젝트 제안서 써 줘").startswith(
+        "Genre: 프로젝트 제안서"
+    )

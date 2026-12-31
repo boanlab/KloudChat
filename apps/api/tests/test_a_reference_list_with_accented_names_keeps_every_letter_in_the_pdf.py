@@ -23,9 +23,9 @@ def _pdf_text(names: tuple[str, ...], font: str) -> str:
                 "publisher": "Journal of Tests", "origin": "web"}
                for i, name in enumerate(names, 1)]
     body = "선행연구가 있다 " + "".join(f"[{i}]" for i in range(1, len(names) + 1)) + "."
-    sections = report_export.with_references(
+    sections = report_export.markdown.with_references(
         [{"id": "s1", "heading": "선행연구", "content": body}], sources, "APA")
-    data = report_export.to_pdf("참고 문헌 시험", sections,
+    data = report_export.pdf.to_pdf("참고 문헌 시험", sections,
                                 tokens={**design.DEFAULT_TOKENS, "font": font})
     return "".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages)
 
@@ -56,5 +56,5 @@ def test_every_accented_letter_has_a_face_in_the_export_chain():
     letters = {ch for name in _COMMON + _WIDE for ch in name if ord(ch) >= 0x80}
     for bold in (False, True):
         faces = [fonts.korean("gothic", bold=bold), fonts.latin(bold=bold)]
-        have = set().union(*(report_export._glyphs(f) or () for f in faces if f))
+        have = set().union(*(report_export.common._glyphs(f) or () for f in faces if f))
         assert not sorted(ch for ch in letters if ord(ch) not in have), bold

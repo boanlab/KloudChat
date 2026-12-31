@@ -1,7 +1,7 @@
 """The outline is shown a look and a colour chosen from the request, not one fixed example."""
 
 from app.services import design
-from app.services.deck import _THEMES, suggest_look
+from app.services.deck.looks import _THEMES, suggest_look
 
 
 def test_the_room_decides_the_style() -> None:
@@ -41,7 +41,7 @@ def test_the_suggestion_is_a_valid_prompt_label() -> None:
 
 
 def test_a_stated_length_sets_a_floor_on_the_slide_count() -> None:
-    from app.services.deck import slides_for_minutes
+    from app.services.deck.counts import slides_for_minutes
 
     assert slides_for_minutes("연구실 세미나 발표, 20분") == 10
     assert slides_for_minutes("12분 학회 발표") == 6

@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 
 from app.services import deck, diagram, diagrams
-from app.services.report_export import diagram_key
+from app.services.report_export.markdown import diagram_key
 
 _PLAN = json.dumps(
     [
@@ -139,8 +140,9 @@ async def test_a_made_figure_carries_its_source_caption_and_key(monkeypatch):
 def test_a_report_carries_the_figure_as_a_picture_with_its_caption():
     from app.services import report
 
-    text = report._figure_markdown({"source": "flowchart LR\n  a --> b", "caption": "생성 흐름"},
-                                   b"\x89PNG")
+    text = report.markup._figure_markdown(
+        {"source": "flowchart LR\n  a --> b", "caption": "생성 흐름"}, b"\x89PNG"
+    )
     assert text.startswith("![생성 흐름](data:image/png;base64,")
     assert text.endswith("*그림: 생성 흐름*") and "```mermaid" not in text
 
@@ -179,11 +181,11 @@ def test_a_figured_slide_keeps_short_words_under_the_figure_and_spills_the_rest(
         "notes": "발표자 메모",
         "diagram": {"source": "flowchart LR"},
     }
-    deck._words_under_figure(cards)
+    deck.fit._words_under_figure(cards)
     assert cards["layout"] == "cards" and len(cards["cards"]) == 4
     assert cards["cards"][1][1].endswith("…") and len(cards["cards"][1][1]) <= 44
     assert cards["notes"].startswith("발표자 메모\n계획기: ") and "출력: 최종 답" in cards["notes"]
-    assert deck.has_content(cards)
+    assert deck.fields.has_content(cards)
 
     bands = {
         "layout": "bands",
@@ -195,14 +197,14 @@ def test_a_figured_slide_keeps_short_words_under_the_figure_and_spills_the_rest(
         ],
         "diagram": {"source": "flowchart LR"},
     }
-    deck._words_under_figure(bands)
+    deck.fit._words_under_figure(bands)
     assert bands["layout"] == "bullets" and "bands" not in bands
     # Four short lines are a list the person wrote; they stay whole under the figure.
     assert bands["bullets"] == [
         "검색기: 찾는다", "계획기: 세운다", "조정기: 고른다", "검토기: 되돌린다",
     ]
     assert not bands.get("notes")
-    assert not deck.has_content({"layout": "bullets"})
+    assert not deck.fields.has_content({"layout": "bullets"})
 
 
 @pytest.mark.asyncio
@@ -271,9 +273,9 @@ async def test_a_deck_plans_figures_from_its_draft_and_puts_them_beside_the_word
     async def draw(figure, image_model, api_key):
         return {"src": "data:image/png;base64,AAAA", "caption": "그림"}
 
-    monkeypatch.setattr(deck, "_complete", complete)
-    monkeypatch.setattr(deck.diagrams, "make", make)
-    monkeypatch.setattr(deck, "_draw", draw)
+    patch_package(monkeypatch, deck, "_complete", complete)
+    monkeypatch.setattr(deck.layouts.diagrams, "make", make)
+    monkeypatch.setattr(deck.slides, "_draw", draw)
 
     plan = [
         {"title": "표지", "layout": "title"},
@@ -282,7 +284,7 @@ async def test_a_deck_plans_figures_from_its_draft_and_puts_them_beside_the_word
         {"title": "마무리", "layout": "closing"},
     ]
     events = []
-    async for event in deck._write_slides(
+    async for event in deck.slides._write_slides(
         plan=plan,
         title="발표",
         subtitle="",
@@ -312,7 +314,7 @@ async def test_a_deck_plans_figures_from_its_draft_and_puts_them_beside_the_word
     assert final[1]["cards"][0][0] == "검색기"
     assert final[1]["cards"][2][1].endswith("…")
     assert final[1]["notes"].startswith("스타일 조정기: 독자에 맞춰")
-    assert deck.has_content(final[1])
+    assert deck.fields.has_content(final[1])
     assert final[2]["image"]["src"].startswith("data:image/png")
     assert "diagram" not in final[2]
     planner = next(p for p in prompts if "도식의 종류" in p)

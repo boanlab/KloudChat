@@ -208,19 +208,19 @@ def readings(questions: list[dict], request: str, material: str, today) -> dict[
              if (q.get("detector") or {}).get("type") == "builtin"}
     out: dict[str, Any] = {}
     if "meeting_date" in names:
-        base, _ = report_checks.meeting_base(request, material, today)
+        base, _ = report_checks.dates.meeting_base(request, material, today)
         out["meeting_date"] = base.isoformat() if base else ""
     if names & {"client", "period", "staffing", "vat"}:
-        terms = report_checks.rfp_terms(material, request) or {}
+        terms = report_checks.rfp.rfp_terms(material, request) or {}
         if terms.get("clients"):
             out["clients"] = terms["clients"]
         out["period"] = bool(terms.get("end") or terms.get("months"))
-        out["staff"] = bool(report_checks.staffing(material))
-        out["priced"] = any(report_checks.price_line(line)
+        out["staff"] = bool(report_checks.staffing.staffing(material))
+        out["priced"] = any(report_checks.common.price_line(line)
                             for line in f"{request}\n{material}".splitlines())
-        out["vat"] = report_checks.price_basis(material)
+        out["vat"] = report_checks.quote.price_basis(material)
     if "career_periods" in names:
-        periods = report_checks.career_periods(material or request, request, today)
+        periods = report_checks.careers.career_periods(material or request, request, today)
         if periods:
             out["periods"] = True
     return out

@@ -6,6 +6,7 @@ import asyncio
 import json
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import report_stages
 from app.pipeline.bundle import Bundle, Request
@@ -63,7 +64,7 @@ def _codes(sections: list[dict]) -> list[str]:
 
 def test_a_drafted_bare_table_is_never_split_into_a_header_and_loose_lines():
     # before: its first two rows became a table of their own, the last two stayed as text
-    body = report.repair_pipe_tables(DRAFTED_ACTIONS)
+    body = report.markup.repair_pipe_tables(DRAFTED_ACTIONS)
     (header, rows), = _tables(body)
     assert header == "| 할 일 | 담당 | 기한 | 비고 |"
     assert len(rows) == 4 and all(r.startswith("| ") and r.count("|") == 5 for r in rows)
@@ -260,7 +261,7 @@ def test_an_unconfirmed_bound_number_is_never_rewritten(monkeypatch):
 
 
 def test_a_header_kept_apart_from_its_rows_is_read_as_one_table():
-    rows = deck._rows_any({"header": ["알고리즘", "평균 대기", "평균 반환"],
+    rows = deck.cleanup._rows_any({"header": ["알고리즘", "평균 대기", "평균 반환"],
                            "rows": [["FCFS", "4.75", "8.75"], ["SJF", "3.5", "7.5"]]}, "")
     assert rows[0] == ["알고리즘", "평균 대기", "평균 반환"] and len(rows) == 3
 
@@ -304,9 +305,9 @@ async def _deck(monkeypatch, rewritten: dict) -> tuple[list[dict], dict]:
     async def no_figures(**kwargs):
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(deck, "_complete", complete)
-    monkeypatch.setattr(deck.diagrams, "plan", no_figures)
-    events = [e async for e in deck._write_slides(
+    patch_package(monkeypatch, deck, "_complete", complete)
+    monkeypatch.setattr(deck.layouts.diagrams, "plan", no_figures)
+    events = [e async for e in deck.slides._write_slides(
         plan=[{"title": s["title"], "layout": s["layout"]} for s in draft["slides"]],
         title="CPU 스케줄링", subtitle="", accent="", request=LECTURE, model="m", api_key="k",
         trusted_context=[], untrusted_context=[], usage={"inputTokens": 0, "outputTokens": 0})]
@@ -320,7 +321,7 @@ async def _deck(monkeypatch, rewritten: dict) -> tuple[list[dict], dict]:
 async def test_a_comparison_slide_with_no_values_is_written_once_more_as_a_table(monkeypatch):
     slides, step = await _deck(monkeypatch, TABLE)
     last = next(s for s in slides if s["title"] == "네 알고리즘 비교")
-    assert last["layout"] == "table" and deck.table_values(last)
+    assert last["layout"] == "table" and deck.fields.table_values(last)
     assert "bullets" not in last
     assert step["status"] == "done", step
 

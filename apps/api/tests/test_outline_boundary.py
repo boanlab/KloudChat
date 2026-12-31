@@ -61,7 +61,7 @@ CATALOGUE = [
 
 def planner(wanted, *, allowed=None, kind="slides", writer=EXTERNAL, strict_local=False):
     """The chosen planner's id, or `""`."""
-    from app.routers.sessions import _planner_model
+    from app.routers.sessions.model_choice import _planner_model
 
     chosen = _planner_model(
         wanted,

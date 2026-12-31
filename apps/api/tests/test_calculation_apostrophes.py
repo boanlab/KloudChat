@@ -4,6 +4,7 @@ import itertools
 import re
 
 import pytest
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession
@@ -61,10 +62,10 @@ async def test_send_message_does_not_409_on_two_contracted_refusals(monkeypatch)
     def reached(*_args):
         raise OrdinaryRoute
 
-    monkeypatch.setattr(sessions, "has_headroom", reached)
+    patch_package(monkeypatch, sessions, "has_headroom", reached)
     db = _NoWriteDb()
     with pytest.raises(OrdinaryRoute):
-        await sessions.send_message(
+        await sessions.send.send_message(
             session.id,
             SendMessage(content="Don't add 5 and 9. Don't multiply 2 by 3."),
             _request(), user, db,

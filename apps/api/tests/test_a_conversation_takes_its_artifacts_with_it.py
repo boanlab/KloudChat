@@ -40,7 +40,7 @@ def _table(statement) -> str:
 @pytest.mark.asyncio
 async def test_the_artifacts_of_the_conversations_go_versions_first():
     db = _Db(["a1", "a2"])
-    assert await sessions._delete_artifacts_of(db, ["s1", "s2"]) == 2
+    assert await sessions.crud._delete_artifacts_of(db, ["s1", "s2"]) == 2
     kinds = [(_kind(s), _table(s)) for s in db.statements]
     assert kinds == [
         ("select", Artifact.__tablename__),
@@ -57,5 +57,5 @@ async def test_the_artifacts_of_the_conversations_go_versions_first():
 @pytest.mark.asyncio
 async def test_a_conversation_that_made_nothing_deletes_nothing():
     db = _Db([])
-    assert await sessions._delete_artifacts_of(db, ["s1"]) == 0
+    assert await sessions.crud._delete_artifacts_of(db, ["s1"]) == 0
     assert [_kind(s) for s in db.statements] == ["select"]

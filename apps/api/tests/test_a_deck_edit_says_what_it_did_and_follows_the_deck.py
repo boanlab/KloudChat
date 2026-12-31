@@ -119,12 +119,12 @@ TALK_SLIDES = [
 
 def test_an_english_deck_s_filled_notes_and_notes_prompt_are_in_english():
     slides = json.loads(json.dumps(TALK_SLIDES))
-    filled = deck.fill_missing_notes(slides, TALK, title=slides[0]["title"])
+    filled = deck.notes.fill_missing_notes(slides, TALK, title=slides[0]["title"])
     assert filled == [0, 4]
     assert slides[0]["notes"].startswith("Hello, everyone. Today I will talk about On-Prem")
     assert slides[4]["notes"].startswith("That concludes my talk.")
     assert not any("안녕하세요" in s["notes"] or "마치겠습니다" in s["notes"] for s in slides)
-    asked = deck._NOTES_PROMPT.format(heading="h", shown="s", neighbours="", request="r",
+    asked = deck.notes._NOTES_PROMPT.format(heading="h", shown="s", neighbours="", request="r",
                                       language="English")
     assert "in English, the language of the slides" in asked
 
@@ -167,7 +167,7 @@ K8S = [
 
 @pytest.mark.asyncio
 async def test_a_structure_figure_asked_on_a_slide_holds_the_parts_the_deck_names(monkeypatch):
-    assert deck.group_members(K8S, K8S[1]) == {
+    assert deck.pictures.group_members(K8S, K8S[1]) == {
         "컨트롤 플레인": ["kube-apiserver", "etcd", "kube-scheduler"],
         "워커 노드": ["kubelet", "kube-proxy", "Container Runtime"],
     }
@@ -185,9 +185,9 @@ async def test_a_structure_figure_asked_on_a_slide_holds_the_parts_the_deck_name
                  "source": source, "caption": planned.caption, "key": "k" * 16},
                 {"inputTokens": 1, "outputTokens": 1}, b"\x89PNG")
 
-    monkeypatch.setattr(deck.diagrams, "make", make)
+    monkeypatch.setattr(deck.layouts.diagrams, "make", make)
 
-    written, usage = await deck.figure_slide(
+    written, usage = await deck.pictures.figure_slide(
         request="Kubernetes 강의", slides=K8S, target_id="b", instruction="3장을 구조도로 바꿔줘",
         model="m", api_key="k")
     assert "etcd" in drawn[0] and "kube-proxy" in drawn[0]
@@ -230,19 +230,19 @@ _PARTS = ("flowchart LR\n  subgraph cp[컨트롤 플레인]\n    a[API Server]\n
 async def test_a_structure_asked_on_a_slide_of_points_draws_the_parts_the_deck_names(
         monkeypatch):
     # cards say what the control plane does; the next slide names its parts
-    assert deck.title_subject("컨트롤 플레인: 클러스터의 두뇌") == "컨트롤 플레인"
-    assert deck.title_subject("워커 노드의 역할") == "워커 노드"
-    assert deck.title_subject("Kubernetes 구조와 동작 원리") == ""
-    assert deck.group_members(LECTURE, LECTURE[1]) == {
+    assert deck.pictures.title_subject("컨트롤 플레인: 클러스터의 두뇌") == "컨트롤 플레인"
+    assert deck.pictures.title_subject("워커 노드의 역할") == "워커 노드"
+    assert deck.pictures.title_subject("Kubernetes 구조와 동작 원리") == ""
+    assert deck.pictures.group_members(LECTURE, LECTURE[1]) == {
         "컨트롤 플레인": ["API Server", "etcd", "Scheduler", "Controller Manager"]}
     # a box summing up the points is named nowhere; the parts and the points are
-    local = "\n".join(deck._figure_source(s) for s in LECTURE[1:3])
-    assert deck.diagrams.ungrounded(_HUB, local) == ["클러스터 운영"]
-    assert deck.diagrams.ungrounded(_PARTS, local) == []
+    local = "\n".join(deck.notes._figure_source(s) for s in LECTURE[1:3])
+    assert deck.layouts.diagrams.ungrounded(_HUB, local) == ["클러스터 운영"]
+    assert deck.layouts.diagrams.ungrounded(_PARTS, local) == []
     # a label saying a named part in Korean is the part; a Hangul-only summary is not
     translated = ("flowchart LR\n  a[API 서버]\n  e[(etcd 저장소)]\n  s[스케줄러 모듈]\n"
                   "  h[클러스터 운영]\n  a --> e")
-    assert deck.diagrams.ungrounded(translated, local) == ["스케줄러 모듈", "클러스터 운영"]
+    assert deck.layouts.diagrams.ungrounded(translated, local) == ["스케줄러 모듈", "클러스터 운영"]
     drawn: list[str] = []
 
     async def make(planned, *, model, api_key, slide, accent=""):
@@ -253,8 +253,8 @@ async def test_a_structure_asked_on_a_slide_of_points_draws_the_parts_the_deck_n
                  "source": source, "caption": planned.caption, "key": "k" * 16},
                 {"inputTokens": 1, "outputTokens": 1}, b"\x89PNG")
 
-    monkeypatch.setattr(deck.diagrams, "make", make)
-    written, usage = await deck.figure_slide(
+    monkeypatch.setattr(deck.layouts.diagrams, "make", make)
+    written, usage = await deck.pictures.figure_slide(
         request="신입 개발자 대상 Kubernetes 강의", slides=LECTURE, target_id="b",
         instruction="2장을 구조도로 바꿔줘", model="m", api_key="k")
     assert "API Server" in drawn[0] and "Controller Manager" in drawn[0]
@@ -269,9 +269,9 @@ async def test_a_structure_asked_on_a_slide_of_points_draws_the_parts_the_deck_n
                  "source": _HUB, "caption": planned.caption, "key": "k" * 16},
                 {"inputTokens": 1, "outputTokens": 1}, b"\x89PNG")
 
-    monkeypatch.setattr(deck.diagrams, "make", stubborn)
+    monkeypatch.setattr(deck.layouts.diagrams, "make", stubborn)
     with pytest.raises(ValueError, match="클러스터 운영"):
-        await deck.figure_slide(
+        await deck.pictures.figure_slide(
             request="Kubernetes 강의", slides=LECTURE, target_id="b",
             instruction="2장을 구조도로 바꿔줘", model="m", api_key="k")
 
@@ -279,7 +279,7 @@ async def test_a_structure_asked_on_a_slide_of_points_draws_the_parts_the_deck_n
 def test_words_under_a_figure_are_cut_at_a_sentence_not_mid_word():
     long = ("클러스터의 상태를 저장하는 중앙 저장소입니다. 모든 오브젝트의 스펙과 상태가 "
             "키-값 형태로 보관되며 장애 시 복구의 기준이 됩니다.")
-    cut = deck._fitted(long, 44)
+    cut = deck.fit._fitted(long, 44)
     assert cut == "클러스터의 상태를 저장하는 중앙 저장소입니다."
-    assert deck._fitted("짧은 글", 44) == "짧은 글"
-    assert deck._fitted("가" * 80, 44).endswith("…")
+    assert deck.fit._fitted("짧은 글", 44) == "짧은 글"
+    assert deck.fit._fitted("가" * 80, 44).endswith("…")

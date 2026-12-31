@@ -101,7 +101,7 @@ async def _plan(monkeypatch, ask, planned):
 
     monkeypatch.setattr(revise, "plan", planner)
     titles = [f"장 {i}" for i in range(1, 11)]
-    plan, _ = await sessions_router._revision_plan(
+    plan, _ = await sessions_router.revisions._revision_plan(
         _Db(titles), SimpleNamespace(artifact_id="a1"), instruction=ask, model={"id": "m"},
         api_key="k")
     return plan, bool(asked)
@@ -126,7 +126,7 @@ def test_list_items_written_under_bullets_or_joined_into_lines_are_the_list():
     detail = ("On tasks over 20 pages, the 27B local model scored 64%, while the cloud model "
               "reached 91%. Short-form drafting remains highly effective locally, but extended")
     slide = {"id": "d", "layout": "numbered", "title": "Long-Context Failure Analysis"}
-    deck._fill_pattern(slide, {"bullets": [
+    deck.fit._fill_pattern(slide, {"bullets": [
         ["Long documents go to the cloud", detail],
         ["Short drafts stay local", "Below 20 pages the local model is enough."],
         ["Check the threshold", "Twenty pages is the line."]]})
@@ -135,7 +135,7 @@ def test_list_items_written_under_bullets_or_joined_into_lines_are_the_list():
     assert slide["items"][0][1] == ("On tasks over 20 pages, the 27B local model scored 64%, "
                                     "while the cloud model reached 91%.")
     joined = {"id": "d", "layout": "numbered", "title": "x"}
-    deck._fill_pattern(joined, {"bullets": [
+    deck.fit._fill_pattern(joined, {"bullets": [
         "Long documents go to the cloud. – Above 20 pages the cloud reaches 91%.",
         "Short drafts stay local. – Below 20 pages local is enough.",
         "Check the threshold. – Twenty pages is the line."]})
@@ -143,4 +143,4 @@ def test_list_items_written_under_bullets_or_joined_into_lines_are_the_list():
     assert joined["items"][0] == ["Long documents go to the cloud",
                                   "Above 20 pages the cloud reaches 91%."]
     long = "Hybrid routing resolves this by reserving complex work for cloud APIs. " * 3
-    assert deck._clean_bullets([long])[0].endswith("cloud APIs.")
+    assert deck.bullets._clean_bullets([long])[0].endswith("cloud APIs.")

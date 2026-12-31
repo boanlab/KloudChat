@@ -7,6 +7,7 @@ import datetime as dt
 import json
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import report_stages
 from app.pipeline.stage import Context, Stop
@@ -55,7 +56,7 @@ def test_the_writer_finds_the_agents_and_projects_instructions_among_its_texts()
     ("교육혁신팀 회의록을 쓴다.", []),
 ])
 def test_a_section_order_in_the_instructions_is_read(said, sections):
-    assert report.instructed_sections(said) == sections
+    assert report.outline.instructed_sections(said) == sections
 
 
 async def _outline(monkeypatch, *, template_id: str, trusted: list[str], request: str,
@@ -65,7 +66,7 @@ async def _outline(monkeypatch, *, template_id: str, trusted: list[str], request
                            "sections": planned, "alternatives": []}, ensure_ascii=False), {
             "inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = report_stages.bundle_for(request=request, model="m", api_key="k",
                                       trusted_context=trusted, untrusted_context=[MEMO],
                                       template_id=template_id, web_search=False)
@@ -100,7 +101,7 @@ def test_the_head_takes_the_writer_the_instructions_name():
 def test_a_year_answer_dates_the_memos_day_and_is_never_the_date_itself():
     request = ("10/14 교육혁신팀 주간회의. 참석 김지훈(팀장), 이수연. 이수연이 포스터 시안을 "
                "다음 주 금요일까지 준비하기로 함.\n\n덧붙인 조건:\n- 회의 일시: 2026")
-    day, source = report_checks.meeting_base(request, "", dt.date(2026, 10, 19))
+    day, source = report_checks.dates.meeting_base(request, "", dt.date(2026, 10, 19))
     assert (day, source) == (dt.date(2026, 10, 14), "text")
     # 「2026」 alone is no 일시: the head takes the meeting day instead.
     assert not doc_formats.field_value("일시", "2026")

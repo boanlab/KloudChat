@@ -6,7 +6,8 @@ import { ApiError, sessionsApi } from '@/lib/api'
 import { mediaFailure } from '@/lib/failures'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/useT'
-import { drawFigure, useStore } from '@/store/useStore'
+import { drawFigure } from '@/store/figures'
+import { useStore } from '@/store/useStore'
 import { isImeKey } from '@/lib/ime'
 
 /** On-screen name of a figure kind. */

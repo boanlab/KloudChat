@@ -174,8 +174,8 @@ def test_another_named_items_figure_on_a_slide_is_still_marked():
 def test_every_slide_shape_can_be_handed_back_for_a_rewrite():
     from app.services import deck
 
-    for layout in deck._PROMPTS:
+    for layout in deck.prompts._PROMPTS:
         slides = [{"id": "a", "layout": layout, "title": "비교", "notes": "n"}]
-        prompt, _, _ = deck.rewrite_prompt(request="r", slides=slides, target_id="a",
+        prompt, _, _ = deck.rewrite.rewrite_prompt(request="r", slides=slides, target_id="a",
                                            note="fix", keep_layout=True)
         assert "비교" in prompt

@@ -313,7 +313,7 @@ async def test_storing_a_document_renames_the_conversation_until_the_person_does
     await _add(engine, session)
     async with AsyncSession(engine, expire_on_commit=False) as db:
         row = await db.get(ChatSession, session.id)
-        artifact_id = await sessions_router._store_document(
+        artifact_id = await sessions_router.documents._store_document(
             db, row, user_id=ME.id, project_id=None, kind=ArtifactKind.report,
             title="2026 상반기 클라우드 보안 점검 결과", data=REPORT_DATA, summary="",
         )
@@ -334,7 +334,7 @@ async def test_storing_a_document_renames_the_conversation_until_the_person_does
     async with AsyncSession(engine, expire_on_commit=False) as db:
         row = await db.get(ChatSession, session.id)
         assert row.title_set_by_user is True
-        await sessions_router._store_document(
+        await sessions_router.documents._store_document(
             db, row, user_id=ME.id, project_id=None, kind=ArtifactKind.report,
             title="다시 쓴 제목", data=REPORT_DATA, summary="",
         )
@@ -348,7 +348,7 @@ async def test_a_chat_keeps_its_title_when_it_makes_a_document(env):
     await _add(engine, session)
     async with AsyncSession(engine, expire_on_commit=False) as db:
         row = await db.get(ChatSession, session.id)
-        await sessions_router._store_document(
+        await sessions_router.documents._store_document(
             db, row, user_id=ME.id, project_id=None, kind=ArtifactKind.html,
             title="리뷰 결과", data={"kind": "html", "content": "<p>x</p>"}, summary="",
         )

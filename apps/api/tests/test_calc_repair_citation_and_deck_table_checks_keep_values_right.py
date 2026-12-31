@@ -255,7 +255,7 @@ SCHEDULING_ROWS = [
 
 
 def test_a_wide_short_table_keeps_every_column_turned():
-    rows = deck._clean_rows(SCHEDULING_ROWS)
+    rows = deck.fields._clean_rows(SCHEDULING_ROWS)
     assert rows[0] == ["구분", "평균 대기시간", "선점"]
     assert ["우선순위", "5.5", "아니오"] in rows
     assert len(rows) == 6 and all(len(r) <= 5 for r in rows)
@@ -264,7 +264,7 @@ def test_a_wide_short_table_keeps_every_column_turned():
 def test_a_table_too_long_to_turn_keeps_the_cap():
     rows = [["항목", *(f"열{i}" for i in range(1, 7))]] + [
         [f"행{k}", *(str(k * i) for i in range(1, 7))] for k in range(1, 7)]
-    out = deck._clean_rows(rows)
+    out = deck.fields._clean_rows(rows)
     assert all(len(r) == 5 for r in out) and out[0][0] == "항목"
 
 
@@ -272,4 +272,4 @@ def test_a_table_too_long_to_turn_keeps_the_cap():
 def test_the_same_for_every_group(writer):
     # none of these depend on the writer's group: code decides each
     assert model_tier.group(writer) in model_tier.GROUPS
-    assert deck._clean_rows(SCHEDULING_ROWS)[0][0] == "구분"
+    assert deck.fields._clean_rows(SCHEDULING_ROWS)[0][0] == "구분"

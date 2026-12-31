@@ -12,6 +12,7 @@ import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from patching import patch_package
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
@@ -55,7 +56,7 @@ async def maker(monkeypatch):
         await conn.run_sync(lambda c: SQLModel.metadata.create_all(
             c, tables=[Artifact.__table__, StoredFile.__table__, Agent.__table__]))
     made = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    monkeypatch.setattr(sessions, "SessionLocal", made)
+    patch_package(monkeypatch, sessions, "SessionLocal", made)
     yield made
     await engine.dispose()
 
@@ -148,7 +149,7 @@ async def test_an_inline_code_block_is_not_stored_and_a_made_file_is(maker) -> N
     block = "```python\n" + "\n".join(f"x{i} = {i}" for i in range(20)) + "\n```"
     answer = f"## 풀이\n\n{block}\n\n위 코드를 실행하세요."
     assert not hasattr(artifact_extract, "extract")
-    made = await sessions._store_artifacts(
+    made = await sessions.after._store_artifacts(
         user_id="u1", session_id="s1", project_id="", content=answer)
     assert made is None
     async with maker() as db:
@@ -156,7 +157,7 @@ async def test_an_inline_code_block_is_not_stored_and_a_made_file_is(maker) -> N
 
     request = {"kind": "code", "title": "mean.py",
                "data": {"kind": "code", "content": "print(1)", "language": "python"}}
-    made = await sessions._store_artifacts(
+    made = await sessions.after._store_artifacts(
         user_id="u1", session_id="s1", project_id="", content=answer,
         requested_artifacts=[request])
     async with maker() as db:

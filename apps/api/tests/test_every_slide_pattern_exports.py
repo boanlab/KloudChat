@@ -41,7 +41,7 @@ def _text_of(shapes) -> str:
 @pytest.mark.parametrize("look", ["editorial", "dark", "warm", "mono"])
 def test_every_pattern_draws_its_words_into_the_pptx(look: str) -> None:
     slides = _slides()
-    blob = deck_export.to_pptx("패턴", slides, tokens={"visualStyle": look})
+    blob = deck_export.pptx.to_pptx("패턴", slides, tokens={"visualStyle": look})
     assert blob
     deck = Presentation(io.BytesIO(blob))
     assert len(deck.slides) == len(slide_patterns.PATTERNS)
@@ -71,14 +71,14 @@ def test_chart_patterns_keep_their_kind() -> None:
     slides = [_slide(slide_patterns.BY_NAME[name]) for name in expected]
     # A chart without its kind takes the pattern's.
     del slides[0]["chart"]["kind"]
-    deck = Presentation(io.BytesIO(deck_export.to_pptx("차트", slides)))
+    deck = Presentation(io.BytesIO(deck_export.pptx.to_pptx("차트", slides)))
     for name, drawn in zip(expected, deck.slides, strict=True):
         frame = next(shape for shape in drawn.shapes if shape.has_chart)
         assert frame.chart.chart_type == expected[name], name
 
 
 def test_every_pattern_leaves_as_a_pdf() -> None:
-    blob = deck_export.to_pdf("패턴", _slides(), tokens={"visualStyle": "editorial"})
+    blob = deck_export.pdf.to_pdf("패턴", _slides(), tokens={"visualStyle": "editorial"})
     assert blob.startswith(b"%PDF")
     from pypdf import PdfReader
 
@@ -88,6 +88,6 @@ def test_every_pattern_leaves_as_a_pdf() -> None:
 
 def test_a_pattern_slide_without_its_field_falls_back_to_the_body() -> None:
     slide = {"title": "빈 카드", "layout": "cards-3", "body": "아직 카드가 없습니다"}
-    deck = Presentation(io.BytesIO(deck_export.to_pptx("빈", [slide])))
+    deck = Presentation(io.BytesIO(deck_export.pptx.to_pptx("빈", [slide])))
     assert "아직 카드가 없습니다" in _text_of(deck.slides[0].shapes)
-    assert deck_export.to_pdf("빈", [slide]).startswith(b"%PDF")
+    assert deck_export.pdf.to_pdf("빈", [slide]).startswith(b"%PDF")

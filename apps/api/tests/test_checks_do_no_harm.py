@@ -222,19 +222,23 @@ def test_a_must_the_material_never_says_is_missing_is_unconfirmed_not_failed():
     reading = {"musts": [{"name": "보증기간", "kind": "yesno"}],
                "options": [{"name": "다솜시스템", "musts": {"보증기간": "없음"}},
                            {"name": "가온정보통신", "musts": {"보증기간": "있음"}}]}
-    status = report_checks.must_status(reading, report_checks._material_numbers(QUOTES), QUOTES)
+    status = report_checks.compare.must_status(
+        reading, report_checks.quote._material_numbers(QUOTES), QUOTES
+    )
     assert status["options"]["다솜시스템"]["status"] == "조건 미확인"
     stated = QUOTES.replace("무상 보증 2년(센터 입고), 3년 연장 시 대당 45,000원(부가세 포함)",
                             "무상 보증 없음")
-    status = report_checks.must_status(reading, report_checks._material_numbers(stated), stated)
+    status = report_checks.compare.must_status(
+        reading, report_checks.quote._material_numbers(stated), stated
+    )
     assert status["options"]["다솜시스템"]["status"] == "탈락"
 
 
 def test_a_name_over_the_band_width_is_not_cut_through():
     # 「KorQuAD-RAG」 became 「KorQuAD-RA」
-    pairs = deck._clean_pairs([["KorQuAD-RAG", "한국어 질의응답 공개 벤치마크"]], "bands")
+    pairs = deck.fields._clean_pairs([["KorQuAD-RAG", "한국어 질의응답 공개 벤치마크"]], "bands")
     assert pairs == [["KorQuAD-RAG", "한국어 질의응답 공개 벤치마크"]]
-    assert deck._cut("아주 긴 데이터셋 이름입니다", 10) == "아주 긴 데이터셋"
+    assert deck.fields._cut("아주 긴 데이터셋 이름입니다", 10) == "아주 긴 데이터셋"
 
 
 def test_a_report_for_a_meeting_is_not_an_agenda():
@@ -254,7 +258,7 @@ def test_a_quote_with_every_line_left_out_settles_no_total():
         {"name": "노트북(견적1)", "unit_price": 1320000, "qty": 30, "excluded": "예산 초과"},
         {"name": "노트북(견적2)", "unit_price": 1390000, "qty": 30, "excluded": "보증 미달"}]})
     assert result["ok"] is False and "0원" in result["warning"]
-    assert report_checks._quote_empty(result)
+    assert report_checks.prepass._quote_empty(result)
 
 
 PLANS = ("A안: 지금 쓰는 사내 메신저(무료) 유지 + 화상회의 라이선스만 추가 구매\n"
@@ -266,20 +270,22 @@ PLANS = ("A안: 지금 쓰는 사내 메신저(무료) 유지 + 화상회의 라
 
 def test_option_wordings_meet_on_their_label_and_an_unpriced_discount_is_not_settled():
     # two wordings of A안 were two options; B안 lost its 15% discount
-    one = report_checks._option_key("A안: 사내 메신저 유지 + 화상회의 라이선스 추가")
-    other = report_checks._option_key(
+    one = report_checks.durations._option_key("A안: 사내 메신저 유지 + 화상회의 라이선스 추가")
+    other = report_checks.durations._option_key(
         "A안: 지금 쓰는 사내 메신저(무료) 유지 + 화상회의 라이선스만 추가")
     assert one == other == "A안"
-    assert report_checks._option_key("팀링크 (엔터프라이즈)") == "팀링크"
+    assert report_checks.durations._option_key("팀링크 (엔터프라이즈)") == "팀링크"
     options = {
         "A안: 사내 메신저 유지": {"total": 3840000, "rows": [
             {"name": "화상회의", "amount": 3840000, "factors": [8000, 40, 12]}]},
         "B안: 통합 협업툴 전환": {"total": 9720000, "rows": [
             {"name": "구독", "amount": 6720000, "factors": [14000, 40, 12]},
             {"name": "컨설팅", "amount": 3000000, "factors": [3000000]}]}}
-    assert report_checks._missing_discount(options, [], PLANS) == ["B안: 통합 협업툴 전환"]
+    assert report_checks.compare_cost._missing_discount(options, [], PLANS) == [
+        "B안: 통합 협업툴 전환"
+    ]
     options["B안: 통합 협업툴 전환"]["rows"][0]["factors"].append(0.85)
-    assert report_checks._missing_discount(options, [], PLANS) == []
+    assert report_checks.compare_cost._missing_discount(options, [], PLANS) == []
 
 
 def test_a_relative_day_with_its_date_written_beside_it_is_that_date():
@@ -296,8 +302,8 @@ def test_a_figure_mark_with_brackets_inside_never_reaches_the_reader():
     mark = ("[[그림: flow | LMS 개편 검수·테스트 흐름 | 한결소프트 1차 시안(10/15) → "
             "[김도윤: 모바일 화면 검수 체크리스트] ∥ [최하늘: 학생 테스트 그룹 10명 모집] → "
             "검수·테스트 결과 반영]]")
-    assert report.figure_marks(mark)[0]["kind"] == "flow"
-    out = report.caption_figures_and_tables([{"heading": "후속 조치",
+    assert report.markup.figure_marks(mark)[0]["kind"] == "flow"
+    out = report.captions.caption_figures_and_tables([{"heading": "후속 조치",
                                               "content": "검수를 진행합니다.\n\n" + mark}])
     assert "[[그림" not in out[0]["content"] and "김도윤" not in out[0]["content"]
 
@@ -305,7 +311,9 @@ def test_a_figure_mark_with_brackets_inside_never_reaches_the_reader():
 def test_a_table_without_a_caption_is_not_titled_with_its_columns():
     content = ("| 항목 | 내용 | 비고 |\n|---|---|---|\n| 가 | 나 | 다 |\n\n"
                "| 항목 | 내용 | 비고 |\n|---|---|---|\n| 라 | 마 | 바 |")
-    out = report.caption_figures_and_tables([{"heading": "2. 결정 사항", "content": content}])
+    out = report.captions.caption_figures_and_tables(
+        [{"heading": "2. 결정 사항", "content": content}]
+    )
     text = out[0]["content"]
     assert "**표 1. 결정 사항**" in text and "**표 2**" in text and "항목·내용·비고" not in text
 
@@ -315,7 +323,7 @@ def test_a_formula_line_is_never_trimmed_as_a_restatement():
     body = ("연간 시장 규모 계산은 아래 식으로 구성합니다.\n"
             "- 연간 시장 규모(원) = N(명) × 9,900원(월 구독료) × 12개월 × c\n"
             "- 2단계(2주): 9,900원 요금으로 12개월 이용을 가정해 N을 다시 셉니다.")
-    trimmed, _ = report.trim_restatements(body, earlier)
+    trimmed, _ = report.echo.trim_restatements(body, earlier)
     assert "= N(명) × 9,900원(월 구독료) × 12개월 × c" in trimmed and "2단계(2주)" in trimmed
 
 
@@ -335,12 +343,12 @@ def test_a_table_takes_its_title_line_label_or_heading_before_a_bare_number():
                "  | 차수 | 시점 |\n  |---|---|\n  | 1차 | 겨울방학 |\n\n"
                "| 항목 | 금액 |\n|---|---|\n| 가 | 나 |")
     sections = [{"heading": "붙임", "content": content}]
-    text = report.caption_figures_and_tables(sections)[0]["content"]
+    text = report.captions.caption_figures_and_tables(sections)[0]["content"]
     assert "**표 1. 교체 방식 비교**" in text and "**표 2. 순차 교체 시점**" in text
     assert "- 표:" not in text and "붙임" not in text and "**표 3**" in text
     labelled = ("## 결정 사항\n\n**예산 내역**\n\n| 항목 | 금액 |\n|---|---|\n| 가 | 나 |\n\n"
                 "| 차수 | 시점 |\n|---|---|\n| 1차 | 겨울 |")
-    text = report.caption_figures_and_tables(
+    text = report.captions.caption_figures_and_tables(
         [{"heading": "3. 회의 결과", "content": labelled}])[0]["content"]
     assert "**표 1. 예산 내역**" in text and text.count("예산 내역") == 1
     assert "**표 2. 결정 사항**" in text

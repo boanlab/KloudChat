@@ -108,7 +108,7 @@ async def test_strict_local_calculate_does_not_read_settings_or_resolve_network_
         knowledge_collection="synthetic-remote-index",
     )
     assert [tool.name for tool in tools] == ["calculate"]
-    assert [tool.name for tool in sessions_router._strict_local_tools(tools)] == ["calculate"]
+    assert [tool.name for tool in sessions_router.tools._strict_local_tools(tools)] == ["calculate"]
     result = await tools[0].run({"expression": "(12*70+8*95)/(12+8)"})
     assert json.loads(result.content)["value"] == "80"
     assert (

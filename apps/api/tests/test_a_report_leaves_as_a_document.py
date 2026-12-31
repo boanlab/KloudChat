@@ -25,19 +25,21 @@ SECTIONS = [{"heading": "현황", "content": _TABLE}, {"heading": "결론", "con
 
 
 def _docx(sections=SECTIONS) -> zipfile.ZipFile:
-    return zipfile.ZipFile(io.BytesIO(report_export.to_docx("교체 검토", sections)))
+    return zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("교체 검토", sections)))
 
 
 # ── the parser the three exporters share ───────────────────────────────
 
 
 def test_a_gfm_table_is_read_as_a_table():
-    kinds = [kind for kind, _, _, _d in report_export._markdown_to_lines(_TABLE)]
+    kinds = [kind for kind, _, _, _d in report_export.markdown._markdown_to_lines(_TABLE)]
     assert kinds == ["body", "table", "bullet"]
 
 
 def test_the_rule_under_the_head_is_not_a_row():
-    grid = next(t for k, t, _, _d in report_export._markdown_to_lines(_TABLE) if k == "table")
+    grid = next(
+        t for k, t, _, _d in report_export.markdown._markdown_to_lines(_TABLE) if k == "table"
+    )
     assert grid.flat()[0] == ["기준", "외부 API", "온프레미스"]
     assert len(grid.rows) == 3
 
@@ -45,7 +47,9 @@ def test_the_rule_under_the_head_is_not_a_row():
 def test_an_escaped_pipe_stays_inside_its_cell():
     grid = next(
         t
-        for k, t, _, _d in report_export._markdown_to_lines("| a\\|b | c |\n| --- | --- |\n")
+        for k, t, _, _d in report_export.markdown._markdown_to_lines(
+            "| a\\|b | c |\n| --- | --- |\n"
+        )
         if k == "table"
     )
     assert grid.flat()[0] == ["a|b", "c"]
@@ -82,7 +86,7 @@ def test_page_settings_reach_docx_and_pdf():
         "margins": {"top": 25, "right": 18, "bottom": 24, "left": 19},
     }
     archive = zipfile.ZipFile(
-        io.BytesIO(report_export.to_docx("제목", SECTIONS, page_settings=settings))
+        io.BytesIO(report_export.docx.to_docx("제목", SECTIONS, page_settings=settings))
     )
     headers = "".join(
         archive.read(name).decode()
@@ -99,7 +103,7 @@ def test_page_settings_reach_docx_and_pdf():
     assert "전략기획실" in footers and "PAGE" in footers and "NUMPAGES" in footers
     assert 'w:top="1417"' in document and 'w:left="1077"' in document
 
-    pdf = report_export.to_pdf("제목", SECTIONS, page_settings=settings)
+    pdf = report_export.pdf.to_pdf("제목", SECTIONS, page_settings=settings)
     text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf)).pages)
     assert "대외비 검토본" in text and "전략기획실" in text
 
@@ -115,7 +119,7 @@ def test_reference_list_is_formatted_and_appended_for_export():
             "url": "https://example.org/paper",
         }
     ]
-    sections = report_export.with_references(SECTIONS, sources, "APA")
+    sections = report_export.markdown.with_references(SECTIONS, sources, "APA")
 
     assert sections[-1]["heading"] == "참고문헌"
     assert "김연구. (2026). 검증된 자료" in sections[-1]["content"]
@@ -126,10 +130,10 @@ def test_reference_list_is_formatted_and_appended_for_export():
 def test_incomplete_web_source_has_no_empty_citation_punctuation():
     source = {"ordinal": 3, "title": "제목만 있는 검색 결과", "url": "https://example.org"}
 
-    assert report_export.citation_text(source, "APA") == (
+    assert report_export.common.citation_text(source, "APA") == (
         "제목만 있는 검색 결과. https://example.org"
     )
-    assert report_export.citation_text(source, "IEEE").startswith(
+    assert report_export.common.citation_text(source, "IEEE").startswith(
         '[3] “제목만 있는 검색 결과.”'
     )
 
@@ -140,7 +144,7 @@ def test_the_docx_carries_a_table_of_contents_field_only_when_long():
     long_sections = [
         {"heading": f"{i}절", "content": "본문입니다. " * 160} for i in range(1, 8)
     ]
-    docx = zipfile.ZipFile(io.BytesIO(report_export.to_docx("긴 문서", long_sections)))
+    docx = zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("긴 문서", long_sections)))
     assert "TOC" in docx.read("word/document.xml").decode()
     # `updateFields` makes Word fill the TOC field on open.
     assert "updateFields" in docx.read("word/settings.xml").decode()
@@ -154,7 +158,7 @@ def test_a_short_docx_does_not_leave_a_mostly_empty_cover_page():
 
 def test_a_designed_docx_table_uses_the_documents_accent_rule():
     body = zipfile.ZipFile(
-        io.BytesIO(report_export.to_docx("제목", SECTIONS, tokens={"accent": "#0f766e"}))
+        io.BytesIO(report_export.docx.to_docx("제목", SECTIONS, tokens={"accent": "#0f766e"}))
     ).read("word/document.xml").decode()
     assert 'w:fill="F2F2F2"' in body
     assert 'w:color="0F766E"' in body
@@ -165,9 +169,9 @@ def test_a_designed_docx_table_uses_the_documents_accent_rule():
 
 
 def test_the_pdf_is_a_pdf_and_has_the_table_in_it():
-    data = report_export.to_pdf("교체 검토", SECTIONS)
+    data = report_export.pdf.to_pdf("교체 검토", SECTIONS)
     assert data[:5] == b"%PDF-"
-    assert len(data) > len(report_export.to_pdf("교체 검토", [SECTIONS[1]]))
+    assert len(data) > len(report_export.pdf.to_pdf("교체 검토", [SECTIONS[1]]))
 
 
 def test_pdf_page_total_is_the_actual_final_count():
@@ -177,7 +181,7 @@ def test_pdf_page_total_is_the_actual_final_count():
     ]
     pages = PdfReader(
         io.BytesIO(
-            report_export.to_pdf(
+            report_export.pdf.to_pdf(
                 "쪽 수 검증",
                 long_sections,
                 page_settings={"pageNumbers": "page-total"},
@@ -201,22 +205,22 @@ def test_a_manual_page_break_survives_markdown_and_all_three_document_formats():
     assert "<!-- pagebreak -->" in markdown
     sections = [{"heading": "수동 나눔", "content": markdown}]
 
-    docx = zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", sections)))
+    docx = zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("제목", sections)))
     document_xml = docx.read("word/document.xml").decode()
     assert 'w:type="page"' in document_xml
 
-    pdf = PdfReader(io.BytesIO(report_export.to_pdf("제목", sections)))
+    pdf = PdfReader(io.BytesIO(report_export.pdf.to_pdf("제목", sections)))
     assert len(pdf.pages) == 2
     assert "첫 쪽의 마지막 문단" in (pdf.pages[0].extract_text() or "")
     assert "둘째 쪽의 첫 문단" in (pdf.pages[1].extract_text() or "")
 
-    hwpx = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", sections)))
+    hwpx = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", sections)))
     section_xml = hwpx.read("Contents/section0.xml").decode()
     assert 'pageBreak="1"' in section_xml
 
 
 def _hwpx(sections=SECTIONS) -> zipfile.ZipFile:
-    return zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("교체 검토", sections)))
+    return zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("교체 검토", sections)))
 
 
 def test_the_hwpx_carries_a_real_table():
@@ -231,7 +235,7 @@ def test_the_hwpx_carries_a_real_table():
 def test_hwpx_page_geometry_and_first_page_flags_follow_page_settings():
     archive = zipfile.ZipFile(
         io.BytesIO(
-            report_export.to_hwpx(
+            report_export.hwpx.to_hwpx(
                 "쪽 설정",
                 SECTIONS,
                 page_settings={
@@ -256,7 +260,7 @@ def test_hwpx_page_geometry_and_first_page_flags_follow_page_settings():
 def test_hwpx_page_furniture_is_editable_and_uses_a_live_page_number():
     archive = zipfile.ZipFile(
         io.BytesIO(
-            report_export.to_hwpx(
+            report_export.hwpx.to_hwpx(
                 "제출 보고서",
                 SECTIONS,
                 page_settings={
@@ -279,7 +283,7 @@ def test_hwpx_page_furniture_is_editable_and_uses_a_live_page_number():
 
 
 def test_hwpx_current_page_alone_uses_the_page_number_control():
-    body = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx(
+    body = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx(
         "제출 보고서", SECTIONS, page_settings={"pageNumbers": "page"},
     ))).read("Contents/section0.xml").decode()
     assert '<hp:pageNum pos="BOTTOM_RIGHT" formatType="DIGIT"' in body
@@ -287,11 +291,11 @@ def test_hwpx_current_page_alone_uses_the_page_number_control():
 
 
 def test_a_header_cleared_on_purpose_stays_empty():
-    cleared = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx(
+    cleared = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx(
         "제출 보고서", SECTIONS, page_settings={"header": "", "pageNumbers": "none"},
     ))).read("Contents/section0.xml").decode()
     assert "<hp:header " not in cleared
-    default = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx(
+    default = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx(
         "제출 보고서", SECTIONS, page_settings={"pageNumbers": "none"},
     ))).read("Contents/section0.xml").decode()
     assert '<hp:header id="10001"' in default
@@ -336,9 +340,13 @@ def test_a_table_it_cannot_render_falls_back_to_lines_rather_than_breaking():
 
 def test_every_format_opens():
     """Each exporter produces a well-formed file."""
-    assert zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", SECTIONS))).testzip() is None
-    assert zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", SECTIONS))).testzip() is None
-    assert report_export.to_pdf("제목", SECTIONS)[:5] == b"%PDF-"
+    assert (
+        zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("제목", SECTIONS))).testzip() is None
+    )
+    assert (
+        zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", SECTIONS))).testzip() is None
+    )
+    assert report_export.pdf.to_pdf("제목", SECTIONS)[:5] == b"%PDF-"
 
 
 # ── the gap a model leaves between table rows ──────────────────────────
@@ -366,7 +374,7 @@ def test_the_prose_around_the_table_keeps_its_blank_lines():
 def test_two_tables_do_not_merge_into_one():
     kinds = [
         k
-        for k, _, _, _d in report_export._markdown_to_lines(
+        for k, _, _, _d in report_export.markdown._markdown_to_lines(
             "| a |\n| --- |\n\n문장\n\n| b |\n| --- |\n"
         )
         if k == "table"
@@ -376,7 +384,9 @@ def test_two_tables_do_not_merge_into_one():
 
 def test_the_exporters_read_a_loose_table_as_a_table_anyway():
     """The exporters read a table with blank lines between rows as one table."""
-    grid = next(t for k, t, _, _d in report_export._markdown_to_lines(_LOOSE) if k == "table")
+    grid = next(
+        t for k, t, _, _d in report_export.markdown._markdown_to_lines(_LOOSE) if k == "table"
+    )
     assert grid.flat()[0] == ["특성", "설명"]
     assert len(grid.rows) == 2
 
@@ -395,7 +405,7 @@ def test_every_document_template_ships_a_word_template():
 def test_the_export_comes_out_in_the_template_it_was_written_in():
     chosen = design_templates.rendering("_document")
     themed = zipfile.ZipFile(
-        io.BytesIO(report_export.to_docx("제목", SECTIONS, template=chosen.docx_template))
+        io.BytesIO(report_export.docx.to_docx("제목", SECTIONS, template=chosen.docx_template))
     )
     styles = themed.read("word/styles.xml").decode()
     # Faces Word carries; 함초롬 is Hancom's own.
@@ -405,7 +415,7 @@ def test_the_export_comes_out_in_the_template_it_was_written_in():
 
 def test_a_template_that_cannot_be_read_still_exports():
     """A missing template path still exports with defaults."""
-    data = report_export.to_docx("제목", SECTIONS, template="/nowhere/template.docx")
+    data = report_export.docx.to_docx("제목", SECTIONS, template="/nowhere/template.docx")
     assert zipfile.ZipFile(io.BytesIO(data)).testzip() is None
 
 
@@ -413,7 +423,7 @@ def test_a_templated_export_still_carries_the_table_and_the_page_size():
     chosen = design_templates.get("doc-comparison")
     body = (
         zipfile.ZipFile(
-            io.BytesIO(report_export.to_docx("제목", SECTIONS, template=chosen.docx_template))
+            io.BytesIO(report_export.docx.to_docx("제목", SECTIONS, template=chosen.docx_template))
         )
         .read("word/document.xml")
         .decode()
@@ -442,7 +452,7 @@ def test_a_picture_pasted_into_the_body_survives_into_markdown():
 
 
 def test_the_shared_parser_reads_it_as_a_picture_in_place():
-    kinds = [k for k, _, _, _d in report_export._markdown_to_lines(_WITH_FIGURE)]
+    kinds = [k for k, _, _, _d in report_export.markdown._markdown_to_lines(_WITH_FIGURE)]
     assert kinds == ["body", "image", "body"]
 
 
@@ -450,19 +460,19 @@ def test_a_remote_address_is_dropped_rather_than_fetched():
     """Exporters never fetch remote images."""
     kinds = [
         k
-        for k, _, _, _d in report_export._markdown_to_lines("![x](https://example.com/a.png)")
+        for k, _, _, _d in report_export.markdown._markdown_to_lines("![x](https://example.com/a.png)")
     ]
     assert "image" not in kinds
 
 
 def test_the_picture_reaches_all_three_files():
     sections = [{"heading": "구성", "content": _WITH_FIGURE}]
-    archive = zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", sections)))
+    archive = zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("제목", sections)))
     assert [n for n in archive.namelist() if n.startswith("word/media/")]
 
-    assert report_export.to_pdf("제목", sections)[:5] == b"%PDF-"
+    assert report_export.pdf.to_pdf("제목", sections)[:5] == b"%PDF-"
 
-    hwpx = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", sections)))
+    hwpx = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", sections)))
     body = hwpx.read("Contents/section0.xml").decode()
     # An HWPX picture needs the BinData bytes, the content.hpf item, the manifest
     # entry and the `<hp:pic>` reference to agree, or Hancom will not open the file.
@@ -485,25 +495,25 @@ _WITH_DIAGRAM = f"앞 문단.\n\n```mermaid\n{_MERMAID_SRC}\n```\n\n뒤 문단."
 
 def test_a_mermaid_fence_is_a_diagram_and_not_prose():
     """A mermaid fence is read as a `diagram` line, not body."""
-    kinds = [k for k, _, _, _d in report_export._markdown_to_lines(_WITH_DIAGRAM)]
+    kinds = [k for k, _, _, _d in report_export.markdown._markdown_to_lines(_WITH_DIAGRAM)]
     assert kinds == ["body", "diagram", "body"]
 
 
 def test_the_key_ignores_trailing_whitespace():
     """`diagram_key` is stable under trailing whitespace."""
-    assert report_export.diagram_key(_MERMAID_SRC) == report_export.diagram_key(
+    assert report_export.markdown.diagram_key(_MERMAID_SRC) == report_export.markdown.diagram_key(
         _MERMAID_SRC + "  \n"
     )
 
 
 def test_a_drawn_diagram_reaches_the_file_as_a_picture():
-    key = report_export.diagram_key(_MERMAID_SRC)
+    key = report_export.markdown.diagram_key(_MERMAID_SRC)
     section = {
         "heading": "구성",
         "content": _WITH_DIAGRAM,
         "diagrams": {key: pictures.encode("image/png", _PNG)},
     }
-    archive = zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", [section])))
+    archive = zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("제목", [section])))
     assert [n for n in archive.namelist() if n.startswith("word/media/")]
     body = archive.read("word/document.xml").decode()
     assert "graph TD" not in body
@@ -513,7 +523,9 @@ def test_an_undrawn_diagram_says_so_rather_than_leaving_a_gap():
     """An undrawn diagram leaves a placeholder line, not a gap."""
     body = (
         zipfile.ZipFile(
-            io.BytesIO(report_export.to_docx("제목", [{"heading": "가", "content": _WITH_DIAGRAM}]))
+            io.BytesIO(
+                report_export.docx.to_docx("제목", [{"heading": "가", "content": _WITH_DIAGRAM}])
+            )
         )
         .read("word/document.xml")
         .decode()
@@ -525,7 +537,7 @@ def test_an_undrawn_diagram_says_so_rather_than_leaving_a_gap():
 def test_the_source_never_leaks_into_any_format():
     sections = [{"heading": "가", "content": _WITH_DIAGRAM}]
     hwpx = (
-        zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", sections)))
+        zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", sections)))
         .read("Contents/section0.xml")
         .decode()
     )
@@ -535,7 +547,10 @@ def test_the_source_never_leaks_into_any_format():
 
 def test_an_unclosed_fence_is_prose_rather_than_a_lost_paragraph():
     """An unclosed fence is exported as prose."""
-    kinds = [k for k, _, _, _d in report_export._markdown_to_lines("앞\n\n```mermaid\ngraph TD\n")]
+    kinds = [
+        k
+        for k, _, _, _d in report_export.markdown._markdown_to_lines("앞\n\n```mermaid\ngraph TD\n")
+    ]
     assert "diagram" not in kinds
     assert kinds.count("body") >= 2
 
@@ -554,10 +569,10 @@ def test_a_drawn_diagram_is_embedded_in_hangul_too():
         "heading": "구조",
         "content": _WITH_DIAGRAM,
         "diagrams": {
-            report_export.diagram_key(_MERMAID_SRC): pictures.encode("image/png", png)
+            report_export.markdown.diagram_key(_MERMAID_SRC): pictures.encode("image/png", png)
         },
     }
-    hwpx = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", [section])))
+    hwpx = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", [section])))
     body = hwpx.read("Contents/section0.xml").decode()
     assert [n for n in hwpx.namelist() if n.startswith("BinData/")]
     assert "binaryItemIDRef=" in body
@@ -567,7 +582,9 @@ def test_a_drawn_diagram_is_embedded_in_hangul_too():
 def test_an_undrawn_diagram_still_says_so():
     """An undrawn diagram leaves a placeholder line in the .hwpx."""
     hwpx = zipfile.ZipFile(
-        io.BytesIO(report_export.to_hwpx("제목", [{"heading": "구조", "content": _WITH_DIAGRAM}]))
+        io.BytesIO(
+            report_export.hwpx.to_hwpx("제목", [{"heading": "구조", "content": _WITH_DIAGRAM}])
+        )
     )
     assert "[다이어그램]" in hwpx.read("Contents/section0.xml").decode()
     assert not [n for n in hwpx.namelist() if n.startswith("BinData/")]
@@ -621,7 +638,7 @@ def test_the_exported_body_is_styled_too() -> None:
     """`to_docx` writes body paragraphs in `_BODY`, never in `Normal`."""
     import inspect
 
-    source = inspect.getsource(report_export.to_docx)
+    source = inspect.getsource(report_export.docx.to_docx)
     assert 'document.add_paragraph()' not in source, "본문 문단이 스타일 없이 만들어집니다"
     assert "_BODY" in source
 

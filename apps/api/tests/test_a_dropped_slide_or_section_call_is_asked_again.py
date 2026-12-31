@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import httpx
 import pytest
+from patching import patch_package
 
 from app.pipeline import report_stages
 from app.services import agent, deck, model_retry, page
@@ -36,8 +37,8 @@ def _no_pause(monkeypatch):
 @pytest.mark.asyncio
 async def test_a_slide_call_dropped_once_is_asked_again(monkeypatch):
     call, calls = _flaky([PEER_CLOSED])
-    monkeypatch.setattr(deck, "_complete_once", call)
-    assert await deck._complete("m", [{"role": "user", "content": "x"}], "k", 600) == (
+    monkeypatch.setattr(deck.calls, "_complete_once", call)
+    assert await deck.calls._complete("m", [{"role": "user", "content": "x"}], "k", 600) == (
         "슬라이드", {"inputTokens": 1, "outputTokens": 1})
     assert len(calls) == 2
 
@@ -45,9 +46,9 @@ async def test_a_slide_call_dropped_once_is_asked_again(monkeypatch):
 @pytest.mark.asyncio
 async def test_a_second_drop_or_a_timeout_or_a_refusal_is_not_hidden(monkeypatch):
     call, calls = _flaky([PEER_CLOSED, PEER_CLOSED])
-    monkeypatch.setattr(deck, "_complete_once", call)
+    monkeypatch.setattr(deck.calls, "_complete_once", call)
     with pytest.raises(httpx.RemoteProtocolError):
-        await deck._complete("m", [], "k", 600)
+        await deck.calls._complete("m", [], "k", 600)
     assert len(calls) == 2
     # a timeout already took the whole budget
     call, calls = _flaky([httpx.ReadTimeout("timed out")])
@@ -60,9 +61,9 @@ async def test_a_second_drop_or_a_timeout_or_a_refusal_is_not_hidden(monkeypatch
         "400", request=httpx.Request("POST", "http://x"),
         response=httpx.Response(400, request=httpx.Request("POST", "http://x")))
     call, calls = _flaky([refused])
-    monkeypatch.setattr(deck, "_complete_once", call)
+    monkeypatch.setattr(deck.calls, "_complete_once", call)
     with pytest.raises(httpx.HTTPStatusError):
-        await deck._complete("m", [], "k", 600)
+        await deck.calls._complete("m", [], "k", 600)
     assert len(calls) == 1
 
 
@@ -74,7 +75,7 @@ async def test_a_report_section_dropped_once_is_written_on_the_second_try(monkey
         "502", request=httpx.Request("POST", "http://x"),
         response=httpx.Response(502, request=httpx.Request("POST", "http://x")))
     call, calls = _flaky([gateway], ("## 개요\n본문", {"inputTokens": 1, "outputTokens": 1}))
-    monkeypatch.setattr(report, "_complete", call)
+    patch_package(monkeypatch, report, "_complete", call)
     text, _ = await report_stages._written("m", [], "k", max_tokens=1200)
     assert text == "## 개요\n본문" and len(calls) == 2
 

@@ -4,6 +4,7 @@ same envelope, cut and summary as `_send_message`, against the same window."""
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 from starlette.requests import Request
 
 from app.core.config import settings
@@ -123,23 +124,23 @@ def _patch(monkeypatch, models: list[dict], rows: list[Message], session: ChatSe
 
     async def run_turn(**kwargs):
         captured.update(kwargs)
-        yield sessions_router.chat_service.sse({"type": "done"})
+        yield sessions_router.answer.chat_service.sse({"type": "done"})
 
-    monkeypatch.setattr(sessions_router, "_owned", owned)
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", policy)
-    monkeypatch.setattr(sessions_router.model_service, "list_models_for_egress", catalogue)
-    monkeypatch.setattr(sessions_router.model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions_router, "_history", history)
-    monkeypatch.setattr(sessions_router, "assemble", context)
-    monkeypatch.setattr(sessions_router, "agent_settings", agent_settings)
-    monkeypatch.setattr(sessions_router, "_audit_policy", nothing)
-    monkeypatch.setattr(sessions_router, "build_tools", no_tools)
-    monkeypatch.setattr(sessions_router.litellm_service, "user_key", lambda _user: "key")
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_a, **_k: True)
-    monkeypatch.setattr(sessions_router, "_enrichment_model", enrichment)
-    monkeypatch.setattr(sessions_router.conversation_summary, "summarize", summarize)
-    monkeypatch.setattr(sessions_router, "_run_turn", run_turn)
+    patch_package(monkeypatch, sessions_router, "_owned", owned)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", policy)
+    monkeypatch.setattr(sessions_router.answer.model_service, "list_models_for_egress", catalogue)
+    monkeypatch.setattr(sessions_router.answer.model_service, "list_models", catalogue)
+    patch_package(monkeypatch, sessions_router, "_history", history)
+    monkeypatch.setattr(sessions_router.send, "assemble", context)
+    monkeypatch.setattr(sessions_router.send, "agent_settings", agent_settings)
+    patch_package(monkeypatch, sessions_router, "_audit_policy", nothing)
+    monkeypatch.setattr(sessions_router.send, "build_tools", no_tools)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "user_key", lambda _user: "key")
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", key)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_a, **_k: True)
+    patch_package(monkeypatch, sessions_router, "_enrichment_model", enrichment)
+    monkeypatch.setattr(sessions_router.summary.conversation_summary, "summarize", summarize)
+    patch_package(monkeypatch, sessions_router, "_run_turn", run_turn)
     return captured
 
 
@@ -151,7 +152,7 @@ def _user() -> User:
 async def _turn(user: User, session: ChatSession, captured: dict) -> int:
     request = Request({"type": "http", "method": "POST", "path": "/", "headers": [],
                        "client": ("127.0.0.1", 1)})
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         session.id, SendMessage(content=QUESTION), request, user, _Db())
     _ = [chunk async for chunk in response.body_iterator]
     return envelope_tokens(captured["messages"])

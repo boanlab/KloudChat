@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from patching import patch_package
+
 from app.services import diagrams, report
 
 REQUEST = ("Write a one-page monthly email marketing report for October 2026 in English for our "
@@ -22,9 +24,9 @@ async def test_an_english_report_asks_for_english_figures(monkeypatch):
         seen.append(kwargs.get("language", "ko"))
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     monkeypatch.setattr(diagrams, "plan", planning)
-    [e async for e in report.write(
+    [e async for e in report.writing.write(
         request=REQUEST, model="m", api_key="k", web_search=False,
         approved_plan={"title": "October 2026 Email Marketing Report",
                        "sections": ["Summary", "What Worked", "Actions for November"]},

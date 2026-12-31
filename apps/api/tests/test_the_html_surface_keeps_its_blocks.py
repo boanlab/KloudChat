@@ -34,7 +34,7 @@ def test_the_reader_finds_all_three() -> None:
 def test_they_come_out_as_the_fences_the_exporters_read() -> None:
     """An HTML-surface document exports as the Markdown-surface one does."""
     content = page_export.to_sections(_PAGE)[0]["content"]
-    kinds = [line[0] for line in report_export._markdown_to_lines(content)]
+    kinds = [line[0] for line in report_export.markdown._markdown_to_lines(content)]
     assert "kpi" in kinds
     assert "steps" in kinds
     assert "chart" in kinds
@@ -53,7 +53,7 @@ def test_the_figures_actually_reach_a_file() -> None:
     import zipfile
 
     sections = page_export.to_sections(_PAGE)
-    with zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", sections))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("제목", sections))) as archive:
         document = archive.read("word/document.xml").decode()
     for text in ("32%", "오탐 감소", "자료 수집"):
         assert text in document

@@ -6,6 +6,7 @@ import asyncio
 import json
 
 import pytest
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -65,7 +66,7 @@ async def _store(engine, monkeypatch, kind: SessionKind) -> _Store:
         await db.commit()
         db.add(store.question)
         await db.commit()
-    monkeypatch.setattr(sessions, "SessionLocal", store)
+    patch_package(monkeypatch, sessions, "SessionLocal", store)
     return store
 
 
@@ -75,13 +76,13 @@ async def _stop_midway(events, started: asyncio.Event, session_id: str) -> list[
     seen: list[str] = []
 
     async def drain():
-        async for chunk in sessions._stoppable(session_id, stopping, events(stopping)):
+        async for chunk in sessions.stream._stoppable(session_id, stopping, events(stopping)):
             seen.append(chunk)
 
     task = asyncio.create_task(drain())
     await asyncio.wait_for(started.wait(), timeout=2)
     # what `stop_turn` does on this replica (and the listener on another)
-    sessions.fire_stop_locally(session_id)
+    sessions.claims.fire_stop_locally(session_id)
     await asyncio.wait_for(task, timeout=2)
     return [json.loads(c.removeprefix("data: ")) for c in seen if c.startswith("data: ")]
 
@@ -115,10 +116,10 @@ async def test_a_stopped_report_stores_no_half_written_document(engine, monkeypa
         finally:
             closed.set()
 
-    monkeypatch.setattr(sessions.report_service, "write", write)
+    monkeypatch.setattr(sessions.send.report_service.writing, "write", write)
 
     def events(stopping):
-        return sessions._run_report(
+        return sessions.reports._run_report(
             user_id=store.user.id, api_key="k", session_id=store.session.id, model=MODEL,
             request="써 줘", project_id=None, approved_plan={"title": "T", "sections": []},
             stopping=stopping)
@@ -136,7 +137,7 @@ async def test_a_stopped_report_stores_no_half_written_document(engine, monkeypa
     assert [row.delta for row in ledger] == [-15]
     assert seen[-2]["credits"] == 15
     # The stop signal is gone: the next send is not refused as busy.
-    assert not sessions.turn_running_here(store.session.id)
+    assert not sessions.claims.turn_running_here(store.session.id)
 
 
 @pytest.mark.asyncio
@@ -151,10 +152,10 @@ async def test_a_stopped_deck_stores_no_half_written_deck(engine, monkeypatch):
         await asyncio.Event().wait()
         yield {"type": "deck", "slides": [{"id": "a", "title": "표지"}]}
 
-    monkeypatch.setattr(sessions.deck_service, "write", write)
+    monkeypatch.setattr(sessions.common.deck_service.writing, "write", write)
 
     def events(stopping):
-        return sessions._run_deck(
+        return sessions.decks._run_deck(
             user_id=store.user.id, api_key="k", session_id=store.session.id, model=MODEL,
             request="써 줘", project_id=None, web_search=False,
             approved_plan={"title": "T", "slides": [{"title": "표지"}]}, stopping=stopping)
@@ -167,7 +168,7 @@ async def test_a_stopped_deck_stores_no_half_written_deck(engine, monkeypatch):
     assert artifacts == []
     assert question.failure == TurnFailure.stopped
     assert [row.delta for row in ledger] == [-30]
-    assert not sessions.turn_running_here(store.session.id)
+    assert not sessions.claims.turn_running_here(store.session.id)
 
 
 @pytest.mark.asyncio
@@ -183,14 +184,27 @@ async def test_a_report_that_is_not_stopped_is_stored_as_before(engine, monkeypa
         yield {"type": "section", "sectionId": "s1", "heading": "개요", "content": "다 씀",
                "done": True}
 
-    monkeypatch.setattr(sessions.report_service, "write", write)
+    monkeypatch.setattr(sessions.send.report_service.writing, "write", write)
     stopping = asyncio.Event()
-    chunks = [c async for c in sessions._stoppable(store.session.id, stopping, sessions._run_report(
-        user_id=store.user.id, api_key="k", session_id=store.session.id, model=MODEL,
-        request="써 줘", project_id=None, approved_plan={"title": "T", "sections": []},
-        stopping=stopping))]
+    chunks = [
+        c
+        async for c in sessions.stream._stoppable(
+            store.session.id,
+            stopping,
+            sessions.reports._run_report(
+                user_id=store.user.id,
+                api_key="k",
+                session_id=store.session.id,
+                model=MODEL,
+                request="써 줘",
+                project_id=None,
+                approved_plan={"title": "T", "sections": []},
+                stopping=stopping,
+            ),
+        )
+    ]
     seen = [json.loads(c.removeprefix("data: ")) for c in chunks]
     assert {"type": "artifact", "artifactId": "art-1"} in seen
     _, question, _ = await _settled(store)
     assert question.failure is None
-    assert not sessions.turn_running_here(store.session.id)
+    assert not sessions.claims.turn_running_here(store.session.id)

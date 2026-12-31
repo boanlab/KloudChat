@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 import pytest
+from patching import patch_package
 from test_freshness_runtime import _events
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
@@ -81,8 +82,8 @@ async def test_translation_with_search_opt_out_reaches_normal_chat_without_fresh
         return []
 
     async def streamed_answer():
-        yield sessions.chat_service.sse({"type": "delta", "text": "SYNTHETIC_TRANSLATION"})
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "delta", "text": "SYNTHETIC_TRANSLATION"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     def run_turn(**kwargs):
         captured.update(kwargs)
@@ -92,12 +93,12 @@ async def test_translation_with_search_opt_out_reaches_normal_chat_without_fresh
         def is_modified(self, _value):
             return False
 
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", ensure_key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions, "build_tools", no_tools)
-    monkeypatch.setattr(sessions, "_run_turn", run_turn)
-    response = await sessions.send_message(
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions.send, "build_tools", no_tools)
+    patch_package(monkeypatch, sessions, "_run_turn", run_turn)
+    response = await sessions.send.send_message(
         session.id, SendMessage(content=TRANSLATION, web_search=False),
         _request(), user, AcceptedDb(),
     )

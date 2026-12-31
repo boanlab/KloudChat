@@ -114,7 +114,7 @@ async def get_agent_pipeline(agent_id: str, user: CurrentUser, db: DbSession):
     agent = await db.get(Agent, agent_id)
     if agent is None or (agent.owner_id != user.id and agent.visibility != Visibility.org):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")
-    key = await sessions._agent_catalog_key(db, agent)
+    key = await sessions.skills._agent_catalog_key(db, agent)
     pipe = pipeline_for_agent(key, getattr(agent, "doc_format", None),
                               getattr(agent, "surface", None))
     checks = check_skills.attached(agent_checks=agent.check_skills or [])

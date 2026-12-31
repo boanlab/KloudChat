@@ -1,6 +1,7 @@
 """A figure asked of an attached table is computed by run_code, not read off the rows."""
 
 import pytest
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession
@@ -65,7 +66,7 @@ async def _turn(monkeypatch, *, question=_ASK, files=("library.csv",), run_code=
 
     async def stream(**kwargs):
         captured.update(kwargs)
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     class Db(_NoWriteDb):
         async def get(self, *_args):
@@ -74,21 +75,23 @@ async def _turn(monkeypatch, *, question=_ASK, files=("library.csv",), run_code=
         def is_modified(self, _row):
             return False
 
-    monkeypatch.setattr(sessions, "assemble", assemble)
-    monkeypatch.setattr(sessions, "_owned_attachments", owned)
-    monkeypatch.setattr(sessions, "_knowledge_shelf", none)
-    monkeypatch.setattr(sessions, "build_tools", tools)
+    monkeypatch.setattr(sessions.send, "assemble", assemble)
+    patch_package(monkeypatch, sessions, "_owned_attachments", owned)
+    patch_package(monkeypatch, sessions, "_knowledge_shelf", none)
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
     monkeypatch.setattr(settings_store, "tools_config", backends)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.file_service, "read_blob", lambda _key: _CSV)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions.litellm_service, "user_key", lambda _user: "synthetic-unused-key")
-    monkeypatch.setattr(sessions, "_run_turn", stream)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.answer.file_service, "read_blob", lambda _key: _CSV)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(
+        sessions.send.litellm_service, "user_key", lambda _user: "synthetic-unused-key"
+    )
+    patch_package(monkeypatch, sessions, "_run_turn", stream)
     payload = SendMessage(
         content=question, web_search=False, attachments=[row.id for row in rows] or None
     )
-    response = await sessions.send_message(session.id, payload, _request(), user, Db())
+    response = await sessions.send.send_message(session.id, payload, _request(), user, Db())
     _ = [event async for event in response.body_iterator]
     return captured
 
@@ -109,11 +112,13 @@ async def test_an_analysis_of_an_attached_csv_starts_with_run_code(monkeypatch):
     assert "방문자수" in sent, "열 이름이 전달되지 않았습니다"
     # every asked figure in one run, with hops left for a retry of a failed first run
     assert "한 번의 실행" in sent
-    assert captured["hop_bonus"] == sessions._TABLE_HOPS
+    assert captured["hop_bonus"] == sessions.office._TABLE_HOPS
 
 
 async def test_a_spreadsheet_counts_as_a_table(monkeypatch):
-    monkeypatch.setattr(sessions.file_schema, "describe", lambda name, _data: f"파일 {name}")
+    monkeypatch.setattr(
+        sessions.calculations.file_schema, "describe", lambda name, _data: f"파일 {name}"
+    )
     captured = await _turn(monkeypatch, files=("예산.xlsx",), question="부서별 합계 내 줘")
     assert captured["force_tool"] == "run_code"
 
@@ -167,14 +172,14 @@ async def test_a_table_pasted_into_the_message_is_read_by_code(monkeypatch):
         stored.append((name, data))
         return {"name": name}
 
-    monkeypatch.setattr(sessions.sandbox, "store_output", keep)
+    monkeypatch.setattr(sessions.send.sandbox, "store_output", keep)
     captured = await _turn(monkeypatch, files=(), question=_PASTED)
 
     assert captured["force_tool"] == "run_code"
-    assert stored and stored[0][0] == sessions._PASTED_TABLE
+    assert stored and stored[0][0] == sessions.office._PASTED_TABLE
     assert stored[0][1].decode().splitlines()[0] == "지역,제품,수량,단가"
     assert len(stored[0][1].decode().splitlines()) == 13
-    assert sessions._PASTED_TABLE in _system(captured)
+    assert sessions.office._PASTED_TABLE in _system(captured)
 
 
 async def test_a_short_pasted_table_stays_with_the_writer(monkeypatch):

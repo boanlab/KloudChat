@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from patching import patch_package
+
 from app.services import report_checks, skill_scripts
 
 MATERIAL = (
@@ -47,7 +49,7 @@ EVERYTHING = {
 
 
 def test_an_item_breaking_a_requirement_is_left_out_by_code_too():
-    data, dropped = report_checks.grounded_quote_input(EVERYTHING, MATERIAL)
+    data, dropped = report_checks.quote.grounded_quote_input(EVERYTHING, MATERIAL)
     assert dropped == []
     api = next(i for i in data["items"] if i["name"] == "외부 LLM API 사용료")
     assert api["excluded"] and api["reason"].startswith("SER-002")
@@ -63,14 +65,14 @@ def test_the_model_s_own_exclusion_and_reason_are_kept():
         {"name": "외부 LLM API 사용료", "qty": 7, "unit": "개월", "unit_price": 900000,
          "excluded": True, "reason": "SER-002 국외 이전 금지 — 국내 GPU 서버로 대체"},
     ]}
-    data, _ = report_checks.grounded_quote_input(marked, MATERIAL)
+    data, _ = report_checks.quote.grounded_quote_input(marked, MATERIAL)
     api = next(i for i in data["items"] if i["name"] == "외부 LLM API 사용료")
     assert api["reason"] == "SER-002 국외 이전 금지 — 국내 GPU 서버로 대체"
 
 
 def test_an_unrelated_item_is_not_left_out():
     plain = "PM 1.0MM × 9,000,000원, PM 교체 불가.\nGPU 3개월 × 1,200,000원(국내 GPU로 대체).\n"
-    data, _ = report_checks.grounded_quote_input({"items": [
+    data, _ = report_checks.quote.grounded_quote_input({"items": [
         {"name": "PM", "mm": 1.0, "monthly_price": 9000000},
         {"name": "GPU", "qty": 3, "unit_price": 1200000},
     ]}, plain)
@@ -83,8 +85,14 @@ async def test_the_block_and_the_step_say_what_was_left_out_and_why():
         assert "요구사항" in prompt and '"reason"' in prompt
         return json.dumps(EVERYTHING, ensure_ascii=False), {"inputTokens": 1, "outputTokens": 1}
 
-    pre = await report_checks.prepare("client_proposal", "기술 제안서 본문 초안 써 줘", MATERIAL,
-                                      complete=complete, model="m", api_key="k")
+    pre = await report_checks.prepass.prepare(
+        "client_proposal",
+        "기술 제안서 본문 초안 써 줘",
+        MATERIAL,
+        complete=complete,
+        model="m",
+        api_key="k",
+    )
     assert pre.quote["supply"] == 289_700_000 and pre.quote["total"] == 318_670_000
     block = next(b for b in pre.blocks if b.startswith("# 견적 확정 블록"))
     assert "- 제외: 외부 LLM API 사용료 (SER-002 국내 처리 요건과 충돌)" in block
@@ -96,7 +104,7 @@ async def test_the_block_and_the_step_say_what_was_left_out_and_why():
 
 def test_an_item_the_material_sets_aside_by_its_price_is_left_out():
     text = "- 인증 수수료 3,300,000원(발주기관 부담)\n- PM 1.0MM × 9,000,000원\n"
-    data, _ = report_checks.grounded_quote_input({"items": [
+    data, _ = report_checks.quote.grounded_quote_input({"items": [
         {"name": "인증 수수료", "amount": 3300000},
         {"name": "PM", "mm": 1.0, "monthly_price": 9000000},
     ]}, text)
@@ -106,15 +114,15 @@ def test_an_item_the_material_sets_aside_by_its_price_is_left_out():
 def test_the_rate_card_s_vat_basis_wins_over_the_extraction_s():
     """The run read the rate card as VAT included and settled 공급가액 269,090,909."""
     misread = {**EVERYTHING, "vat_basis": "incl"}
-    assert report_checks.price_basis(MATERIAL) == "excl"
-    data, _ = report_checks.grounded_quote_input(misread, MATERIAL)
+    assert report_checks.quote.price_basis(MATERIAL) == "excl"
+    data, _ = report_checks.quote.grounded_quote_input(misread, MATERIAL)
     assert data["vat_basis"] == "excl"
     result = skill_scripts.quotes().run(data)
     assert result["supply"] == 289_700_000
 
 
 def test_a_budget_s_basis_is_not_the_prices_basis():
-    assert report_checks.price_basis("- 기초금액: 금330,000,000원(부가가치세 포함)\n"
+    assert report_checks.quote.price_basis("- 기초금액: 금330,000,000원(부가가치세 포함)\n"
                                      "- PM 7MM × 10,500,000원\n") == ""
 
 
@@ -132,11 +140,11 @@ UNPRICED_EXCLUSION = {
 
 
 def test_an_excluded_item_without_its_price_does_not_fail_the_quote():
-    data, dropped = report_checks.grounded_quote_input(UNPRICED_EXCLUSION, MATERIAL)
+    data, dropped = report_checks.quote.grounded_quote_input(UNPRICED_EXCLUSION, MATERIAL)
     assert dropped == []
     assert [i["name"] for i in data["items"]][0] == "PM"
     assert data["items"][0]["unit_price"] == 10500000
-    assert [i["name"] for i in report_checks.excluded_items(data)] == ["외부 LLM API 사용료"]
+    assert [i["name"] for i in report_checks.quote.excluded_items(data)] == ["외부 LLM API 사용료"]
     result = skill_scripts.quotes().run(data)
     assert (result["supply"], result["vat"], result["total"]) == (
         289_700_000, 28_970_000, 318_670_000)
@@ -146,8 +154,14 @@ async def test_the_run_s_reply_settles_the_quote_and_says_what_was_left_out():
     async def complete(model, messages, api_key, max_tokens):
         return json.dumps(UNPRICED_EXCLUSION, ensure_ascii=False), {}
 
-    pre = await report_checks.prepare("client_proposal", "기술 제안서 본문 초안 써 줘", MATERIAL,
-                                      complete=complete, model="m", api_key="k")
+    pre = await report_checks.prepass.prepare(
+        "client_proposal",
+        "기술 제안서 본문 초안 써 줘",
+        MATERIAL,
+        complete=complete,
+        model="m",
+        api_key="k",
+    )
     run = next(r for r in pre.runs if r["skill"] == "quote-calc")
     assert not run.get("error")
     assert "합계(VAT 포함) 318,670,000원" in run["summary"]
@@ -160,12 +174,12 @@ async def test_a_failed_quote_says_why_in_the_step(monkeypatch):
     def run(options):
         raise KeyError("unit_price")
 
-    monkeypatch.setattr(report_checks.skill_scripts.quotes(), "run", run)
+    monkeypatch.setattr(report_checks.careers.skill_scripts.quotes(), "run", run)
 
     async def complete(model, messages, api_key, max_tokens):
         return json.dumps(EVERYTHING, ensure_ascii=False), {}
 
-    pre = await report_checks.prepare("client_proposal", "제안서", MATERIAL,
+    pre = await report_checks.prepass.prepare("client_proposal", "제안서", MATERIAL,
                                       complete=complete, model="m", api_key="k")
     run_ = next(r for r in pre.runs if r["skill"] == "quote-calc")
     assert run_["error"] and run_["summary"] == "견적 계산 실패 (값 'unit_price' 없음)"
@@ -206,7 +220,7 @@ KAFI_REPLY = {"vat_basis": "", "items": [
 def test_the_request_s_memo_is_material_beside_the_attachment():
     from app.services import report
 
-    given = report._request_material(KAFI_REQUEST)
+    given = report.writing._request_material(KAFI_REQUEST)
     assert "PM 1명 5MM(월 7,000,000원)" in given
 
 
@@ -215,17 +229,17 @@ def test_price_lines_in_a_one_paragraph_request_are_material():
 
     request = ("제안서 초안 써 줘. 견적은 PM 1명 5MM(월 7,000,000원), 퍼블리셔 2명 각 4MM(월 "
                "5,500,000원)로 잡아 줘.\n회사 소개는 첨부 자료대로.")
-    assert report._request_material(request) == (
+    assert report.writing._request_material(request) == (
         "# 요청에 적은 자료\n제안서 초안 써 줘. 견적은 PM 1명 5MM(월 7,000,000원), 퍼블리셔 2명 각 "
         "4MM(월 5,500,000원)로 잡아 줘.")
-    assert report._request_material("제안서 초안 써 줘. 회사 소개는 첨부 자료대로.") == ""
+    assert report.writing._request_material("제안서 초안 써 줘. 회사 소개는 첨부 자료대로.") == ""
 
 
 def test_the_fee_the_client_pays_is_left_out_by_the_rfp_s_own_words():
     from app.services import report
 
-    material = report._request_material(KAFI_REQUEST) + "\n\n" + KAFI_RFP
-    data, dropped = report_checks.grounded_quote_input(KAFI_REPLY, material)
+    material = report.writing._request_material(KAFI_REQUEST) + "\n\n" + KAFI_RFP
+    data, dropped = report_checks.quote.grounded_quote_input(KAFI_REPLY, material)
     assert dropped == []
     fee = next(i for i in data["items"] if i["name"] == "품질인증 심사 수수료")
     assert fee["excluded"] and "발주기관이 별도 부담" in fee["reason"]
@@ -245,8 +259,8 @@ async def test_the_memo_in_the_request_reaches_the_quote_beside_the_attached_rfp
             return json.dumps(KAFI_REPLY, ensure_ascii=False), {"inputTokens": 1, "outputTokens": 1}
         return "## 견적\n견적은 아래와 같다.", {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", complete)
+    events = [e async for e in report.writing.write(
         request=KAFI_REQUEST, model="m", api_key="k", web_search=False,
         untrusted_context=[KAFI_RFP], template_id="doc-client-proposal",
         approved_plan={"title": "접근성 개선 제안서", "sections": ["견적"]},

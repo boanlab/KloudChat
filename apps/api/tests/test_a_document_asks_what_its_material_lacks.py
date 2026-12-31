@@ -6,6 +6,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession, Message, Role, SessionKind
@@ -80,13 +81,13 @@ async def _send(monkeypatch, *, content, doc_format="minutes", template="doc-min
         async def get(self, *_args):
             return None
 
-    monkeypatch.setattr(sessions, "assemble", assemble)
-    monkeypatch.setattr(sessions, "_owned_attachments", owned)
-    monkeypatch.setattr(sessions, "_history", stored_history)
-    monkeypatch.setattr(sessions, "_document_route", route)
+    monkeypatch.setattr(sessions.send, "assemble", assemble)
+    patch_package(monkeypatch, sessions, "_owned_attachments", owned)
+    patch_package(monkeypatch, sessions, "_history", stored_history)
+    patch_package(monkeypatch, sessions, "_document_route", route)
     db = Db()
     try:
-        response = await sessions.send_message(
+        response = await sessions.send.send_message(
             session.id, SendMessage(content=content, answers=answers), _request(), user, db)
     except _Reached:
         return None, seen, session, db
@@ -134,7 +135,7 @@ async def test_an_answer_becomes_the_meeting_day(monkeypatch):
     request = seen["request"]
     assert "회의 일시: 10월 7일 오후 2시" in request
     assert "[회의 일자]" not in request
-    day, _ = report_checks.meeting_base(request, "", dt.date(2026, 10, 8))
+    day, _ = report_checks.dates.meeting_base(request, "", dt.date(2026, 10, 8))
     assert day == dt.date(2026, 10, 7)
 
 

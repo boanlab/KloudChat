@@ -39,7 +39,7 @@ def test_what_the_writer_kept_out_of_the_text_goes():
     assert not stated_meeting.self_note("모집 기간을 11/3부터 11/14까지로 확정했습니다.", TUTOR)
     assert not stated_meeting.self_note("설문 도구는 결정하지 않았습니다.", TUTOR)
     assert not stated_meeting.self_note("후속 조치는 아래 표에 정리했습니다(표 3).", TUTOR)
-    out = report_checks.settle_unsourced([_sec("회의 개요", OVERVIEW)], TUTOR, strong=False)
+    out = report_checks.minutes.settle_unsourced([_sec("회의 개요", OVERVIEW)], TUTOR, strong=False)
     text = out[0]["content"]
     assert "반영하지 않았" not in text
     # the table pointer the dropped sentence held stays on the sentence before
@@ -52,7 +52,7 @@ def test_an_agreement_pointing_back_is_judged_by_the_sentence_it_points_to():
     assert "이는 모든 참석자가 동의한 최종 합의 사항입니다" in said
     # the memo states the 간식비 agreement
     assert not any("전원" in p for p in said)
-    out = report_checks.settle_unsourced([_sec("결정 사항", DECIDED)], TUTOR, strong=False)
+    out = report_checks.minutes.settle_unsourced([_sec("결정 사항", DECIDED)], TUTOR, strong=False)
     assert "모든 참석자가 동의" not in out[0]["content"]
     assert "11/3~11/14로 확정했습니다." in out[0]["content"]
 

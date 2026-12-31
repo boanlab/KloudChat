@@ -31,7 +31,7 @@ async def _choose(monkeypatch, catalogue_ids, *, strict, writer_id):
     monkeypatch.setattr(settings_store, "all_values", stored)
     previous = _seed(catalogue_ids)
     try:
-        return await sessions._enrichment_model(
+        return await sessions.model_choice._enrichment_model(
             {"id": writer_id, "kinds": ["chat"]}, strict_local=strict, disable_fallbacks=False)
     finally:
         model_service._CACHE.update(previous)

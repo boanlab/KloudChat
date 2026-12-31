@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from app.services import diagram_render, figure_facts
-from app.services.report_export import diagram_key
+from app.services.report_export.markdown import diagram_key
 
 log = logging.getLogger(__name__)
 

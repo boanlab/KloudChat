@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from patching import holders
 
 FIXTURES = Path(__file__).parent / "fixtures" / "replay"
 
@@ -129,6 +130,11 @@ FIGURE_PNG = bytes.fromhex(
 )
 
 
+def patch_all(patch: Patch, package: types.ModuleType, name: str, value: Any) -> None:
+    for module in holders(package, name):
+        patch(module, name, value)
+
+
 def install_renderer(patch: Patch) -> None:
     """Figures drawn as shapes render offline to `FIGURE_PNG`; one the shapes cannot read
     renders to nothing, as the sidecar would."""
@@ -157,10 +163,10 @@ def pin_recorded_defaults(patch: Patch) -> None:
     def recorded_tiebreak(model: str) -> str:
         return "local/qwen3.5-122b"
 
-    patch(report, "_tiebreak_model", recorded_tiebreak)
+    patch_all(patch, report, "_tiebreak_model", recorded_tiebreak)
     patch(settings_store, "cached_model_roles", lambda: settings_store.model_roles_from({}))
     # Genre is read from the whole instruction, memo lines included, as when recorded.
-    patch(report, "lead_instruction", context.instruction_part)
+    patch_all(patch, report, "lead_instruction", context.instruction_part)
     # The records predate the Korean-output rule for a Korean ask over English material.
     patch(context, "korean_over_foreign_material", lambda request, material: "")
     pin_recorded_prompts(patch)
@@ -172,14 +178,14 @@ PINNED_PROMPTS = FIXTURES / "_pinned_prompts"
 
 
 def _recorded_page_rule(request: str) -> str:
-    """`report.page_length_rule` as the records were made."""
+    """`report.length.page_length_rule` as the records were made."""
     from app.services import report
 
-    pages = report.requested_pages(request)
+    pages = report.length.requested_pages(request)
     if pages is None:
         return ""
     lo, hi = pages
-    least, most = lo * report.PAGE_CHARS[0], hi * report.PAGE_CHARS[1]
+    least, most = lo * report.length.PAGE_CHARS[0], hi * report.length.PAGE_CHARS[1]
     span = f"{lo}–{hi}" if lo != hi else f"{hi}"
     return (f"Length: the request sets about {span} A4 pages for the whole document — about "
             f"{least:,}–{most:,} Korean characters of body text across all sections together "
@@ -196,26 +202,33 @@ def pin_recorded_prompts(patch: Patch) -> None:
         return (PINNED_PROMPTS / name).read_text(encoding="utf-8")
 
     patch(calc, "PROMPT", pinned("calc.txt"))
-    patch(report_checks, "_COST_PROMPT", pinned("compare_cost.txt"))
-    patch(report_checks, "year_lines", lambda label, totals: [])
+    patch_all(patch, report_checks, "_COST_PROMPT", pinned("compare_cost.txt"))
+    patch_all(patch, report_checks, "year_lines", lambda label, totals: [])
     # The writing prompts as recorded, before their blank rule asked for sentences that hold
     # without a missing value instead of bracket blanks.
-    patch(report, "_SECTION_PROMPT", pinned("report_section.txt"))
-    patch(report, "_DRAFT_PROMPT", pinned("report_draft.txt"))
-    patch(report, "_TABLE_FIX_PROMPT", pinned("report_table_fix.txt"))
-    patch(report, "_AMEND_PROMPT", pinned("report_amend.txt"))
+    patch_all(patch, report, "_SECTION_PROMPT", pinned("report_section.txt"))
+    patch_all(patch, report, "_DRAFT_PROMPT", pinned("report_draft.txt"))
+    patch_all(patch, report, "_TABLE_FIX_PROMPT", pinned("report_table_fix.txt"))
+    patch_all(patch, report, "_AMEND_PROMPT", pinned("report_amend.txt"))
     patch(verify, "_REPAIR_PROMPT", pinned("verify_repair.txt"))
     # The figure shape choice before stages and lanes had their own labels.
     patch(figure_kinds, "_CHOOSE", pinned("figure_choose.txt"))
     patch(report_stages, "DERIVED_NOTE", pinned("derived_note.txt"))
-    patch(report, "PLACEHOLDER_LEFT", "자리표시(「(미정)」, 「(여기에 …)」 등)가 남아 있다. "
-          "자료에 있는 값으로 채우고, 없으면 그 자리 이름을 「[담당자]」 「[금액]」처럼 "
-          "대괄호로 남겨라.")
-    patch(report_checks, "EMPTY_OWNER", "담당 칸이 비었다 — 이름, 자료에 없으면 「[담당자]」")
+    patch_all(
+        patch,
+        report,
+        "PLACEHOLDER_LEFT",
+        "자리표시(「(미정)」, 「(여기에 …)」 등)가 남아 있다. "
+        "자료에 있는 값으로 채우고, 없으면 그 자리 이름을 「[담당자]」 「[금액]」처럼 "
+        "대괄호로 남겨라.",
+    )
+    patch_all(
+        patch, report_checks, "EMPTY_OWNER", "담당 칸이 비었다 — 이름, 자료에 없으면 「[담당자]」"
+    )
     # The records lack the repair calls of section_targets and the item-attribute / owner-blank
     # checks.
-    patch(report, "section_targets", lambda request, headings: {})
-    patch(report, "page_length_rule", _recorded_page_rule)
+    patch_all(patch, report, "section_targets", lambda request, headings: {})
+    patch_all(patch, report, "page_length_rule", _recorded_page_rule)
     patch(checks, "CODE_CHECKS", [c for c in checks.CODE_CHECKS
                                   if c is not checks.item_attributes])
 
@@ -224,11 +237,13 @@ def pin_recorded_prompts(patch: Patch) -> None:
 
     patch(checks, "owner_cells", no_owner_findings)
     # The restatement trim before 「이는 …」 kept the sentence it points at.
-    patch(report, "_LEANS_BACK", re.compile(
+    patch_all(patch, report, "_LEANS_BACK", re.compile(
         r"^(?:[-*+]\s+)?(?:이|그|저|이런|이러한|이와|그런|그러한|그와|두|세|네|이때|그때|이에|이로써|"
         r"따라서|그러므로|그래서|그러나|하지만|다만|또한|즉|한편|반면|둘째|셋째|넷째|다섯째|"
         r"마지막으로|나머지)(?=[\s,])"))
-    patch(report_checks, "EMPTY_DUE", "기한 칸이 비었다 — 날짜, 자료에 없으면 「[기한]」")
+    patch_all(
+        patch, report_checks, "EMPTY_DUE", "기한 칸이 비었다 — 날짜, 자료에 없으면 「[기한]」"
+    )
 
 
 #: Shipped templates pinned as recorded (`_pinned_templates/<id>/`); only folders kept there are
@@ -259,7 +274,7 @@ def pin_recorded_templates(patch: Patch) -> None:
             check_options=design_templates._check_options(folder, meta),
         )
     patch(design_templates, "_TEMPLATES", templates)
-    patch(report, "_FORMAT_GENRES", design_templates.format_genres())
+    patch_all(patch, report, "_FORMAT_GENRES", design_templates.format_genres())
 
 
 # ── a fixed clock and fixed ids ─────────────────────────────────────────
@@ -337,19 +352,19 @@ def cases() -> list[str]:
 
 
 async def run_report(case: dict) -> list[dict]:
-    """Both passes of `report.write`, as `conftest.both_passes` drives them."""
+    """Both passes of `report.writing.write`, as `conftest.both_passes` drives them."""
     from app.services import report
 
     events: list[dict] = []
     kwargs = dict(case["write"])
-    async for event in report.write(**kwargs):
+    async for event in report.writing.write(**kwargs):
         events.append(event)
     plan = next((e["plan"] for e in events if e["type"] == "proposal"), None)
     if plan is None:
         return events
     # The person approves the plan as shown; figures were declined on the card.
     approved = case.get("approved_plan") or plan
-    async for event in report.write(**kwargs, approved_plan=approved, figures_plan=[]):
+    async for event in report.writing.write(**kwargs, approved_plan=approved, figures_plan=[]):
         events.append(event)
     return events
 
@@ -367,7 +382,7 @@ def sse_events(chunks: list[str]) -> list[dict]:
 
 
 async def run_chat(case: dict, patch: Patch) -> dict:
-    """One chat turn through `sessions._run_turn`: the agent loop is the recorded answer (its
+    """One chat turn through `sessions.answer._run_turn`: the agent loop is the recorded answer (its
     tool outputs and the text it streamed); everything after it is the code under test."""
     from app.models.chat import ChatSession, Message
     from app.models.user import User
@@ -409,16 +424,16 @@ async def run_chat(case: dict, patch: Patch) -> dict:
     async def nothing(*_args, **_kwargs):
         return None
 
-    patch(sessions, "SessionLocal", Db)
+    patch_all(patch, sessions, "SessionLocal", Db)
     patch(agent, "run_turn", run_turn)
-    patch(sessions.agent_service, "run_turn", run_turn)
-    patch(sessions, "_store_artifacts", nothing)
-    patch(sessions, "_enrich_memory", nothing)
-    patch(sessions, "record_searches", lambda *_a, **_k: None)
-    patch(sessions, "settle", lambda *_a, **_k: None)
+    patch(sessions.answer.agent_service, "run_turn", run_turn)
+    patch_all(patch, sessions, "_store_artifacts", nothing)
+    patch_all(patch, sessions, "_enrich_memory", nothing)
+    patch_all(patch, sessions, "record_searches", lambda *_a, **_k: None)
+    patch_all(patch, sessions, "settle", lambda *_a, **_k: None)
     model = {"id": turn["model"], "label": turn["model"], "dataBoundary": "self_hosted",
              "strictLocal": True, "kinds": ["chat"], "creditCost": 0}
-    chunks = [chunk async for chunk in sessions._run_turn(
+    chunks = [chunk async for chunk in sessions.answer._run_turn(
         user_id=user.id, api_key="k", auto_memory=False, session_id=session.id, model=model,
         messages=turn["messages"], tools=[], first_user_message=turn["first_user_message"],
         is_first_turn=False, check_keys=tuple(turn.get("check_keys") or ()),
@@ -442,7 +457,7 @@ async def run_chat(case: dict, patch: Patch) -> dict:
 
 
 async def run_revise(case: dict, patch: Patch) -> list[dict]:
-    """One revision turn through `sessions._revise_document` on the recorded document."""
+    """One revision turn through `sessions.revisions._revise_document` on the recorded document."""
     from app.models.chat import ChatSession, Message, Role
     from app.models.user import User
     from app.models.workspace import Artifact, ArtifactKind
@@ -491,12 +506,12 @@ async def run_revise(case: dict, patch: Patch) -> list[dict]:
         stored.append({"sections": kwargs["data"].get("sections")})
         return "replay-artifact-2"
 
-    patch(sessions, "SessionLocal", Db)
-    patch(sessions, "_store_document", store_document)
-    patch(sessions, "settle", lambda *_a, **_k: None)
+    patch_all(patch, sessions, "SessionLocal", Db)
+    patch_all(patch, sessions, "_store_document", store_document)
+    patch_all(patch, sessions, "settle", lambda *_a, **_k: None)
     model = {"id": turn["model"], "label": turn["model"], "dataBoundary": "self_hosted",
              "strictLocal": True, "kinds": ["report"], "creditCost": 0}
-    chunks = [chunk async for chunk in sessions._revise_document(
+    chunks = [chunk async for chunk in sessions.revisions._revise_document(
         user_id=user.id, api_key="k", session_id=session.id, model=model,
         instruction=turn["instruction"],
         planner={"id": turn["planner"]} if turn.get("planner") else None,

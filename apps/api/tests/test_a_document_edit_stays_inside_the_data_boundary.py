@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 
 from app.models.chat import ChatSession, SessionKind
 from app.models.governance import Governance
@@ -64,10 +65,10 @@ def boundary(monkeypatch):
     async def audit(user, request, action, detail, *, metadata=None):
         audits.append(action)
 
-    monkeypatch.setattr(sessions, "_require_egress_policy", policy)
-    monkeypatch.setattr(sessions, "_history", no_history)
-    monkeypatch.setattr(sessions, "_opened_files", no_history)
-    monkeypatch.setattr(sessions, "_audit_policy", audit)
+    patch_package(monkeypatch, sessions, "_require_egress_policy", policy)
+    patch_package(monkeypatch, sessions, "_history", no_history)
+    patch_package(monkeypatch, sessions, "_opened_files", no_history)
+    patch_package(monkeypatch, sessions, "_audit_policy", audit)
     holder["audits"] = audits
     return holder
 

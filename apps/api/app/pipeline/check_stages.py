@@ -60,7 +60,7 @@ class GapCheck(Base):
 
             judged = await gap_questions.judged(
                 req.gap_questions, request=req.text, material=req.check_material,
-                complete=report._complete, model=req.judge, api_key=req.api_key,
+                complete=report.calls._complete, model=req.judge, api_key=req.api_key,
                 usage=bundle.usage)
         bundle.findings.gaps = check_skills.gaps(
             tuple(req.check_keys or ()), questions=req.gap_questions, request=req.text,
@@ -122,7 +122,10 @@ def _trace(bundle: Bundle) -> tuple[str, list[str], dict]:
         *(prepass.blocks if prepass is not None else []), key_figures.block(settled),
         bundle.computed.values or "", *bundle.request.tool_outputs,
     ]
-    computed = [*worked, *(report._source_text(row) for row in (bundle.material.sources or []))]
+    computed = [
+        *worked,
+        *(report.writing._source_text(row) for row in (bundle.material.sources or [])),
+    ]
     options = check_skills.options_for(
         dt.datetime.now(ZoneInfo(settings.timezone)).date(), bundle.request.check_options,
         surface="report")
@@ -331,7 +334,7 @@ class CopyCheck(Base):
         outcome = await copy_check.run(
             doc.answer, request=req.text,
             material="\n".join([bundle.material.given, req.check_material, *req.evidence]),
-            complete=report._complete, model=req.model, judge=req.judge, api_key=req.api_key,
+            complete=report.calls._complete, model=req.model, judge=req.judge, api_key=req.api_key,
             usage=bundle.usage,
             skills=copy_check.on_turn((*req.skill_keys, *(req.check_keys or ())), req.tool_outputs,
                                       req.skill_specs),
@@ -384,7 +387,7 @@ class SkillChecks(Base):
             material="\n".join(x for x in (req.text, bundle.material.given, req.check_material)
                                if x and x.strip()),
             attached=req.check_material, computed=[*req.tool_outputs, *req.evidence],
-            today=today, complete=report._complete, model=req.model, judge=req.judge,
+            today=today, complete=report.calls._complete, model=req.model, judge=req.judge,
             api_key=req.api_key, usage=bundle.usage, specs=req.skill_specs, strong=req.strong)
         # what the judge had taken out stays out; a strong writer's revision stands as written
         settled = value_guard.settle(doc.answer, outcome.text, chat_evidence(bundle, doc.answer),
@@ -562,7 +565,7 @@ def trace_slides(slides: list[dict], *, material: str, computed: list[str],
     for n, f in found:
         out.setdefault(n, []).append(str(f.get("text") or ""))
     for n, slide in enumerate(slides):
-        if deck_rules.chart_title_mismatch(slide):
+        if deck_rules.charts.chart_title_mismatch(slide):
             out.setdefault(n, []).append(f"title 「{slide.get('title')}」 does not name what "
                                          "the chart plots")
     for n, slide in enumerate(slides):
@@ -757,7 +760,7 @@ _TITLE_MARK = re.compile(r"\s?\(\s?(?:확인\s?필요|needs checking)\s?\)"
 def titles_unmarked(slides: list[dict]) -> list[dict]:
     """Slides with no 「(확인 필요)」 mark in titles; the marked value goes to the notes."""
     out = []
-    english = deck_rules.deck_language(slides) == "en"
+    english = deck_rules.notes.deck_language(slides) == "en"
     for slide in slides:
         paths = [((key,), slide[key]) for key in _TITLES if isinstance(slide.get(key), str)]
         paths += [(("columns", i, "title"), column["title"])
@@ -848,7 +851,7 @@ def edited_percents(slides: list[dict], edited: list[int], *, request: str,
         if count:
             slide = titles_unmarked(marked)[0]
             slides[n] = (output_language.english_marks(slide)
-                         if deck_rules.deck_language(slides) == "en" else slide)
+                         if deck_rules.notes.deck_language(slides) == "en" else slide)
             changed.append(n)
     return changed
 
@@ -958,7 +961,7 @@ def ground_slides(slides: list[dict], *, material: str, computed: list[str],
     located, texts, points = _traced(slides, material=material, computed=computed,
                                      options=options)
     strong = bool(options.get("strong"))
-    retitle = [n for n, slide in enumerate(slides) if deck_rules.chart_title_mismatch(slide)]
+    retitle = [n for n, slide in enumerate(slides) if deck_rules.charts.chart_title_mismatch(slide)]
     if not (located or points or retitle):
         return slides, []
     out = [dict(slide) for slide in slides]
@@ -985,7 +988,7 @@ def ground_slides(slides: list[dict], *, material: str, computed: list[str],
     for n in retitle:
         if not strong and "chart" in out[n]:
             # a weak writer's chart titled by what it plots; a strong writer's title stands
-            out[n]["title"] = deck_rules.plotted_title(out[n])
+            out[n]["title"] = deck_rules.charts.plotted_title(out[n])
     findings = [f for _, f in texts]
     findings += [{"kind": "claim", "text": str(slides[n].get("title") or ""),
                   "placeholder": ""} for n in retitle]
@@ -1035,12 +1038,14 @@ class DeckGrounding(Base):
                    **({"estimates": False} if _no_invented_figures(bundle) else {})}
         before = bundle.document.sections
         computed = [bundle.computed.values or "",
-                    *(report._source_text(row) for row in bundle.material.sources or [])]
+                    *(report.writing._source_text(row) for row in bundle.material.sources or [])]
         handed = await _hand_back(bundle, material=material, computed=computed, options=options)
         for slide in handed:
             yield {"type": "slide", "slide": slide, "done": True}
         # a hand-back may have redrawn a chart from the model's figures: the table's stand
-        deck_rules.place_code_charts(bundle.document.sections, bundle.request.text, [material])
+        deck_rules.charts.place_code_charts(
+            bundle.document.sections, bundle.request.text, [material]
+        )
         current = bundle.document.sections
         slides, found = ground_slides(
             current, material=material, computed=computed, options=options)
@@ -1058,7 +1063,7 @@ class DeckGrounding(Base):
         placed += unbacked
         # a heading keeps its words; what was marked in it goes to the notes
         slides = titles_unmarked(slides)
-        if deck_rules.deck_language(slides) == "en":
+        if deck_rules.notes.deck_language(slides) == "en":
             # an English deck's marks in English
             slides = output_language.english_marks(slides)
         if not found and not handed and not placed:
@@ -1135,7 +1140,7 @@ async def _hand_back(bundle: Bundle, *, material: str, computed: list[str],
         slide = slides[n]
         note = notes[n]
         try:
-            written, spent = await deck_rules.rewrite_slide(
+            written, spent = await deck_rules.rewrite.rewrite_slide(
                 request=req.text, slides=slides, target_id=str(slide.get("id") or ""),
                 model=req.model, api_key=req.api_key, note=note,
                 material=[material, *[c for c in computed if c]], keep_layout=True)
@@ -1149,7 +1154,7 @@ async def _hand_back(bundle: Bundle, *, material: str, computed: list[str],
         trial = [*slides[:n], written, *slides[n + 1:]]
         left = trace_slides(trial, material=material, computed=computed,
                                 options=options).get(n, [])
-        if len(left) < len(pending[n]) and deck_rules.has_content(written):
+        if len(left) < len(pending[n]) and deck_rules.fields.has_content(written):
             slides = trial
             kept.append(written)
     bundle.document.sections = slides

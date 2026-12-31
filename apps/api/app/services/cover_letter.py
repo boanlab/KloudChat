@@ -252,11 +252,11 @@ def measure(block: Block, limit: Limit, ratio: float | None) -> dict:
 
 def unsupported(text: str, material: str) -> list[str]:
     """Numbers, titles, blind-hiring words absent from the material."""
-    numbers = report_checks.figure_tokens(material)
-    known = set(numbers) | report_checks._derived(numbers)
+    numbers = report_checks.careers.figure_tokens(material)
+    known = set(numbers) | report_checks.careers._derived(numbers)
     flags: list[str] = []
-    for value in report_checks.figure_tokens(text):
-        if value >= 2 and not report_checks._known(value, known) and not 1900 <= value <= 2100:
+    for value in report_checks.careers.figure_tokens(text):
+        if value >= 2 and not report_checks.careers._known(value, known) and not 1900 <= value <= 2100:
             flags.append(f"{value:g}")
     for m in _TITLE_WORDS.finditer(text):
         word = re.sub(r"\s+", "", m.group(0))
@@ -451,17 +451,17 @@ async def repeats(final: dict[int, str], *, complete: Complete, judge: str, api_
                   usage: dict | None = None) -> list[str]:
     """「답안 2: …」 per sentence repeating an experience."""
     text = "\n\n".join(f"[제출용 답안 {n}]\n{body}" for n, body in sorted(final.items()))
-    items, spent = await report_checks.judge_json(
-        complete, judge, api_key, report_checks._REPEAT_PROMPT.format(
+    items, spent = await report_checks.judge.judge_json(
+        complete, judge, api_key, report_checks.judge._REPEAT_PROMPT.format(
             what="자기소개서 답안", text=text[:10000]), max_tokens=800)
     for key in ("inputTokens", "outputTokens"):
         if usage is not None:
             usage[key] = usage.get(key, 0) + int((spent or {}).get(key, 0))
     out = []
     for item in items:
-        quoted = report_checks._flat(str(item.get("sentence") or ""))
+        quoted = report_checks.judge._flat(str(item.get("sentence") or ""))
         number = next((n for n, body in final.items()
-                       if len(quoted) >= 6 and quoted in report_checks._flat(body)), None)
+                       if len(quoted) >= 6 and quoted in report_checks.judge._flat(body)), None)
         if number is not None:
             out.append(f"답안 {number}: 「{quoted[:60]}」")
     return list(dict.fromkeys(out))[:6]
@@ -498,10 +498,10 @@ def fix_count_table(answer: str, rows: list[dict]) -> str:
     lines = answer.split("\n")
     i = 0
     while i < len(lines):
-        if not _table_row(lines[i]) or report_checks._TABLE_RULE.match(lines[i]):
+        if not _table_row(lines[i]) or report_checks.common._TABLE_RULE.match(lines[i]):
             i += 1
             continue
-        header = report_checks.cells(lines[i])
+        header = report_checks.common.cells(lines[i])
         column = next((k for k, h in enumerate(header)
                        if _COUNT_HEADER.search(h) and not _LIMIT_HEADER.search(h)), None)
         # 「한도」 alone is the stated limit (models write targets there)
@@ -509,13 +509,13 @@ def fix_count_table(answer: str, rows: list[dict]) -> str:
         j = i + 1
         body: list[int] = []
         while j < len(lines) and _table_row(lines[j]):
-            if not report_checks._TABLE_RULE.match(lines[j]):
+            if not report_checks.common._TABLE_RULE.match(lines[j]):
                 body.append(j)
             j += 1
-        numbered = [re.search(r"\d{1,2}", (report_checks.cells(lines[k]) or [""])[0]) for k in body]
+        numbered = [re.search(r"\d{1,2}", (report_checks.common.cells(lines[k]) or [""])[0]) for k in body]
         by_order = not any(m and int(m.group(0)) in by_number for m in numbered) and len(body) == len(rows)
         for index, k in enumerate(body):
-            row = report_checks.cells(lines[k])
+            row = report_checks.common.cells(lines[k])
             m = numbered[index]
             measured = (rows[index] if by_order
                         else by_number.get(int(m.group(0))) if m else None)

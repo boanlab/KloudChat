@@ -96,7 +96,7 @@ def report() -> bytes:
                                           "- 서식 맞추기"},
         {"heading": "현황", "content": "| 구분 | 값 |\n|---|---|\n| 사용자 | [수치] |"},
     ]
-    return report_export.to_docx("문서 작성 자동화 계획", sections)
+    return report_export.docx.to_docx("문서 작성 자동화 계획", sections)
 
 
 def body(data: bytes):

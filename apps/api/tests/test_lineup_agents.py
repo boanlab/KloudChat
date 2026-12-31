@@ -290,7 +290,7 @@ async def test_retiring_hides_the_agent_and_its_copies_without_deleting_them(db)
     from app.schemas.chat import SessionCreate
 
     with pytest.raises(HTTPException) as caught:
-        await sessions_router.create_session(SessionCreate(agent_id=copy.id), user, db)
+        await sessions_router.crud.create_session(SessionCreate(agent_id=copy.id), user, db)
     assert caught.value.status_code == 410
     other = User(email="lineup-other@example.com", name="Other", password_hash="x")
     db.add(other)

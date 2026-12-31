@@ -1,6 +1,7 @@
 """A negated arithmetic operation is not permission to require that operation."""
 
 import pytest
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession
@@ -58,9 +59,9 @@ async def test_send_message_does_not_reject_a_non_calculation_on_a_tool_free_mod
         raise ReachedOrdinaryCreditCheck
 
     db = _NoWriteDb()
-    monkeypatch.setattr(sessions, "has_headroom", stop_before_any_write)
+    patch_package(monkeypatch, sessions, "has_headroom", stop_before_any_write)
     with pytest.raises(ReachedOrdinaryCreditCheck):
-        await sessions.send_message(
+        await sessions.send.send_message(
             session.id,
             SendMessage(content=f"5와 9를 더하지 {negation} 그대로 적어 줘.", web_search=False),
             _request(), user, db,

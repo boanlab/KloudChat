@@ -66,8 +66,8 @@ def test_a_table_too_tall_for_the_slide_is_refused_and_a_short_one_fits():
                                         long_cell + " (C)"] for i in range(7)]
     with pytest.raises(ValueError, match="넘칩니다"):
         _deck([{"title": "비교", "rows": rows}])
-    width, height = deck_export.table_room()
-    size, heights, fits = deck_export.table_fit(rows[:3], width, height)
+    width, height = deck_export.layout.table_room()
+    size, heights, fits = deck_export.layout.table_fit(rows[:3], width, height)
     assert fits and sum(heights) <= height and size >= 12
 
 

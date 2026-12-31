@@ -82,14 +82,14 @@ def test_the_catalogue_puts_the_editor_on_no_surface():
 
 def test_a_new_picture_never_goes_to_the_editor():
     me = User(id="me", email="me@example.test", name="나", password_hash="x")
-    inside = sessions._MediaBoundary(True, "고양이", "strict_session", [])
-    drawn = sessions._media_model(me, WITH_EDITOR["models"], kind="image", boundary=inside,
+    inside = sessions.media._MediaBoundary(True, "고양이", "strict_session", [])
+    drawn = sessions.media._media_model(me, WITH_EDITOR["models"], kind="image", boundary=inside,
                                   asked=EDIT_ONLY)
     assert drawn is not None and drawn["id"] == STRICT_DRAWER["id"]
-    usable = sessions._allowed_models(me, WITH_EDITOR["models"], kind="image")
+    usable = sessions.model_choice._allowed_models(me, WITH_EDITOR["models"], kind="image")
     assert EDIT_ONLY not in [m["id"] for m in usable]
     # an edit finds it by what it does
-    editors = sessions._allowed_models(me, WITH_EDITOR["models"], kind="image_edit")
+    editors = sessions.model_choice._allowed_models(me, WITH_EDITOR["models"], kind="image_edit")
     assert [m["id"] for m in editors] == [EDITOR["id"], EDIT_ONLY]
 
 
@@ -128,7 +128,7 @@ async def test_the_picture_goes_to_kloudllms_image_edits_as_a_file(monkeypatch):
 async def _edit(stack, session_id: str, **request) -> list:
     async with stack.db() as db:
         me = await db.get(User, "me")
-        return await sessions.generate_images(
+        return await sessions.images.generate_images(
             session_id, ImageRequest(prompt="배경만 파랗게", **request), me, db, None)
 
 

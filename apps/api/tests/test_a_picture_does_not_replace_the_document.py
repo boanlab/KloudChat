@@ -15,7 +15,7 @@ def _record(kind: SessionKind, media: str = "image") -> tuple[ChatSession, list[
     made = Artifact(id="picture-1", user_id="u1", session_id="s1", kind=ArtifactKind.image,
                     title="여우", data={"kind": "image"})
     db = type("Db", (), {"add": lambda self, row: added.append(row)})()
-    router._record_media(db, session, "여우 그림", [made], media=media)
+    router.media._record_media(db, session, "여우 그림", [made], media=media)
     return session, [row for row in added if isinstance(row, Message)]
 
 

@@ -74,7 +74,7 @@ class ChatSession(SQLModel, table=True):
     #: (`models.local_only_view`); fixed once a turn ran
     local_only: bool = Field(default=False)
     #: a turn handled internal material (project, attachment, memory); stays on after the
-    #: conversation leaves the project (`sessions._internal_data_present`)
+    #: conversation leaves the project (`sessions.privacy._internal_data_present`)
     internal_data: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, default=False,
                                         server_default=false())

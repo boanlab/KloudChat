@@ -6,7 +6,7 @@ import copy
 
 import pytest
 
-from app.routers.sessions import _reads_pasted_material
+from app.routers.sessions.asks import _reads_pasted_material
 from app.services import agent, answer_plan, freshness, grounding, report
 from app.services import outline as outline_rules
 from app.services.tools.base import Tool, ToolContext, ToolResult
@@ -188,11 +188,11 @@ def test_advice_stays_concrete_and_yields_to_the_requested_form():
 
 
 def test_a_request_for_public_figures_searches_whatever_the_format_says():
-    assert report.asks_public_sources(MARKET_ENTRY_REQUEST)
-    assert not report.material_complete(MARKET_ENTRY_REQUEST, "agenda")
+    assert report.genres.asks_public_sources(MARKET_ENTRY_REQUEST)
+    assert not report.genres.material_complete(MARKET_ENTRY_REQUEST, "agenda")
     # the person's own memo does not search: 「경쟁사」 in a memo line is not an ask
     memo = MEETING_MEMO_REQUEST + "\n3. 경쟁사 동향 공유 — 김도윤"
-    assert not report.asks_public_sources(memo)
+    assert not report.genres.asks_public_sources(memo)
 
 
 # ── 5. the conversation's language holds on a tone request ────────────────────────────

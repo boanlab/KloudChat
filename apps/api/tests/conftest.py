@@ -31,13 +31,13 @@ async def both_passes(service, **kwargs) -> list[dict[str, Any]]:
     """Drives a document through planning and then writing; returns both passes' events in order."""
     events: list[dict[str, Any]] = []
     plan: dict[str, Any] | None = None
-    async for event in service.write(**kwargs):
+    async for event in getattr(service, "writing", service).write(**kwargs):
         events.append(event)
         if event["type"] == "proposal":
             plan = event["plan"]
     if plan is None:
         return events
-    async for event in service.write(**kwargs, approved_plan=plan):
+    async for event in getattr(service, "writing", service).write(**kwargs, approved_plan=plan):
         events.append(event)
     return events
 

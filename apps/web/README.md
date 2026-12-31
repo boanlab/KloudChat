@@ -57,7 +57,11 @@ src/
 │   ├── shortcuts.ts    keyboard shortcuts and their help list
 │   └── …               small helpers (clipboard, brand, paging, Markdown round-trip, …)
 ├── pages/              one per route, plus customize/, settings/ and perf/ sections
-├── store/useStore.ts   single zustand store
+├── store/
+│   ├── useStore.ts     the single zustand store, assembled from the slices
+│   ├── slices/         one area's state and actions each
+│   ├── state.ts        the store's type
+│   └── …               turn streams, sign-in, server rows, conversations not yet stored
 └── types.ts            domain types (discriminated unions)
 ```
 
@@ -65,7 +69,7 @@ Playwright specs live in `e2e/`, beside `src/`.
 
 ## Conventions
 
-**One store.** `store/useStore.ts` holds application state. Workspace writes
+**One store.** `store/useStore.ts` holds application state, one slice per area in `store/slices/`. Workspace writes
 call `touchWorkspace()` so the epoch guard rejects stale `loadWorkspace()`
 responses.
 

@@ -13,9 +13,9 @@ _ASK = (
 
 
 def test_a_quiz_slide_beside_an_approximate_size_leaves_the_deck_at_that_size():
-    assert deck.requested_slides(_ASK) is None
-    assert deck.slide_range(_ASK) == (8, 12)
-    assert deck.about_slides(_ASK) == 10
+    assert deck.counts.requested_slides(_ASK) is None
+    assert deck.counts.slide_range(_ASK) == (8, 12)
+    assert deck.counts.about_slides(_ASK) == 10
 
 
 @pytest.mark.parametrize(
@@ -32,11 +32,11 @@ def test_a_quiz_slide_beside_an_approximate_size_leaves_the_deck_at_that_size():
     ],
 )
 def test_only_a_firm_or_lone_count_is_the_total(prompt, expected):
-    assert deck.requested_slides(prompt) == expected
+    assert deck.counts.requested_slides(prompt) == expected
 
 
 def test_a_report_part_count_beside_its_range_is_not_the_section_count():
-    assert report.requested_sections("4~6개 섹션으로, 결론은 한 절") is None
+    assert report.outline.requested_sections("4~6개 섹션으로, 결론은 한 절") is None
 
 
 def _plan(*titles: str, closing: bool = True) -> list[dict]:
@@ -47,31 +47,31 @@ def _plan(*titles: str, closing: bool = True) -> list[dict]:
 
 def test_an_asked_quiz_the_planner_left_out_gets_its_slide_before_the_closing():
     plan = _plan("IAM", "최소 권한", "공유 책임", "데이터 보호", "제로 트러스트", "점검")
-    out = deck.keep_asked_quiz(plan, _ASK, 12)
+    out = deck.enumerated.keep_asked_quiz(plan, _ASK, 12)
     assert [s["title"] for s in out][-2:] == ["퀴즈", "마무리"]
     assert len(out) == len(plan) + 1
 
 
 def test_a_full_deck_makes_room_for_the_quiz_from_the_agenda_not_the_content():
     plan = _plan("IAM", "최소 권한", "공유 책임", "데이터 보호", "제로 트러스트", "점검")
-    out = deck.keep_asked_quiz(plan, _ASK, len(plan))
+    out = deck.enumerated.keep_asked_quiz(plan, _ASK, len(plan))
     assert len(out) == len(plan) and "퀴즈" in [s["title"] for s in out]
     assert "목차" not in [s["title"] for s in out] and "점검" in [s["title"] for s in out]
     # no divider or agenda left to give up: content is never dropped for it
     bare = [s for s in plan if s["layout"] != "agenda"]
-    assert deck.keep_asked_quiz(bare, _ASK, len(bare)) == bare
+    assert deck.enumerated.keep_asked_quiz(bare, _ASK, len(bare)) == bare
 
 
 def test_a_planned_quiz_or_no_quiz_asked_leaves_the_plan_alone():
     planned = _plan("IAM", "확인 퀴즈")
-    assert deck.keep_asked_quiz(planned, _ASK, 12) == planned
+    assert deck.enumerated.keep_asked_quiz(planned, _ASK, 12) == planned
     plain = _plan("IAM", "정책")
-    assert deck.keep_asked_quiz(plain, "IAM 수업 슬라이드 10장 안팎", 12) == plain
+    assert deck.enumerated.keep_asked_quiz(plain, "IAM 수업 슬라이드 10장 안팎", 12) == plain
 
 
 def test_a_count_inside_the_asked_range_needs_no_note():
-    assert deck.count_note(_ASK, 12) == "" and deck.count_note(_ASK, 9) == ""
-    assert "13장" in deck.count_note(_ASK, 13)
+    assert deck.counts.count_note(_ASK, 12) == "" and deck.counts.count_note(_ASK, 9) == ""
+    assert "13장" in deck.counts.count_note(_ASK, 13)
 
 
 _PRINT_ASK = (
@@ -82,9 +82,9 @@ _PRINT_ASK = (
 
 
 def test_a_printing_quantity_in_the_brief_is_not_the_deck_size():
-    assert deck.requested_slides(_PRINT_ASK) is None
-    assert deck.slide_range(_PRINT_ASK) == (7, 9)
+    assert deck.counts.requested_slides(_PRINT_ASK) is None
+    assert deck.counts.slide_range(_PRINT_ASK) == (7, 9)
 
 
 def test_a_total_above_the_maximum_said_of_the_deck_is_still_capped():
-    assert deck.requested_slides("발표 자료 슬라이드 60장으로 만들어 줘") == 50
+    assert deck.counts.requested_slides("발표 자료 슬라이드 60장으로 만들어 줘") == 50

@@ -54,8 +54,8 @@ LAPTOPS_READING = {
 
 
 def _laptops_costs() -> dict:
-    numbers = report_checks._material_numbers(LAPTOPS_TASK)
-    costs = report_checks.option_costs(LAPTOPS_READING, numbers)
+    numbers = report_checks.quote._material_numbers(LAPTOPS_TASK)
+    costs = report_checks.costs.option_costs(LAPTOPS_READING, numbers)
     assert costs is not None
     return costs
 
@@ -73,7 +73,7 @@ def test_the_budget_is_judged_by_code() -> None:
     # 누리컴 is within budget, 1,437,000원 left, not 「예산 대비 1,465,000원을 초과」
     assert costs["budget"]["room"] == {
         "가온정보통신": 4_440_000, "다솜시스템": 4_650_000, "누리컴": 1_437_000}
-    block = report_checks._cost_block(costs)
+    block = report_checks.compare_cost._cost_block(costs)
     assert "부가세 포함" in block and "가장 적은 대안: 다솜시스템 (부가세 포함 기준)" in block
     assert "누리컴 46,563,000원 → 예산 안(잔액 1,437,000원)" in block
     assert "예산 안: 가온정보통신, 다솜시스템, 누리컴" in block
@@ -84,7 +84,7 @@ def test_the_budget_is_judged_by_code() -> None:
 
 def test_the_writer_s_settled_comparison_is_grounded_in_the_block() -> None:
     trace = skill_scripts.entry("grounding-check")
-    block = report_checks._cost_block(_laptops_costs())
+    block = report_checks.compare_cost._cost_block(_laptops_costs())
     text = ("누리컴은 부가세 포함 46,563,000원으로 예산 안이며 잔액은 1,437,000원입니다. "
             "가온정보통신은 다솜시스템보다 210,000원 많습니다.")
     assert trace.check(text, LAPTOPS_TASK, [block]) == []
@@ -96,13 +96,15 @@ def test_one_vat_basis_or_none_leaves_totals_as_they_were() -> None:
                                   "per": "once"}]},
         {"name": "B안", "items": [{"name": "구입", "unit_price": 1390000, "count": 30,
                                   "per": "once"}]}]}
-    costs = report_checks.option_costs(plain, report_checks._material_numbers(LAPTOPS_TASK))
+    costs = report_checks.costs.option_costs(
+        plain, report_checks.quote._material_numbers(LAPTOPS_TASK)
+    )
     assert costs["options"]["A안"]["total"] == 39_600_000
     assert "vat_basis" not in costs and "budget" not in costs
     # a budget the material does not state is not judged
     made_up = {**plain, "budget": {"amount": 50000000, "vat": "incl"}}
-    assert "budget" not in report_checks.option_costs(
-        made_up, report_checks._material_numbers(LAPTOPS_TASK))
+    assert "budget" not in report_checks.costs.option_costs(
+        made_up, report_checks.quote._material_numbers(LAPTOPS_TASK))
 
 
 def test_quote_calc_block_ranks_the_vendors() -> None:
@@ -110,7 +112,7 @@ def test_quote_calc_block_ranks_the_vendors() -> None:
         {"vendor": "가온정보통신", "amount": 39600000, "excl": 39600000, "incl": 43560000},
         {"vendor": "다솜시스템", "amount": 43350000, "excl": 39409091, "incl": 43350000},
     ]}
-    block = report_checks._quote_block(result, material=LAPTOPS_TASK)
+    block = report_checks.quote._quote_block(result, material=LAPTOPS_TASK)
     assert "다솜시스템 43,350,000원 < 가온정보통신 43,560,000원" in block
     assert "가장 낮은 견적: 다솜시스템; 가온정보통신 +210,000원" in block
 
@@ -124,15 +126,15 @@ AGENDA_REQUEST = ("다음 주 회의 안건 초안을 같이 잡아 줘.\n\n다�
 
 def test_a_meeting_still_to_come_has_its_date() -> None:
     today = dt.date(2026, 10, 12)
-    assert report_checks.meeting_date(AGENDA_REQUEST, "", today) == dt.date(2026, 10, 15)
+    assert report_checks.dates.meeting_date(AGENDA_REQUEST, "", today) == dt.date(2026, 10, 15)
     # no weekday: a meeting the request says is coming is the next such day
-    assert report_checks.meeting_date("다음 주 10/15 주간회의 안건 잡아 줘", "", today) == (
+    assert report_checks.dates.meeting_date("다음 주 10/15 주간회의 안건 잡아 줘", "", today) == (
         dt.date(2026, 10, 15))
     # December's meeting asked about in late year, January's one next year
-    assert report_checks.meeting_date("다음 주 1/7 회의 안건", "", dt.date(2026, 12, 30)) == (
+    assert report_checks.dates.meeting_date("다음 주 1/7 회의 안건", "", dt.date(2026, 12, 30)) == (
         dt.date(2027, 1, 7))
     # minutes of a past meeting with a yearless day and no weekday: still asked
-    assert report_checks.meeting_date("10/8 회의 메모로 회의록 써 줘", "", today) is None
+    assert report_checks.dates.meeting_date("10/8 회의 메모로 회의록 써 줘", "", today) is None
 
 
 AI_GUIDELINE_RESEARCH_REQUEST = (
@@ -144,11 +146,12 @@ AI_GUIDELINE_RESEARCH_REQUEST = (
 
 def test_a_web_research_request_is_not_asked_for_material() -> None:
     # 「시험」 reads as results
-    assert report._results_without_data(AI_GUIDELINE_RESEARCH_REQUEST, [])
-    assert not report._results_without_data(AI_GUIDELINE_RESEARCH_REQUEST, [], web=True)
+    assert report.markup._results_without_data(AI_GUIDELINE_RESEARCH_REQUEST, [])
+    assert not report.markup._results_without_data(AI_GUIDELINE_RESEARCH_REQUEST, [], web=True)
     # an upload the request points at is still asked for
-    assert report._results_without_data("첨부 파일의 실험 결과 동향을 조사해서 정리해 줘", [],
-                                        web=True)
+    assert report.markup._results_without_data(
+        "첨부 파일의 실험 결과 동향을 조사해서 정리해 줘", [], web=True
+    )
 
 
 # ── work text in deliverables ──────────────────────────────────
@@ -173,7 +176,7 @@ def test_speaker_notes_lose_the_writer_s_instructions() -> None:
                "notes": TALK_DECK_SECOND_NOTES},
               {"id": "s3", "title": "한계", "bullets": ["9 평균 반환시간"],
                "notes": LECTURE_DECK_NOTES}]
-    assert deck.strip_internal_text(slides) == [0, 1, 2]
+    assert deck.cleanup.strip_internal_text(slides) == [0, 1, 2]
     assert slides[0]["notes"] == (
         "1단계에서는 조기 종료로 질의-문서 쌍의 토큰 처리를 줄입니다. \"교차 인코더가 560M이던 걸 "
         "22M으로 줄여도 정확도는 72.8에서 71.9로만 떨어집니다.\"")
@@ -231,7 +234,7 @@ def test_a_bracket_around_a_given_value_is_taken_off() -> None:
     slides = [{"id": "s1", "title": "연구 한계 및 향후 과제",
                "bullets": ["긴 문서(2,000토큰 이상)에서 EM 하락", "[구체적 하락 수치: 3.1포인트]",
                            "[다국어 및 긴 문서 지원 과제]", "[예상 효과: 5배]"]}]
-    assert deck.unwrap_known_values(slides, RERANKING_ABSTRACT) == [0]
+    assert deck.cleanup.unwrap_known_values(slides, RERANKING_ABSTRACT) == [0]
     assert slides[0]["bullets"][1] == "구체적 하락 수치: 3.1포인트"
     # not a value, or a value the material does not give: left
     assert slides[0]["bullets"][2:] == ["[다국어 및 긴 문서 지원 과제]", "[예상 효과: 5배]"]
@@ -242,12 +245,12 @@ def test_a_comparison_left_as_its_template_is_rewritten() -> None:
              "table": [["기준", "교차 인코더", "경량화 기법"],
                        ["구조", "[구조 설명]", "[구조 설명]"],
                        ["장점", "[장점]", "[장점]"], ["단점", "[단점]", "[단점]"]]}
-    assert len(deck.template_blanks(table)) == 6
+    assert len(deck.cleanup.template_blanks(table)) == 6
     # fields the person fills in are not template blanks
     fields = {"id": "s2", "title": "실행 계획",
               "table": [["할 일", "담당", "기한"], ["발주", "[담당자]", "[기한]"],
                         ["계약", "[담당자]", "[금액]"]]}
-    assert deck.template_blanks(fields) == []
+    assert deck.cleanup.template_blanks(fields) == []
 
 
 # ── a 「수정:」 line beside the wrong total ─────────────────────────────────────
@@ -322,16 +325,20 @@ MARKET_SIZE_BOTTOM_UP_TABLE = (
 
 
 def test_a_rate_in_a_table_formula_is_a_hundredth() -> None:
-    out = report.fix_table_formulas(MARKET_SIZE_TOP_DOWN_TABLE)
+    out = report.numbers.fix_table_formulas(MARKET_SIZE_TOP_DOWN_TABLE)
     assert "| SOM (연) | 112.86억 원 | 475만 명 × 2% × 118,800원 |" in out
     assert "| TAM | 29조 2,000억 원 |" in out
 
 
 def test_table_amounts_follow_the_prose_s_working() -> None:
     sections = [
-        {"heading": "하향식", "content": report.fix_table_formulas(MARKET_SIZE_TOP_DOWN_TABLE)},
-        {"heading": "상향식", "content": MARKET_SIZE_BOTTOM_UP_TABLE}]
-    out = report.fix_table_magnitudes(sections)
+        {
+            "heading": "하향식",
+            "content": report.numbers.fix_table_formulas(MARKET_SIZE_TOP_DOWN_TABLE),
+        },
+        {"heading": "상향식", "content": MARKET_SIZE_BOTTOM_UP_TABLE},
+    ]
+    out = report.numbers.fix_table_magnitudes(sections)
     up = out[1]["content"]
     assert "| 4만 7,500명 | 56.43억 원 |" in up
     assert "| 2만 8,500명 | 33.87억 원 |" in up
@@ -340,4 +347,4 @@ def test_table_amounts_follow_the_prose_s_working() -> None:
     assert out[0] == sections[0]
     # a table the prose agrees with, or no working in the prose: untouched
     plain = [{"heading": "x", "content": MARKET_SIZE_BOTTOM_UP_TABLE}]
-    assert report.fix_table_magnitudes(plain) == plain
+    assert report.numbers.fix_table_magnitudes(plain) == plain

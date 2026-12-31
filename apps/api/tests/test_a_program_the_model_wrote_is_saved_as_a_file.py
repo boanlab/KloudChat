@@ -249,7 +249,7 @@ async def test_a_run_that_worked_is_remembered_and_a_failed_one_is_not(monkeypat
 
 
 def test_the_turn_saves_the_owed_file_before_it_stores_the_artifacts():
-    source = inspect.getsource(sessions._answer_turn)
+    source = inspect.getsource(sessions.answer._answer_turn)
     saved = source.find("code_file_save.file_owed(")
     assert 0 < saved < source.find("new_artifact = await _store_artifacts(")
     # only when the model made nothing itself

@@ -6,6 +6,7 @@ import asyncio
 import json
 
 import pytest
+from patching import patch_package
 
 from app.models.chat import ChatSession, Message, Role, TurnFailure
 from app.models.user import User
@@ -106,15 +107,15 @@ async def _drain_with(turn: _Turn, monkeypatch, run_turn) -> list[str]:
     async def enrich_memory(**_kwargs):
         return None
 
-    monkeypatch.setattr(sessions_router, "SessionLocal", lambda: turn)
-    monkeypatch.setattr(sessions_router.agent_service, "run_turn", run_turn)
-    monkeypatch.setattr(sessions_router.chat_service, "generate_title", title)
-    monkeypatch.setattr(sessions_router, "_store_artifacts", store_artifacts)
-    monkeypatch.setattr(sessions_router, "_enrich_memory", enrich_memory)
+    patch_package(monkeypatch, sessions_router, "SessionLocal", lambda: turn)
+    monkeypatch.setattr(sessions_router.answer.agent_service, "run_turn", run_turn)
+    monkeypatch.setattr(sessions_router.answer.chat_service, "generate_title", title)
+    patch_package(monkeypatch, sessions_router, "_store_artifacts", store_artifacts)
+    patch_package(monkeypatch, sessions_router, "_enrich_memory", enrich_memory)
 
     return [
         chunk
-        async for chunk in sessions_router._run_turn(
+        async for chunk in sessions_router.answer._run_turn(
             user_id=turn.user.id,
             api_key="virtual-key",
             auto_memory=False,
@@ -272,7 +273,7 @@ async def test_done_names_nothing_when_nothing_was_stored(monkeypatch) -> None:
 
 def _press_stop(session_id: str) -> None:
     """What POST /sessions/{id}/stop does, from inside the turn."""
-    for signal in sessions_router._STOPPING.get(session_id, set()):
+    for signal in sessions_router.claims._STOPPING.get(session_id, set()):
         signal.set()
 
 
@@ -412,7 +413,7 @@ async def test_a_second_send_that_slips_past_the_check_bows_out_at_registration(
     question row with it, and leaves the live turn's signal alone."""
     turn = _Turn()
     live = asyncio.Event()
-    sessions_router._STOPPING[turn.session.id] = {live}
+    sessions_router.claims._STOPPING[turn.session.id] = {live}
     try:
         async def run_turn(*_args, **_kwargs):
             yield {"type": "delta", "text": "이 글은 나오면 안 됩니다"}
@@ -424,14 +425,14 @@ async def test_a_second_send_that_slips_past_the_check_bows_out_at_registration(
         assert not live.is_set()  # the live turn was not stopped by the late one
         assert turn.answer is None
     finally:
-        sessions_router._STOPPING.pop(turn.session.id, None)
+        sessions_router.claims._STOPPING.pop(turn.session.id, None)
 
 
 @pytest.mark.asyncio
 async def test_a_regenerate_may_still_supersede_the_live_turn(monkeypatch):
     turn = _Turn()
     live = asyncio.Event()
-    sessions_router._STOPPING[turn.session.id] = {live}
+    sessions_router.claims._STOPPING[turn.session.id] = {live}
     try:
         async def run_turn(*_args, **_kwargs):
             yield {"type": "delta", "text": "다시 쓴 답"}
@@ -443,14 +444,14 @@ async def test_a_regenerate_may_still_supersede_the_live_turn(monkeypatch):
         async def nothing(**_kwargs):
             return None
 
-        monkeypatch.setattr(sessions_router, "SessionLocal", lambda: turn)
-        monkeypatch.setattr(sessions_router.agent_service, "run_turn", run_turn)
-        monkeypatch.setattr(sessions_router.chat_service, "generate_title", title)
-        monkeypatch.setattr(sessions_router, "_store_artifacts", nothing)
-        monkeypatch.setattr(sessions_router, "_enrich_memory", nothing)
+        patch_package(monkeypatch, sessions_router, "SessionLocal", lambda: turn)
+        monkeypatch.setattr(sessions_router.answer.agent_service, "run_turn", run_turn)
+        monkeypatch.setattr(sessions_router.answer.chat_service, "generate_title", title)
+        patch_package(monkeypatch, sessions_router, "_store_artifacts", nothing)
+        patch_package(monkeypatch, sessions_router, "_enrich_memory", nothing)
         chunks = [
             chunk
-            async for chunk in sessions_router._run_turn(
+            async for chunk in sessions_router.answer._run_turn(
                 user_id=turn.user.id, api_key="virtual-key", auto_memory=False,
                 session_id=turn.session.id, model=_model(),
                 messages=[{"role": "user", "content": turn.question.content}], tools=[],
@@ -461,4 +462,4 @@ async def test_a_regenerate_may_still_supersede_the_live_turn(monkeypatch):
         assert "다시 쓴 답" in "".join(chunks) and "session_busy" not in "".join(chunks)
         assert live.is_set()  # a regenerate supersedes the earlier turn, by design
     finally:
-        sessions_router._STOPPING.pop(turn.session.id, None)
+        sessions_router.claims._STOPPING.pop(turn.session.id, None)

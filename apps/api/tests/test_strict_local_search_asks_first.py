@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -202,14 +203,14 @@ async def _turn(monkeypatch, consent, run_turn) -> tuple[_TurnDb, list[dict]]:
         db.titled = True
         return "제목", {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(sessions, "SessionLocal", lambda: db)
-    monkeypatch.setattr(sessions.agent_service, "run_turn", run_turn)
-    monkeypatch.setattr(sessions, "_store_artifacts", nothing)
-    monkeypatch.setattr(sessions, "_enrich_memory", nothing)
+    patch_package(monkeypatch, sessions, "SessionLocal", lambda: db)
+    monkeypatch.setattr(sessions.answer.agent_service, "run_turn", run_turn)
+    patch_package(monkeypatch, sessions, "_store_artifacts", nothing)
+    patch_package(monkeypatch, sessions, "_enrich_memory", nothing)
     db.titled = False
-    monkeypatch.setattr(sessions.chat_service, "generate_title", title)
+    monkeypatch.setattr(sessions.answer.chat_service, "generate_title", title)
     events = []
-    async for chunk in sessions._run_turn(
+    async for chunk in sessions.answer._run_turn(
         user_id=user.id, api_key="key", auto_memory=False, session_id=session.id,
         model=STRICT, messages=[{"role": "user", "content": QUESTION}],
         tools=[consent.tool()] if consent.offers else [],
@@ -300,7 +301,7 @@ async def test_material_only_is_said_under_the_answer(monkeypatch) -> None:
     assert any(e.get("text", "").strip() == "_외부 검색 없이 자료만으로 답변했습니다._"
                for e in events if e.get("type") == "delta")
     # sent back as history, the note is the server's, not the model's
-    stripped = sessions.server_notes.strip(answer.content)
+    stripped = sessions.send.server_notes.strip(answer.content)
     assert stripped == "자료의 관련 연구 절에는 FedBN이 나옵니다."
 
 
@@ -339,12 +340,12 @@ async def _app(monkeypatch, engine, *, kind=SessionKind.chat, admin="ask", proje
     async with AsyncSession(engine, expire_on_commit=False) as db:
         db.add_all([user, proj, session, *(history or [])])
         await db.commit()
-    real_owned, real_history = sessions._owned, sessions._history
+    real_owned, real_history = sessions.common._owned, sessions.common._history
     await _patch_guard_dependencies(
         monkeypatch, session=session, models=[STRICT],
         blocks=[ContextBlock(source="project.knowledge", text=MATERIAL, trusted=False)])
-    monkeypatch.setattr(sessions, "_owned", real_owned)
-    monkeypatch.setattr(sessions, "_history", real_history)
+    patch_package(monkeypatch, sessions, "_owned", real_owned)
+    patch_package(monkeypatch, sessions, "_history", real_history)
 
     async def policy(*_args, **_kwargs):
         return Governance(external_data_guard=True, strict_local_web_search=admin)
@@ -366,25 +367,25 @@ async def _app(monkeypatch, engine, *, kind=SessionKind.chat, admin="ask", proje
         return _workspace([ContextBlock(source="project.knowledge", text=MATERIAL,
                                         trusted=False)])
 
-    monkeypatch.setattr(sessions.governance, "current_for_egress", policy)
+    monkeypatch.setattr(sessions.answer.governance, "current_for_egress", policy)
     monkeypatch.setattr(search_consent.settings_store, "tools_config", tools_config)
     monkeypatch.setattr(research.settings_store, "tools_config", tools_config)
-    monkeypatch.setattr(sessions, "assemble", assemble)
-    monkeypatch.setattr(sessions, "build_tools", build_tools)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", ensure_key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions, "SessionLocal",
+    monkeypatch.setattr(sessions.send, "assemble", assemble)
+    monkeypatch.setattr(sessions.send, "build_tools", build_tools)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions, "SessionLocal",
                         lambda: AsyncSession(engine, expire_on_commit=False))
     seen: list[dict] = []
 
     async def run(**kwargs):
         seen.append({**kwargs, "allowed": research.ALLOWED.get()})
-        yield sessions.chat_service.sse({"type": "delta", "text": "답"})
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "delta", "text": "답"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     for name in ("_run_turn", "_run_report", "_run_deck"):
-        monkeypatch.setattr(sessions, name, run)
+        patch_package(monkeypatch, sessions, name, run)
 
     async def db_session():
         async with AsyncSession(engine, expire_on_commit=False) as db:

@@ -57,7 +57,7 @@ def test_two_dozen_reports_written_at_once_are_two_dozen_reports() -> None:
     """Concurrent report exports do not share state."""
 
     def write(index: int) -> bytes:
-        return report_export.to_hwpx(
+        return report_export.hwpx.to_hwpx(
             f"{_mark(index)}번 보고서", richtext.normalise(_sections(index))
         )
 
@@ -75,7 +75,7 @@ def test_a_deck_keeps_its_own_type_scale_when_others_are_being_written() -> None
 
     def write(index: int) -> bytes:
         scale = "large" if index % 2 else "small"
-        return deck_export.to_pptx(
+        return deck_export.pptx.to_pptx(
             f"{_mark(index)}번 덱",
             [
                 {"layout": "title", "title": f"{_mark(index)}번 덱", "body": "표지"},
@@ -105,7 +105,7 @@ def test_a_deck_keeps_its_own_type_scale_when_others_are_being_written() -> None
 def test_reading_two_dozen_hwpx_files_at_once_reads_two_dozen_documents() -> None:
     """Concurrent HWPX imports do not share state."""
     files = _spread(
-        lambda index: report_export.to_hwpx(
+        lambda index: report_export.hwpx.to_hwpx(
             f"{_mark(index)}번 문서", richtext.normalise(_sections(index))
         )
     )
@@ -137,7 +137,7 @@ def test_the_checks_answer_about_the_document_they_were_given() -> None:
 @pytest.mark.asyncio
 async def test_a_stop_reaches_every_turn_running_on_the_session() -> None:
     """중단 stops every turn running on the session."""
-    from app.routers.sessions import _STOPPING
+    from app.routers.sessions.claims import _STOPPING
 
     session = "test-session-many-at-once"
     _STOPPING.pop(session, None)
@@ -161,7 +161,7 @@ async def test_a_stop_reaches_every_turn_running_on_the_session() -> None:
 @pytest.mark.asyncio
 async def test_one_session_stopping_does_not_stop_another() -> None:
     """중단 on one session does not stop another."""
-    from app.routers.sessions import _STOPPING
+    from app.routers.sessions.claims import _STOPPING
 
     mine, yours = "many-at-once-mine", "many-at-once-yours"
     for name in (mine, yours):

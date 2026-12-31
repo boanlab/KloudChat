@@ -301,7 +301,7 @@ async def test_an_agent_made_in_the_form_is_the_official_one(local):
         assert (mine.check_options or None) == (official.check_options or None)
         assert [b["bundle"] for b in mine.bundles] == [b["bundle"] for b in official.bundles]
         # The same finishing pipeline and the same checks attached at run time.
-        keys = [await sessions._agent_catalog_key(db, a) for a in (mine, official)]
+        keys = [await sessions.skills._agent_catalog_key(db, a) for a in (mine, official)]
         assert pipeline_registry.for_chat(keys[0]).name == pipeline_registry.for_chat(
             keys[1]).name == "chat"
         assert check_skills.attached(agent_checks=mine.check_skills) == check_skills.attached(

@@ -4,6 +4,7 @@ for is no condition; a diagram slide keeps its figure description; a question is
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 from test_an_edit_reply_says_each_ask_done_or_not import CHARTED, WEEKLY
 
 from app.pipeline import revise_stages
@@ -50,7 +51,7 @@ async def test_a_table_asked_away_is_not_brought_back_by_the_rewrite_of_its_part
         return REWRITTEN, {"inputTokens": 1, "outputTokens": 1}
 
     monkeypatch.setattr(revise_stages.revise, "plan", planner)
-    monkeypatch.setattr(revise_stages._report(), "rewrite_section", rewrite_section)
+    patch_package(monkeypatch, revise_stages._report(), "rewrite_section", rewrite_section)
     bundle = _bundle("2절의 표 2는 빼고, 4%가 한도처럼 보이는 표현은 결재 요청으로 고쳐줘.")
     _ = [e async for e in revise_stages.Route().run(bundle, Context())]
     doc = bundle.document
@@ -114,9 +115,9 @@ async def test_a_slide_drawn_as_a_diagram_describes_the_figure_not_the_ask(monke
     async def render_png(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(deck.diagrams, "make", make)
-    monkeypatch.setattr(deck.diagram_render, "render_png", render_png)
-    written, _ = await deck.figure_slide(
+    monkeypatch.setattr(deck.layouts.diagrams, "make", make)
+    monkeypatch.setattr(deck.pictures.diagram_render, "render_png", render_png)
+    written, _ = await deck.pictures.figure_slide(
         request="Kubernetes 강의", slides=SLIDES, target_id="b",
         instruction="2장을 구조도로 바꿔줘.", model="m", api_key="k")
     description = written["diagram"]["description"]
@@ -151,7 +152,7 @@ def _answers(monkeypatch) -> None:
     async def answer(model, messages, api_key, max_tokens):
         return _ANSWER, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", answer)
+    patch_package(monkeypatch, report, "_complete", answer)
 
 
 @pytest.mark.asyncio
@@ -261,8 +262,8 @@ async def test_tables_asked_away_and_a_summary_asked_at_the_top_are_both_done(mo
         raise AssertionError(f"{kwargs['heading']} is not rewritten for a summary")
 
     monkeypatch.setattr(revise_stages.revise, "plan", planner)
-    monkeypatch.setattr(revise_stages._report(), "_complete", complete)
-    monkeypatch.setattr(revise_stages._report(), "rewrite_section", rewrite_section)
+    patch_package(monkeypatch, revise_stages._report(), "_complete", complete)
+    patch_package(monkeypatch, revise_stages._report(), "rewrite_section", rewrite_section)
     parts = [dict(p) for p in WEEKLY]
     parts[0]["heading"] = "1. 이번 주 업무 요약 및 성과"
     bundle = revise_stages.bundle_for(

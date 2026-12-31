@@ -12,7 +12,7 @@ import { MenuItem } from '@/components/ui'
 import { errorMessage } from '@/lib/api'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
-import { noteActivity } from '@/store/useStore'
+import { noteActivity } from '@/store/signIn'
 import type { HwpArtifact } from '@/types'
 
 /** rhwp-studio, built into this image (`rhwp/build-studio.sh`): the file never leaves the site. */

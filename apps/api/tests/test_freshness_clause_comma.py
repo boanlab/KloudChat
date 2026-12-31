@@ -51,7 +51,7 @@ async def test_comma_mixed_request_reaches_model_without_forcing_search(
     captured = _capture_normal_route(monkeypatch)
     question = f"대통령 이름은 말하지 말고{boundary}{live} 국무총리가 누구인지 알려줘."
     db = _RouteDb()
-    response = await sessions.send_message(
+    response = await sessions.send.send_message(
         session.id, SendMessage(content=question, web_search=False), _request(), user, db,
     )
     events = await _events(response)

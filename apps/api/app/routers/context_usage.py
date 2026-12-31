@@ -83,22 +83,22 @@ def _last_turn(history: list[Message]) -> LastTurn | None:
 
 async def _model_for(db, user, session: ChatSession | None, query: ContextQuery, kind: str):
     """The model the next turn runs on: picked > conversation > agent > default."""
-    catalogue = await turn.model_service.list_models_for_egress()
+    catalogue = await turn.answer.model_service.list_models_for_egress()
     models = catalogue["models"]
     if session is not None and session.local_only:
-        models = turn.model_service.local_only_models(models)
-    usable = turn._allowed_models(user, models, kind=kind)
+        models = turn.answer.model_service.local_only_models(models)
+    usable = turn.model_choice._allowed_models(user, models, kind=kind)
     wanted = query.model or (session.model if session else "")
     if not wanted:
         try:
-            agent_model, _tools, _temperature = await turn.agent_settings(
+            agent_model, _tools, _temperature = await turn.send.agent_settings(
                 db, user, session or _draft_session(user, query))
-        except turn.WorkspaceContextError:
+        except turn.send.WorkspaceContextError:
             agent_model = None
         wanted = agent_model or ""
-    model = turn.model_service.find(usable, wanted) if wanted else None
+    model = turn.answer.model_service.find(usable, wanted) if wanted else None
     if model is None:
-        model = turn.model_service.pick_default(usable, catalogue, kind)
+        model = turn.answer.model_service.pick_default(usable, catalogue, kind)
     return model
 
 
@@ -112,39 +112,39 @@ async def _tools(db, user, session: ChatSession, model: dict, agent_row) -> list
     """Tool schemas the turn would offer, as `openai_snapshot` sends them."""
     if not model.get("supportsTools"):
         return []
-    _model, allowed, _temperature = await turn.agent_settings(db, user, session)
-    shelf, shelf_key = (await turn._knowledge_shelf(db, user, session, agent_row)
+    _model, allowed, _temperature = await turn.send.agent_settings(db, user, session)
+    shelf, shelf_key = (await turn.skills._knowledge_shelf(db, user, session, agent_row)
                         if session.id else ([], ""))
-    strict = turn._strict_model(model)
-    tools = await turn.build_tools(
+    strict = turn.model_choice._strict_model(model)
+    tools = await turn.send.build_tools(
         db, user, web_search=not strict, allowed=allowed, knowledge=shelf,
         knowledge_collection="" if strict else shelf_key,
         include_connectors=not strict, strict_local=strict,
     )
-    return turn.openai_snapshot(tools)
+    return turn.send.openai_snapshot(tools)
 
 
 async def usage(db, user, query: ContextQuery) -> ContextUsage:
-    session = await turn._owned(db, user, query.session_id) if query.session_id else None
+    session = await turn.common._owned(db, user, query.session_id) if query.session_id else None
     kind = (session.kind if session else SessionKind(query.kind))
-    if session is not None and await turn._office_report(db, session):
+    if session is not None and await turn.office._office_report(db, session):
         kind = SessionKind.chat
     model = await _model_for(db, user, session, query, kind.value)
     if model is None:
-        raise turn.HTTPException(status_code=503, detail="no_models_available")
+        raise turn.send.HTTPException(status_code=503, detail="no_models_available")
     host = session or _draft_session(user, query)
-    rows = await turn._history(db, session.id) if session else []
-    agent_row = await db.get(turn.WorkspaceAgent, host.agent_id) if host.agent_id else None
+    rows = await turn.common._history(db, session.id) if session else []
+    agent_row = await db.get(turn.send.WorkspaceAgent, host.agent_id) if host.agent_id else None
     try:
         definitions = await _tools(db, user, host, model, agent_row) \
             if kind is SessionKind.chat else []
-        standing_skills = (await turn._standing_skill_ids(db, user, host, agent_row)
+        standing_skills = (await turn.skills._standing_skill_ids(db, user, host, agent_row)
                            if session else [])
-        workspace = await turn.assemble(
+        workspace = await turn.send.assemble(
             db, user, host,
             attachment_ids=query.attachments or None,
-            vision=turn.reads_pictures(model),
-            file_budget=turn.file_budget(model),
+            vision=turn.send.reads_pictures(model),
+            file_budget=turn.send.file_budget(model),
             activated_skill_ids=standing_skills,
             question=query.draft,
             focus=query.draft if kind is not SessionKind.chat else "",
@@ -152,8 +152,8 @@ async def usage(db, user, query: ContextQuery) -> ContextUsage:
                                   if isinstance(tool.get("function"), dict)},
             kind=kind,
         )
-    except turn.WorkspaceContextError as exc:
-        turn._raise_workspace_error(exc)
+    except turn.send.WorkspaceContextError as exc:
+        turn.common._raise_workspace_error(exc)
 
     trusted = list(workspace.trusted)
     untrusted = list(workspace.untrusted)
@@ -164,29 +164,29 @@ async def usage(db, user, query: ContextQuery) -> ContextUsage:
                      if not b.trusted and b.source != "attachment"]
 
     wire = [{"role": row.role.value,
-             "content": turn.server_notes.strip(row.content) if row.role is Role.assistant
+             "content": turn.send.server_notes.strip(row.content) if row.role is Role.assistant
              else row.content} for row in rows]
     question = {"role": "user", "content": query.draft}
-    standing = turn.standing_directives([*wire, question]) if kind is SessionKind.chat else []
+    standing = turn.send.standing_directives([*wire, question]) if kind is SessionKind.chat else []
 
     def envelope(history: list[dict], extra: list[str], tools: bool = True) -> list[dict]:
         return build_messages(
             kind, history, with_tools=bool(definitions) and tools, extra=extra,
             untrusted_context=untrusted, turn_context=attached,
             remind_standing=kind is SessionKind.chat, standing=standing,
-            light=turn.model_tier.strong(model["id"]),
-            cache_order=turn.model_tier.cache_ordered(model["id"]),
+            light=turn.answer.model_tier.strong(model["id"]),
+            cache_order=turn.answer.model_tier.cache_ordered(model["id"]),
         )
 
     window = effective_window(model)
     reserve = answer_reserve(window)
     fixed = envelope_tokens(envelope([question], trusted), definitions or None)
     budget = history_budget(window, fixed)
-    anchor = turn._summary_anchor(session.summary, rows) if session else None
+    anchor = turn.summary._summary_anchor(session.summary, rows) if session else None
     kept, dropped = fit_history(wire, budget, keep_from=anchor)
     # material pasted into the cut requests rides along, excerpted, as the turn carries it
     carried = carried_pastes(
-        dropped, query.draft, int(budget * turn._CARRIED_SHARE * 1.4)) if dropped else ""
+        dropped, query.draft, int(budget * turn.summary._CARRIED_SHARE * 1.4)) if dropped else ""
     if carried:
         untrusted.append(carried)
         kept, dropped = fit_history(
@@ -220,12 +220,12 @@ async def usage(db, user, query: ContextQuery) -> ContextUsage:
     }
     # the rest is the deployment's own system prompt and the envelope's framing
     parts = {"system": max(0, used - sum(parts.values())), **parts}
-    stated = int(model.get("contextWindow") or 0) or int(turn.settings.default_context_window)
+    stated = int(model.get("contextWindow") or 0) or int(turn.audio.settings.default_context_window)
     return ContextUsage(
         model=model["id"],
         stated_window=stated,
         window=window,
-        foreign_tokenizer=not turn.model_tier.self_hosted(model["id"]),
+        foreign_tokenizer=not turn.answer.model_tier.self_hosted(model["id"]),
         reserve=reserve,
         used=used,
         parts={name: parts[name] for name in PARTS},

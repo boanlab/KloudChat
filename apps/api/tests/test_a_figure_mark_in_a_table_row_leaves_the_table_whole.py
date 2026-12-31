@@ -13,13 +13,13 @@ BODY = ("제도는 단계적으로 바뀌었습니다.\n\n"
 
 
 def test_the_mark_leaves_the_table_for_its_own_line():
-    out = report.figure_marks_out_of_tables(BODY)
+    out = report.markup.figure_marks_out_of_tables(BODY)
     assert ("| 면제 | 100여 종 | 2025년 |\n\n"
             "[[그림: flow | 제도 변화 흐름 | 공시 -> 면제]]\n\n〔그림〕과") in out
 
 
 def test_an_undrawn_mark_leaves_no_stray_pipes_or_space():
-    out = report.caption_figures_and_tables(
+    out = report.captions.caption_figures_and_tables(
         [{"heading": "제도 변화", "content": BODY}])[0]["content"]
     assert "|\n\n|" not in out and "\n| |" not in out and "\n|\n" not in out
     assert "\n제도 변화는 단계적으로" in out

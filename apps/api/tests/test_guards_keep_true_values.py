@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 
+from patching import patch_package
+
 from app.pipeline import chat_stages
 from app.pipeline.check_stages import AnswerGrounding, SkillChecks
 from app.pipeline.stage import Context
@@ -197,9 +199,11 @@ def test_a_computed_total_and_a_delivery_day_are_supported():
 def test_money_a_search_source_states_stays_in_a_report():
     # 「약 75억 원」 kept, never 「75억 [금액]」
     text = "2026년 클라우드 전환 지원 예산은 약 75억 원으로, 전년 대비 두 배 이상입니다."
-    out = report._without_invented_money(text, ["행정안전부 2026 예산: 클라우드 전환 지원 75억 원"])
+    out = report.numbers._without_invented_money(
+        text, ["행정안전부 2026 예산: 클라우드 전환 지원 75억 원"]
+    )
     assert out == text
-    assert report._without_invented_money(text, []).count("(확인 필요)") == 1
+    assert report.numbers._without_invented_money(text, []).count("(확인 필요)") == 1
 
 
 # ── order, counts and character counts are not claims ────────────────────
@@ -237,9 +241,9 @@ def test_one_place_is_an_idiom_not_a_count():
 
 
 def test_a_pasted_change_list_is_the_person_s_material_not_a_present_fact():
-    assert sessions._reads_pasted_material(RELEASE_NOTES_REQUEST)
-    assert sessions._memo_pasted(RELEASE_NOTES_REQUEST)
-    assert not sessions._reads_pasted_material("삼성전자 대표가 누구야?")
+    assert sessions.asks._reads_pasted_material(RELEASE_NOTES_REQUEST)
+    assert sessions.asks._memo_pasted(RELEASE_NOTES_REQUEST)
+    assert not sessions.asks._reads_pasted_material("삼성전자 대표가 누구야?")
 
 
 def test_the_answer_on_given_material_drops_the_caveat_the_check_block_and_echoed_heading():
@@ -287,7 +291,7 @@ def test_the_skill_check_stage_leaves_no_value_blank(monkeypatch):
         prompt = messages[-1]["content"]
         return ('{"unsupported": []}' if "Reply with JSON" in prompt else prompt), {}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = chat_stages.bundle_for(
         answer=RELEASE_NOTES_WRITTEN, request=RELEASE_NOTES_REQUEST, model={"id": "m"},
         actual_model=None, api_key="k", session_id="s", today=None,

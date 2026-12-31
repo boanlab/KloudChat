@@ -42,13 +42,13 @@ def test_a_deck_with_no_design_system_draws_what_it_always_drew() -> None:
     """Empty marks draw nothing, not a blank box."""
     assert design.DEFAULT_TOKENS["footer"] == ""
     assert design.DEFAULT_TOKENS["logo"] == ""
-    assert deck_export.to_pdf("덱", _SLIDES)[:4] == b"%PDF"
+    assert deck_export.pdf.to_pdf("덱", _SLIDES)[:4] == b"%PDF"
 
 
 def test_the_logo_reaches_the_pptx() -> None:
     """Every slide but the cover carries exactly one logo picture."""
     tokens = design.normalise_tokens({"logo": _logo(), "footer": "인공지능학과"})
-    deck = Presentation(io.BytesIO(deck_export.to_pptx("덱", _SLIDES, tokens=tokens)))
+    deck = Presentation(io.BytesIO(deck_export.pptx.to_pptx("덱", _SLIDES, tokens=tokens)))
     pictures = [
         sum(1 for shape in slide.shapes if shape.shape_type == 13) for slide in deck.slides
     ]
@@ -58,7 +58,7 @@ def test_the_logo_reaches_the_pptx() -> None:
 
 def test_the_footer_reaches_the_pptx() -> None:
     tokens = design.normalise_tokens({"footer": "단국대학교 인공지능학과"})
-    deck = Presentation(io.BytesIO(deck_export.to_pptx("덱", _SLIDES, tokens=tokens)))
+    deck = Presentation(io.BytesIO(deck_export.pptx.to_pptx("덱", _SLIDES, tokens=tokens)))
     words = [
         " ".join(s.text_frame.text for s in slide.shapes if s.has_text_frame)
         for slide in deck.slides
@@ -71,11 +71,11 @@ def test_the_footer_reaches_the_pptx() -> None:
 def test_a_bad_logo_is_dropped_rather_than_failing_the_export() -> None:
     """An undecodable logo never fails the export."""
     tokens = dict(design.DEFAULT_TOKENS, logo="data:image/png;base64,bm90IGEgcG5n")
-    assert deck_export.to_pdf("덱", _SLIDES, tokens=tokens)[:4] == b"%PDF"
-    assert deck_export.to_pptx("덱", _SLIDES, tokens=tokens)[:2] == b"PK"
+    assert deck_export.pdf.to_pdf("덱", _SLIDES, tokens=tokens)[:4] == b"%PDF"
+    assert deck_export.pptx.to_pptx("덱", _SLIDES, tokens=tokens)[:2] == b"PK"
 
 
-@pytest.mark.parametrize("write", [deck_export.to_pdf, deck_export.to_pptx])
+@pytest.mark.parametrize("write", [deck_export.pdf.to_pdf, deck_export.pptx.to_pptx])
 def test_a_divider_carries_its_number(write) -> None:
     """A divider shows `01.` above the part name."""
     written = write("덱", _SLIDES)
@@ -93,9 +93,9 @@ def test_a_divider_is_not_one_of_the_shapes_an_argument_takes() -> None:
     """The layout-variety check ignores dividers."""
     from app.services import deck
 
-    assert "section" not in deck._BODY_LAYOUTS
-    assert "title" not in deck._BODY_LAYOUTS
-    assert set(deck._BODY_LAYOUTS) < set(deck._LAYOUTS)
+    assert "section" not in deck.layouts._BODY_LAYOUTS
+    assert "title" not in deck.layouts._BODY_LAYOUTS
+    assert set(deck.layouts._BODY_LAYOUTS) < set(deck.layouts._LAYOUTS)
 
 
 def test_the_hwpx_and_the_deck_read_the_same_token_set() -> None:

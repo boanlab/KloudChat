@@ -7,6 +7,7 @@ import contextlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from patching import patch_package
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.sql.dml import Update
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -32,13 +33,13 @@ class _Held(_Db):
 async def test_a_second_document_send_is_refused_while_one_is_written_here(monkeypatch, kind):
     db = _Db(ChatSession(id="session-1", user_id="user-1", kind=kind))
     _patch_route_services(monkeypatch, {"calls": 0})
-    sessions._STOPPING["session-1"] = {asyncio.Event()}
+    sessions.claims._STOPPING["session-1"] = {asyncio.Event()}
     try:
-        with pytest.raises(sessions.HTTPException) as refused:
-            await sessions.send_message("session-1", SendMessage(content="보고서 써 줘"),
+        with pytest.raises(sessions.send.HTTPException) as refused:
+            await sessions.send.send_message("session-1", SendMessage(content="보고서 써 줘"),
                                         _request("/sessions/session-1/messages"), _user(), db)
     finally:
-        sessions._STOPPING.pop("session-1", None)
+        sessions.claims._STOPPING.pop("session-1", None)
     assert (refused.value.status_code, refused.value.detail) == (409, "session_busy")
     assert db.added == []
 
@@ -48,8 +49,8 @@ async def test_a_second_document_send_is_refused_while_one_is_written_here(monke
 async def test_a_second_document_send_is_refused_while_another_replica_writes(monkeypatch, kind):
     db = _Held(ChatSession(id="session-1", user_id="user-1", kind=kind))
     _patch_route_services(monkeypatch, {"calls": 0})
-    with pytest.raises(sessions.HTTPException) as refused:
-        await sessions.send_message("session-1", SendMessage(content="보고서 써 줘"),
+    with pytest.raises(sessions.send.HTTPException) as refused:
+        await sessions.send.send_message("session-1", SendMessage(content="보고서 써 줘"),
                                     _request("/sessions/session-1/messages"), _user(), db)
     assert (refused.value.status_code, refused.value.detail) == (409, "session_busy")
     assert db.added == []
@@ -65,7 +66,7 @@ class _Broken(_Db):
 @pytest.mark.asyncio
 async def test_a_claim_that_cannot_be_checked_is_refused_not_waved_through(monkeypatch):
     db = _Broken(ChatSession(id="session-1", user_id="user-1", kind=SessionKind.report))
-    assert not await sessions._claim_turn(db, db.session)
+    assert not await sessions.claims._claim_turn(db, db.session)
 
 
 class _Clock:
@@ -78,7 +79,7 @@ class _Clock:
         return self.now
 
     def skip_past_ttl(self) -> None:
-        self.now += timedelta(seconds=sessions._CLAIM_TTL_SEC * 2)
+        self.now += timedelta(seconds=sessions.claims._CLAIM_TTL_SEC * 2)
 
 
 @pytest.fixture
@@ -96,9 +97,9 @@ async def claims(monkeypatch, tmp_path):
         return AsyncSession(engine, expire_on_commit=False)
 
     clock = _Clock()
-    monkeypatch.setattr(sessions, "SessionLocal", local)
-    monkeypatch.setattr(sessions, "utcnow", clock)
-    monkeypatch.setattr(sessions, "_CLAIM_REFRESH_SEC", 0.01)
+    patch_package(monkeypatch, sessions, "SessionLocal", local)
+    patch_package(monkeypatch, sessions, "utcnow", clock)
+    monkeypatch.setattr(sessions.claims, "_CLAIM_REFRESH_SEC", 0.01)
     async with local() as db:
         user = User(email="p@example.test", password_hash="x", name="P")
         db.add(user)
@@ -112,7 +113,7 @@ async def claims(monkeypatch, tmp_path):
 
 async def _claim(local, session: ChatSession) -> bool:
     async with local() as db:
-        taken = await sessions._claim_turn(db, session)
+        taken = await sessions.claims._claim_turn(db, session)
         await db.commit()
     return taken
 
@@ -135,7 +136,9 @@ async def _renewed(local, session: ChatSession, clock: _Clock) -> None:
 async def test_a_long_turn_keeps_its_claim_and_a_dead_one_lets_it_go(claims):
     local, session, clock = claims
     assert await _claim(local, session)
-    keeper = asyncio.create_task(sessions._keep_claim(session.id, sessions._CLAIMS[session.id]))
+    keeper = asyncio.create_task(
+        sessions.claims._keep_claim(session.id, sessions.claims._CLAIMS[session.id])
+    )
     clock.skip_past_ttl()
     await _renewed(local, session, clock)
     assert not await _claim(local, session)
@@ -157,9 +160,9 @@ async def test_a_streamed_turn_renews_its_claim_and_gives_it_back(claims):
         await finish.wait()
         yield 'data: {"type": "done"}\n\n'
 
-    stream = sessions._survive_disconnect(slow())
+    stream = sessions.stream._survive_disconnect(slow())
     # The stream took the claim over from the request.
-    assert sessions._TURN_CLAIM.get() is None
+    assert sessions.claims._TURN_CLAIM.get() is None
     first = await anext(stream)
     assert first == "data: {}\n\n"
     clock.skip_past_ttl()
@@ -176,12 +179,12 @@ async def test_a_streamed_turn_renews_its_claim_and_gives_it_back(claims):
 async def test_a_stopped_turn_stops_renewing_a_claim_it_no_longer_holds(claims):
     local, session, _clock = claims
     assert await _claim(local, session)
-    token = sessions._CLAIMS[session.id]
-    keeper = asyncio.create_task(sessions._keep_claim(session.id, token))
+    token = sessions.claims._CLAIMS[session.id]
+    keeper = asyncio.create_task(sessions.claims._keep_claim(session.id, token))
     # 중단 releases whatever holds the session; a new turn claims it.
-    await sessions._release_turn(session.id, token="")
+    await sessions.claims._release_turn(session.id, token="")
     assert await _claim(local, session)
     await asyncio.wait_for(keeper, timeout=10)
     # The old turn's end does not release the new turn's claim.
-    await sessions._release_turn(session.id, token)
+    await sessions.claims._release_turn(session.id, token)
     assert not await _claim(local, session)

@@ -47,9 +47,11 @@ import { useNavigate } from 'react-router-dom'
 import { agentStartKind, distinctAgents, kindMeta } from '@/lib/kinds'
 import { Badge, Button, Dropdown, MenuItem, MenuLabel, MenuSeparator, Modal, Select } from '@/components/ui'
 import { cn } from '@/lib/utils'
-import { modelDrawsFigure } from '@/lib/figureRoute'
 import { sessionView } from '@/lib/localOnly'
-import { ChatSendRecoveryError, FIGURE_STYLES, composerKey, effectiveModelId, useStore } from '@/store/useStore'
+import { FIGURE_STYLES, modelDrawsFigure } from '@/lib/figureRoute'
+import { composerKey, effectiveModelId } from '@/store/models'
+import { ChatSendRecoveryError } from '@/store/turns'
+import { useStore } from '@/store/useStore'
 import { offersReasoning } from '@/lib/reasoning'
 import type {
   ModelInfo, PrivacyAction, ReportOutput, SessionKind, Skill, SlidesOutput, WebSearchMode,

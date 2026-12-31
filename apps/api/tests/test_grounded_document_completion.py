@@ -6,6 +6,7 @@ import copy
 import json
 
 import pytest
+from patching import patch_package
 
 from app.models.chat import ChatSession, Message, Role, SessionKind
 from app.models.user import User
@@ -56,8 +57,8 @@ class _Store:
 async def _run(monkeypatch, surface, *, outcome="complete", question="근거에 따라 문서를 작성해줘"):
     store = _Store(surface, session_exists=outcome != "missing_session")
     service, driver = {
-        "report": (sessions.report_service, sessions._run_report),
-        "slides": (sessions.deck_service, sessions._run_deck),
+        "report": (sessions.send.report_service, sessions.reports._run_report),
+        "slides": (sessions.common.deck_service, sessions.decks._run_deck),
     }[surface]
     payload = {
         "report": {"type": "report", "sections": copy.deepcopy(SECTIONS)},
@@ -87,21 +88,21 @@ async def _run(monkeypatch, surface, *, outcome="complete", question="근거에 
     async def plan(**kwargs):
         store.plans.append(copy.deepcopy(kwargs))
 
-    monkeypatch.setattr(service, "write", writer)
-    monkeypatch.setattr(sessions, "SessionLocal", lambda: store)
-    monkeypatch.setattr(sessions, "_store_document", artifact)
+    monkeypatch.setattr(service.writing, "write", writer)
+    patch_package(monkeypatch, sessions, "SessionLocal", lambda: store)
+    patch_package(monkeypatch, sessions, "_store_document", artifact)
 
     async def kept_web(*_args):
         # the conversation's existing web document: edited as one, not made a file
         return None
 
-    monkeypatch.setattr(sessions, "_office_target", kept_web)
-    monkeypatch.setattr(sessions, "_deck_office_target", kept_web)
-    monkeypatch.setattr(sessions, "_settle_plan_turn", plan)
-    monkeypatch.setattr(
-        sessions, "settle", lambda *_args, **kwargs: store.settlements.append(kwargs)
+    monkeypatch.setattr(sessions.documents, "_office_target", kept_web)
+    patch_package(monkeypatch, sessions, "_deck_office_target", kept_web)
+    patch_package(monkeypatch, sessions, "_settle_plan_turn", plan)
+    patch_package(
+        monkeypatch, sessions, "settle", lambda *_args, **kwargs: store.settlements.append(kwargs)
     )
-    monkeypatch.setattr(sessions, "record_searches", lambda *_args, **_kwargs: None)
+    patch_package(monkeypatch, sessions, "record_searches", lambda *_args, **_kwargs: None)
     kwargs = {
         "user_id": store.user.id,
         "api_key": "synthetic-not-a-credential",

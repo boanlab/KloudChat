@@ -41,7 +41,7 @@ def _sec(heading: str, content: str) -> dict:
 
 
 def _minutes_bundle(text: str) -> Bundle:
-    given = report._request_material(text)
+    given = report.writing._request_material(text)
     return Bundle(request=Request(text=text, model="local/m", api_key="k"),
                   spec=Spec(format_id="minutes", process=process_settings.for_format("minutes")),
                   material=Material(given=given))
@@ -49,7 +49,7 @@ def _minutes_bundle(text: str) -> Bundle:
 
 def test_the_card_s_conditions_are_no_pasted_material_and_the_memo_stays_the_meeting():
     # the block alone once read as the pasted material, the memo above it lost
-    assert "덧붙인 조건" not in report._request_material(CARDED)
+    assert "덧붙인 조건" not in report.writing._request_material(CARDED)
     memo = meeting_memo.of_request(CARDED)
     assert memo.startswith(TUTOR) and "있는 자료로 진행해 주세요" in memo
     assert "지어내지 않는다" not in memo and "그 값 없이도" not in memo
@@ -63,7 +63,7 @@ def test_the_card_s_conditions_are_no_pasted_material_and_the_memo_stays_the_mee
 
 def test_with_the_memo_kept_an_hour_part_it_never_gives_goes():
     doc = _doc(_minutes_bundle(CARDED))
-    out = report_checks.settle_unsourced([_sec("다음 회의", NEXT)], doc.memo, strong=False)
+    out = report_checks.minutes.settle_unsourced([_sec("다음 회의", NEXT)], doc.memo, strong=False)
     assert "오전" not in out[0]["content"]
     assert "2026년 10월 21일 10시에 3층 회의실" in out[0]["content"]
 
@@ -78,7 +78,7 @@ def test_a_note_on_what_the_writer_left_out_goes_though_another_check_marked_it(
                 "점심 메뉴와 주차 이야기는 회의 안건과 무관하여 본문에 반영하지 않았습니다 "
                 "(확인 필요).")
     for strong in (False, True):
-        left = report_checks.settle_unsourced([_sec("회의 개요", overview)], TUTOR,
+        left = report_checks.minutes.settle_unsourced([_sec("회의 개요", overview)], TUTOR,
                                               strong=strong)[0]["content"]
         assert left == "회의록 작성자는 교육혁신팀 김에이전트입니다."
 
@@ -92,13 +92,13 @@ def test_an_agreement_the_memo_never_states_is_cut_by_code_or_marked_for_a_stron
                "| --- | --- | --- |\n| 튜터링 모집 기간 | 2026-11-03 ~ 2026-11-14 | 이수연 제안, "
                "전원 동의 |")
     sections = [_sec("결정 사항", decided), _sec("토의 내용", talk)]
-    out = report_checks.settle_unsourced(sections, TUTOR, strong=False)
+    out = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=False)
     first, second = out[0]["content"], out[1]["content"]
     assert "모집 기간은 시작일과 종료일이 함께 거론되었습니다." in second
     # the memo's 합의 on the budget: its agreement stands
     assert "간식비는 50만원으로 줄이는 방향에 합의하였고, 참석자들이 이에 동의하였습니다." in second
     assert "팀 전체가 동의" not in first and "| 이수연 제안 |" in first
-    marked = report_checks.settle_unsourced(sections, TUTOR, strong=True)
+    marked = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=True)
     assert "참석자들이 이에 동의하였습니다(확인 필요)." in marked[1]["content"]
     assert "전원 동의(확인 필요)" in marked[0]["content"]
 

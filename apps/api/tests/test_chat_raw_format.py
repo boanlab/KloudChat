@@ -1,6 +1,7 @@
 """Explicit raw payloads reach the screen, persistence and artifact extraction alike."""
 
 import pytest
+from patching import patch_package
 from test_grounded_answer_runtime import _turn, _visible_text
 from test_privacy import _external_model
 
@@ -56,7 +57,7 @@ async def test_unspecified_mixed_incomplete_and_literal_outputs_are_not_rewritte
 
 @pytest.mark.asyncio
 async def test_reference_data_cannot_authorize_removing_user_requested_fence(monkeypatch):
-    run_turn = sessions._run_turn
+    run_turn = sessions.answer._run_turn
 
     def with_reference(**kwargs):
         kwargs["messages"] = build_messages(
@@ -65,7 +66,7 @@ async def test_reference_data_cannot_authorize_removing_user_requested_fence(mon
         )
         return run_turn(**kwargs)
 
-    monkeypatch.setattr(sessions, "_run_turn", with_reference)
+    patch_package(monkeypatch, sessions, "_run_turn", with_reference)
     raw = "```yaml\nvalue: 2\n```"
     events, rows, _, _, _ = await _turn(
         monkeypatch, request="YAML 예시를 코드펜스에 넣어서 보여줘.",

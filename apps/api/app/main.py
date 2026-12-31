@@ -102,7 +102,7 @@ def _note_stop_signal() -> None:
                 continue
 
             def noted(sig, frame, previous=previous):
-                sessions.shutdown_started()
+                sessions.claims.shutdown_started()
                 previous(sig, frame)
 
             signal.signal(signum, noted)
@@ -196,18 +196,18 @@ async def lifespan(app: FastAPI):
     retention = asyncio.create_task(governance.watch_retention())
     # cross-replica stop delivery; no extra connection for a single replica
     stop_listener = (
-        asyncio.create_task(stop_signal.listen(sessions.fire_stop_locally))
+        asyncio.create_task(stop_signal.listen(sessions.claims.fire_stop_locally))
         if stop_signal.needed()
         else None
     )
     # one replica also samples the host and containers
     perf_task = asyncio.create_task(perf_collector.run()) if settings.perf_monitoring else None
     # a crash of this container left its turns claimed; free them now, not after the TTL
-    await sessions.free_claims_of_earlier_boots()
+    await sessions.claims.free_claims_of_earlier_boots()
     _note_stop_signal()
     yield
     # running answers finish (or are stored as interrupted) before anything else stops
-    await sessions.drain_turns(settings.turn_drain_sec)
+    await sessions.claims.drain_turns(settings.turn_drain_sec)
     # notices of the turns that just finished
     try:
         await asyncio.wait_for(push_service.drain(), timeout=10)

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from app.routers.sessions import _document_image_model
+from app.routers.sessions.model_choice import _document_image_model
 from app.services import imagegen, models
 from app.services.credits import charge_for_image
 

@@ -6,6 +6,7 @@ import asyncio
 import json
 
 import pytest
+from patching import patch_package
 
 from app.services import calc, calc_check, deck
 from app.services.tools.base import ToolResult
@@ -153,12 +154,12 @@ async def _deck_with(monkeypatch, draft: dict, computed: str) -> list[dict]:
     async def no_figures(**kwargs):
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(deck, "_complete", complete)
-    monkeypatch.setattr(deck.diagrams, "plan", no_figures)
+    patch_package(monkeypatch, deck, "_complete", complete)
+    monkeypatch.setattr(deck.layouts.diagrams, "plan", no_figures)
     plan = [{"title": s["title"], "layout": s["layout"]} for s in draft["slides"]]
     return [
         event
-        async for event in deck._write_slides(
+        async for event in deck.slides._write_slides(
             plan=plan, title="CPU 스케줄링", subtitle="", accent="", request=LECTURE,
             model="m", api_key="k", trusted_context=[computed], untrusted_context=[],
             usage={"inputTokens": 0, "outputTokens": 0}, computed=computed,

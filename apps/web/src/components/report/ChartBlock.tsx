@@ -53,7 +53,7 @@ export function ChartBlock({
   )
 }
 
-/** Mirrors `report_export._chart_block`; short rows dropped, never padded. */
+/** Mirrors `report_export.markdown._chart_block`; short rows dropped, never padded. */
 function parse(source: string): Parameters<typeof SlideChart>[0]['chart'] | null {
   const lines = source
     .split('\n')

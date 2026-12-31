@@ -1,6 +1,6 @@
 """A report written on a Word form (양식): the form's styles, numbering, header/footer, page
 and cover are kept, and each chapter heading's body is replaced by the report's chapter of
-the same name (`report_export.to_docx(form_mode=True)` writes the body). Chapters the form
+the same name (`report_export.docx.to_docx(form_mode=True)` writes the body). Chapters the form
 lacks are appended; a form without chapter headings gets the report after its content.
 
 `write` returns the file and what was followed, for the 「양식을 따름」 line.
@@ -451,7 +451,7 @@ def write(form: bytes, title: str, sections: list[dict], *, title_block: dict | 
     remap, ones, twos = _ensure_styles(document, found)
     emptied = io.BytesIO()
     document.save(emptied)
-    written = report_export.to_docx(
+    written = report_export.docx.to_docx(
         title, sections, template=emptied.getvalue(), title_block=title_block,
         charts_as_pictures=charts_as_pictures, static_toc=True, form_mode=True)
     result = Document(io.BytesIO(written))

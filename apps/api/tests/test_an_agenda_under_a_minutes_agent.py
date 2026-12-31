@@ -63,7 +63,7 @@ def test_an_everyone_owner_is_not_blanked():
              "| 담당 사업 11월 예산 집행계획 작성 → 팀장 제출 | 전원 | 10/23(금) |\n"
              "| 사례집 원고 취합 | 박지훈 | 10/23(금) |")
     memo = "10/23까지 각자 담당 사업 11월 예산 집행계획을 팀장에게 제출. 사례집 원고는 박지훈 담당."
-    out = report._unsourced_owner_dates(table, memo)
+    out = report.dates._unsourced_owner_dates(table, memo)
     assert "| 전원 |" in out and "[담당자]" not in out
 
 

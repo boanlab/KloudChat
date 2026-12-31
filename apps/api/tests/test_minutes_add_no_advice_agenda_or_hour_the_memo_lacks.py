@@ -64,7 +64,7 @@ def test_an_open_flag_the_memo_never_raises_goes_and_a_deadline_flag_stays():
     found = [p for _, p, _ in stated_meeting.findings(sections, TUTOR)]
     assert found == ["포스터 최종본은 모집 시작 전 배포될 예정이며, 구체적인 배포 채널과 방법은 "
                      "확인 필요합니다(표 1).", "확인 필요: 포스터 배포 방법(그림 2)."]
-    weak = report_checks.settle_unsourced(sections, TUTOR, strong=False)
+    weak = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=False)
     assert "배포" not in weak[0]["content"]
     # the dropped sentence's table pointer stays on the sentence before
     assert "이수연이 준비하기로 했습니다(표 1)." in weak[0]["content"]
@@ -79,12 +79,12 @@ def test_the_memos_bare_hour_loses_the_morning_the_writer_put_before_it():
     assert stated_meeting.untraced(TUTOR_NEXT.split(". ")[0] + ".", TUTOR, next_part=True) == [
         "오전 10시"]
     for strong in (True, False):
-        out = report_checks.settle_unsourced(sections, TUTOR, strong=strong)[0]["content"]
+        out = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=strong)[0]["content"]
         assert "10월 21일(화) 10시에 3층 회의실" in out and "오전" not in out
         assert "설문 도구 최종 선정입니다." in out
     # a notice the memo never asks for goes from a self-hosted writer's part, its names elsewhere
     sections = [{"heading": "회의 개요", "content": "김지훈 팀장이 주재했습니다."}, *sections]
-    weak = report_checks.settle_unsourced(sections, TUTOR, strong=False)[1]["content"]
+    weak = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=False)[1]["content"]
     assert "김지훈" not in weak
     # the memo's own 오후 2시 stands
     assert not stated_meeting.untraced("다음 회의는 10월 28일(수) 오후 2시에 열립니다.", SALES,
@@ -102,7 +102,7 @@ def test_advice_and_what_follows_an_undone_task_are_the_writers_own():
                 {"heading": "출장비 정산",
                  "content": f"서은우가 영수증 3건을 제출합니다. {IF_NOT}"},
                 {"heading": "다음 회의", "content": "다음 회의는 10월 28일(수)입니다."}]
-    weak = report_checks.settle_unsourced(sections, TUTOR + " " + SALES, strong=False)
+    weak = report_checks.minutes.settle_unsourced(sections, TUTOR + " " + SALES, strong=False)
     assert weak[0]["content"] == "최다은이 비교 자료를 가져옵니다."
     assert weak[1]["content"] == "서은우가 영수증 3건을 제출합니다."
 
@@ -116,7 +116,7 @@ def test_a_next_meeting_agenda_the_memo_never_sets_is_found_in_a_table_and_anywh
     # the rows, not the header, the caption or the pointer sentence
     assert found == [ln for ln in SALES_AGENDA.split("\n") if ln.startswith("| 4분기")
                      or ln.startswith("| 견적")]
-    out = report_checks.settle_unsourced(sections, SALES, strong=False)[0]["content"]
+    out = report_checks.minutes.settle_unsourced(sections, SALES, strong=False)[0]["content"]
     assert "| 4분기 신규 거래처 목표 | 후보 리스트 10곳 우선 협상 대상 확정 | 리스트 공유 여부 " \
            "(확인 필요) |" in out
     assert CAPTION in out and HEADER in out

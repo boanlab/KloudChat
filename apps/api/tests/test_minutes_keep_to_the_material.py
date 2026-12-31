@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 
+from patching import patch_package
+
 from app.services import report_checks
 
 # ── a recording says no date aloud ───────────────────────────
@@ -45,19 +47,22 @@ async def _no_model(*args, **kwargs):
 
 
 def test_the_file_name_gives_the_meeting_date_when_the_words_do_not():
-    assert report_checks.meeting_date("회의록으로 정리해 줘.", RECORDING) is None
-    assert report_checks.meeting_base("", RECORDING, dt.date(2026, 10, 15)) == (
+    assert report_checks.dates.meeting_date("회의록으로 정리해 줘.", RECORDING) is None
+    assert report_checks.dates.meeting_base("", RECORDING, dt.date(2026, 10, 15)) == (
         dt.date(2026, 10, 14), "file")
     for name in ("회의_2026-10-14.m4a", "회의_2026_10_14.txt", "회의 20261014.mp3"):
-        assert report_checks.file_date(f"## {name}\n본문") == dt.date(2026, 10, 14)
+        assert report_checks.dates.file_date(f"## {name}\n본문") == dt.date(2026, 10, 14)
     # The day the material came in is not the meeting's.
-    assert report_checks.meeting_base("", "## 메모.txt\n본문", dt.date(2026, 10, 15)) == (None, "")
+    assert report_checks.dates.meeting_base("", "## 메모.txt\n본문", dt.date(2026, 10, 15)) == (
+        None,
+        "",
+    )
     said = "## 녹음_20261014.mp3\n[회의 2026-10-07(수) 메모]\n다음 주 수요일까지"
-    assert report_checks.meeting_base("", said, None) == (dt.date(2026, 10, 7), "text")
+    assert report_checks.dates.meeting_base("", said, None) == (dt.date(2026, 10, 7), "text")
 
 
 async def test_a_recording_s_dates_are_read_from_its_file_name_and_the_step_says_so():
-    pre = await report_checks.prepare("minutes", "연구실 주간 미팅 녹음 파일이야. 회의록으로 정리해 줘.",  # noqa: E501
+    pre = await report_checks.prepass.prepare("minutes", "연구실 주간 미팅 녹음 파일이야. 회의록으로 정리해 줘.",  # noqa: E501
                                       RECORDING, complete=_no_model, model="m", api_key="k",
                                       today=dt.date(2026, 10, 15))
     assert pre.base_date == "2026-10-14" and pre.base_source == "file"
@@ -68,10 +73,10 @@ async def test_a_recording_s_dates_are_read_from_its_file_name_and_the_step_says
 
 
 async def test_a_resolved_deadline_reaches_the_table_cell():
-    pre = await report_checks.prepare("minutes", "회의록으로 정리해 줘.", RECORDING,
+    pre = await report_checks.prepass.prepare("minutes", "회의록으로 정리해 줘.", RECORDING,
                                       complete=_no_model, model="m", api_key="k")
     sections = [{"heading": "실행 항목", "content": RUN_ACTIONS}]
-    filled, n = report_checks.minutes_due_fill(sections, pre.dates)
+    filled, n = report_checks.minutes.minutes_due_fill(sections, pre.dates)
     content = filled[0]["content"]
     # the date alone: the memo's words are no note beside a resolved due
     assert ("| 데이터 정제 | 서○○ | 2026-10-21(수) | 회의 | 정제 스크립트는 기존에 만든 것을 "
@@ -115,7 +120,7 @@ DECISIONS = (
 def test_made_up_specs_and_owners_are_repaired_by_code():
     sections = [{"heading": "부스 위치 및 운영 환경", "content": SPEC_SECTION},
                 {"heading": "결정 사항 및 조치 계획", "content": DECISIONS}]
-    fixed, codes = report_checks.minutes_grounding(sections, f"{REQUEST_3}\n{MEMO_3}")
+    fixed, codes = report_checks.minutes.minutes_grounding(sections, f"{REQUEST_3}\n{MEMO_3}")
     spec, decisions = fixed[0]["content"], fixed[1]["content"]
     assert "4m" not in spec and "220V" not in spec and "냉동고" not in spec
     assert "| 최종 위치 | B동 앞 |" in spec and "배수 시설은" in spec
@@ -128,7 +133,7 @@ def test_made_up_specs_and_owners_are_repaired_by_code():
     assert codes.count("minutes_owner") == 1
     assert codes.count("minutes_spec") == 5
     # Checked again: nothing is left to repair.
-    assert report_checks.minutes_grounding(fixed, f"{REQUEST_3}\n{MEMO_3}")[1] == []
+    assert report_checks.minutes.minutes_grounding(fixed, f"{REQUEST_3}\n{MEMO_3}")[1] == []
 
 
 # ── owners and amounts the memo and mails hold stay ───────────
@@ -155,8 +160,9 @@ TABLES_5 = (
 
 
 def test_owners_and_amounts_in_the_material_are_kept_and_others_are_not():
-    fixed, codes = report_checks.minutes_grounding([{"heading": "결정", "content": TABLES_5}],
-                                                   MATERIAL_5)
+    fixed, codes = report_checks.minutes.minutes_grounding(
+        [{"heading": "결정", "content": TABLES_5}], MATERIAL_5
+    )
     content = fixed[0]["content"]
     assert "| 총예산 상한 | 520만원 |" in content and "| 우수 포스터상 | 2팀 각 20만원 |" in content
     assert "| 다과 업체 견적 2곳 비교 | 하○○(대학원생대표) |" in content
@@ -174,8 +180,8 @@ async def test_the_written_minutes_are_repaired_and_the_step_records_it(monkeypa
     async def complete(model, messages, api_key, max_tokens, **kwargs):
         return draft, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", complete)
+    events = [e async for e in report.writing.write(
         request=REQUEST_3, model="m", api_key="k", web_search=False,
         untrusted_context=[MEMO_3], template_id="doc-minutes",
         approved_plan={"title": "축제 부스 회의록",

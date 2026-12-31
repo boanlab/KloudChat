@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import asyncio
 
+from patching import patch_package
+
 from app.pipeline import revise_stages
 from app.pipeline.stage import Context
 from app.services import citations, pictures, report, revise
@@ -19,18 +21,18 @@ FENCED = ("이러한 제한은 선행 연구에서 지적된 사항이다(표 1,
 
 def test_a_table_fenced_with_a_broken_picture_is_a_table_after_the_picture_goes():
     for body in (FENCED, pictures.drop_broken(FENCED)):
-        out = report.final_tidy([{"heading": "연구 대상", "content": body}])[0]["content"]
+        out = report.finish.final_tidy([{"heading": "연구 대상", "content": body}])[0]["content"]
         assert "```" not in out
         assert "| 표본 총량 | 1,200건 |" in out and "**표 1. 연구 대상 및 표본 설계**" in out
 
 
 def test_a_bare_fence_holding_only_a_table_is_unwrapped_and_code_stays():
     table = "```\n| 변수 | 단위 |\n|---|---|\n| 정확도 | % |\n```"
-    assert report.unfence_pictures(table) == "| 변수 | 단위 |\n|---|---|\n| 정확도 | % |"
+    assert report.markup.unfence_pictures(table) == "| 변수 | 단위 |\n|---|---|\n| 정확도 | % |"
     code = "```\nprint('| a | b |')\n|---|---|\n```"
-    assert report.unfence_pictures(code) == code
+    assert report.markup.unfence_pictures(code) == code
     shell = "```bash\n| a | b |\n|---|---|\n```"
-    assert report.unfence_pictures(shell) == shell
+    assert report.markup.unfence_pictures(shell) == shell
 
 
 # ── a named work cites that work ──
@@ -147,7 +149,7 @@ def test_the_edit_rewrites_only_the_asked_parts_and_puts_the_summary_first(monke
                 "있습니다.", {"inputTokens": 1, "outputTokens": 1})
 
     monkeypatch.setattr(revise, "plan", plan)
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = revise_stages.bundle_for(
         request="이번 주 메모로 주간 업무 보고서를 만들어줘.", instruction=INSTRUCTION,
         model={"id": "m"}, planner=None, api_key="k", is_deck=False,

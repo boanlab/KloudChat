@@ -1,6 +1,6 @@
 import { sha256Digest } from './cryptoFallback'
 
-/** First 16 hex of SHA-256 over the trimmed, line-trimmed source; must match `report_export.diagram_key`. */
+/** First 16 hex of SHA-256 over the trimmed, line-trimmed source; must match `report_export.markdown.diagram_key`. */
 export async function diagramKey(source: string): Promise<string> {
   const normalised = (source ?? '')
     .trim()

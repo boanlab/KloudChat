@@ -23,7 +23,9 @@ COSTS = {"options": {
 
 
 def _musts():
-    return report_checks.must_status(READING, report_checks._material_numbers(ASK), ASK, COSTS)
+    return report_checks.compare.must_status(
+        READING, report_checks.quote._material_numbers(ASK), ASK, COSTS
+    )
 
 
 def test_an_annual_limit_is_judged_on_the_computed_yearly_cost():
@@ -31,7 +33,7 @@ def test_an_annual_limit_is_judged_on_the_computed_yearly_cost():
     assert status["A안"][0] == "탈락" and "데이터 외부 반출 불가 없음" in status["A안"][1]
     assert status["B안"][0] == "탈락"
     assert "129,000,000원 > 조건 30,000,000원" in status["B안"][1][0]
-    assert "조건을 모두 충족하는 대안 없음" in report_checks._must_block(_musts())
+    assert "조건을 모두 충족하는 대안 없음" in report_checks.compare._must_block(_musts())
 
 
 async def test_the_opening_recommendation_is_checked_and_settled_by_code_when_repair_fails():
@@ -41,11 +43,11 @@ async def test_the_opening_recommendation_is_checked_and_settled_by_code_when_re
                     "이번 검토의 목적은 두 안을 비교하는 것입니다."},
         {"heading": "권고와 조건", "content": "A안은 비용 기준에서 앞섭니다."},
     ]
-    pre = report_checks.Prepass(format_id="comparison", musts=_musts())
-    found, _ = await verify.find(verify.Doc(sections, ASK), report_checks.checks(pre))
+    pre = report_checks.record.Prepass(format_id="comparison", musts=_musts())
+    found, _ = await verify.find(verify.Doc(sections, ASK), report_checks.families.checks(pre))
     assert [(f.section, f.code) for f in found] == [(0, "recommend_mismatch")]
 
-    settled, left = report_checks.settle_verdict(sections, found, pre.musts)
+    settled, left = report_checks.compare.settle_verdict(sections, found, pre.musts)
     assert left == []
     opening = settled[0]["content"]
     assert opening.startswith(
@@ -58,5 +60,5 @@ def test_a_verdict_with_one_passing_option_names_it():
     musts = {"musts": ["SSO"], "options": {
         "톡플로우": {"status": "충족", "failed": [], "unknown": []},
         "팀링크": {"status": "탈락", "failed": ["SSO 없음"], "unknown": []}}}
-    assert report_checks.verdict_sentence(musts) == (
+    assert report_checks.compare.verdict_sentence(musts) == (
         "필수 조건을 모두 충족하는 톡플로우를 권고합니다(팀링크: 탈락 — SSO 없음).")

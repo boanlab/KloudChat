@@ -44,7 +44,7 @@ def _with_picture(fmt: str = "markdown") -> list[dict]:
 def test_the_docx_carries_a_picture_put_into_a_section(fmt) -> None:
     """A picture in a Markdown or HTML section body reaches the docx."""
     archive = zipfile.ZipFile(
-        io.BytesIO(report_export.to_docx("보고서", _with_picture(fmt), tokens=TOKENS))
+        io.BytesIO(report_export.docx.to_docx("보고서", _with_picture(fmt), tokens=TOKENS))
     )
     media = [name for name in archive.namelist() if name.startswith("word/media/")]
     assert media, f"{fmt}: 그림이 .docx 에 들어가지 않았습니다"
@@ -53,8 +53,10 @@ def test_the_docx_carries_a_picture_put_into_a_section(fmt) -> None:
 
 @pytest.mark.parametrize("fmt", ["markdown", "html"])
 def test_the_pdf_carries_it_too(fmt) -> None:
-    with_picture = report_export.to_pdf("보고서", _with_picture(fmt), tokens=TOKENS)
-    without = report_export.to_pdf("보고서", richtext.normalise([_section("본문")]), tokens=TOKENS)
+    with_picture = report_export.pdf.to_pdf("보고서", _with_picture(fmt), tokens=TOKENS)
+    without = report_export.pdf.to_pdf(
+        "보고서", richtext.normalise([_section("본문")]), tokens=TOKENS
+    )
     assert with_picture.count(b"/Image") > without.count(b"/Image")
 
 

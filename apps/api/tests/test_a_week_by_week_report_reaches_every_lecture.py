@@ -41,19 +41,19 @@ MATERIAL = "\n\n".join(_note(n, t) for n, t in enumerate(TOPICS, start=1))
 
 
 def test_an_each_item_plan_may_run_past_twelve_sections():
-    assert report.most_sections(0) == report._MAX_SECTIONS == 12
-    assert report.most_sections(5) == 12
-    assert report.most_sections(20) == 23
-    assert report.most_sections(200) == 30
-    assert report.outline_tokens(23) > report.outline_tokens(12) == 400
+    assert report.outline.most_sections(0) == report.outline._MAX_SECTIONS == 12
+    assert report.outline.most_sections(5) == 12
+    assert report.outline.most_sections(20) == 23
+    assert report.outline.most_sections(200) == 30
+    assert report.outline.outline_tokens(23) > report.outline.outline_tokens(12) == 400
     twenty = dumps({"title": "강의 개요", "sections": [f"{n}주차: {t}" for n, t in
                                                          enumerate(TOPICS, start=1)]},
                         ensure_ascii=False)
-    assert len(report._parse_outline(twenty)[1]) == 12  # the usual ceiling
-    assert len(report._parse_outline(twenty, 23)[1]) == 20
-    rule = report.each_item_rule(20, 23)
+    assert len(report.outline._parse_outline(twenty)[1]) == 12  # the usual ceiling
+    assert len(report.outline._parse_outline(twenty, 23)[1]) == 20
+    rule = report.outline.each_item_rule(20, 23)
     assert "every one of the 20 files" in rule and "range" in rule
-    assert report.each_item_rule(1, 12) == ""
+    assert report.outline.each_item_rule(1, 12) == ""
 
 
 def test_the_outline_gaps_are_the_files_no_heading_reaches():
@@ -115,13 +115,13 @@ async def _proposal(monkeypatch, request: str) -> tuple[dict, _Planner]:
     async def litellm_config():
         return "http://litellm.test", "unused"
 
-    monkeypatch.setattr(report.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", litellm_config)
     planner = _Planner()
-    monkeypatch.setattr(report.httpx, "AsyncClient", planner)
+    monkeypatch.setattr(report.calls.httpx, "AsyncClient", planner)
     sources = [{"id": f"f{n}", "name": i.name, "label": i.label, "title": i.title,
                 "state": "included", "listed": n > 6}
                for n, i in enumerate(_items(), start=1)]
-    events = [e async for e in report.write(
+    events = [e async for e in report.writing.write(
         request=request, model="local/qwen3.8-27b", api_key="k", web_search=False,
         trusted_context=[], untrusted_context=["# 프로젝트 지식\n" + MATERIAL],
         project_sources=sources,
@@ -153,10 +153,10 @@ async def test_a_request_about_one_lecture_plans_as_before(monkeypatch):
 
 
 def test_twenty_lectures_with_two_questions_each_are_no_question_set():
-    assert report.question_set(MATERIAL) == ""
+    assert report.questions.question_set(MATERIAL) == ""
     sections = [{"heading": "12주차: 클라우드 데이터베이스", "content": "본문입니다."},
                 {"heading": "참고문헌", "content": ""}]
-    assert report.carry_question_set(sections, MATERIAL, REQUEST) == sections
+    assert report.questions.carry_question_set(sections, MATERIAL, REQUEST) == sections
 
 
 def test_a_quiz_file_among_lecture_notes_is_carried_alone():
@@ -164,11 +164,13 @@ def test_a_quiz_file_among_lecture_notes_is_carried_alone():
         f"{n}. {t}의 특징으로 옳은 것은?\n① 가 ② 나 ③ 다 ④ 라" for n, t in
         enumerate(TOPICS[:6], start=1)))
     material = MATERIAL + "\n\n" + quiz
-    block = report.question_set(material)
-    assert len(report._question_lines(block)) == 6
+    block = report.questions.question_set(material)
+    assert len(report.questions._question_lines(block)) == 6
     assert "**01강_" not in block and "생각해볼문제" not in block
     sections = [{"heading": "평가", "content": "문항으로 확인한다."}]
-    carried = report.carry_question_set(sections, material, "형성평가 문항을 넣은 보고서 써 줘")
+    carried = report.questions.carry_question_set(
+        sections, material, "형성평가 문항을 넣은 보고서 써 줘"
+    )
     assert carried[0]["content"].count("의 특징으로 옳은 것은?") == 6
 
 

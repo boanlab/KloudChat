@@ -11,6 +11,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from fastapi import HTTPException
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -209,7 +210,7 @@ async def test_a_base_sets_the_bindings_and_ticks_make_and_drop_its_own_pipeline
         assert row.bundles == starter.agent_spec("minutes")["bundles"]
         assert "report" in row.kinds and row.pipeline_id is None
         # The agent runs the base's process: its checks and question card.
-        assert await sessions._agent_catalog_key(db, row) == "minutes"
+        assert await sessions.skills._agent_catalog_key(db, row) == "minutes"
 
         out = await up.put_process(made.id, up.ProcessIn(
             mode="base", base="minutes", bundles=[
@@ -344,7 +345,7 @@ async def test_the_own_step_on_a_cloud_model_searches_and_reaches_connectors(mon
             return SimpleNamespace(id="u")
 
     monkeypatch.setattr(tool_registry, "build_tools", build_tools)
-    monkeypatch.setattr(sessions, "SessionLocal", Local)
+    patch_package(monkeypatch, sessions, "SessionLocal", Local)
     step = compose.AgentStep(0, {"kind": "agent", "ref": "@self", "settings": {}}, "나",
                              output="answer", after_outline=False, final=True)
     bundle = Bundle(request=Request(text="x", model="cloud", api_key="k", user_id="u",
@@ -484,7 +485,7 @@ async def test_a_user_agent_on_a_base_with_its_bundles_is_the_official_agent(wir
         assert (mine.surface, mine.doc_format, mine.render_template_id) == (
             official.surface, official.doc_format, official.render_template_id)
         assert mine.pipeline_id is None and mine.bundles == official.bundles
-        keys = [await sessions._agent_catalog_key(db, a) for a in (mine, official)]
+        keys = [await sessions.skills._agent_catalog_key(db, a) for a in (mine, official)]
         assert keys == [key, key]
         attached = [check_skills.attached(agent_checks=a.check_skills) for a in (mine, official)]
         assert attached[0] == attached[1]

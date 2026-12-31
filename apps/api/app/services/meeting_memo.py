@@ -422,7 +422,7 @@ def decided_values(sections: list[dict], memo_text: str) -> tuple[list[dict], in
     def holds(text: str, unit: str, value: float) -> bool:
         return any(same(m, unit, value) for m in key_figures._VALUE.finditer(text))
 
-    rows = {line for t in report_checks.tables(sections)
+    rows = {line for t in report_checks.common.tables(sections)
             if _DECISION_TABLE.search(" ".join(t.header))
             or _DECISION_TABLE.search(str(sections[t.section].get("heading") or ""))
             for line, _ in t.rows}
@@ -512,7 +512,7 @@ def false_dues(sections: list[dict], memo_text: str) -> tuple[list[dict], int]:
         return sections, 0
     out = [dict(s) for s in sections]
     fixed = 0
-    for table in report_checks.tables(out):
+    for table in report_checks.common.tables(out):
         due = next((k for k, h in enumerate(table.header) if _DUE_HEAD.search(h)), None)
         if due is None:
             continue
@@ -548,7 +548,7 @@ def dedupe_rows(sections: list[dict]) -> tuple[list[dict], int]:
 
     out = [dict(s) for s in sections]
     gone = 0
-    for table in report_checks.tables(out):
+    for table in report_checks.common.tables(out):
         content = str(out[table.section].get("content") or "")
         kept: list[tuple[str, list[str]]] = []
         for line, row in table.rows:
@@ -725,7 +725,7 @@ def _said_over(sections: list[dict]) -> set[str]:
                 continue
             for flat in {squash(c) for c in _clauses(piece)}:
                 seen[flat] = seen.get(flat, 0) + 1
-    for table in report_checks.tables(sections):
+    for table in report_checks.common.tables(sections):
         for _, row in table.rows:
             for cell in row[1:]:
                 for flat in {squash(c) for c in _clauses(cell)}:
@@ -820,7 +820,7 @@ def settle_copies(sections: list[dict], memo: str, *, strong: bool) -> tuple[lis
     # a cell repeating an open item's words said over and over, in cells or sentences
     prose = squash("\n".join(ln for s in out for ln in str(s.get("content") or "").split("\n")
                               if not ln.lstrip().startswith("|")))
-    tables = report_checks.tables(out)
+    tables = report_checks.common.tables(out)
     said: dict[str, int] = {}
     for table in tables:
         for _, row in table.rows:
@@ -862,8 +862,12 @@ def restated_checks(sections: list[dict]) -> tuple[list[dict], int]:
     from app.services import report_checks
     from app.services.stated_days import _PARTICLE
 
-    marked = [squash(line) for table in report_checks.tables(sections) for line, row in table.rows
-              if any(_OPEN_CELL.search(cell) for cell in row[1:])]
+    marked = [
+        squash(line)
+        for table in report_checks.common.tables(sections)
+        for line, row in table.rows
+        if any(_OPEN_CELL.search(cell) for cell in row[1:])
+    ]
     if not marked:
         return sections, 0
     out = [dict(s) for s in sections]

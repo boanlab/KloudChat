@@ -392,7 +392,9 @@ def _picture_paragraph(archive: Any, doc: he._Doc, mime: str, data: bytes) -> et
     _pixels(data)
     ident = _add_binary(archive, doc, mime, data)
     number = int(ident.removeprefix("image"))
-    xml = report_export._hwpx_picture(number, data).replace(f'"image{number}"', f'"{ident}"')
+    xml = report_export.hwpx_parts._hwpx_picture(number, data).replace(
+        f'"image{number}"', f'"{ident}"'
+    )
     made = etree.fromstring(
         f'<w xmlns:hp="{HP}" xmlns:hc="{HC}">{xml}</w>', he._PARSER)[0]
     # the house centred figure paragraph and body text, under the file's own ids

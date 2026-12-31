@@ -173,7 +173,7 @@ def test_a_deck_draws_its_fixed_figure_as_shapes():
     slides = [{"id": "s1", "title": "품질 개선", "layout": "bullets", "bullets": [],
                "diagram": {"source": source, "caption": "PDCA"},
                "image": {"src": src, "diagram": True, "caption": "PDCA"}}]
-    text = _texts(deck_export.to_pptx("덱", slides))
+    text = _texts(deck_export.pptx.to_pptx("덱", slides))
     assert "PDCA" in text and "계획" in text and "Check" in text
 
 

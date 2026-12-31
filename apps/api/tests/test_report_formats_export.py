@@ -72,10 +72,10 @@ def _block(head: str) -> dict:
 def _text(kind: str, title: str, sections: list[dict], block: dict | None) -> str:
     """The exported file's text, whitespace folded."""
     if kind == "pdf":
-        data = report_export.to_pdf(title, sections, title_block=block)
+        data = report_export.pdf.to_pdf(title, sections, title_block=block)
         text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages)
     else:
-        writer = report_export.to_docx if kind == "docx" else report_export.to_hwpx
+        writer = report_export.docx.to_docx if kind == "docx" else report_export.hwpx.to_hwpx
         part = "word/document.xml" if kind == "docx" else "Contents/section0.xml"
         archive = zipfile.ZipFile(io.BytesIO(writer(title, sections, title_block=block)))
         xml = archive.read(part).decode()
@@ -133,18 +133,22 @@ def test_a_document_without_a_title_block_is_unnumbered(kind: str):
 
 
 def test_no_title_block_leaves_the_files_as_they_were():
-    plain = zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", SECTIONS)))
-    empty = zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", SECTIONS, title_block={})))
+    plain = zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("제목", SECTIONS)))
+    empty = zipfile.ZipFile(
+        io.BytesIO(report_export.docx.to_docx("제목", SECTIONS, title_block={}))
+    )
     assert plain.read("word/document.xml") == empty.read("word/document.xml")
-    plain = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", SECTIONS)))
-    empty = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", SECTIONS, title_block=None)))
+    plain = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", SECTIONS)))
+    empty = zipfile.ZipFile(
+        io.BytesIO(report_export.hwpx.to_hwpx("제목", SECTIONS, title_block=None))
+    )
     assert plain.read("Contents/section0.xml") == empty.read("Contents/section0.xml")
 
 
 def test_a_cover_head_owns_page_one():
     """A cover page: label, title and the head table alone on page one, the title on its
     upper third, the table narrower than the text; the first section opens page two."""
-    data = report_export.to_pdf("시험 문서", SECTIONS, title_block=_block("cover"))
+    data = report_export.pdf.to_pdf("시험 문서", SECTIONS, title_block=_block("cover"))
     pdf = PdfReader(io.BytesIO(data))
     first, second = (pdf.pages[0].extract_text() or ""), (pdf.pages[1].extract_text() or "")
     assert "대학 과제 리포트" in first and "시험 문서" in first and "담당교수" in first
@@ -162,7 +166,9 @@ def test_a_cover_head_owns_page_one():
 
     docx = (
         zipfile.ZipFile(
-            io.BytesIO(report_export.to_docx("시험 문서", SECTIONS, title_block=_block("cover")))
+            io.BytesIO(
+                report_export.docx.to_docx("시험 문서", SECTIONS, title_block=_block("cover"))
+            )
         )
         .read("word/document.xml")
         .decode()
@@ -175,7 +181,9 @@ def test_a_cover_head_owns_page_one():
 
     hwpx = (
         zipfile.ZipFile(
-            io.BytesIO(report_export.to_hwpx("시험 문서", SECTIONS, title_block=_block("cover")))
+            io.BytesIO(
+                report_export.hwpx.to_hwpx("시험 문서", SECTIONS, title_block=_block("cover"))
+            )
         )
         .read("Contents/section0.xml")
         .decode()

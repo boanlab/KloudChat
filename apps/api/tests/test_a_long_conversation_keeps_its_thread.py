@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.models.chat import ChatSession, Message, Role, SessionKind
 from app.models.user import User
@@ -223,12 +224,12 @@ def _patch_summariser(monkeypatch, calls: list[tuple[str | None, list[dict]]]):
             {"inputTokens": 100, "outputTokens": 20},
         )
 
-    monkeypatch.setattr(sessions_router, "_enrichment_model", enrichment)
-    monkeypatch.setattr(sessions_router.conversation_summary, "summarize", summarize)
+    patch_package(monkeypatch, sessions_router, "_enrichment_model", enrichment)
+    monkeypatch.setattr(sessions_router.summary.conversation_summary, "summarize", summarize)
 
 
 async def _summarise(db, session, rows):
-    return await sessions_router._conversation_summary(
+    return await sessions_router.summary._conversation_summary(
         db,
         session,
         rows=rows,
@@ -281,8 +282,8 @@ async def test_a_summary_that_could_not_be_written_is_not_cached(monkeypatch):
     async def summarize(*_args, **_kwargs):
         return None, {"inputTokens": 50, "outputTokens": 0}
 
-    monkeypatch.setattr(sessions_router, "_enrichment_model", enrichment)
-    monkeypatch.setattr(sessions_router.conversation_summary, "summarize", summarize)
+    patch_package(monkeypatch, sessions_router, "_enrichment_model", enrichment)
+    monkeypatch.setattr(sessions_router.summary.conversation_summary, "summarize", summarize)
     db = _Db()
     session = ChatSession(id="s1", user_id="u1", kind=SessionKind.chat)
 
@@ -328,13 +329,13 @@ async def test_a_summary_cached_with_protection_off_is_scanned_and_masked_once_i
     )
 
     # protection on: the cached summary is part of the turn's privacy scan
-    sources = sessions_router._privacy_sources(
+    sources = sessions_router.privacy._privacy_sources(
         "다음 질문", [], None, summary=session.summary["text"]
     )
     assert any(row.source == "conversation_history" for row in governance.findings(sources))
 
     # and the reused text reaches the prompt under today's masker
-    reused = await sessions_router._conversation_summary(
+    reused = await sessions_router.summary._conversation_summary(
         db, session, rows=rows, turns=_wire(rows),
         writer={"id": "model-a", "creditCost": 1, "inputCreditCost": 1}, api_key="key",
         strict_local=False, disable_fallbacks=False, masker=governance.mask,
@@ -345,11 +346,11 @@ async def test_a_summary_cached_with_protection_off_is_scanned_and_masked_once_i
 
 
 def test_the_timeline_names_what_happened_to_the_old_turns():
-    step = sessions_router._summary_context_step(8, summarised=True)
+    step = sessions_router.steps._summary_context_step(8, summarised=True)
     assert step["label"] == "앞선 대화 8개 메시지를 요약해 전달"
     assert step["summarisedTurns"] == 8
     assert step["type"] == "thinking" and step["status"] == "done"
-    assert "생략" in sessions_router._summary_context_step(8, summarised=False)["label"]
+    assert "생략" in sessions_router.steps._summary_context_step(8, summarised=False)["label"]
 
 
 # ── the window the provider still refuses ────────────────────────────────
@@ -365,23 +366,25 @@ def test_the_timeline_names_what_happened_to_the_old_turns():
     ],
 )
 def test_a_prompt_that_does_not_fit_is_recognised(failure):
-    assert sessions_router._context_overflow(failure)
+    assert sessions_router.stream._context_overflow(failure)
 
 
 def test_other_refusals_are_not_mistaken_for_it():
-    assert not sessions_router._context_overflow("upstream_400: invalid tool schema")
-    assert not sessions_router._context_overflow("upstream_500: context length unknown")
-    assert not sessions_router._context_overflow("upstream_429: rate limit")
+    assert not sessions_router.stream._context_overflow("upstream_400: invalid tool schema")
+    assert not sessions_router.stream._context_overflow("upstream_500: context length unknown")
+    assert not sessions_router.stream._context_overflow("upstream_429: rate limit")
 
 
 def test_the_error_event_can_carry_a_more_precise_code():
     exc = ChatStreamError("upstream_400: maximum context length is 32768 tokens")
-    event = sessions_router._error_event("문맥을 넘었습니다.", exc, code="context_length_exceeded")
+    event = sessions_router.stream._error_event(
+        "문맥을 넘었습니다.", exc, code="context_length_exceeded"
+    )
     assert event["code"] == "context_length_exceeded"
     assert event["reason"].startswith("maximum context length")
     # Without an override, the upstream status still names the failure.
-    assert sessions_router._error_event("실패", exc)["code"] == "upstream_400"
-    assert sessions_router._error_event("실패")["code"] == "internal_error"
+    assert sessions_router.stream._error_event("실패", exc)["code"] == "upstream_400"
+    assert sessions_router.stream._error_event("실패")["code"] == "internal_error"
 
 
 # ── a ballpark ask is not a live lookup ──────────────────────────────────
@@ -492,7 +495,7 @@ def test_an_earlier_answer_keeps_its_steps_artifacts_and_route():
         model="m", usage={"credits": 2}, steps=[{"id": "s", "type": "tool"}],
         artifact_ids=["art1"], routing={"action": "none"}, rating=MessageRating.up,
     )
-    carried = sessions_router._earlier_answer(row)
+    carried = sessions_router.crud._earlier_answer(row)
     assert carried["steps"] == [{"id": "s", "type": "tool"}]
     assert carried["artifactIds"] == ["art1"]
     assert carried["routing"] == {"action": "none"}
@@ -513,15 +516,15 @@ async def test_a_message_while_the_answer_is_still_being_written_is_refused(monk
     db = _Transcript(_chat(), [])
     _capture_chat_turn(monkeypatch)
     live = asyncio.Event()
-    sessions_router._STOPPING["session-1"] = {live}
+    sessions_router.claims._STOPPING["session-1"] = {live}
     try:
-        with pytest.raises(sessions_router.HTTPException) as refused:
+        with pytest.raises(sessions_router.send.HTTPException) as refused:
             await _send(db, SendMessage(content="두 번째 질문"))
         assert refused.value.status_code == 409
         assert refused.value.detail == "session_busy"
         assert db.added == []
     finally:
-        sessions_router._STOPPING.pop("session-1", None)
+        sessions_router.claims._STOPPING.pop("session-1", None)
 
 
 @pytest.mark.asyncio
@@ -536,12 +539,12 @@ async def test_a_message_after_stop_goes_through(monkeypatch):
     captured = _capture_chat_turn(monkeypatch)
     stopped = asyncio.Event()
     stopped.set()
-    sessions_router._STOPPING["session-1"] = {stopped}
+    sessions_router.claims._STOPPING["session-1"] = {stopped}
     try:
         await _send(db, SendMessage(content="중단 뒤의 질문"))
         assert captured["first_user_message"] == "중단 뒤의 질문"
     finally:
-        sessions_router._STOPPING.pop("session-1", None)
+        sessions_router.claims._STOPPING.pop("session-1", None)
 
 
 def test_a_recent_unanswered_question_counts_as_busy_on_any_replica():
@@ -550,15 +553,15 @@ def test_a_recent_unanswered_question_counts_as_busy_on_any_replica():
     from app.models.user import utcnow
 
     fresh = Message(id="q", session_id="s1", role=Role.user, content="?")
-    assert sessions_router._answer_in_flight(fresh)
+    assert sessions_router.claims._answer_in_flight(fresh)
     stale = Message(id="q", session_id="s1", role=Role.user, content="?")
     stale.created_at = utcnow() - timedelta(seconds=10_000)
-    assert not sessions_router._answer_in_flight(stale)
+    assert not sessions_router.claims._answer_in_flight(stale)
     answered = Message(id="a", session_id="s1", role=Role.assistant, content="답")
-    assert not sessions_router._answer_in_flight(answered)
+    assert not sessions_router.claims._answer_in_flight(answered)
     failed = Message(id="q", session_id="s1", role=Role.user, content="?")
-    failed.failure = sessions_router.TurnFailure.no_answer
-    assert not sessions_router._answer_in_flight(failed)
+    failed.failure = sessions_router.answer.TurnFailure.no_answer
+    assert not sessions_router.claims._answer_in_flight(failed)
 
 
 def test_a_large_drop_is_summarised_in_batches_from_the_start():
@@ -609,10 +612,10 @@ def test_a_follow_up_that_names_nothing_borrows_the_previous_question():
         Message(id="q1", session_id="s", role=Role.user, content="히트율 표에서 캐시 32 값은?"),
         Message(id="a1", session_id="s", role=Role.assistant, content="0.718"),
     ]
-    focus = sessions_router._asked_about("그 표의 두 번째 행은?", history)
+    focus = sessions_router.asks._asked_about("그 표의 두 번째 행은?", history)
     assert focus.startswith("그 표의 두 번째 행은?")
     assert "히트율" in focus
-    assert sessions_router._asked_about("첫 질문", []) == "첫 질문"
+    assert sessions_router.asks._asked_about("첫 질문", []) == "첫 질문"
 
 
 @pytest.mark.asyncio
@@ -664,22 +667,22 @@ async def test_project_files_join_the_search_shelf_and_a_shared_agents_vectors_s
     )
     # A project conversation searches the project's collection, which also holds its uploads.
     project = Project(id="proj", user_id="me", name="P", index_key="k-proj")
-    shelf, key = await sessions_router._knowledge_shelf(Db(rows, project), me, session, None)
+    shelf, key = await sessions_router.skills._knowledge_shelf(Db(rows, project), me, session, None)
     assert [name for name, _, _ in shelf] == ["policy.md", "note.md"]
     # Both the project's collection and the chat's own, for uploads indexed before it.
     assert key == "k-proj,k-sess"
     # No project collection yet: the conversation's own.
-    _shelf, key = await sessions_router._knowledge_shelf(
+    _shelf, key = await sessions_router.skills._knowledge_shelf(
         Db(rows, Project(id="proj", user_id="me", name="P")), me, session, None
     )
     assert key == "k-sess"
 
     shared = Agent(id="ag", owner_id="author", name="봇", index_key="k-author")
     with_agent = ChatSession(id="sess", user_id="me", kind=SessionKind.chat, agent_id="ag")
-    _shelf, key = await sessions_router._knowledge_shelf(Db([]), me, with_agent, shared)
+    _shelf, key = await sessions_router.skills._knowledge_shelf(Db([]), me, with_agent, shared)
     assert key == ""
     mine = Agent(id="ag", owner_id="me", name="봇", index_key="k-me")
-    _shelf, key = await sessions_router._knowledge_shelf(Db([]), me, with_agent, mine)
+    _shelf, key = await sessions_router.skills._knowledge_shelf(Db([]), me, with_agent, mine)
     assert key == "k-me"
 
 
@@ -745,10 +748,10 @@ def test_a_file_grounded_price_question_is_read_not_withheld():
     with_file = WorkspaceContext(
         (), (), knowledge=(ContextFile("pricing.csv", "included", 100, 100),)
     )
-    assert sessions_router._grounded_in_files(with_file)
+    assert sessions_router.asks._grounded_in_files(with_file)
     omitted = WorkspaceContext((), (), knowledge=(ContextFile("x.csv", "omitted", 0, 100),))
-    assert not sessions_router._grounded_in_files(omitted)
-    assert not sessions_router._grounded_in_files(WorkspaceContext((), ()))
+    assert not sessions_router.asks._grounded_in_files(omitted)
+    assert not sessions_router.asks._grounded_in_files(WorkspaceContext((), ()))
 
 
 # ── skills stay on for the conversation ──────────────────────────────────
@@ -849,7 +852,7 @@ async def test_installed_skills_not_switched_on_are_offered_through_use_skill(mo
         id="user-1", email="u@example.com", password_hash="x", name="U",
         status=UserStatus.active, monthly_credits=1,
     )
-    shelf = await sessions_router._skill_shelf(db, me, exclude={picked.id})
+    shelf = await sessions_router.skills._skill_shelf(db, me, exclude={picked.id})
     assert [name for name, _, _ in shelf] == ["회의록 정리"]
     # The harness serves every skill row to every query; a send resolves only the picked one.
     db.skills = [picked]
@@ -876,11 +879,11 @@ async def test_a_standing_skill_that_was_removed_drops_out_instead_of_failing_ev
     session.skill_ids = [kept.id, "skill-gone", disabled.id]
     db = _Transcript(session, [])
     db.skills = [kept, disabled]
-    assert await sessions_router._standing_skill_ids(db, me, session, None) == [kept.id]
+    assert await sessions_router.skills._standing_skill_ids(db, me, session, None) == [kept.id]
     assert session.skill_ids == [kept.id]
     # An agent that does not allow the kept skill bars it as well.
     agent = Agent(id="a", owner_id="user-1", user_id="user-1", name="A", skill_ids=["other"])
-    assert await sessions_router._standing_skill_ids(db, me, session, agent) == []
+    assert await sessions_router.skills._standing_skill_ids(db, me, session, agent) == []
 
 
 @pytest.mark.asyncio
@@ -901,7 +904,7 @@ async def test_the_use_skill_shelf_honours_the_agents_allowlist():
     db = _Transcript(_chat(), [])
     db.skills = [allowed, barred]
     agent = Agent(id="a", owner_id="user-1", user_id="user-1", name="A", skill_ids=[allowed.id])
-    shelf = await sessions_router._skill_shelf(db, me, agent=agent, exclude=set())
+    shelf = await sessions_router.skills._skill_shelf(db, me, agent=agent, exclude=set())
     assert [name for name, _, _ in shelf] == [allowed.name]
 
 
@@ -1097,7 +1100,7 @@ def test_auto_search_is_still_forced_on_the_worlds_changing_facts(request_text):
 
 
 def test_a_layout_word_followed_by_ro_names_the_layout_the_slide_should_become():
-    from app.services.deck import requested_layout
+    from app.services.deck.layouts import requested_layout
 
     assert requested_layout("다음 단계 장을 연표로 바꿔 줘. 9/8 배포, 9/22 오픈.") == "timeline"
     assert requested_layout("오버헤드 결과 장을 막대 차트로 바꿔 줘. 단위 %.") == "chart"
@@ -1129,14 +1132,14 @@ async def test_a_slide_rewrite_can_change_its_chart_metrics_and_asked_for_title(
             {"inputTokens": 1, "outputTokens": 1},
         )
 
-    monkeypatch.setattr(deck, "_complete", fake_complete)
+    patch_package(monkeypatch, deck, "_complete", fake_complete)
     slides = [
         {"id": "a", "title": "오버헤드 결과", "layout": "chart",
          "chart": {"kind": "bar", "unit": "ms", "categories": ["nginx"],
                    "series": [{"name": "기준", "values": [412]}]}},
         {"id": "b", "title": "탐지율 결과", "layout": "bullets", "bullets": ["x"]},
     ]
-    written, _ = await deck.rewrite_slide(
+    written, _ = await deck.rewrite.rewrite_slide(
         request="실험 결과 발표", slides=slides, target_id="a", model="m", api_key="k",
         typed="오버헤드 결과 장을 막대 차트로 바꿔 줘. 워크로드별 overhead_pct, 단위 %.",
     )
@@ -1145,7 +1148,7 @@ async def test_a_slide_rewrite_can_change_its_chart_metrics_and_asked_for_title(
     assert written["chart"]["series"][0]["values"] == [3.2, 3.7]
     assert written["title"] == "오버헤드 결과"  # no title change was asked
 
-    renamed, _ = await deck.rewrite_slide(
+    renamed, _ = await deck.rewrite.rewrite_slide(
         request="실험 결과 발표", slides=slides, target_id="b", model="m", api_key="k",
         typed="탐지율 장 제목을 결과 문장으로 바꿔 줘: 「공격 150건 중 143건 탐지」. "
         "본문은 그대로.",
@@ -1156,8 +1159,8 @@ async def test_a_slide_rewrite_can_change_its_chart_metrics_and_asked_for_title(
     async def no_title(model, messages, api_key, max_tokens):
         return '{"bullets": ["nginx 48/50"], "notes": "n"}', {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(deck, "_complete", no_title)
-    renamed, _ = await deck.rewrite_slide(
+    patch_package(monkeypatch, deck, "_complete", no_title)
+    renamed, _ = await deck.rewrite.rewrite_slide(
         request="실험 결과 발표", slides=slides, target_id="b", model="m", api_key="k",
         typed="탐지율 장 제목을 「공격 150건 중 143건 탐지」로 바꿔 줘.",
     )
@@ -1290,7 +1293,8 @@ def test_an_insert_that_names_its_neighbour_lands_exactly_there():
 
 
 def test_a_structure_slide_is_not_left_on_steps_where_no_diagram_can_land():
-    from app.services.deck import _DIAGRAM_LAYOUTS, structure_as_drawable
+    from app.services.deck.fit import _DIAGRAM_LAYOUTS
+    from app.services.deck.layouts import structure_as_drawable
 
     plan = [
         {"title": "사내 문서검색 시스템", "layout": "title"},
@@ -1308,7 +1312,9 @@ def test_a_structure_slide_is_not_left_on_steps_where_no_diagram_can_land():
 
 
 def test_amounts_spelled_with_korean_units_count_as_facts_for_a_chart():
-    from app.services.deck import _bullets_from_notes, _facts_set, _numbers_come_from
+    from app.services.deck.cleanup import _bullets_from_notes
+    from app.services.deck.facts import _facts_set
+    from app.services.deck.notes import _numbers_come_from
 
     facts = _facts_set(
         "문서 4만 2천 건, 월 검색 6.1만 건, 예산 1200만 원, p95 2.8초, hwp 3천 건(7%)"
@@ -1439,7 +1445,7 @@ def test_a_section_rewrite_that_drops_the_figure_gets_it_back():
 
 
 def test_an_outline_that_is_the_planners_own_notes_is_refused():
-    from app.services.deck import sane_outline
+    from app.services.deck.outline import sane_outline
 
     leaked = [
         {"title": "Overview/Title", "layout": "title"},
@@ -1499,7 +1505,7 @@ def test_a_stated_target_count_makes_the_revision_a_restructure():
 
 def test_the_restructure_note_survives_the_merge_as_a_single_wanted_count():
     from app.services import grounding, revise
-    from app.services.deck import requested_slides
+    from app.services.deck.counts import requested_slides
 
     original = "현황 보고 발표를 만들어 줘. 장수 8장, 청중 CIO. 적어 준 수치만 써."
     plan = revise.count_change(
@@ -1512,7 +1518,7 @@ def test_the_restructure_note_survives_the_merge_as_a_single_wanted_count():
 
 
 def test_a_plan_a_slide_or_two_over_the_count_loses_its_dividers_and_agenda_first():
-    from app.services.deck import fit_count
+    from app.services.deck.counts import fit_count
 
     plan = [
         {"title": "제목", "layout": "title"}, {"title": "목차", "layout": "agenda"},
@@ -1530,7 +1536,7 @@ def test_a_plan_a_slide_or_two_over_the_count_loses_its_dividers_and_agenda_firs
 
 
 def test_a_written_product_is_recomputed_and_the_wrong_figure_replaced_everywhere():
-    from app.services.report import fix_products
+    from app.services.report.numbers import fix_products
 
     text = (
         "현행은 470만 원 × 36개월 = 169,200만 원, "
@@ -1577,12 +1583,12 @@ async def test_a_notes_only_rewrite_changes_nothing_but_the_notes(monkeypatch):
             {"inputTokens": 1, "outputTokens": 1},
         )
 
-    monkeypatch.setattr(deck, "_complete", complete)
+    patch_package(monkeypatch, deck, "_complete", complete)
     slides = [
         {"id": "a", "title": "보안 규칙", "layout": "bullets",
          "bullets": ["USB 금지", "2단계 인증"]}
     ]
-    written, _ = await deck.rewrite_slide(
+    written, _ = await deck.rewrite.rewrite_slide(
         request="온보딩", slides=slides, target_id="a", model="m", api_key="k",
         typed="모든 장에 발표자 노트를 두 문장씩 넣어 줘.", notes_only=True,
     )
@@ -1591,7 +1597,8 @@ async def test_a_notes_only_rewrite_changes_nothing_but_the_notes(monkeypatch):
 
 
 def test_a_json_wrapped_section_is_unwrapped_and_placeholder_frames_are_recognised():
-    from app.services.report import placeholder_heavy, unwrap_json_prose
+    from app.services.report.finish import unwrap_json_prose
+    from app.services.report.review import placeholder_heavy
 
     wrapped = (
         '{"결과의 섹션 본문": "실험 결과, 명중률은 0.345에서 0.930으로 올랐다.\\n\\n| a | b |"}'
@@ -1607,7 +1614,7 @@ def test_a_json_wrapped_section_is_unwrapped_and_placeholder_frames_are_recognis
 
 
 def test_a_corrected_product_never_touches_a_number_that_merely_contains_the_wrong_digits():
-    from app.services.report import fix_products
+    from app.services.report.numbers import fix_products
 
     assert fix_products("3 × 4 = 13; 별도 값 130과 213") == "3 × 4 = 12; 별도 값 130과 213"
     spaced = "470만 원 × 36개월 = 169,200 만 원이고 표에는 169,200 만 원, 합계 2,169,200원"
@@ -1674,8 +1681,11 @@ async def test_a_turn_claim_is_taken_once_and_released(monkeypatch):
     async with engine.begin() as conn:
         for statement in _DDL:
             await conn.exec_driver_sql(statement)
-    monkeypatch.setattr(
-        sessions_router, "SessionLocal", lambda: AsyncSession(engine, expire_on_commit=False)
+    patch_package(
+        monkeypatch,
+        sessions_router,
+        "SessionLocal",
+        lambda: AsyncSession(engine, expire_on_commit=False),
     )
     async with AsyncSession(engine, expire_on_commit=False) as db:
         user = User(email="p@example.test", password_hash="x", name="P")
@@ -1684,17 +1694,17 @@ async def test_a_turn_claim_is_taken_once_and_released(monkeypatch):
         session = ChatSession(user_id=user.id, kind=SessionKind.chat)
         db.add(session)
         await db.commit()
-        assert await sessions_router._claim_turn(db, session)
+        assert await sessions_router.claims._claim_turn(db, session)
         await db.commit()
         # A second request, on this or another replica, finds the turn taken.
-        assert not await sessions_router._claim_turn(db, session)
+        assert not await sessions_router.claims._claim_turn(db, session)
         await db.commit()
-        await sessions_router._release_turn(session.id)
-        assert await sessions_router._claim_turn(db, session)
+        await sessions_router.claims._release_turn(session.id)
+        assert await sessions_router.claims._claim_turn(db, session)
         await db.commit()
         # Stop releases whatever token holds it.
-        await sessions_router._release_turn(session.id, token="")
-        assert await sessions_router._claim_turn(db, session)
+        await sessions_router.claims._release_turn(session.id, token="")
+        assert await sessions_router.claims._claim_turn(db, session)
     await engine.dispose()
 
 
@@ -1705,9 +1715,9 @@ async def test_rewrite_slide_with_a_title_only_reply_renames_instead_of_failing(
     async def complete(model, messages, api_key, max_tokens):
         return '{"title": "공격 150건 중 143건 탐지"}', {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(deck, "_complete", complete)
+    patch_package(monkeypatch, deck, "_complete", complete)
     slides = [{"id": "b", "title": "탐지율 결과", "layout": "table", "rows": [["a", "b"]]}]
-    written, _ = await deck.rewrite_slide(
+    written, _ = await deck.rewrite.rewrite_slide(
         request="실험 결과 발표", slides=slides, target_id="b", model="m", api_key="k",
         typed="탐지율 장 제목을 결과 문장으로 바꿔 줘: 「공격 150건 중 143건 탐지」. "
         "본문은 그대로.",
@@ -1728,30 +1738,30 @@ def test_a_report_picture_fills_the_column_unless_it_is_an_icon():
         PIL.Image.new("RGB", (w, h), "white").save(buf, format="PNG")
         return buf.getvalue()
 
-    column = report_export._PICTURE_MM * mm
-    floor = column * report_export._PICTURE_FLOOR
+    column = report_export.layout._PICTURE_MM * mm
+    floor = column * report_export.layout._PICTURE_FLOOR
     # A 300px photo is grown to the floor; a 2000px one is shrunk to the column; a 64px
     # mark stays as it is.
-    w, h = report_export._picture_size(png(300, 200))
+    w, h = report_export.layout._picture_size(png(300, 200))
     assert abs(w - floor) < 0.5 and abs(h - floor * 200 / 300) < 0.5
-    w, _ = report_export._picture_size(png(2000, 800))
+    w, _ = report_export.layout._picture_size(png(2000, 800))
     assert abs(w - column) < 0.5
-    w, _ = report_export._picture_size(png(64, 64))
-    assert abs(w - 64 * report_export._POINTS_PER_PIXEL) < 0.5
+    w, _ = report_export.layout._picture_size(png(64, 64))
+    assert abs(w - 64 * report_export.layout._POINTS_PER_PIXEL) < 0.5
     # A tall picture is bounded by the page height limit, not blown past it.
-    _, h = report_export._picture_size(png(400, 1600))
-    assert h <= report_export._PICTURE_MAX_MM * mm + 0.5
+    _, h = report_export.layout._picture_size(png(400, 1600))
+    assert h <= report_export.layout._PICTURE_MAX_MM * mm + 0.5
 
 
 def test_an_unsized_slide_picture_takes_the_large_column():
-    from app.services.deck_export import _picture_span
+    from app.services.deck_export.common import _picture_span
 
     assert _picture_span({"image": {"src": "x"}}) == 390.0
     assert _picture_span({"image": {"src": "x", "size": "small"}}) == 230.0
 
 
 def test_a_subject_has_several_colours_and_a_request_keeps_its_own():
-    from app.services.deck import _THEMES, topic_accent, topic_theme
+    from app.services.deck.looks import _THEMES, topic_accent, topic_theme
 
     requests = [f"사내 {w} 시스템 소개 발표 {n}" for n in range(12) for w in ("문서검색", "결제")]
     seen = {topic_theme(r) for r in requests}
@@ -1797,7 +1807,7 @@ def test_two_named_parts_trade_places_without_the_model():
 
 
 def test_a_number_the_brief_states_comes_back_to_the_slide_that_dropped_it():
-    from app.services.deck import restate_missing_facts
+    from app.services.deck.facts import restate_missing_facts
 
     request = ("사내 문서검색 시스템(문서 4만 2천 건, 임직원 1,850명, 파일럿 742명) 구축 현황 "
                "슬라이드를 만들어 줘. 전체를 6장으로 줄여 줘.")
@@ -1819,7 +1829,7 @@ def test_a_number_the_brief_states_comes_back_to_the_slide_that_dropped_it():
 
 
 def test_a_brief_with_one_number_or_no_body_slides_is_left_alone():
-    from app.services.deck import restate_missing_facts
+    from app.services.deck.facts import restate_missing_facts
 
     slides = [{"title": "표지", "layout": "title"}, {"title": "끝", "layout": "closing"}]
     assert restate_missing_facts(slides, "임직원 1,850명과 파일럿 742명") == []
@@ -1844,13 +1854,13 @@ async def test_an_order_swap_is_routed_in_place_without_asking_the_planner(monke
         async def get(self, _model, _id):
             return SimpleNamespace(title="온보딩", data={"slides": [{"title": n} for n in names]})
 
-    monkeypatch.setattr(sessions_router, "_skeleton", lambda _artifact: names)
+    monkeypatch.setattr(sessions_router.revisions, "_skeleton", lambda _artifact: names)
 
     async def planner(**_kwargs):
         raise AssertionError("the planner must not be asked for a two-part swap")
 
     monkeypatch.setattr(revise, "plan", planner)
-    plan, skeleton = await sessions_router._revision_plan(
+    plan, skeleton = await sessions_router.revisions._revision_plan(
         Db(), SimpleNamespace(artifact_id="a1"),
         instruction="보안 규칙 장과 필수 계정 장의 순서를 바꿔 줘.", model={"id": "m"},
         api_key="k",
@@ -1861,7 +1871,8 @@ async def test_an_order_swap_is_routed_in_place_without_asking_the_planner(monke
 
 
 def test_an_outline_keeps_every_enumerated_part_as_its_own_slide():
-    from app.services.deck import enumerated_items, keep_enumerated
+    from app.services.deck.enumerated import keep_enumerated
+    from app.services.deck.facts import enumerated_items
 
     request = (
         "신규 입사자 온보딩 안내 발표 6장을 만들어 줘. 내용: (1) 첫 주 일정 — 월 OT, 화 보안 교육 "
@@ -1926,15 +1937,15 @@ def test_an_external_writer_gets_the_local_model_as_its_revision_judge():
     user = SimpleNamespace(allowed_models=[], role="member")
     catalogue = [local, external]
     # An external writer is judged by the local model …
-    judge = sessions_router._local_planner(
+    judge = sessions_router.model_choice._local_planner(
         user=user, catalogue=catalogue, kind="report", writer=external, strict_local=False
     )
     assert judge is not None and judge["id"] == local["id"]
     # … a local writer judges itself, and a strict-local route takes no other model.
-    assert sessions_router._local_planner(
+    assert sessions_router.model_choice._local_planner(
         user=user, catalogue=catalogue, kind="report", writer=local, strict_local=False
     ) is None
-    assert sessions_router._local_planner(
+    assert sessions_router.model_choice._local_planner(
         user=user, catalogue=catalogue, kind="report", writer=external, strict_local=True
     ) is None
 
@@ -2054,13 +2065,13 @@ def test_the_default_local_model_plans_for_a_different_writer_but_not_for_itself
     other = {"id": "local/qwen3.8-flash", "kinds": ["chat", "report", "slides"],
              "dataBoundary": "hybrid", "creditCost": 0}
     user = SimpleNamespace(allowed_models=[], role="member")
-    planner = sessions_router._planner_model(
+    planner = sessions_router.model_choice._planner_model(
         settings.default_chat_model, user=user, catalogue=[local, other], kind="slides",
         writer=other, strict_local=False,
     )
     assert planner is not None and planner["id"] == local["id"]
     # For the default model itself the row comes back too; the route drops it there.
-    same = sessions_router._planner_model(
+    same = sessions_router.model_choice._planner_model(
         settings.default_chat_model, user=user, catalogue=[local, other], kind="slides",
         writer=local, strict_local=False,
     )
@@ -2068,7 +2079,7 @@ def test_the_default_local_model_plans_for_a_different_writer_but_not_for_itself
 
 
 def test_speaker_notes_that_only_read_the_slide_aloud_are_dropped():
-    from app.services.deck import notes_without_echo
+    from app.services.deck.notes import notes_without_echo
 
     slide = {
         "title": "왜 만들었나",
@@ -2091,7 +2102,7 @@ def test_speaker_notes_that_only_read_the_slide_aloud_are_dropped():
 
 
 def test_a_bold_heading_repeating_the_section_title_is_dropped():
-    from app.services.report import _without_own_heading
+    from app.services.report.markup import _without_own_heading
 
     body = "**위험과 대응**\n\np95 미달 위험은 권한 필터링 개선이 목표에 닿지 못할 때 생깁니다."
     assert _without_own_heading(body, "위험").startswith("p95 미달 위험은")
@@ -2104,7 +2115,8 @@ def test_a_bold_heading_repeating_the_section_title_is_dropped():
 
 
 def test_speaker_notes_keep_only_the_numbers_the_request_gave():
-    from app.services.deck import _facts_set, _plain_notes, notes_grounded
+    from app.services.deck.facts import _facts_set
+    from app.services.deck.notes import _plain_notes, notes_grounded
 
     facts = _facts_set("문서 4만 2천 건, 검색에 평균 14분. 월 검색 6.1만 건.")
     notes = ("14분이라는 시간은 개발자 10명 기준으로 하루에 1시간 20분을 낭비하는 것과 같습니다. "
@@ -2114,7 +2126,7 @@ def test_speaker_notes_keep_only_the_numbers_the_request_gave():
 
 
 def test_pure_restatements_and_filler_are_trimmed_by_hand_and_nothing_else():
-    from app.services.report import trim_restatements
+    from app.services.report.echo import trim_restatements
 
     earlier = [
         "결론: 4개 부서 742명 대상 파일럿에서 평균 검색 시간이 14분에서 3분으로 줄었고, "
@@ -2140,7 +2152,7 @@ def test_pure_restatements_and_filler_are_trimmed_by_hand_and_nothing_else():
 
 
 def test_the_arithmetic_a_request_implies_is_done_once_in_the_numbers_list():
-    from app.services.report import _facts_line, _won, derived_values
+    from app.services.report.facts import _facts_line, _won, derived_values
 
     request = (
         "세 가지를 비교해: 자체 운영 OpenSearch(현행, 월 470만 원), "
@@ -2163,7 +2175,7 @@ def test_the_arithmetic_a_request_implies_is_done_once_in_the_numbers_list():
 
 
 def test_a_restatement_that_opens_a_section_is_cut_too_but_never_the_whole_section():
-    from app.services.report import trim_restatements
+    from app.services.report.echo import trim_restatements
 
     earlier = [
         "4개 부서 742명을 대상으로 6주간 운영된 파일럿입니다. 월 검색량은 6.1만 건이었습니다."
@@ -2177,7 +2189,7 @@ def test_a_restatement_that_opens_a_section_is_cut_too_but_never_the_whole_secti
 
 
 def test_the_deck_facts_line_carries_the_same_finished_arithmetic():
-    from app.services.deck import _facts_line
+    from app.services.deck.facts import _facts_line
 
     line = _facts_line(
         "자체 운영(현행, 월 470만 원)과 관리형(월 690만 원)을 36개월 TCO로 비교하는 발표"
@@ -2188,7 +2200,7 @@ def test_the_deck_facts_line_carries_the_same_finished_arithmetic():
 
 
 def test_a_total_the_request_asked_for_is_added_to_the_cost_slide_when_the_deck_forgot_it():
-    from app.services.deck import required_totals, restate_missing_facts
+    from app.services.deck.facts import required_totals, restate_missing_facts
 
     request = ("비용 비교 발표 5장. 자체 운영(현행, 월 470만 원), 관리형(월 약 690만 원). "
                "연 예산 6,000만 원. 3년 TCO(36개월) 표 한 장 포함. 적어 준 수치만 써.")
@@ -2210,7 +2222,7 @@ def test_a_total_the_request_asked_for_is_added_to_the_cost_slide_when_the_deck_
 
 
 def test_prose_that_reads_its_own_table_back_and_a_pointer_to_a_missing_table_are_cut():
-    from app.services.report import trim_restatements
+    from app.services.report.echo import trim_restatements
 
     body = (
         "3년 TCO를 월 비용 × 36개월로 비교했습니다.\n\n"
@@ -2231,7 +2243,7 @@ def test_prose_that_reads_its_own_table_back_and_a_pointer_to_a_missing_table_ar
 
 
 def test_a_table_count_does_not_unsettle_the_deck_count():
-    from app.services.deck import requested_slides
+    from app.services.deck.counts import requested_slides
 
     deck = "검색엔진 비용 비교 발표 5장을 만들어 줘. 3년 TCO(36개월) 표 한 장 포함."
     assert requested_slides(deck) == 5
@@ -2240,7 +2252,7 @@ def test_a_table_count_does_not_unsettle_the_deck_count():
 
 
 def test_a_single_number_said_again_with_nothing_new_is_cut_and_a_twice_drawn_figure_once():
-    from app.services.report import drop_repeated_figures, trim_restatements
+    from app.services.report.echo import drop_repeated_figures, trim_restatements
 
     earlier = ["현행 p95 응답 시간은 2.8초이고 목표는 1.5초입니다."]
     body = (
@@ -2263,7 +2275,7 @@ def test_a_single_number_said_again_with_nothing_new_is_cut_and_a_twice_drawn_fi
 
 
 def test_a_total_written_before_its_formula_is_recomputed_from_the_formula():
-    from app.services.report import fix_value_then_product
+    from app.services.report.numbers import fix_value_then_product
 
     text = (
         "| 자체 운영 | 470만 원 | 16억 9,200만 원 (470만 원 × 36개월) |\n"
@@ -2278,7 +2290,7 @@ def test_a_total_written_before_its_formula_is_recomputed_from_the_formula():
 
 
 def test_the_sub_items_a_request_lists_for_a_part_appear_on_its_slide_in_the_users_words():
-    from app.services.deck import keep_listed_items, listed_items
+    from app.services.deck.facts import keep_listed_items, listed_items
 
     request = (
         "신규 입사자 온보딩 안내 발표 6장을 만들어 줘. 내용: (1) 첫 주 일정 — 월 OT, 화 보안 교육, "
@@ -2312,7 +2324,8 @@ def test_the_sub_items_a_request_lists_for_a_part_appear_on_its_slide_in_the_use
 
 
 def test_a_short_list_stays_whole_under_a_figure_and_a_spilled_item_counts_as_missing():
-    from app.services.deck import _words_under_figure, keep_listed_items
+    from app.services.deck.facts import keep_listed_items
+    from app.services.deck.fit import _words_under_figure
 
     slide = {
         "title": "첫 주 일정", "layout": "steps", "diagram": {"source": "x"},
@@ -2341,7 +2354,7 @@ def test_a_short_list_stays_whole_under_a_figure_and_a_spilled_item_counts_as_mi
 
 
 def test_a_parts_own_words_do_not_read_as_a_merge_ask_and_an_asked_for_agenda_stays():
-    from app.services.deck import keep_enumerated
+    from app.services.deck.enumerated import keep_enumerated
 
     request = (
         "사내 문서검색 시스템 소개 발표 9장을(표지·목차 포함) 만들어 줘. 내용: "
@@ -2368,7 +2381,7 @@ def test_a_parts_own_words_do_not_read_as_a_merge_ask_and_an_asked_for_agenda_st
 
 
 def test_a_note_that_reads_terse_steps_aloud_is_an_echo_too():
-    from app.services.deck import notes_without_echo
+    from app.services.deck.notes import notes_without_echo
 
     slide = {"title": "첫 주 일정", "layout": "steps",
              "steps": [["월", "OT"], ["화", "보안 교육"], ["수", "팀 소개"]]}
@@ -2379,7 +2392,7 @@ def test_a_note_that_reads_terse_steps_aloud_is_an_echo_too():
 
 
 def test_notes_answered_as_a_json_object_are_read_for_their_notes():
-    from app.services.deck import _plain_notes
+    from app.services.deck.notes import _plain_notes
 
     blob = (
         '{ "slides": [ { "title": "도움 받는 곳", "bullets": [], '
@@ -2398,13 +2411,13 @@ def test_step_slides_may_get_a_flow_diagram_when_the_request_asks_for_pictures()
     from app.services import deck, diagrams
 
     assert diagrams.asks_for_diagrams("구조와 흐름은 그림으로 그려 줘")
-    source = inspect.getsource(deck._draw_figures)
+    source = inspect.getsource(deck.pictures._draw_figures)
     assert '"steps") if asked' in source and "asks_for_diagrams(request)" in source
 
 
 def test_a_restated_total_outranks_the_original_count_and_a_picture_ask_is_a_diagram_ask():
     from app.services import diagrams
-    from app.services.deck import requested_slides
+    from app.services.deck.counts import requested_slides
 
     merged = (
         "현황 보고 발표를 만들어 줘. 장수 8장, 청중 CIO. 장수는 6장으로 맞춘다. "
@@ -2417,7 +2430,8 @@ def test_a_restated_total_outranks_the_original_count_and_a_picture_ask_is_a_dia
 
 
 def test_a_table_answer_is_read_however_the_writer_shaped_it():
-    from app.services.deck import _json_object, _rows_any
+    from app.services.deck.calls import _json_object
+    from app.services.deck.cleanup import _rows_any
 
     cut = (
         '{"rows": [["위험", "영향", "대응"], ["권한 필터 지연", "오픈 지연", "인력 투입"], '
@@ -2462,7 +2476,7 @@ def test_the_document_on_screen_is_material_for_a_restructure():
 
 
 def test_a_clause_with_two_numbers_is_restated_once():
-    from app.services.deck import restate_missing_facts
+    from app.services.deck.facts import restate_missing_facts
 
     request = "현황 보고. 파일럿 4개 부서 742명. 월 검색 6.1만 건, p95 2.8초."
     slides = [
@@ -2476,7 +2490,7 @@ def test_a_clause_with_two_numbers_is_restated_once():
 
 
 def test_a_closing_slide_is_not_titled_with_a_farewell():
-    from app.services.deck import closing_title
+    from app.services.deck.facts import closing_title
 
     assert closing_title("안녕히 가십시오") == "마무리"
     assert closing_title("수고하셨습니다!") == "마무리"
@@ -2487,7 +2501,7 @@ def test_a_closing_slide_is_not_titled_with_a_farewell():
 
 
 def test_a_restarted_phrase_keeps_its_finished_half():
-    from app.services.report import undouble_words
+    from app.services.report.markup import undouble_words
 
     assert undouble_words("협업 방향으로 방향을 잡는다.") == "협업 방향을 잡는다."
     assert undouble_words("비용이 비용을 낳는다.") == "비용이 비용을 낳는다."
@@ -2498,7 +2512,7 @@ def test_a_restarted_phrase_keeps_its_finished_half():
 
 
 def test_a_section_does_not_read_its_own_table_aloud():
-    from app.services.report import trim_table_echo
+    from app.services.report.echo import trim_table_echo
 
     body = (
         "캐시가 8에서 256으로 커지는 동안 적중률은 0.345에서 0.930으로 오릅니다. "
@@ -2519,7 +2533,7 @@ def test_a_section_does_not_read_its_own_table_aloud():
 
 
 def test_a_section_does_not_repeat_its_own_numbers():
-    from app.services.report import trim_restatements
+    from app.services.report.echo import trim_restatements
 
     body = (
         "캐시가 64에서 128로 커지는 구간에서는 명중률이 0.853에서 0.912로 올라 "
@@ -2536,7 +2550,7 @@ def test_a_section_does_not_repeat_its_own_numbers():
 
 
 def test_shown_arithmetic_becomes_its_result_even_without_a_table():
-    from app.services.report import trim_table_echo
+    from app.services.report.echo import trim_table_echo
 
     body = "8에서 16으로 갈 때 적중률 증가는 0.521 - 0.345 = 0.176으로 측정됩니다."
     assert trim_table_echo(body) == "8에서 16으로 갈 때 적중률 증가는 0.176으로 측정됩니다."
@@ -2548,7 +2562,7 @@ def test_shown_arithmetic_becomes_its_result_even_without_a_table():
 
 
 def test_notes_written_as_an_object_with_content_are_their_text():
-    from app.services.deck import _notes_in_json, _plain_notes
+    from app.services.deck.notes import _notes_in_json, _plain_notes
 
     blob = (
         '{ "title": "진척 현황 발표 노트", '
@@ -2559,7 +2573,7 @@ def test_notes_written_as_an_object_with_content_are_their_text():
 
 
 def test_a_salvaged_paragraph_splits_on_dropped_full_stops():
-    from app.services.deck import _salvaged_bullets
+    from app.services.deck.bullets import _salvaged_bullets
 
     data = {
         "title": "진척 현황",
@@ -2600,7 +2614,7 @@ def test_a_merged_table_slide_keeps_the_rows_it_absorbed_and_the_agenda_follows(
 
 
 def test_merging_two_parts_into_one_slide_is_not_a_deck_total():
-    from app.services.deck import requested_slides
+    from app.services.deck.counts import requested_slides
 
     ask = "전체를 6장으로 줄여 줘. 지표와 진척은 한 장으로 합치고, 이슈·위험도 한 장으로."
     assert requested_slides(ask) == 6
@@ -2624,7 +2638,7 @@ def test_a_generic_word_in_the_note_does_not_mark_a_slide_as_changed():
 
 
 def test_a_timeline_keeps_every_date_the_instruction_listed():
-    from app.services.deck import keep_listed_dates
+    from app.services.deck.notes import keep_listed_dates
 
     typed = (
         "다음 단계 장을 연표로 바꿔 줘. 9/8 권한 필터 개선 배포, 9/11 겸직자 기준 회신, "
@@ -2644,7 +2658,8 @@ def test_a_timeline_keeps_every_date_the_instruction_listed():
 
 
 def test_parts_listed_with_arrows_name_the_slides_and_a_statement_is_the_one_liner():
-    from app.services.deck import arrow_parts, keep_enumerated
+    from app.services.deck.enumerated import keep_enumerated
+    from app.services.deck.facts import arrow_parts
 
     request = (
         "현황 보고 발표를 만들어 줘. 장수 8장. 한 줄 요약 → 진척(표) → 지표(큰 숫자) → "
@@ -2672,7 +2687,7 @@ def test_parts_listed_with_arrows_name_the_slides_and_a_statement_is_the_one_lin
 
 
 def test_a_counted_amount_the_request_never_gave_leaves_the_table_cell():
-    from app.services.deck import _facts_set, ground_cells
+    from app.services.deck.facts import _facts_set, ground_cells
 
     facts = _facts_set("크롤러 hwp 3천 건(7%) 추출 실패. 결과 화면 60%. 월 45만 원.")
     rows = [
@@ -2709,7 +2724,7 @@ def test_a_renamed_timeline_keeps_the_dates_the_person_listed():
 
 
 def test_under_only_what_i_wrote_the_notes_add_no_claim():
-    from app.services.deck import notes_only_given
+    from app.services.deck.notes import notes_only_given
 
     request = (
         "온보딩 발표 6장. 보안 규칙: 외부 메일 첨부 금지, 2단계 인증, USB 금지. 적어 준 것만 써."
@@ -2723,7 +2738,7 @@ def test_under_only_what_i_wrote_the_notes_add_no_claim():
 
 
 def test_a_table_from_a_csv_keeps_every_category_with_the_persons_word_for_an_empty_cell():
-    from app.services.deck import fill_csv_categories
+    from app.services.deck.facts import fill_csv_categories
 
     csv = (
         "workload\tbaseline_ms\tours_ms\toverhead_pct\tdetected\ttotal_attacks\n"
@@ -2751,7 +2766,7 @@ def test_a_table_from_a_csv_keeps_every_category_with_the_persons_word_for_an_em
 
 
 def test_a_difference_of_two_ratios_is_not_percentage_points():
-    from app.services.report import fix_point_units
+    from app.services.report.numbers import fix_point_units
 
     ratio = "캐시가 64에서 128로 2배가 될 때 적중률은 0.853에서 0.912로 0.059%p 증가합니다."
     fixed = "캐시가 64에서 128로 2배가 될 때 적중률은 0.853에서 0.912로 0.059 증가합니다."
@@ -2764,7 +2779,7 @@ def test_a_difference_of_two_ratios_is_not_percentage_points():
 
 
 def test_re_asked_notes_join_what_is_already_said_without_repeating_it():
-    from app.services.deck import _join_notes, _sentence_count
+    from app.services.deck.notes import _join_notes, _sentence_count
 
     have = "첫 주 일정은 월요일 OT에서 시작합니다."
     added = "첫 주 일정은 월요일 OT에서 시작합니다. 금요일 1:1 면담에서 질문을 모아 두세요."
@@ -2774,7 +2789,7 @@ def test_re_asked_notes_join_what_is_already_said_without_repeating_it():
 
 
 def test_an_unasked_closing_gives_way_to_a_listed_part():
-    from app.services.deck import keep_enumerated
+    from app.services.deck.enumerated import keep_enumerated
 
     request = (
         "사내 문서검색 시스템 소개 발표 9장을(표지·목차 포함) 만들어 줘. 내용: "
@@ -2797,7 +2812,7 @@ def test_an_unasked_closing_gives_way_to_a_listed_part():
 
 
 def test_a_shown_percentage_formula_is_checked_by_arithmetic():
-    from app.services.report import fix_percent_formulas
+    from app.services.report.numbers import fix_percent_formulas
 
     body = (
         "14분에서 3분으로 줄어들면 검색 시간 단축률은 (14-3) ÷ 14 × 100 = 1,400%입니다.\n\n"
@@ -2811,7 +2826,7 @@ def test_a_shown_percentage_formula_is_checked_by_arithmetic():
 
 
 def test_the_95_of_p95_does_not_vouch_for_95_cases_and_a_covered_row_is_not_absorbed_twice():
-    from app.services.deck import _facts_set, ground_cells
+    from app.services.deck.facts import _facts_set, ground_cells
     from app.services.revise import absorb_rows
 
     given = "월 검색 6.1만 건, p95 2.8초(목표 1.5초), 파일럿 742명."
@@ -2830,7 +2845,7 @@ def test_the_95_of_p95_does_not_vouch_for_95_cases_and_a_covered_row_is_not_abso
 
 
 def test_a_date_and_the_word_improve_are_not_counted_amounts():
-    from app.services.deck import _facts_set, ground_cells
+    from app.services.deck.facts import _facts_set, ground_cells
 
     given = "p95 미달은 9/11 개선 완료 예정. 월 45만 원."
     rows = [["이슈", "조치"], ["p95 미달", "9/11 개선 완료 예정"], ["증설", "월 45만 원 필요"]]
@@ -2863,7 +2878,7 @@ def test_rows_that_strayed_into_another_table_go_back_out_and_a_timeline_survive
 
 
 def test_a_leading_conclusion_does_not_relist_and_a_sized_section_keeps_its_count():
-    from app.services.report import (
+    from app.services.report.echo import (
         enforce_sentence_counts,
         requested_sentence_counts,
         trim_leading_conclusion,
@@ -2912,7 +2927,7 @@ def test_an_explicit_add_is_an_insert_without_the_planner():
 
 
 def test_a_table_that_says_one_thing_twice_keeps_the_first_and_frees_the_slot():
-    from app.services.deck import dedupe_rows
+    from app.services.deck.cleanup import dedupe_rows
     from app.services.revise import absorb_rows, carry_by_content
 
     rows = [
@@ -2968,7 +2983,7 @@ def test_a_timeline_dropped_to_make_the_count_takes_an_unasked_agendas_slot():
 
 
 def test_under_only_what_i_wrote_a_slide_with_nothing_to_add_keeps_its_read_out():
-    from app.services.deck import notes_only_given, notes_without_echo
+    from app.services.deck.notes import notes_only_given, notes_without_echo
 
     request = "도움: IT 헬프데스크 내선 1234, 인사팀 내선 5678. 적어 준 것만 써."
     slide = {"title": "도움 받는 곳", "layout": "bullets",
@@ -2979,7 +2994,7 @@ def test_under_only_what_i_wrote_a_slide_with_nothing_to_add_keeps_its_read_out(
 
 
 def test_a_ledger_amount_off_by_a_power_of_ten_is_the_ledger_amount():
-    from app.services.report import fix_ledger_magnitudes
+    from app.services.report.numbers import fix_ledger_magnitudes
 
     request = (
         "자체 운영 OpenSearch(현행, 월 470만 원), 관리형(월 약 690만 원). 연 예산 6,000만 원. "
@@ -2995,12 +3010,8 @@ def test_a_ledger_amount_off_by_a_power_of_ten_is_the_ledger_amount():
 
 def test_a_review_of_a_draft_that_mentions_experiments_is_a_review_and_a_paper_is_researched():
     from app.services.context import instruction_part, literature_request
-    from app.services.report import (
-        _genre_rule,
-        _own_material,
-        scholarly_document,
-        unwrap_json_prose,
-    )
+    from app.services.report.finish import unwrap_json_prose
+    from app.services.report.genres import _genre_rule, _own_material, scholarly_document
 
     review = (
         "아래 논문 초안을 보안 워크숍 프로그램 위원 입장에서 피어리뷰해 줘.\n\n---\n"
@@ -3022,7 +3033,7 @@ def test_a_review_of_a_draft_that_mentions_experiments_is_a_review_and_a_paper_i
 
 
 def test_a_comma_listed_order_names_the_slides():
-    from app.services.deck import arrow_parts
+    from app.services.deck.facts import arrow_parts
 
     request = (
         "아래 논문 초안으로 학회 15분 발표 자료를 만들어 줘. 10~12장, 청중은 보안 연구자. "
@@ -3045,7 +3056,7 @@ def test_a_literature_question_searches_on_auto():
 
 
 def test_a_reference_list_is_one_entry_per_line_each_paper_once_and_citations_follow():
-    from app.services.report import tidy_references
+    from app.services.report.references import tidy_references
 
     sections = [
         {"heading": "관련 연구", "format": "markdown",
@@ -3066,7 +3077,8 @@ def test_a_reference_list_is_one_entry_per_line_each_paper_once_and_citations_fo
 
 def test_counts_and_slide_lists_inside_pasted_material_are_not_the_decks():
     from app.services.context import instruction_part
-    from app.services.deck import arrow_parts, requested_slides
+    from app.services.deck.counts import requested_slides
+    from app.services.deck.facts import arrow_parts
 
     request = (
         "아래 논문 초안으로 학회 15분 발표 자료를 만들어 줘. 10~12장, 청중은 보안 연구자. "
@@ -3119,7 +3131,7 @@ async def test_a_literature_lookup_searches_every_planned_query_and_interleaves_
 
 
 def test_a_reference_table_becomes_one_numbered_entry_per_line():
-    from app.services.report import tidy_references
+    from app.services.report.references import tidy_references
 
     body = (
         "본 논문은 다음 문헌을 인용합니다.\n| 번호 | 저자 | 연도 | 제목 | 출처 |\n"

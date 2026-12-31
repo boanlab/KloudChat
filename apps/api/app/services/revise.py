@@ -1447,7 +1447,7 @@ def _title_tokens(title: str) -> set[str]:
 
 
 def _dedupe_tables(slides: list[dict]) -> list[dict]:
-    from app.services.deck import dedupe_rows
+    from app.services.deck.cleanup import dedupe_rows
 
     for slide in slides:
         if isinstance(slide.get("rows"), list):
@@ -1670,13 +1670,13 @@ def _timeline_takes(host: dict, timeline: dict, slides: list[dict]) -> bool:
     the host shows that no other slide and not the timeline does."""
     from app.services import deck
 
-    if deck.chart_of(host):
+    if deck.losses.chart_of(host):
         return True
     if host.get("layout") in _SEQUENCE_LAYOUTS:
         # steps in order: what a timeline redraws
         return False
     rest = [s for s in slides if s is not host] + [{"timeline": timeline.get("timeline")}]
-    return bool(deck.lost_across([host], rest))
+    return bool(deck.losses.lost_across([host], rest))
 
 
 def keep_timeline_layout(
@@ -1771,13 +1771,18 @@ _ORDER_ASK = re.compile(
 def _shown_texts(slide: dict) -> list[str]:
     from app.services import deck
 
-    return [t for k, v in slide.items() if k not in deck._NOT_SHOWN for t in deck._strings(v)]
+    return [
+        t
+        for k, v in slide.items()
+        if k not in deck.losses._NOT_SHOWN
+        for t in deck.losses._strings(v)
+    ]
 
 
 def _figure_keys(text: str) -> set[tuple[str, str]]:
     from app.services import deck
 
-    return {(n, u) for n, u, _ in deck.figures_in(text)}
+    return {(n, u) for n, u, _ in deck.losses.figures_in(text)}
 
 
 def keep_ask(new: list[dict], old: list[dict], *, mentioned: str) -> list[dict]:
@@ -1829,11 +1834,11 @@ def keep_order(new: list[dict], old: list[dict], *, mentioned: str) -> list[dict
 
     if _ORDER_ASK.search(mentioned or ""):
         return new
-    olds = [(i, {(n, u) for n, u, _ in deck._shown_figures(s)}) for i, s in enumerate(old)
+    olds = [(i, {(n, u) for n, u, _ in deck.losses._shown_figures(s)}) for i, s in enumerate(old)
             if i and s.get("layout") not in _FRAME_LAYOUTS]
 
     def place(slide: dict) -> int | None:
-        mine = {(n, u) for n, u, _ in deck._shown_figures(slide)}
+        mine = {(n, u) for n, u, _ in deck.losses._shown_figures(slide)}
         best = max(olds, key=lambda o: (len(mine & o[1]), -o[0]), default=None)
         return best[0] if best is not None and len(mine & best[1]) >= 2 else None
 
@@ -1870,7 +1875,7 @@ def _map_shown(slide: dict, fix) -> dict:
             return {k: walk(v) for k, v in value.items()}
         return value
 
-    return {k: v if k in deck._NOT_SHOWN or k == "chart" else walk(v)
+    return {k: v if k in deck.losses._NOT_SHOWN or k == "chart" else walk(v)
             for k, v in slide.items()}
 
 
@@ -1919,7 +1924,7 @@ def keep_phrasing(new: list[dict], old: list[dict]) -> list[dict]:
     back as written; a cut of the old point's own words stays."""
     from app.services import deck
 
-    points = list(dict.fromkeys(p for s in old for p in deck.points_of(s)))
+    points = list(dict.fromkeys(p for s in old for p in deck.asks.points_of(s)))
     for slide in new:
         bullets = slide.get("bullets")
         if not isinstance(bullets, list):
@@ -2554,10 +2559,10 @@ def lost_facts(old: str, new: str) -> list[str]:
     from app.services import deck
 
     plain = _whole_text(new)
-    shown, amounts = deck.figures_in(plain), deck.amounts_in(plain)
+    shown, amounts = deck.losses.figures_in(plain), deck.losses.amounts_in(plain)
     names = set(_NAME.findall(plain))
-    lost = [f[2] for f in deck.figures_in(_whole_text(old))
-            if not deck.figure_kept(f, shown, amounts)]
+    lost = [f[2] for f in deck.losses.figures_in(_whole_text(old))
+            if not deck.losses.figure_kept(f, shown, amounts)]
     old_names = dict.fromkeys(_NAME.findall(_whole_text(old)))
     # a weekday written short counts too: 「| 목 |」, 「(목)」
     days = [*_named_days(plain), *(("", d) for d in _SHORT_DAY.findall(plain))]
@@ -2617,7 +2622,7 @@ def _clauses(text: str) -> list[str]:
 def _subjects(clause: str) -> tuple[list[tuple[str, str, str]], list[str]]:
     from app.services import deck
 
-    return deck.figures_in(clause), list(dict.fromkeys(_NAME.findall(clause)))
+    return deck.losses.figures_in(clause), list(dict.fromkeys(_NAME.findall(clause)))
 
 
 def _hedged(text: str) -> list[tuple[list[tuple[str, str, str]], list[str], str]]:
@@ -2656,8 +2661,8 @@ def _states(figures: list[tuple[str, str, str]], names: list[str], text: str) ->
 
     if names:
         return all(n in _NAME.findall(text) for n in names)
-    shown, amounts = deck.figures_in(text), deck.amounts_in(text)
-    return any(deck.figure_kept(f, shown, amounts) for f in figures)
+    shown, amounts = deck.losses.figures_in(text), deck.losses.amounts_in(text)
+    return any(deck.losses.figure_kept(f, shown, amounts) for f in figures)
 
 
 def _still_hedged(figures: list[tuple[str, str, str]], names: list[str], new: str) -> bool:
@@ -2751,7 +2756,7 @@ def added_facts(old: str, new: str, given: str = "") -> list[str]:
     from app.services import deck
 
     known = set(re.findall(r"\d+(?:\.\d+)?", f"{_whole_text(old)} {given}".replace(",", "")))
-    figures = [said for number, _unit, said in deck.figures_in(_whole_text(new))
+    figures = [said for number, _unit, said in deck.losses.figures_in(_whole_text(new))
                if not set(re.findall(r"\d+(?:\.\d+)?", number)) <= known]
     dated = [said for said in added_dates(old, new)
              if not any(said in f or f in said for f in figures)]
@@ -2817,7 +2822,7 @@ def _only_points(sentence: str) -> bool:
     if not _TABLE_POINTER.search(sentence):
         return False
     rest = _TABLE_POINTER.sub(" ", sentence)
-    return not deck.figures_in(rest) and not _NAME.search(rest)
+    return not deck.losses.figures_in(rest) and not _NAME.search(rest)
 
 
 def fold_table_pointers(text: str, want: int) -> str:
@@ -3035,7 +3040,7 @@ def _terms(text: str) -> set[str]:
 
     plain = _whole_text(text)
     words = {w[:2] for w in re.findall(r"[가-힣]{2,}", plain)} - _COMMON_TERMS
-    return words | set(_NAME.findall(plain)) | {s for *_, s in deck.figures_in(plain)}
+    return words | set(_NAME.findall(plain)) | {s for *_, s in deck.losses.figures_in(plain)}
 
 
 #: words any section of a report uses

@@ -36,7 +36,7 @@ def _placeholders(slide) -> list[tuple[str, str]]:
 
 
 def _opened(slides: list[dict]) -> Presentation:
-    return Presentation(io.BytesIO(deck_export.to_pptx("AI 교육", slides)))
+    return Presentation(io.BytesIO(deck_export.pptx.to_pptx("AI 교육", slides)))
 
 
 def test_every_slide_says_what_it_is() -> None:

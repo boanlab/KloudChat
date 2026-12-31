@@ -50,7 +50,7 @@ def last_pass(bundle: Bundle, sections: list[dict], template: Any,
     today = req.today if isinstance(req.today, dt.date) else None
     guide = guide_echo.guidance(req.skill_keys, req.skill_specs, template)
     seen = [(today or dt.date.today()).isoformat(), req.text, material, *req.tool_outputs,
-            *req.evidence, *(report_service._source_text(row) for row in sources or [])]
+            *req.evidence, *(report_service.writing._source_text(row) for row in sources or [])]
     changed = []
     for i, section in enumerate(sections):
         body = str(section.get("content") or "")
@@ -273,7 +273,7 @@ class ReportSave(Base):
         usage = bundle.usage
 
         if carry_from and sections:
-            async with host.SessionLocal() as db:
+            async with host.answer.SessionLocal() as db:
                 previous = await db.get(Artifact, carry_from)
             if previous is not None and previous.data:
                 sections, carried = revise.carry_parts(
@@ -312,21 +312,23 @@ class ReportSave(Base):
         bundle.document.sections = sections
         written = [s for s in sections if (s.get("content") or "").strip()]
         # a twin that answered a saturated helper call, at the twin's own price
-        twin_bill = await saturation.charges(usage, host.charge_for_tokens) if written else []
+        twin_bill = (
+            await saturation.charges(usage, host.answer.charge_for_tokens) if written else []
+        )
         twin_credits = sum(paid for _, paid in twin_bill)
         credits = twin_credits + (
             0
             if not written
-            else host.charge_for_tokens(model, usage["inputTokens"], usage["outputTokens"])
+            else host.answer.charge_for_tokens(model, usage["inputTokens"], usage["outputTokens"])
             # planner tokens at planner price
-            + host.charge_for_tokens(
+            + host.answer.charge_for_tokens(
                 outline_model or model,
                 usage.get("outlineInputTokens", 0),
                 usage.get("outlineOutputTokens", 0),
             )
         )
         saved: dict[str, Any] = {"artifactId": None, "credits": credits, "messageId": None}
-        async with host.SessionLocal() as db:
+        async with host.answer.SessionLocal() as db:
             session = await db.get(ChatSession, session_id)
             user = await db.get(User, user_id)
             if session is not None and user is not None:
@@ -362,15 +364,17 @@ class ReportSave(Base):
                         # design snapshot, as for decks
                         **({"design": artifact_design} if artifact_design else {}),
                         **({"titleBlock": title_block} if title_block else {}),
-                        "citationStyle": host._CITATION_STYLES.get(
+                        "citationStyle": host.revisions._CITATION_STYLES.get(
                             str((title_block or {}).get("format") or ""), "APA"
                         ),
-                        "wordCount": report_service.word_count(sections),
+                        "wordCount": report_service.finish.word_count(sections),
                     }
                     if marks := doc_marks.for_sections(bundle, data["sections"]):
                         data["marks"] = marks
-                    summary = (rerun_note(turn) or host._regeneration_summary(request))[:80]
-                    office = await host._office_target(db, session, turn)
+                    summary = (rerun_note(turn) or host.documents._regeneration_summary(request))[
+                        :80
+                    ]
+                    office = await host.documents._office_target(db, session, turn)
                     #: a hand save landed while this turn wrote: the result kept apart
                     drafted: list[str] = []
                     if office is not None:
@@ -379,15 +383,15 @@ class ReportSave(Base):
                         data = office_finish.for_file(
                             data, format_id=str((title_block or {}).get("format") or ""),
                             hwp=office is ArtifactKind.hwp,
-                            scholarly=report_service.scholarly_document(request))
+                            scholarly=report_service.genres.scholarly_document(request))
                         # asked for as an HWP or Word file: that file is the document
-                        artifact_id = await host._store_office_report(
+                        artifact_id = await host.documents._store_office_report(
                             db, session, office, user_id=user_id,
                             project_id=turn.get("project_id"), title=title, summary=summary,
                             data=data, base=turn.get("base"), drafted=drafted,
                         )
                     else:
-                        artifact_id = await host._store_document(
+                        artifact_id = await host.documents._store_document(
                             db,
                             session,
                             user_id=user_id,
@@ -415,12 +419,12 @@ class ReportSave(Base):
                             section_count_note(request, len(written))] if x),
                         usage={**usage, "credits": credits},
                         model=model["id"],
-                        steps=host._prelude_steps(turn.get("skills_event"),
+                        steps=host.steps._prelude_steps(turn.get("skills_event"),
                                                   turn.get("context_steps")) or None,
                         routing=turn.get("routing"),
                     )
                     db.add(message)
-                    host.settle(
+                    host.answer.settle(
                         db,
                         user,
                         credits - twin_credits,
@@ -429,12 +433,12 @@ class ReportSave(Base):
                         model=model["id"],
                     )
                     for row, paid in twin_bill:
-                        host.settle(db, user, paid, reason="report.generate",
+                        host.answer.settle(db, user, paid, reason="report.generate",
                                     session_id=session_id, model=row["id"])
-                    host.record_searches(
+                    host.answer.record_searches(
                         db,
                         user,
-                        host._searches_in(research_log),
+                        host.steps._searches_in(research_log),
                         session_id=session_id,
                         surface=session.kind.value,
                     )
@@ -465,7 +469,7 @@ class ReviseLoad(Base):
         from app.services.context import standing_rules
 
         user_id, session_id = turn["user_id"], req.session_id
-        async with host.SessionLocal() as db:
+        async with host.answer.SessionLocal() as db:
             session = await db.get(ChatSession, session_id)
             artifact = await db.get(Artifact, session.artifact_id) if session else None
             if session is None or artifact is None or not artifact.data:
@@ -512,7 +516,7 @@ class ReviseLoad(Base):
                         )
                     )
                 ).all()
-                budget = host.file_budget(turn["model"])
+                budget = host.send.file_budget(turn["model"])
                 # newest first: a later correction wins the budget; same-name files replace older
                 taken: dict[str, str] = {}
                 for stored in sorted(files, key=lambda f: file_ids.index(f.id), reverse=True):
@@ -558,9 +562,9 @@ class ReviseSave(Base):
         bundle.document.sections = parts
         aligned_step = bundle.findings.aligned
         data = dict(bundle.document.data)
-        twin_bill = await saturation.charges(usage, host.charge_for_tokens)
+        twin_bill = await saturation.charges(usage, host.answer.charge_for_tokens)
         twin_credits = sum(paid for _, paid in twin_bill)
-        credits = twin_credits + host.charge_for_tokens(
+        credits = twin_credits + host.answer.charge_for_tokens(
             model, usage["inputTokens"], usage["outputTokens"])
         saved: dict[str, Any] = {"artifactId": None, "credits": credits, "messageId": None,
                                  "reply": "", "handed": None}
@@ -570,7 +574,7 @@ class ReviseSave(Base):
             if is_deck:
                 return body
             sections = list(body.get("sections") or [])
-            body["wordCount"] = report_service.word_count(sections)
+            body["wordCount"] = report_service.finish.word_count(sections)
             body["lint"] = lint.wire(lint.check(lint.from_sections(sections)))
             # existing marks re-found in the revised body
             if marks := doc_marks.relocate(body.get("marks"), sections):
@@ -579,7 +583,7 @@ class ReviseSave(Base):
                 body.pop("marks", None)
             return body
 
-        async with host.SessionLocal() as db:
+        async with host.answer.SessionLocal() as db:
             session = await db.get(ChatSession, session_id)
             user = await db.get(User, user_id)
             if session is not None and user is not None:
@@ -612,7 +616,7 @@ class ReviseSave(Base):
                     await db.flush()
                     revised = await db.get(Artifact, artifact_id)
                     if revised is not None:
-                        handed, said = await host._export_files(
+                        handed, said = await host.revisions._export_files(
                             revised, export_after, user_id=user_id, session_id=session_id
                         )
                         reply = f"{reply} {said}"
@@ -628,7 +632,7 @@ class ReviseSave(Base):
                     ) if x] or None,
                 )
                 db.add(message)
-                host.settle(
+                host.answer.settle(
                     db,
                     user,
                     credits - twin_credits,
@@ -638,8 +642,15 @@ class ReviseSave(Base):
                     surface=session.kind.value,
                 )
                 for row, paid in twin_bill:
-                    host.settle(db, user, paid, reason="document.revise", session_id=session_id,
-                                model=row["id"], surface=session.kind.value)
+                    host.answer.settle(
+                        db,
+                        user,
+                        paid,
+                        reason="document.revise",
+                        session_id=session_id,
+                        model=row["id"],
+                        surface=session.kind.value,
+                    )
                 session.updated_at = utcnow()
                 db.add(session)
                 await db.commit()
@@ -716,12 +727,12 @@ async def store_revision(db: Any, session: Any, base: dict, *, kind: Any, title:
     expected = base.get("version")
     if (artifact is None or not isinstance(expected, int) or artifact.kind is not kind
             or artifact.user_id != user_id or artifact.session_id != session.id):
-        artifact_id = await host._store_document(
+        artifact_id = await host.documents._store_document(
             db, session, user_id=user_id, project_id=session.project_id, kind=kind,
             title=title, summary=summary, data=data)
         return Stored(artifact_id, data)
     if await artifact_versions.advance(db, artifact, expected, summary):
-        host.follow_document_title(session, title)
+        host.documents.follow_document_title(session, title)
         artifact.data, artifact.title, artifact.updated_at = data, title, utcnow()
         db.add(artifact)
         return Stored(artifact.id, data)
@@ -737,7 +748,7 @@ async def store_revision(db: Any, session: Any, base: dict, *, kind: Any, title:
         body, merged_title = merged
         body = derive(body)
         if await artifact_versions.advance(db, artifact, newer, f"{summary} · v{newer}에 병합"):
-            host.follow_document_title(session, merged_title)
+            host.documents.follow_document_title(session, merged_title)
             artifact.data, artifact.title, artifact.updated_at = body, merged_title, utcnow()
             db.add(artifact)
             return Stored(artifact.id, body, said=(
@@ -761,7 +772,7 @@ def section_count_note(request: str, written: int) -> str:
     """「요청하신 5개 절과 달리 6개 절입니다.」 when the counts differ."""
     from app.services import report as report_service
 
-    wanted = report_service.requested_sections(request)
+    wanted = report_service.outline.requested_sections(request)
     if not wanted or wanted == written:
         return ""
     return (f"요청하신 {wanted}개 절과 달리 {written}개 절입니다. 합치거나 나눌 절을 알려 "

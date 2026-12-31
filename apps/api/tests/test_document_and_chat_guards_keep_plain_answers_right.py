@@ -58,7 +58,7 @@ async def _minutes_dates() -> list[dict]:
     async def offline(*_a, **_k):
         raise RuntimeError("offline")
 
-    pre = await report_checks.prepare("minutes", MEETING_MEMO_REQUEST, MEETING_MEMO_REQUEST,
+    pre = await report_checks.prepass.prepare("minutes", MEETING_MEMO_REQUEST, MEETING_MEMO_REQUEST,
                                       complete=offline,
                                       model="m", api_key="", today=dt.date(2026, 10, 7))
     return pre.dates
@@ -66,10 +66,10 @@ async def _minutes_dates() -> list[dict]:
 
 def _repaired(table: str, dates: list[dict]) -> str:
     sections = [{"heading": "할 일", "content": table}]
-    sections, _ = report_checks.minutes_columns(sections, dates)
-    sections, _ = report_checks.minutes_one_source(sections, dates)
-    sections, _ = report_checks.minutes_deferred(sections)
-    sections, _ = report_checks.minutes_due_fill(sections, dates)
+    sections, _ = report_checks.minutes.minutes_columns(sections, dates)
+    sections, _ = report_checks.minutes.minutes_one_source(sections, dates)
+    sections, _ = report_checks.minutes.minutes_deferred(sections)
+    sections, _ = report_checks.minutes.minutes_due_fill(sections, dates)
     return sections[0]["content"]
 
 
@@ -100,8 +100,9 @@ async def test_a_one_meeting_action_table_has_no_source_column_saying_meeting_on
     drawn = ("| 할 일 | 담당 | 기한 | 출처 | 비고 |\n|---|---|---|---|---|\n"
              "| 미제출 원고 3편 재요청 | 최하늘 주임 | 2026-10-16(금) | 회의 | - |\n"
              "| 학생 테스트 그룹 모집 | 최하늘 주임 | 미정 | 회의 | 10명 목표 |\n")
-    gone, dropped = report_checks.minutes_one_source([{"heading": "할 일", "content": drawn}],
-                                                     dates)
+    gone, dropped = report_checks.minutes.minutes_one_source(
+        [{"heading": "할 일", "content": drawn}], dates
+    )
     assert dropped == 1 and gone[0]["content"].splitlines()[0] == "| 할 일 | 담당 | 기한 | 비고 |"
     assert "| 최하늘 주임 | 미정 | 10명 목표 |" in gone[0]["content"]
 
@@ -109,7 +110,7 @@ async def test_a_one_meeting_action_table_has_no_source_column_saying_meeting_on
 def test_a_group_owner_is_no_name_to_blank():
     table = ("| 할 일 | 담당 | 기한 |\n|---|---|---|\n"
              "| 담당 사업별 11월 예산 집행계획 작성·팀장 제출 | 각 담당자 | 2026-10-23(금) |\n")
-    out, codes = report_checks.minutes_grounding([{"heading": "할 일", "content": table}],
+    out, codes = report_checks.minutes.minutes_grounding([{"heading": "할 일", "content": table}],
                                                  MEETING_MEMO_REQUEST)
     assert "| 각 담당자 |" in out[0]["content"] and "minutes_owner" not in codes
 
@@ -166,7 +167,7 @@ async def test_a_remark_count_stays_with_its_remark():
     right = "- 휴식 공간 부족: 밤샘 중 쉴 곳 부족(주관식 23건)\n- 와이파이 장애 17건"
     doc = verify.Doc([{"heading": "성과 및 문제점", "content": f"{flash}\n\n{nested}\n\n{right}"}],
                      EVENT_REPORT_REQUEST)
-    found, _ = await report_checks.count_labels(doc)
+    found, _ = await report_checks.blanks.count_labels(doc)
     by_line = {f.sentence: f.why for f in found}
     assert "밤샘 중 휴식 공간 부족" in by_line[flash.strip()]
     nested_why = next(w for s, w in by_line.items() if s.startswith("- 근거"))
@@ -175,7 +176,7 @@ async def test_a_remark_count_stays_with_its_remark():
 
 
 def test_a_one_part_plan_goes_straight_to_writing():
-    straight = sessions.outline_rules.nothing_to_approve
+    straight = sessions.decks.outline_rules.nothing_to_approve
     ask = "협조 요청 공문 써 줘"
     assert straight({"title": "협조 요청", "sections": ["본문"]}, ask)
     assert not straight({"sections": ["개요", "결과"]}, ask)
@@ -199,17 +200,17 @@ def test_a_budget_limit_with_no_reading_is_judged_on_the_computed_total():
             "options": [{"name": "가온정보통신", "musts": {"무상 보증": 3}},
                         {"name": "다솜시스템", "musts": {"무상 보증": 2}},
                         {"name": "누리컴", "musts": {"무상 보증": 3}}]}
-    numbers = report_checks._material_numbers(LAPTOP_QUOTES)
-    unread = report_checks.must_status(data, numbers)
+    numbers = report_checks.quote._material_numbers(LAPTOP_QUOTES)
+    unread = report_checks.compare.must_status(data, numbers)
     assert unread["options"]["가온정보통신"]["status"] == "조건 미확인"
     costs = {"budget": {"amount": 48000000, "vat": "incl", "compared": {
         "가온정보통신": 43560000, "다솜시스템": 43350000, "누리컴": 46563000}}}
-    judged = report_checks.must_status(data, numbers, costs=costs)["options"]
+    judged = report_checks.compare.must_status(data, numbers, costs=costs)["options"]
     assert judged["가온정보통신"]["status"] == "충족" and judged["누리컴"]["status"] == "충족"
     assert judged["다솜시스템"]["status"] == "탈락"
     over = {"budget": {**costs["budget"], "compared": {**costs["budget"]["compared"],
                                                        "누리컴": 49000000}}}
-    over_status = report_checks.must_status(data, numbers, costs=over)["options"]["누리컴"]
+    over_status = report_checks.compare.must_status(data, numbers, costs=over)["options"]["누리컴"]
     assert over_status["status"] == "탈락"
 
 
@@ -269,10 +270,10 @@ def test_a_section_cut_off_mid_word_ends_at_its_last_sentence():
     cut = ("행정안전부 주도가 부처별 추진으로 전환되면서 개별 기관의 자체 재원 부족이 시스템 전환 "
            "지연으로 이어진 바 있으므로, SaaS 기업은 특정 부처의 사업 중단 여부가 자사 매출에 즉각 "
            "반영되는 리스크를 관리해야 합니다[17]. 이러한 부처별 추")
-    assert report.cut_unfinished_tail(cut).endswith("관리해야 합니다[17].")
+    assert report.markup.cut_unfinished_tail(cut).endswith("관리해야 합니다[17].")
     for whole in ("두 축으로 요약됩니다.", "| 시기 | 주체 |\n|---|---|\n| 2023년 | 부처별 |",
                   "- 휴식 공간 별도 확보", "세부 항목은 다음과 같다(표 2)"):
-        assert report.cut_unfinished_tail(whole) == whole
+        assert report.markup.cut_unfinished_tail(whole) == whole
 
 
 # ── a market-entry review searches even with the company's memo ──────────────────────
@@ -292,11 +293,11 @@ MARKET_ENTRY_REQUEST = (
 
 
 def test_a_market_entry_review_with_a_company_memo_still_searches():
-    assert not report.material_complete(MARKET_ENTRY_REQUEST, "biz")
+    assert not report.genres.material_complete(MARKET_ENTRY_REQUEST, "biz")
     # the company memo alone, nothing asked from outside: written from it
     memo_only = (MARKET_ENTRY_REQUEST.split("\n\n알고 싶은 것")[0]
                  + "\n\n알고 싶은 것: 진입 여부 의견.")
-    assert report.material_complete(memo_only, "biz")
+    assert report.genres.material_complete(memo_only, "biz")
 
 
 # ── a notice carries no check report ───────────────────────────────────────────────────

@@ -157,7 +157,8 @@ async def test_powerpoint_tools_join_the_turn_only_when_asked_for(stack):
 
 
 def test_a_request_names_powerpoint_and_a_plain_deck_request_does_not():
-    from app.routers.sessions import _ASKS_DOCX, _ASKS_PPTX, _STRICT_LOCAL_TOOL_NAMES
+    from app.routers.sessions.office import _ASKS_DOCX, _ASKS_PPTX
+    from app.routers.sessions.tools import _STRICT_LOCAL_TOOL_NAMES
 
     for text in ("사업 계획을 PowerPoint로 5장 만들어 줘", "파워포인트 파일로", "pptx 파일로 줘",
                  "PPT 파일로 만들어 주세요", "a Power Point deck", "MS PowerPoint"):
@@ -170,7 +171,7 @@ def test_a_request_names_powerpoint_and_a_plain_deck_request_does_not():
 
 
 def test_the_newest_written_deck_is_read_by_the_server_first():
-    from app.routers.sessions import _document_preset
+    from app.routers.sessions.office import _document_preset
 
     tools = {*pptx_tools.NAMES, *docx_tools.NAMES}
     written = Artifact(user_id=USER.id, kind=ArtifactKind.pptx, data={"text": "추진 배경"})

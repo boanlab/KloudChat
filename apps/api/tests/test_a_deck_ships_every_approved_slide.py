@@ -20,17 +20,17 @@ from app.services import deck
     ],
 )
 def test_an_approximate_count_is_a_range_around_it(prompt, count, span):
-    assert deck.requested_slides(prompt) == count
-    assert deck.slide_range(prompt) == span
+    assert deck.counts.requested_slides(prompt) == count
+    assert deck.counts.slide_range(prompt) == span
 
 
 def test_a_long_bullet_is_never_cut_inside_a_word():
     line = ("ClaimCheck의 Kendall tau는 0.61로, ROUGE-L의 0.42와 BERTScore의 0.47보다 인간 판단과 "
             "더 잘 맞았습니다")
     assert len(line) > 80
-    assert deck._clean_bullets([line]) == [line]
+    assert deck.bullets._clean_bullets([line]) == [line]
     long = "가나다 " * 60
-    kept = deck._clean_bullets([long])[0]
+    kept = deck.bullets._clean_bullets([long])[0]
     assert len(kept) <= 160 and long.startswith(kept) and kept.endswith("가나다")
 
 
@@ -39,7 +39,7 @@ def test_a_bullet_the_rewrite_left_long_is_cut_at_a_clause_and_kept_whole_in_the
             "40k 주장-증거 쌍으로 학습해 수행합니다")
     slides = [{"layout": "bullets", "title": "ClaimCheck", "bullets": [line, "짧은 줄"],
                "notes": "설명."}]
-    assert deck.long_bullets(slides) == {0: [line]}
-    assert deck.fit_long_bullets(slides) == [0]
+    assert deck.bullets.long_bullets(slides) == {0: [line]}
+    assert deck.bullets.fit_long_bullets(slides) == [0]
     assert slides[0]["bullets"] == ["주장 추출은 8B 프롬프트 모델이 담당하고", "짧은 줄"]
     assert line.rstrip(".") in slides[0]["notes"]

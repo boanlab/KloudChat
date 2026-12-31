@@ -79,10 +79,10 @@ def test_citations_of_pasted_notes_are_dropped_and_real_ones_kept():
         {"heading": "개요", "content": "4명이 15주 안에 완성합니다 [2]. 통계청 자료입니다 [1]."},
         {"heading": "참고문헌", "content": "[1] 통계청. 2024 가계동향."},
     ]
-    out = report.drop_unbacked_citations(sections, [])
+    out = report.references.drop_unbacked_citations(sections, [])
     assert out[0]["content"] == "4명이 15주 안에 완성합니다. 통계청 자료입니다 [1]."
     shelf = [{"url": "https://kostat.go.kr"}, {"url": "https://doi.org/x"}]
-    kept = report.drop_unbacked_citations(sections[:1], shelf)
+    kept = report.references.drop_unbacked_citations(sections[:1], shelf)
     assert kept[0]["content"] == sections[0]["content"]
 
 
@@ -100,12 +100,14 @@ def test_source_tiers():
 def test_a_question_in_the_outline_is_not_a_section():
     text = '{"title": "계획서", "sections": ["연구 배경", {"question": "어떤 출처?", ' \
         '"options": ["A", "B"]}, {"heading": "선행 연구"}, "{\'question\': \'x\'}", "결론"]}'
-    assert report._parse_outline(text)[1] == ["연구 배경", "선행 연구", "결론"]
+    assert report.outline._parse_outline(text)[1] == ["연구 배경", "선행 연구", "결론"]
 
 
 def test_korean_author_year_entries_run_together_are_split():
     c = "김상현 (1990). 『동아일보의 역사』. 동아일보사. 이영호 (1995). 『식민지 조선』. 한길사."
-    out = report.reference_list_only([{"heading": "참고문헌", "content": c}])[0]["content"]
+    out = report.references.reference_list_only([{"heading": "참고문헌", "content": c}])[0][
+        "content"
+    ]
     assert out.split("\n\n")[1].startswith("이영호 (1995).")
 
 
@@ -120,14 +122,14 @@ def test_an_empty_reference_section_is_rebuilt_from_cited_works():
         "*   **출처:**\n    *   김상현, 『동아일보의 역사』, 동아일보사, 1990년.\n"
         "    *   이영호, 『조선일보의 역사』, 조선일보사, 1995년.\n"
     )
-    out = report.fill_reference_list(sections, material)[1]["content"].split("\n\n")
+    out = report.references.fill_reference_list(sections, material)[1]["content"].split("\n\n")
     assert out[0] == "김상현, 『동아일보의 역사』, 동아일보사, 1990년."
     assert out[1] == "이영호, 『조선일보의 역사』, 조선일보사, 1995년."
     assert out[2].strip() == "박재순 (1986). [서지 정보]"
     # A list with entries is left as it is.
     entry = {"heading": "참고문헌", "content": "김상현 (1990). 『동아일보의 역사』."}
     listed = [sections[0], entry]
-    assert report.fill_reference_list(listed, material) == listed
+    assert report.references.fill_reference_list(listed, material) == listed
 
 
 @pytest.mark.asyncio
@@ -183,20 +185,25 @@ def test_english_glosses_on_korean_headings_are_dropped():
     text = '{"title": "설계 검토", "sections": ["검토 목적 (review purpose)", ' \
         '"계산 (calculation: deflection, stress, safety factor table)", "API 설계 (REST)", ' \
         '"결과(측정 표)"]}'
-    assert report._parse_outline(text)[1] == ["검토 목적", "계산", "API 설계", "결과(측정 표)"]
+    assert report.outline._parse_outline(text)[1] == [
+        "검토 목적",
+        "계산",
+        "API 설계",
+        "결과(측정 표)",
+    ]
 
 
 def test_an_outline_cut_off_at_the_token_cap_still_gives_its_sections():
     cut = ('{"title": "AI 보안 솔루션 기술 동향", "style": "편집형", "subject": "AI 보안 솔루션", '
            '"sections": ["개요", "대상 환경", "배포 방법", "주요 기능", "적용 기')
-    title, headings = report._parse_outline(cut)
+    title, headings = report.outline._parse_outline(cut)
     assert title == "AI 보안 솔루션 기술 동향"
     assert headings == ["개요", "대상 환경", "배포 방법", "주요 기능"]
     objects = (
         '{"title": "T", "sections": [{"heading": "배경"}, '
         '{"heading": "대상 환경"}, {"heading": "배포'
     )
-    assert report._parse_outline(objects)[1] == ["배경", "대상 환경"]
+    assert report.outline._parse_outline(objects)[1] == ["배경", "대상 환경"]
 
 
 def test_sentences_pointing_into_a_source_are_found():
@@ -208,13 +215,13 @@ def test_sentences_pointing_into_a_source_are_found():
             "자세한 내용은 p. 12에 있습니다.")},
         {"heading": "참고문헌", "content": "[3] 과기정통부. AI 보안 위협 대응 매뉴얼 제2장."},
     ]
-    found = report.source_innard_sentences(sections)
+    found = report.references.source_innard_sentences(sections)
     assert list(found) == [0]
     assert len(found[0]) == 3
     assert not any("랜섬웨어" in s for s in found[0])
     # 「본 보고서는」 is this report, not a source.
     own = [{"heading": "개요", "content": "본 보고서는 동향을 다룹니다."}]
-    assert not report.source_innard_sentences(own)
+    assert not report.references.source_innard_sentences(own)
 
 
 @pytest.mark.asyncio
@@ -254,12 +261,12 @@ def test_an_outline_written_as_notes_keeps_only_the_sections():
         "     5. 시장 및 기술 동향 종합 분석 (종합적인 추세)\n"
         "     6. 결론 및 시사점 (마무리)\n"
     )
-    assert not report.outline_is_json(prose)
-    assert report._parse_outline(prose)[1] == [
+    assert not report.outline.outline_is_json(prose)
+    assert report.outline._parse_outline(prose)[1] == [
         "서론", "대상 환경 분석", "주요 기능 및 적용 기술 분석", "배포 모델 및 방식 분석",
         "시장 및 기술 동향 종합 분석", "결론 및 시사점",
     ]
-    assert report.outline_is_json('{"title": "T", "sections": ["가", "나", "다"]}')
+    assert report.outline.outline_is_json('{"title": "T", "sections": ["가", "나", "다"]}')
 
 
 @pytest.mark.asyncio
@@ -271,7 +278,7 @@ async def test_one_metric_stated_two_ways_is_reconciled_against_the_sources(monk
             "2032년까지 706억 달러에 이릅니다 [1].")},
         {"heading": "전망", "content": "성장률은 20%에서 30%로 높아질 것입니다."},  # a comparison
     ]
-    groups = report.metric_conflicts(sections)
+    groups = report.review.metric_conflicts(sections)
     assert len(groups) == 1 and [i for i, _ in groups[0]] == [0, 1]
 
     async def complete(model, messages, api_key, max_tokens):
@@ -299,7 +306,7 @@ def test_a_table_rows_working_corrects_a_unit_slip_and_its_repeats():
             "| SOM(CAC 상한) | 38.4억 원/연 | 400명 × 8만 원 × 12 |\n"
             "| SOM(생산 상한) | 9.6억 원/연 | 8,000회 × 1만 원 × 12 |\n\n"
             "CAC 상한은 연 약 38.4억 원입니다.")
-    out = report.fix_table_formulas(body)
+    out = report.numbers.fix_table_formulas(body)
     assert "| SOM(CAC 상한) | 3.84억 원/연 | 400명 × 8만 원 × 12 |" in out
     assert "| SOM(생산 상한) | 9.6억 원/연 |" in out  # right already
     assert out.endswith("CAC 상한은 연 약 3.84억 원입니다.")
@@ -309,11 +316,11 @@ def test_a_restated_calculation_gets_the_materials_amount_back():
     given = ("월 4,000박스 판매 시 영업이익 = 4,000 × 12,000 − 3,000만 "
              "= 4,800만 − 3,000만 = 1,800만 원")
     slipped = "마진 4억 8,000만 원에서 고정비 3,000만 원을 뺀 영업이익 1,800만 원을 얻습니다."
-    assert report.fix_restated_amounts(slipped, given) == (
+    assert report.numbers.fix_restated_amounts(slipped, given) == (
         "마진 4,800만 원에서 고정비 3,000만 원을 뺀 영업이익 1,800만 원을 얻습니다.")
     # Ten times a material amount, but not a restatement of that line: left alone.
     total = "10개월 누적 매출은 3억 원이고 월 고정비는 3,000만 원입니다."
-    assert report.fix_restated_amounts(total, given) == total
+    assert report.numbers.fix_restated_amounts(total, given) == total
 
 
 def test_a_written_formula_in_korean_units_is_worked_out_again():
@@ -335,11 +342,11 @@ def test_a_monthly_pnl_row_is_worked_out_from_the_documents_own_inputs():
     pnl = {"heading": "손익", "content": (
         "| 월 | 판매량(박스) | 매출 | 영업이익 |\n|---|---|---|---|\n"
         "| 1개월 | 500 | 1,000만 원 | -2,400만 원 |\n| 3개월 | 1,500 | 3,000만 원 | 600만 원 |")}
-    out = report.fix_pnl_tables([assumptions, pnl])[1]["content"]
+    out = report.numbers.fix_pnl_tables([assumptions, pnl])[1]["content"]
     assert out.endswith("| 3개월 | 1,500 | 3,000만 원 | -1,200만 원 |")
     # Two prices in the document: the inputs are not settled, nothing is corrected.
     two = {"heading": "제품", "content": "| 항목 | 값 |\n|---|---|\n| 판매가 | 12,000원 |"}
-    assert report.fix_pnl_tables([assumptions, two, pnl])[2] == pnl
+    assert report.numbers.fix_pnl_tables([assumptions, two, pnl])[2] == pnl
 
 
 def test_a_product_inside_a_sum_is_not_rewritten_to_zero():

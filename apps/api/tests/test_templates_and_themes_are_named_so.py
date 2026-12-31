@@ -22,5 +22,5 @@ def test_the_plain_seed_is_named_template() -> None:
 
 def test_structure_findings_name_the_template() -> None:
     for code in ("section_missing", "section_order", "table_missing"):
-        assert "템플릿" in report_checks.MODEL_LABELS[code]
-        assert "서식" not in report_checks.MODEL_LABELS[code]
+        assert "템플릿" in report_checks.record.MODEL_LABELS[code]
+        assert "서식" not in report_checks.record.MODEL_LABELS[code]

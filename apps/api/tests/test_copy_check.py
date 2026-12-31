@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 
+from patching import patch_package
+
 from app.pipeline import registry
 from app.pipeline.bundle import Bundle, Document, Material, Request
 from app.pipeline.stage import Context
@@ -234,7 +236,7 @@ def test_the_stage_records_its_step(monkeypatch):
 
     model = _Model([{"unsupported": [{"quote": "매일 새벽", "why": "빈도 없음"}], "items": []},
                     {"unsupported": [], "items": []}], "매장에서 직접 로스팅합니다.")
-    monkeypatch.setattr(report, "_complete", model)
+    patch_package(monkeypatch, report, "_complete", model)
     bundle = _bundle("매장에서 매일 새벽 직접 로스팅합니다.", skill_keys=(COPY.key,))
 
     async def go():

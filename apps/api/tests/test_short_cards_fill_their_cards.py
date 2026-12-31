@@ -18,7 +18,9 @@ _LONG = [["가", "긴 설명 " * 60], ["나", "짧다"], ["다", "짧다"]]
 def _style(pairs) -> str:
     font = fonts.korean("gothic")
     span = (816 - 36) / 3
-    return deck_export._card_style([tuple(p) for p in pairs], font, 1.0, span, 100 * deck_type.K)
+    return deck_export.looks._card_style(
+        [tuple(p) for p in pairs], font, 1.0, span, 100 * deck_type.K
+    )
 
 
 def test_cards_take_the_size_their_words_allow():
@@ -26,11 +28,11 @@ def test_cards_take_the_size_their_words_allow():
     assert _style(_MID) == "large"
     assert _style(_LONG) == ""
     # without a measuring font the regular cards are kept
-    assert deck_export._card_style([("가", "나")], None, 1.0, 200, 240) == ""
+    assert deck_export.looks._card_style([("가", "나")], None, 1.0, 200, 240) == ""
 
 
 def _sizes(cards) -> tuple[set[str], set[float]]:
-    data = deck_export.to_pptx("덱", [{"layout": "title", "title": "덱"},
+    data = deck_export.pptx.to_pptx("덱", [{"layout": "title", "title": "덱"},
                                       {"layout": "cards", "title": "세 공간", "cards": cards}])
     slide = Presentation(io.BytesIO(data)).slides[1]
     texts, sizes = set(), set()

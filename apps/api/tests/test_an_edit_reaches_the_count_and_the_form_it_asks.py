@@ -6,6 +6,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from patching import patch_package
 
 from app.models.chat import SessionKind
 from app.pipeline import revise_stages, save_stages
@@ -25,8 +26,8 @@ def _restructured(note: str) -> str:
 
 def test_a_shrink_states_its_count_however_the_planner_noted_it():
     # the planner already chose a new outline, its note naming two counts or none
-    assert deck.requested_slides(_restructured("현재 8장을 3장으로 줄인다")) == 3
-    assert deck.requested_slides(_restructured("핵심만 남기고 줄인다")) == 3
+    assert deck.counts.requested_slides(_restructured("현재 8장을 3장으로 줄인다")) == 3
+    assert deck.counts.requested_slides(_restructured("핵심만 남기고 줄인다")) == 3
     assert "8-slide" not in revise.without_counts(EN_REQUEST)
     assert revise.without_counts("Make it in 10 slides please") == "Make it in please"
 
@@ -34,8 +35,8 @@ def test_a_shrink_states_its_count_however_the_planner_noted_it():
 def test_an_english_deck_is_not_judged_korean_by_the_codes_conditions():
     plan = [{"title": "Small Models vs Cloud APIs"}, {"title": "Benchmark Results"},
             {"title": "Key Takeaways"}]
-    assert deck.sane_outline(plan, _restructured("3장으로 줄인다"))
-    assert not deck.sane_outline(plan, "발표 자료를 만들어줘")
+    assert deck.outline.sane_outline(plan, _restructured("3장으로 줄인다"))
+    assert not deck.outline.sane_outline(plan, "발표 자료를 만들어줘")
 
 
 TABLED = ("대성유통은 월요일 1차 미팅에서 월 발주 예상액 3,200만원을 확인하고 목요일에 견적서를 "
@@ -85,7 +86,7 @@ async def _two_sentences(monkeypatch, answers, before=TWO):
         notes.append(kwargs["note"])
         return next(given), {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages._report(), "rewrite_section", rewrite_section)
+    patch_package(monkeypatch, revise_stages._report(), "rewrite_section", rewrite_section)
     ask = "2절을 두 문장으로 줄여줘"
     parts = [{"id": "s0", "heading": "성과", "content": "매출 41.2억 원입니다.",
               "format": "markdown"},
@@ -123,15 +124,15 @@ def test_split_into_two_makes_two_items_from_the_joined_points():
     joined = {"id": "x", "layout": "bullets", "title": "실적",
               "bullets": ["매출 128억 원 · 영업이익 9.6억 원 · 이익률 7.5% · 수도권 71억 원 · "
                           "영남 33억 원 · 호남·기타 24억 원"]}
-    assert deck.items_asked("3장 항목을 두 개로 나눠줘") == 2
-    split = deck.joined_items(joined, 2)
+    assert deck.asks.items_asked("3장 항목을 두 개로 나눠줘") == 2
+    split = deck.asks.joined_items(joined, 2)
     assert split["bullets"] == ["매출 128억 원 · 영업이익 9.6억 원 · 이익률 7.5%",
                                 "수도권 71억 원 · 영남 33억 원 · 호남·기타 24억 원"]
     # more items than asked are joined into the count
     six = {**joined, "bullets": [f"항목 {i}" for i in range(6)]}
-    assert len(deck.joined_items(six, 2)["bullets"]) == 2
+    assert len(deck.asks.joined_items(six, 2)["bullets"]) == 2
     # one point that does not come apart: left to the writer
-    assert deck.joined_items({**joined, "bullets": ["매출 128억 원"]}, 2) is None
+    assert deck.asks.joined_items({**joined, "bullets": ["매출 128억 원"]}, 2) is None
 
 
 def test_a_numbered_edit_leaves_an_open_outline_card():
@@ -143,17 +144,19 @@ def test_a_numbered_edit_leaves_an_open_outline_card():
     def payload(text):
         return SimpleNamespace(content=text, approve=False, answers=None)
 
-    assert sessions._sets_card_aside(session("plan"), payload("3장을 번호 목록으로 바꿔줘"))
+    assert sessions.plans._sets_card_aside(session("plan"), payload("3장을 번호 목록으로 바꿔줘"))
     # a change of the proposed structure is still a note on it
-    assert not sessions._sets_card_aside(session("plan"), payload("4장은 빼고 진행해 줘"))
-    assert not sessions._sets_card_aside(session("plan"), payload("투자자용으로 바꿔줘"))
+    assert not sessions.plans._sets_card_aside(session("plan"), payload("4장은 빼고 진행해 줘"))
+    assert not sessions.plans._sets_card_aside(session("plan"), payload("투자자용으로 바꿔줘"))
     # a question card: a named part put into a shape, the verb left out, is an edit
-    assert sessions._sets_card_aside(session("clarify"), payload("3장을 번호 목록으로"))
-    assert sessions._sets_card_aside(session("clarify"), payload("4장 항목을 하나로"))
-    assert sessions._sets_card_aside(session("clarify"), payload("3장 수치는 어디서 나온 거야?"))
+    assert sessions.plans._sets_card_aside(session("clarify"), payload("3장을 번호 목록으로"))
+    assert sessions.plans._sets_card_aside(session("clarify"), payload("4장 항목을 하나로"))
+    assert sessions.plans._sets_card_aside(
+        session("clarify"), payload("3장 수치는 어디서 나온 거야?")
+    )
     # the card's own answer, naming no part, stays its answer
-    assert not sessions._sets_card_aside(session("clarify"), payload("투자자 대상 10장으로"))
-    assert not sessions._sets_card_aside(session("clarify"), payload("표로 정리해서"))
+    assert not sessions.plans._sets_card_aside(session("clarify"), payload("투자자 대상 10장으로"))
+    assert not sessions.plans._sets_card_aside(session("clarify"), payload("표로 정리해서"))
 
 
 #: slides asked 「N장 항목을 하나로」 with no verb
@@ -177,13 +180,13 @@ KD2_SLIDES = [
 @pytest.mark.parametrize("ask", ["4장 항목을 하나로", "9장 항목을 하나로.",
                                  "2장 항목을 하나로 해줘", "4장 항목을 하나로 합쳐줘"])
 def test_items_into_one_without_a_verb_join_by_code(ask):
-    assert revise.joins_items(ask) and deck.items_asked(ask) == 1
+    assert revise.joins_items(ask) and deck.asks.items_asked(ask) == 1
     for slide in KD2_SLIDES:
-        joined = deck.joined_items(slide, deck.items_asked(ask))
-        assert joined is not None and len(deck.points_of(joined)) == 1, slide["id"]
-        assert deck.lost_figures(slide, joined) == []
+        joined = deck.asks.joined_items(slide, deck.asks.items_asked(ask))
+        assert joined is not None and len(deck.asks.points_of(joined)) == 1, slide["id"]
+        assert deck.losses.lost_figures(slide, joined) == []
     # 「두 개로 나눠줘」 still splits; two slides made one is not an item ask
-    assert deck.items_asked("3장 항목을 두 개로 나눠줘") == 2
+    assert deck.asks.items_asked("3장 항목을 두 개로 나눠줘") == 2
     assert not revise.joins_items("4장과 5장을 하나로")
 
 
@@ -229,12 +232,12 @@ async def test_a_repair_that_undoes_the_count_is_said(monkeypatch):
 def test_a_figure_after_a_slash_is_read_and_a_table_twice_is_found():
     old = [{"layout": "table", "rows": [["Metric", "Local"], ["Cost / 1k docs", "$4"]]}]
     new = [{"layout": "table", "rows": [["Metric", "Local"], ["Cost/1k docs", "$4"]]}]
-    assert deck.lost_across(old, new) == []
-    assert "1/2" not in [s for *_, s in deck.figures_in("1/2 of 3/4")][1:]
+    assert deck.losses.lost_across(old, new) == []
+    assert "1/2" not in [s for *_, s in deck.losses.figures_in("1/2 of 3/4")][1:]
     rows = [["Metric", "Local", "Cloud"], ["Score", "82%", "100%"], ["Cost", "$4", "$38"]]
     again = [["Metric", "Local", "Cloud Frontier"], ["Score", "82%", "100%"], ["Cost", "$4", "$38"]]
-    assert deck.repeats_table(again, [None, rows])
-    assert not deck.repeats_table([["a", "b"], ["Score", "82%", "100%"], ["New", "1", "2"]],
+    assert deck.cleanup.repeats_table(again, [None, rows])
+    assert not deck.cleanup.repeats_table([["a", "b"], ["Score", "82%", "100%"], ["New", "1", "2"]],
                                   [rows])
 
 
@@ -245,11 +248,11 @@ def test_the_new_patterns_take_linear_time_on_long_blank_input(linear_scan):
         revise.added_facts("", "10" + spaces + "월 16일" + spaces + "목요일", "")
         revise.without_added_dates("목요일", "10월 16일" + spaces + "목요일")
         revise.fold_table_pointers("가나다." + spaces + "표" + spaces + "같습니다.", 0)
-        deck.items_asked("두" + spaces + "개로 나눠")
-        deck.items_asked("하나로" + spaces + "x")
+        deck.asks.items_asked("두" + spaces + "개로 나눠")
+        deck.asks.items_asked("하나로" + spaces + "x")
         revise.joins_items("항목 하나로" + spaces + "x")
-        deck.joined_items({"bullets": ["a" + spaces + "· b"]}, 3)
-        deck.figures_in("Cost" + spaces + "/" + spaces + "1k")
+        deck.asks.joined_items({"bullets": ["a" + spaces + "· b"]}, 3)
+        deck.losses.figures_in("Cost" + spaces + "/" + spaces + "1k")
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)
@@ -271,11 +274,11 @@ def test_a_shrink_of_an_edited_deck_keeps_the_asked_count_over_the_planners_tota
     # the planner's note says the deck's current total (「전체 8개 장」, 「총 10개 슬라이드」)
     kd1 = _shrunk("전체 8개 장을 줄이기 위해 중복되거나 세분화된 내용을 병합한다. 구체적으로 "
                   "'3. 3분기 핵심 지표 요약'과 '4. 매출 및 이익률 추이 분석'을 통합한다.", 8)
-    assert deck.requested_slides(kd1) == 6 and deck.slide_range(kd1) is None
+    assert deck.counts.requested_slides(kd1) == 6 and deck.counts.slide_range(kd1) is None
     assert "'3. 3분기 핵심 지표 요약'" in kd1 and "8개" not in kd1
     kd2 = _shrunk("총 10개 슬라이드를 6개로 줄이되, 도입부(1-2장)와 마무리(9-10장)는 유지하고, "
                   "3장과 4장을 병합한다.", 10)
-    assert deck.requested_slides(kd2) == 6 and deck.slide_range(kd2) is None
+    assert deck.counts.requested_slides(kd2) == 6 and deck.counts.slide_range(kd2) is None
     # parts named by number stay named, not counted
     assert "1~2번 장" in kd2 and "3번 장과 4번 장을 병합" in kd2 and "10개" not in kd2
     assert revise.note_without_totals("현재 9장을 6장으로 줄인다") == "줄인다"
@@ -300,14 +303,14 @@ CHART_SLIDE = {
 
 
 def test_the_points_beside_a_chart_join_into_one_and_the_chart_stays():
-    joined = deck.joined_items(CHART_SLIDE, deck.items_asked("5장 항목을 하나로"))
+    joined = deck.asks.joined_items(CHART_SLIDE, deck.asks.items_asked("5장 항목을 하나로"))
     assert joined is not None and joined["chart"] == CHART_SLIDE["chart"]
     assert joined["bullets"] == [" · ".join(CHART_SLIDE["bullets"])]
-    assert deck.lost_figures(CHART_SLIDE, joined) == []
+    assert deck.losses.lost_figures(CHART_SLIDE, joined) == []
     # two asked of four: two, every point kept
-    assert len(deck.joined_items(CHART_SLIDE, 2)["bullets"]) == 2
+    assert len(deck.asks.joined_items(CHART_SLIDE, 2)["bullets"]) == 2
     # a rewrite that kept the chart and all the points: joined by code too
-    assert deck.joined_items({**CHART_SLIDE, "bullets": CHART_SLIDE["bullets"][:3]}, 1)[
+    assert deck.asks.joined_items({**CHART_SLIDE, "bullets": CHART_SLIDE["bullets"][:3]}, 1)[
         "bullets"] == [" · ".join(CHART_SLIDE["bullets"][:3])]
 
 

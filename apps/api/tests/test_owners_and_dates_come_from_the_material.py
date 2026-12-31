@@ -1,6 +1,6 @@
 """An action-item table names only the people and dates the request or material named."""
 
-from app.services.report import _unsourced_owner_dates
+from app.services.report.dates import _unsourced_owner_dates
 
 SOURCE = (
     "- 10:31 정우성 롤백 결정\n"

@@ -4,6 +4,7 @@ row as kept and names a dropped chart value."""
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import revise_stages
 from app.pipeline.stage import Context
@@ -45,7 +46,7 @@ async def test_steps_drawn_only_as_a_flow_are_said_and_kept(monkeypatch, ask, sa
     async def rewrite_slide(**_kwargs):
         raise AssertionError("a drawn flow is not rewritten")
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     parts = [{"id": f"t{i}", "layout": "bullets", "title": f"{i}장", "bullets": ["가", "나"]}
              for i in range(1, 6)] + [dict(FLOW)]
     bundle = revise_stages.bundle_for(
@@ -81,17 +82,17 @@ KD2_NEW = [
 
 
 def test_a_cut_deck_keeps_a_cell_under_its_rows_unit_and_names_a_charts_value_left_out(linear_scan):
-    plotted = deck.charted_only(KD2_OLD, KD2_NEW)
-    lost = [f for f in deck.lost_across(KD2_OLD, KD2_NEW, plotted) if f not in plotted]
+    plotted = deck.losses.charted_only(KD2_OLD, KD2_NEW)
+    lost = [f for f in deck.losses.lost_across(KD2_OLD, KD2_NEW, plotted) if f not in plotted]
     assert lost == ["기타 10억"]
-    assert deck.lost_blocks(KD2_OLD, KD2_NEW) == ["「지역별 매출 현황」 도넛 차트"]
+    assert deck.losses.lost_blocks(KD2_OLD, KD2_NEW) == ["「지역별 매출 현황」 도넛 차트"]
     # a chart none of whose values the new deck shows is said as the chart alone
     bare = [{"id": "e", "title": "요약", "layout": "bullets", "bullets": ["출고 지연 4일"]}]
-    plotted = deck.charted_only(KD2_OLD, bare)
-    assert [f for f in deck.lost_across(KD2_OLD, bare, plotted) if f not in plotted] == [
+    plotted = deck.losses.charted_only(KD2_OLD, bare)
+    assert [f for f in deck.losses.lost_across(KD2_OLD, bare, plotted) if f not in plotted] == [
         "신규 거래처 3곳"]
     def run(n):
-        deck.lost_across([{"rows": [["a", "b"], ["x(" + " " * n, "4"]]}], [])
+        deck.losses.lost_across([{"rows": [["a", "b"], ["x(" + " " * n, "4"]]}], [])
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)

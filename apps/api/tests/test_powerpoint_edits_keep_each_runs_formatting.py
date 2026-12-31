@@ -68,7 +68,7 @@ def company() -> bytes:
 def house() -> bytes:
     """A deck from KloudChat's own export: free text boxes, the title also in a 1 pt hidden
     placeholder, real bullets (`a:buChar`) in the accent colour."""
-    return deck_export.to_pptx("사업 점검", [
+    return deck_export.pptx.to_pptx("사업 점검", [
         {"layout": "title", "title": "2026년 하반기 사업 점검", "body": "[발표자]"},
         {"layout": "bullets", "title": "핵심 요약",
          "bullets": ["사용자 31% 증가", "응답 [지연] 단축"],

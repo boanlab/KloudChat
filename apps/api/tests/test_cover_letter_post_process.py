@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from patching import patch_package
+
 from app.routers import sessions as sessions_router
 from app.services import calculation_policy, cover_letter
 
@@ -150,7 +152,7 @@ def test_a_cover_letter_turn_does_not_require_calculate():
 
 
 def test_the_material_is_what_the_person_gave():
-    text = sessions_router._material_text([
+    text = sessions_router.calculations._material_text([
         {"role": "system", "content": "지침 700자"},
         {"role": "user", "content": "자료 412kg"},
         {"role": "assistant", "content": "답 20%"},
@@ -182,12 +184,12 @@ async def test_a_chat_turn_measures_rewrites_and_records_the_counts(monkeypatch)
         return None
 
     monkeypatch.setattr(agent, "_stream_once", stream)
-    monkeypatch.setattr(report, "_complete", rewrite)
-    monkeypatch.setattr(sessions_router, "_store_artifacts", nothing)
-    monkeypatch.setattr(sessions_router, "_enrich_memory", nothing)
-    monkeypatch.setattr(sessions_router, "record_searches", lambda *_a, **_k: None)
-    monkeypatch.setattr(sessions_router, "settle", lambda *_a, **_k: None)
-    chunks = [chunk async for chunk in sessions_router._run_turn(
+    patch_package(monkeypatch, report, "_complete", rewrite)
+    patch_package(monkeypatch, sessions_router, "_store_artifacts", nothing)
+    patch_package(monkeypatch, sessions_router, "_enrich_memory", nothing)
+    patch_package(monkeypatch, sessions_router, "record_searches", lambda *_a, **_k: None)
+    patch_package(monkeypatch, sessions_router, "settle", lambda *_a, **_k: None)
+    chunks = [chunk async for chunk in sessions_router.answer._run_turn(
         user_id=user.id, api_key="k", auto_memory=False, session_id=session.id,
         model={**_external_model("synthetic/paid"), "inputCreditCost": 1, "creditCost": 1},
         messages=[{"role": "user", "content": "지원 동기 (공백 포함 700자 이내) 써 줘."}],

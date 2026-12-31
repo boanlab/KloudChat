@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from patching import patch_package
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -25,9 +26,9 @@ async def local(monkeypatch, tmp_path):
     def factory():
         return AsyncSession(engine, expire_on_commit=False)
 
-    monkeypatch.setattr(sessions_router, "SessionLocal", factory)
-    monkeypatch.setattr(sessions_router, "_SHUTDOWN", {"since": 0.0, "stopping": False})
-    monkeypatch.setattr(sessions_router, "_CLAIMS", {})
+    patch_package(monkeypatch, sessions_router, "SessionLocal", factory)
+    patch_package(monkeypatch, sessions_router, "_SHUTDOWN", {"since": 0.0, "stopping": False})
+    monkeypatch.setattr(sessions_router.claims, "_CLAIMS", {})
     yield factory
     await engine.dispose()
 
@@ -52,9 +53,9 @@ async def _state(local, session_id: str) -> tuple[str | None, str | None]:
 async def _claim(local, session_id: str) -> str:
     async with local() as db:
         session = await db.get(ChatSession, session_id)
-        assert await sessions_router._claim_turn(db, session)
+        assert await sessions_router.claims._claim_turn(db, session)
         await db.commit()
-    return sessions_router._CLAIMS[session_id]
+    return sessions_router.claims._CLAIMS[session_id]
 
 
 def _turn(claim: tuple[str, str], finish: asyncio.Event):
@@ -64,7 +65,7 @@ def _turn(claim: tuple[str, str], finish: asyncio.Event):
         await finish.wait()
         yield "data: {}\n\n"
 
-    reader = sessions_router._detached(events(), claim)
+    reader = sessions_router.stream._detached(events(), claim)
     return asyncio.create_task(anext(reader, None))
 
 
@@ -73,25 +74,25 @@ async def test_the_claim_names_its_replica_and_boot(local):
     session_id = await _asked(local)
     token = await _claim(local, session_id)
     replica, boot, _ = token.split(":")
-    assert (replica, boot) == (sessions_router._REPLICA, sessions_router._BOOT)
+    assert (replica, boot) == (sessions_router.claims._REPLICA, sessions_router.claims._BOOT)
 
 
 @pytest.mark.asyncio
 async def test_startup_frees_only_an_earlier_boot_of_this_replica(local):
     crashed, live, other = [await _asked(local) for _ in range(3)]
     tokens = {
-        crashed: f"{sessions_router._REPLICA}:deadboot:1",
-        live: f"{sessions_router._REPLICA}:{sessions_router._BOOT}:2",
+        crashed: f"{sessions_router.claims._REPLICA}:deadboot:1",
+        live: f"{sessions_router.claims._REPLICA}:{sessions_router.claims._BOOT}:2",
         other: "another-replica:itsboot:3",
     }
     async with local() as db:
         for session_id, token in tokens.items():
             row = await db.get(ChatSession, session_id)
             row.running_turn = token
-            row.running_since = sessions_router.utcnow()
+            row.running_since = sessions_router.answer.utcnow()
             db.add(row)
         await db.commit()
-    assert await sessions_router.free_claims_of_earlier_boots() == 1
+    assert await sessions_router.claims.free_claims_of_earlier_boots() == 1
     assert await _state(local, crashed) == (None, TurnFailure.interrupted)
     assert await _state(local, live) == (tokens[live], None)
     assert await _state(local, other) == (tokens[other], None)
@@ -105,7 +106,7 @@ async def test_a_turn_that_finishes_within_the_drain_is_left_alone(local):
     turn = _turn((session_id, token), finish)
     await asyncio.sleep(0)
     asyncio.get_running_loop().call_later(0.2, finish.set)
-    await sessions_router.drain_turns(5.0, settle_sec=1.0)
+    await sessions_router.claims.drain_turns(5.0, settle_sec=1.0)
     await turn
     # its own release, as on any finished turn: free, and the question not marked
     assert await _state(local, session_id) == (None, None)
@@ -117,20 +118,20 @@ async def test_a_turn_still_running_is_stopped_freed_and_marked_interrupted(loca
     token = await _claim(local, session_id)
     turn = _turn((session_id, token), asyncio.Event())  # never finishes
     await asyncio.sleep(0)
-    await sessions_router.drain_turns(0.1, settle_sec=0.1)
+    await sessions_router.claims.drain_turns(0.1, settle_sec=0.1)
     await turn
     assert await _state(local, session_id) == (None, TurnFailure.interrupted)
-    assert session_id not in sessions_router._CLAIMS
+    assert session_id not in sessions_router.claims._CLAIMS
     # the next send is let through at once, not after the claim's TTL
     async with local() as db:
-        assert await sessions_router._claim_turn(db, await db.get(ChatSession, session_id))
+        assert await sessions_router.claims._claim_turn(db, await db.get(ChatSession, session_id))
 
 
 @pytest.mark.asyncio
 async def test_a_claim_no_turn_took_over_is_freed_at_shutdown(local):
     session_id = await _asked(local)
     await _claim(local, session_id)
-    await sessions_router.drain_turns(0.0)
+    await sessions_router.claims.drain_turns(0.0)
     assert await _state(local, session_id) == (None, TurnFailure.interrupted)
 
 
@@ -141,28 +142,28 @@ async def test_the_drain_counts_from_the_stop_signal(local, monkeypatch):
     turn = _turn((session_id, token), asyncio.Event())
     await asyncio.sleep(0)
     # the signal came 100 s ago (uvicorn waited on open connections): 20 s of 120 are left
-    since = sessions_router.time.monotonic() - 119.8
-    monkeypatch.setitem(sessions_router._SHUTDOWN, "since", since)
+    since = sessions_router.answer.time.monotonic() - 119.8
+    monkeypatch.setitem(sessions_router.claims._SHUTDOWN, "since", since)
     # drain waits are read from its own waits, not a wall clock: what remains of 120 s,
     # then the 0.1 s settle and 5 s for cancelled turns
     waits: list[float | None] = []
-    real_wait = sessions_router.asyncio.wait
+    real_wait = sessions_router.answer.asyncio.wait
 
     async def wait(tasks, *, timeout=None, **kwargs):
         waits.append(timeout)
         return await real_wait(tasks, timeout=timeout, **kwargs)
 
-    monkeypatch.setattr(sessions_router.asyncio, "wait", wait)
+    monkeypatch.setattr(sessions_router.answer.asyncio, "wait", wait)
     try:
-        await sessions_router.drain_turns(120.0, settle_sec=0.1)
+        await sessions_router.claims.drain_turns(120.0, settle_sec=0.1)
     finally:
-        monkeypatch.setattr(sessions_router.asyncio, "wait", real_wait)
+        monkeypatch.setattr(sessions_router.answer.asyncio, "wait", real_wait)
     await turn
     assert waits and all(w is not None and w <= 5.0 for w in waits), waits
     assert waits[0] <= 0.2, waits
 
 
 def test_a_stop_during_shutdown_is_stored_as_interrupted(monkeypatch):
-    assert sessions_router._stopped_failure() is TurnFailure.stopped
-    monkeypatch.setitem(sessions_router._SHUTDOWN, "stopping", True)
-    assert sessions_router._stopped_failure() is TurnFailure.interrupted
+    assert sessions_router.claims._stopped_failure() is TurnFailure.stopped
+    monkeypatch.setitem(sessions_router.claims._SHUTDOWN, "stopping", True)
+    assert sessions_router.claims._stopped_failure() is TurnFailure.interrupted

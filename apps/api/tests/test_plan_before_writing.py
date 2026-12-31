@@ -7,8 +7,8 @@ import json
 import pytest
 
 from app.core.config import settings
-from app.routers.sessions import _edited_plan
-from app.services import deck, grounding, report
+from app.routers.sessions.plans import _edited_plan
+from app.services import deck, grounding, report, settings_store
 from app.services.workspace_context import ContextFile, _excerpt, _file_report
 
 
@@ -60,8 +60,7 @@ def gateway(monkeypatch):
     async def litellm_config():
         return "http://mock-litellm", "unused"
 
-    for module in (deck, report):
-        monkeypatch.setattr(module.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(settings_store, "litellm_config", litellm_config)
     return monkeypatch
 
 
@@ -79,9 +78,9 @@ _PLAN = (
 
 async def test_a_deck_stops_at_its_outline_and_writes_nothing(gateway):
     posts: list[dict] = []
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client([_PLAN], posts, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client([_PLAN], posts, **kw))
 
-    events = [e async for e in deck.write(request="발표", model="m", api_key="k")]
+    events = [e async for e in deck.writing.write(request="발표", model="m", api_key="k")]
 
     kinds = [e["type"] for e in events]
     assert "proposal" in kinds
@@ -95,13 +94,16 @@ async def test_a_deck_stops_at_its_outline_and_writes_nothing(gateway):
 async def test_the_approved_outline_is_what_gets_written(gateway):
     posts: list[dict] = []
     replies = [_PLAN, *['{"bullets":["가"],"notes":""}'] * 6]
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
 
-    offered = [e async for e in deck.write(request="발표", model="m", api_key="k")]
+    offered = [e async for e in deck.writing.write(request="발표", model="m", api_key="k")]
     plan = next(e["plan"] for e in offered if e["type"] == "proposal")
 
     written = [
-        e async for e in deck.write(request="발표", model="m", api_key="k", approved_plan=plan)
+        e
+        async for e in deck.writing.write(
+            request="발표", model="m", api_key="k", approved_plan=plan
+        )
     ]
 
     slides = next(e["slides"] for e in written if e["type"] == "deck")
@@ -112,11 +114,11 @@ async def test_the_approved_outline_is_what_gets_written(gateway):
 
 async def test_an_empty_approval_writes_nothing(gateway):
     posts: list[dict] = []
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client([], posts, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client([], posts, **kw))
 
     events = [
         e
-        async for e in deck.write(
+        async for e in deck.writing.write(
             request="발표", model="m", api_key="k", approved_plan={"slides": []}
         )
     ]
@@ -128,9 +130,9 @@ async def test_an_empty_approval_writes_nothing(gateway):
 async def test_a_report_offers_its_headings_the_same_way(gateway):
     posts: list[dict] = []
     replies = ['{"title": "제목", "sections": ["가", "나", "다", "라"]}']
-    gateway.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    gateway.setattr(report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
 
-    events = [e async for e in report.write(request="보고서", model="m", api_key="k")]
+    events = [e async for e in report.writing.write(request="보고서", model="m", api_key="k")]
 
     proposal = next(e for e in events if e["type"] == "proposal")
     assert proposal["plan"]["sections"] == ["가", "나", "다", "라"]
@@ -182,9 +184,11 @@ def test_the_outline_call_may_ask_instead_of_planning(gateway):
 async def test_a_deck_that_asks_writes_nothing_either(gateway):
     posts: list[dict] = []
     asked = '{"needs": [{"question": "무엇을 근거로 할까요?", "options": []}]}'
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client([asked], posts, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client([asked], posts, **kw))
 
-    events = [e async for e in deck.write(request="이 논문으로 발표", model="m", api_key="k")]
+    events = [
+        e async for e in deck.writing.write(request="이 논문으로 발표", model="m", api_key="k")
+    ]
 
     kinds = [e["type"] for e in events]
     assert "needs" in kinds
@@ -195,11 +199,11 @@ async def test_a_deck_that_asks_writes_nothing_either(gateway):
 async def test_going_with_what_was_read_is_not_asked_again(gateway):
     """After 있는 자료로 진행 the planner does not ask again."""
     posts: list[dict] = []
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client([_PLAN], posts, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client([_PLAN], posts, **kw))
 
     events = [
         e
-        async for e in deck.write(
+        async for e in deck.writing.write(
             request="이 논문으로 발표", model="m", api_key="k", may_ask=False
         )
     ]
@@ -219,9 +223,9 @@ async def test_an_unreadable_outline_is_asked_for_once_more(gateway):
     unreadable = "구성은 다음과 같습니다:\n```\n(설명만 있고 JSON 이 없음)\n```"
     # Shared across clients so the retry sees the second reply.
     replies = [unreadable, _PLAN]
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
 
-    events = [e async for e in deck.write(request="가상환경 발표", model="m", api_key="k")]
+    events = [e async for e in deck.writing.write(request="가상환경 발표", model="m", api_key="k")]
 
     kinds = [e["type"] for e in events]
     assert "error" not in kinds, "한 번 더 물어보지 않고 포기했습니다"
@@ -233,9 +237,9 @@ async def test_an_outline_unreadable_twice_still_gives_up(gateway):
     """An outline unparsable twice gives up."""
     posts: list[dict] = []
     replies = ["설명뿐, JSON 없음", "여전히 설명뿐"]
-    gateway.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    gateway.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
 
-    events = [e async for e in deck.write(request="가상환경 발표", model="m", api_key="k")]
+    events = [e async for e in deck.writing.write(request="가상환경 발표", model="m", api_key="k")]
 
     assert [e["type"] for e in events].count("error") == 1
     assert len(posts) == 2
@@ -338,7 +342,7 @@ def test_the_report_is_trusted_context_not_reference_data():
 
 def test_approving_is_not_folded_into_the_request_as_a_condition():
     """이대로 생성 does not reach the writing prompts or the history."""
-    from app.routers.sessions import _regeneration_summary
+    from app.routers.sessions.documents import _regeneration_summary
 
     merged = grounding.merge_answers("전이학습 발표자료", {"focus": "의료 영상 사례"})
 

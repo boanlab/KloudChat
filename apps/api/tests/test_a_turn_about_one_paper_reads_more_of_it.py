@@ -49,8 +49,10 @@ def test_the_focus_pdf_and_a_figure_request():
     knowledge = [item("2309.06180.pdf", "truncated", 40_000, 82_000),
                  item("2401.09670.pdf", "truncated", 900, 90_000),
                  item("notes.md", "included", 50_000, 50_000)]
-    assert sessions._focus_pdf(knowledge) == "2309.06180.pdf"
-    assert sessions._focus_pdf(knowledge[:1] + [item("x.pdf", "truncated", 30_000, 1)]) is None
+    assert sessions.office._focus_pdf(knowledge) == "2309.06180.pdf"
+    assert (
+        sessions.office._focus_pdf(knowledge[:1] + [item("x.pdf", "truncated", 30_000, 1)]) is None
+    )
     asked = "vLLM 논문 발표할 PowerPoint 12장. 논문 그림이나 표도 넣고"
-    assert sessions._ASKS_FIGURES.search(asked)
-    assert not sessions._ASKS_FIGURES.search("매출 실적 엑셀로 분기 실적 PowerPoint 8장")
+    assert sessions.office._ASKS_FIGURES.search(asked)
+    assert not sessions.office._ASKS_FIGURES.search("매출 실적 엑셀로 분기 실적 PowerPoint 8장")

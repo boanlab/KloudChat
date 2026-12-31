@@ -15,7 +15,7 @@ def test_accented_names_in_a_reference_list_keep_every_letter():
     if not fonts.embedded("serif"):
         pytest.skip("Nanum faces not installed")
     names = "PS García-Montero, Münüre Ezgi Altıntaş, Ğ. Öztürk"
-    data = report_export.to_pdf("참고", [{"id": "s1", "heading": "선행연구",
+    data = report_export.pdf.to_pdf("참고", [{"id": "s1", "heading": "선행연구",
                                           "content": f"{names}의 연구가 있다 [1]."}])
     text = "".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages)
     for name in ("García-Montero", "Münüre", "Altıntaş", "Öztürk"):
@@ -23,9 +23,9 @@ def test_accented_names_in_a_reference_list_keep_every_letter():
 
 
 def test_a_letter_no_face_draws_becomes_its_base_letter():
-    assert report_export._base_letter("ş") == "s"
-    assert report_export._base_letter("ő") == "o"
-    assert report_export._base_letter("가") == ""
+    assert report_export.common._base_letter("ş") == "s"
+    assert report_export.common._base_letter("ő") == "o"
+    assert report_export.common._base_letter("가") == ""
 
 
 def test_a_chinese_word_glued_to_korean_is_read_apart():

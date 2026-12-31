@@ -29,11 +29,11 @@ def test_an_owner_the_memo_never_leaves_open_is_no_open_point():
                 {"heading": "실행 과제", "content": f"{TUTOR_ACTIONS}\n\n{INVENTED}"}]
     found = stated_meeting.findings(sections, TUTOR)
     assert [p for _, p, _ in found] == [INVENTED]
-    weak = report_checks.settle_unsourced(sections, TUTOR, strong=False)
+    weak = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=False)
     assert "집행 담당자" not in weak[1]["content"]
     assert weak[1]["content"].endswith("| 다음 주 금요일 |")
     # a strong writer's is marked where it stands
-    strong = report_checks.settle_unsourced(sections, TUTOR, strong=True)
+    strong = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=True)
     assert "지정되지 않았습니다 (확인 필요)." in strong[1]["content"]
 
 
@@ -56,7 +56,7 @@ def test_every_deadline_called_set_beside_a_blank_row_is_found():
     claim = "세 안건 모두 책임자와 일정이 명시적으로 지정되었습니다."
     blank = [{"heading": "결정 사항", "content": f"{SALES_ACTIONS}\n\n{claim}"}]
     assert [p for _, p, _ in stated_meeting.findings(blank, SALES)] == [claim]
-    assert report_checks.settle_unsourced(blank, SALES, strong=False)[0]["content"] \
+    assert report_checks.minutes.settle_unsourced(blank, SALES, strong=False)[0]["content"] \
         == SALES_ACTIONS
     filled = [{"heading": "결정 사항", "content": SALES_ACTIONS.replace(
         "| 미정 | 이번 주 안에 |", "| 2026-10-23(금) | 이번 주 안에 |") + f"\n\n{claim}"}]
@@ -84,7 +84,7 @@ def test_a_hedge_a_promise_and_a_part_of_the_day_the_memo_never_gives_are_found(
     sections = [{"heading": "실행 과제",
                  "content": "최다은이 구글폼·네이버폼 비교표를 준비합니다."},
                 {"heading": "다음 회의", "content": f"다음 회의는 10월 21일에 열립니다. {hedge}"}]
-    weak = report_checks.settle_unsourced(sections, TUTOR, strong=False)
+    weak = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=False)
     assert weak[1]["content"] == "다음 회의는 10월 21일에 열립니다."
 
 
@@ -99,11 +99,13 @@ def test_the_skills_words_on_mails_and_next_meetings_are_no_memo():
     ]
     given = f"{SALES}\n{SKILL}"
     # read against everything given, the skill's 「메일」 hides the mail lines
-    hidden = report_checks.minutes_unsourced(Doc(sections, material=given, given=given))
+    hidden = report_checks.minutes.minutes_unsourced(Doc(sections, material=given, given=given))
     assert not any(f.sentence.startswith(("제목", "본문")) for f in hidden)
-    found = report_checks.minutes_unsourced(Doc(sections, material=given, given=given, memo=SALES))
+    found = report_checks.minutes.minutes_unsourced(
+        Doc(sections, material=given, given=given, memo=SALES)
+    )
     assert len(found) == 3
-    out = report_checks.settle_unsourced(sections, SALES, strong=True)
+    out = report_checks.minutes.settle_unsourced(sections, SALES, strong=True)
     assert out[0]["content"] == "영업1팀 주간회의가 열렸습니다."
 
 

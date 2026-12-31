@@ -81,9 +81,9 @@ SALES_MINUTES = [
 
 
 def test_what_stands_after_the_repair_goes_when_its_names_stand_elsewhere():
-    found = report_checks.minutes_unsourced(Doc(SALES_MINUTES, material=SALES))
+    found = report_checks.minutes.minutes_unsourced(Doc(SALES_MINUTES, material=SALES))
     assert len(found) == 4 and all(f.still(f.sentence) for f in found)
-    weak = report_checks.settle_unsourced(SALES_MINUTES, SALES, strong=False)
+    weak = report_checks.minutes.settle_unsourced(SALES_MINUTES, SALES, strong=False)
     assert "제목:" not in weak[0]["content"] and "본문:" not in weak[0]["content"]
     assert weak[0]["content"].endswith("서은우입니다.")
     assert weak[2]["content"] == "- 3번의 기한: 회의에서는 「이번 주 안에」라고만 언급되었습니다."
@@ -92,7 +92,7 @@ def test_what_stands_after_the_repair_goes_when_its_names_stand_elsewhere():
     # what the memo said stands untouched
     assert weak[1] == SALES_MINUTES[1]
     # a strong writer's are marked where they stand; mail lines go whoever wrote them
-    strong = report_checks.settle_unsourced(SALES_MINUTES, SALES, strong=True)
+    strong = report_checks.minutes.settle_unsourced(SALES_MINUTES, SALES, strong=True)
     assert "제목:" not in strong[0]["content"]
     assert "제시되지 않았습니다 (확인 필요)." in strong[2]["content"]
     assert "보고될 가능성이 높습니다 (확인 필요)." in strong[3]["content"]
@@ -100,7 +100,7 @@ def test_what_stands_after_the_repair_goes_when_its_names_stand_elsewhere():
 
 def test_a_guess_holding_names_said_nowhere_else_is_marked_not_taken_out():
     alone = [{"heading": "다음 회의", "content": GUESS}]
-    out = report_checks.settle_unsourced(alone, SALES, strong=False)
+    out = report_checks.minutes.settle_unsourced(alone, SALES, strong=False)
     assert "가능성이 높습니다 (확인 필요)." in out[0]["content"]
     assert "한지민" in out[0]["content"]
 
@@ -118,14 +118,15 @@ def test_prose_calling_a_deadline_open_takes_the_memos_date_from_its_row():
             "예산 집행 기한은 정해지지 않았습니다.")},
         {"heading": "실행 과제", "content": ACTIONS},
     ]
-    out, fixed = report_checks.minutes_open_due(sections, found)
+    out, fixed = report_checks.minutes.minutes_open_due(sections, found)
     assert fixed == 1
     assert out[0]["content"] == ("이수연이 포스터 시안을 준비하겠다고 밝혔으며, 시안 제출 기한은 "
                                  "2026-10-23(금)입니다. 예산 집행 기한은 정해지지 않았습니다.")
     # a row date the memo never gives settles nothing
     made_up = ACTIONS.replace("2026-10-23(금)", "2026-10-30(금)")
-    _, none = report_checks.minutes_open_due([sections[0], {"heading": "", "content": made_up}],
-                                             found)
+    _, none = report_checks.minutes.minutes_open_due(
+        [sections[0], {"heading": "", "content": made_up}], found
+    )
     assert none == 0
 
 
@@ -163,7 +164,7 @@ def test_the_new_minutes_checks_finish_on_a_long_run_of_spaces(linear_scan):
         stated_meeting.untraced(f"제목{spaces}:", SALES)
         stated_meeting.untraced(f"가능성이{spaces}높 수{spaces}있을 것", SALES)
         meeting_tense.past(f"회의가 열립니다{spaces}(확인 필요){spaces}.")
-        report_checks.minutes_open_due(
+        report_checks.minutes.minutes_open_due(
             [{"heading": "", "content": f"기한은{spaces}미정입니다.\n\n" + ACTIONS}],
             [{"date": "2026-10-23", "status": "ok"}])
 

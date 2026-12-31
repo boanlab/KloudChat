@@ -156,7 +156,7 @@ def test_a_blank_document_is_written_first_unless_a_search_was_asked_for():
     slides = ChatSession(id=SESSION, user_id=USER, kind=SessionKind.slides, artifact_id="d1")
     ask = ("2026년 사이버 보안 위협 전망을 임원 브리핑용 PowerPoint 6장으로 만들어 주세요. "
            "꼭 들어갈 내용: Agentic AI, 랜섬웨어 피해 증가, 공급망 공격 확대.")
-    first = sessions_router._blank_write_first
+    first = sessions_router.office._blank_write_first
     assert first(blank, tools, ask, slides) == "pptx_write"
     # the person asked for research first: the search runs
     assert first(blank, tools, "최신 자료를 검색해서 " + ask, slides) is None

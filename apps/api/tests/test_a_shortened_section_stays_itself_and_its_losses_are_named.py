@@ -6,6 +6,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from patching import patch_package
 
 from app.models.chat import SessionKind
 from app.pipeline import revise_stages, save_stages
@@ -72,7 +73,7 @@ async def _shorten(monkeypatch, answers, before=SECOND):
         notes.append(kwargs["note"])
         return next(given), {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages._report(), "rewrite_section", rewrite_section)
+    patch_package(monkeypatch, revise_stages._report(), "rewrite_section", rewrite_section)
     parts = [dict(p) for p in PARTS]
     parts[1]["content"] = before
     bundle = revise_stages.bundle_for(
@@ -120,8 +121,8 @@ async def test_the_writer_sees_the_sections_own_text(monkeypatch):
         seen.append(" ".join(str(m.get("content")) for m in messages))
         return SHORT, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    await report.rewrite_section(request="주간 보고", heading="주간 업무 현황",
+    patch_package(monkeypatch, report, "_complete", complete)
+    await report.sections.rewrite_section(request="주간 보고", heading="주간 업무 현황",
                                  sections=[dict(p) for p in PARTS], target_id="s1", model="m",
                                  api_key="k", note="줄인다")
     assert "This section as it stands now" in seen[0]
@@ -132,9 +133,9 @@ def test_english_figures_are_read_whole_and_compared_as_numbers():
     old = {"layout": "bullets", "bullets": [
         "Cost / 1K docs: $4", "Qwen3.8-27B handles 262K context", "Gemma 4 E2B offers 128K"]}
     new = {"layout": "bullets", "bullets": ["Cost per 1,000 docs: $4", "Qwen3.8-27B is local"]}
-    assert deck.lost_figures(old, new) == ["262K", "128K"]
-    assert "3.8" not in [s for *_, s in deck.figures_in("Qwen3.8-27B and E2B")]
-    assert "2B" not in [s for *_, s in deck.figures_in("Qwen3.8-27B and E2B")]
+    assert deck.losses.lost_figures(old, new) == ["262K", "128K"]
+    assert "3.8" not in [s for *_, s in deck.losses.figures_in("Qwen3.8-27B and E2B")]
+    assert "2B" not in [s for *_, s in deck.losses.figures_in("Qwen3.8-27B and E2B")]
 
 
 def test_a_question_while_any_card_is_open_leaves_the_card():
@@ -144,10 +145,10 @@ def test_a_question_while_any_card_is_open_leaves_the_card():
         return SimpleNamespace(pending={"stage": stage}, artifact_id="a1", kind=SessionKind.slides)
 
     payload = SimpleNamespace(content="4장 수치는 어디서 나온 거야?", approve=False, answers=None)
-    assert sessions._sets_card_aside(session("plan"), payload)
+    assert sessions.plans._sets_card_aside(session("plan"), payload)
     note = SimpleNamespace(content="4장은 빼고 진행해 줘", approve=False, answers=None)
     # a note on a proposed outline is still a note on it
-    assert not sessions._sets_card_aside(session("plan"), note)
+    assert not sessions.plans._sets_card_aside(session("plan"), note)
 
 
 @pytest.mark.asyncio
@@ -167,7 +168,7 @@ async def test_a_tables_rows_are_not_joined_and_that_is_said(monkeypatch, ask, s
     async def rewrite_slide(**_kwargs):
         raise AssertionError("a table is not rewritten for a join")
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     table = {"id": "x", "layout": "table", "title": "실적 vs 목표",
              "rows": [["항목", "3분기", "4분기"], ["매출", "128억", "140억"]]}
     bundle = revise_stages.bundle_for(
@@ -191,12 +192,15 @@ def test_a_figure_written_without_its_comma_is_still_shown(linear_scan):
     old = [{"layout": "bullets", "title": "Cost", "bullets": ["Per 1,000 docs", "$4 vs $38"]}]
     new = [{"layout": "table", "title": "Core", "rows": [["Criteria", "Local", "Cloud"],
                                                           ["Cost per 1000", "$4", "$38"]]}]
-    assert deck.lost_across(old, new) == []
-    assert deck.lost_across(old, [{"layout": "bullets",
+    assert deck.losses.lost_across(old, new) == []
+    assert deck.losses.lost_across(old, [{"layout": "bullets",
                                    "bullets": ["Cost per 1k: $4 / $38"]}]) == []
-    assert deck.lost_across(old, [{"layout": "bullets", "bullets": ["$4 vs $38"]}]) == ["1,000"]
+    assert deck.losses.lost_across(old, [{"layout": "bullets", "bullets": ["$4 vs $38"]}]) == [
+        "1,000"
+    ]
+
     def run(n):
-        deck.amounts_in("1" * n + " " * n)
+        deck.losses.amounts_in("1" * n + " " * n)
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)

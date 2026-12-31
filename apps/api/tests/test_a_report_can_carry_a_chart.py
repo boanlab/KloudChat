@@ -20,7 +20,7 @@ _SECTIONS = [{"id": "s1", "heading": "처리 추이", "content": f"앞 문장.\n
 
 
 def test_the_fence_is_read_as_numbers_and_not_as_prose() -> None:
-    lines = report_export._markdown_to_lines(_SECTIONS[0]["content"])
+    lines = report_export.markdown._markdown_to_lines(_SECTIONS[0]["content"])
     charts = [line for line in lines if line[0] == "chart"]
     assert len(charts) == 1
     chart = charts[0][1]
@@ -36,7 +36,7 @@ def test_the_fence_is_read_as_numbers_and_not_as_prose() -> None:
 
 def test_a_row_missing_a_value_is_dropped_not_padded() -> None:
     """A row with a missing value is dropped rather than padded with zero."""
-    chart = report_export._chart_block(
+    chart = report_export.markdown._chart_block(
         "bar | 건\n분기 | A | B\n1분기 | 120 | 8\n2분기 | 210\n3분기 | 380 | 9\n"
     )
     assert chart["categories"] == ["1분기", "3분기"]
@@ -44,14 +44,14 @@ def test_a_row_missing_a_value_is_dropped_not_padded() -> None:
 
 
 def test_a_chart_of_one_point_is_not_a_chart() -> None:
-    assert report_export._chart_block("bar | 건\n분기 | 값\n1분기 | 120\n") is None
-    assert report_export._chart_block("bar | 건\n분기 | 값\n") is None
-    assert report_export._chart_block("") is None
+    assert report_export.markdown._chart_block("bar | 건\n분기 | 값\n1분기 | 120\n") is None
+    assert report_export.markdown._chart_block("bar | 건\n분기 | 값\n") is None
+    assert report_export.markdown._chart_block("") is None
 
 
 def test_word_gets_a_chart_it_can_edit() -> None:
     """The .docx carries chart part, embedded workbook, content type and relationship."""
-    data = report_export.to_docx("제목", _SECTIONS)
+    data = report_export.docx.to_docx("제목", _SECTIONS)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         parts = archive.namelist()
         types = archive.read("[Content_Types].xml").decode()
@@ -81,7 +81,7 @@ def archive_rels(data: bytes, path: str) -> str:
 
 def test_the_numbers_survive_where_a_chart_cannot_be_drawn() -> None:
     """.hwpx renders a chart fence as a table carrying every value."""
-    with zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", _SECTIONS))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", _SECTIONS))) as archive:
         body = archive.read("Contents/section0.xml").decode()
     assert "<hp:tbl" in body
     for text in ("1분기", "처리 건수", "380", "반려 건수"):
@@ -89,9 +89,9 @@ def test_the_numbers_survive_where_a_chart_cannot_be_drawn() -> None:
 
 
 def test_the_pdf_draws_both_kinds() -> None:
-    assert report_export.to_pdf("제목", _SECTIONS).startswith(b"%PDF")
+    assert report_export.pdf.to_pdf("제목", _SECTIONS).startswith(b"%PDF")
     line = [{"id": "s1", "heading": "추이", "content": _FENCE.replace("bar |", "line |")}]
-    assert report_export.to_pdf("제목", line).startswith(b"%PDF")
+    assert report_export.pdf.to_pdf("제목", line).startswith(b"%PDF")
 
 
 def test_an_edit_elsewhere_does_not_delete_the_chart() -> None:
@@ -108,7 +108,9 @@ def test_an_edit_elsewhere_does_not_delete_the_chart() -> None:
     assert "```chart" in markdown
     assert "1분기 | 120" in markdown
 
-    chart = [line for line in report_export._markdown_to_lines(markdown) if line[0] == "chart"]
+    chart = [
+        line for line in report_export.markdown._markdown_to_lines(markdown) if line[0] == "chart"
+    ]
     assert len(chart) == 1
     assert chart[0][1]["categories"] == ["1분기", "2분기"]
 
@@ -125,7 +127,7 @@ def test_the_chart_survives_the_sanitiser() -> None:
 
 def test_the_word_chart_is_drawn_in_the_documents_accent() -> None:
     """The Word chart uses the template's accent colour, a zero floor and a Hangul face."""
-    data = report_export.to_docx(
+    data = report_export.docx.to_docx(
         "제목", _SECTIONS, tokens={"accent": "#2b4c7e", "muted": "#666666"}
     )
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -142,14 +144,14 @@ def test_both_surfaces_style_a_chart_the_same_way() -> None:
 
     from app.services import charts, deck_export
 
-    assert "charts.apply(" in inspect.getsource(deck_export._pptx_chart)
-    assert "chartkit.part(" in inspect.getsource(report_export._docx_chart)
+    assert "charts.apply(" in inspect.getsource(deck_export.pptx_shapes._pptx_chart)
+    assert "chartkit.part(" in inspect.getsource(report_export.docx_blocks._docx_chart)
     assert "apply(" in inspect.getsource(charts.part)
 
 
 def test_the_chart_has_no_frame_round_it() -> None:
     """The Word chart has square corners and no fill, like every other report figure."""
-    data = report_export.to_docx("제목", _SECTIONS)
+    data = report_export.docx.to_docx("제목", _SECTIONS)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         chart = archive.read("word/charts/chart1.xml").decode()
     assert '<c:roundedCorners val="0"/>' in chart
@@ -163,7 +165,7 @@ def test_both_line_charts_show_where_the_readings_are() -> None:
     from app.services import charts
 
     assert "XL_MARKER_STYLE.CIRCLE" in inspect.getsource(charts.apply)
-    assert "makeMarker" in inspect.getsource(report_export._pdf_chart)
+    assert "makeMarker" in inspect.getsource(report_export.pdf_blocks._pdf_chart)
 
 
 def test_hangul_embeds_a_chart_somebody_has_seen() -> None:
@@ -181,9 +183,9 @@ def test_hangul_embeds_a_chart_somebody_has_seen() -> None:
         "id": "s1",
         "heading": "추이",
         "content": f"```chart\n{source}\n```\n",
-        "diagrams": {report_export.diagram_key(source): pictures.encode("image/png", png)},
+        "diagrams": {report_export.markdown.diagram_key(source): pictures.encode("image/png", png)},
     }
-    with zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", [section]))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", [section]))) as archive:
         assert [n for n in archive.namelist() if n.startswith("BinData/")]
         body = archive.read("Contents/section0.xml").decode()
     assert "binaryItemIDRef=" in body
@@ -191,7 +193,7 @@ def test_hangul_embeds_a_chart_somebody_has_seen() -> None:
 
 
 def test_hangul_falls_back_to_the_numbers_when_nobody_has_looked() -> None:
-    with zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", _SECTIONS))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", _SECTIONS))) as archive:
         body = archive.read("Contents/section0.xml").decode()
         assert not [n for n in archive.namelist() if n.startswith("BinData/")]
     assert "<hp:tbl" in body

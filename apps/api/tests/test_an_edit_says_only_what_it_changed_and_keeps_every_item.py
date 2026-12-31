@@ -6,6 +6,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import revise_stages, save_stages
 from app.pipeline.stage import Context
@@ -55,7 +56,7 @@ def test_a_numbered_list_does_not_cut_a_label_inside_its_brackets():
     metrics = {"id": "m", "layout": "metrics", "title": "핵심 성과 지표 요약",
                "metrics": [["128억", "3분기 매출"],
                            ["9.6억", "영업이익 (이익률 7.5%, 전분기 6.8%)"], ["4일", "출고 지연"]]}
-    assert deck.reshaped(metrics, "numbered")["items"] == [
+    assert deck.asks.reshaped(metrics, "numbered")["items"] == [
         ["3분기 매출", "128억"], ["영업이익", "9.6억 (이익률 7.5%, 전분기 6.8%)"],
         ["출고 지연", "4일"]]
 
@@ -67,16 +68,16 @@ STEPS = {"id": "s", "layout": "steps", "title": "4분기 핵심 실행 과제",
 
 
 def test_steps_are_regrouped_into_the_count_asked_with_every_step_kept():
-    two = deck.joined_items(STEPS, deck.items_asked("7장 항목을 두 개로 나눠줘"))
+    two = deck.asks.joined_items(STEPS, deck.asks.items_asked("7장 항목을 두 개로 나눠줘"))
     assert two["layout"] == "steps" and two["steps"] == [
         ["정비 · 확보", "영남 물류센터 시스템 안정화 · 추가 거래처 발굴 및 계약"],
         ["관리", "4분기 매출 140억 달성 모니터링"]]
-    one = deck.joined_items(STEPS, deck.items_asked("7장 항목을 하나로"))
+    one = deck.asks.joined_items(STEPS, deck.asks.items_asked("7장 항목을 하나로"))
     assert one["layout"] == "bullets" and "steps" not in one and one["bullets"] == [
         "정비: 영남 물류센터 시스템 안정화 · 확보: 추가 거래처 발굴 및 계약 · "
         "관리: 4분기 매출 140억 달성 모니터링"]
-    assert deck.lost_figures(STEPS, one) == []
-    assert deck.joined_items(STEPS, 3) is None and deck.items_held(STEPS) == 3
+    assert deck.losses.lost_figures(STEPS, one) == []
+    assert deck.asks.joined_items(STEPS, 3) is None and deck.asks.items_held(STEPS) == 3
 
 
 PIE = {"id": "p", "layout": "chart-pie", "title": "지역별 매출 구성 및 특징",
@@ -96,7 +97,7 @@ async def test_a_join_with_nothing_to_join_is_said_and_changes_nothing(monkeypat
     async def rewrite_slide(**_kwargs):
         raise AssertionError("nothing to join is not rewritten")
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     bundle = revise_stages.bundle_for(
         request="보고", instruction=ask, model={"id": "m"}, planner=None,
         api_key="k", is_deck=True, title="보고", data={},
@@ -118,7 +119,7 @@ def test_a_lost_korean_count_is_named_with_what_it_counts():
                         "중복 거래처 37건 발견", "매출 128억"]},
            {"id": "b", "layout": "bullets", "title": "해결", "bullets": ["신규 거래처 3곳 선점"]}]
     new = [{"id": "a", "layout": "bullets", "title": "성과", "bullets": ["매출 128억"]}]
-    assert deck.lost_across(old, new) == ["신규 거래처 3곳", "중복 거래처 37건"]
+    assert deck.losses.lost_across(old, new) == ["신규 거래처 3곳", "중복 거래처 37건"]
     # a sum is said as written
-    gone = deck.lost_across(old, [{"id": "c", "layout": "bullets", "bullets": ["x"]}])
+    gone = deck.losses.lost_across(old, [{"id": "c", "layout": "bullets", "bullets": ["x"]}])
     assert gone[-1] == "128억"

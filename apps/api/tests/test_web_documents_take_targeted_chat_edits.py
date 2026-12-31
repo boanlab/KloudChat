@@ -137,11 +137,11 @@ async def test_which_turns_edit_in_place(maker):
         session = await db.get(ChatSession, session_id)
         for text in ("2절의 예산을 4억으로 고쳐 줘", "작성자는 홍길동으로 해 줘",
                      "1장을 절반으로 줄여 줘", "이 보고서 몇 절이에요?"):
-            found = await sessions._web_edit_target(db, session, SendMessage(content=text))
+            found = await sessions.office._web_edit_target(db, session, SendMessage(content=text))
             assert found is not None and found.id == artifact_id, text
         for text in ("전체를 다시 써 줘", "되돌려 줘", "PDF로 줘"):
-            assert await sessions._web_edit_target(
+            assert await sessions.office._web_edit_target(
                 db, session, SendMessage(content=text)) is None, text
         session.pending = {"stage": "outline"}
-        assert await sessions._web_edit_target(
+        assert await sessions.office._web_edit_target(
             db, session, SendMessage(content="2절 고쳐 줘")) is None

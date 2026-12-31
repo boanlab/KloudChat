@@ -6,6 +6,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from patching import patch_package
 
 from app.models.chat import SessionKind
 from app.pipeline import revise_stages
@@ -28,8 +29,8 @@ def test_joining_one_slides_items_is_not_a_new_structure(words, restructure):
 def test_a_merge_of_one_slides_items_targets_that_slide():
     assert revise.numbered_parts("2장 항목을 하나로 합쳐줘", ["a", "b", "c"]) == [1]
     assert revise.numbered_parts("Merge the items on slide 3 into one", ["a", "b", "c"]) == [2]
-    assert deck.items_asked("Merge the items on slide 4 into one") == 1
-    assert deck.items_asked("merge them into a single bullet") == 1
+    assert deck.asks.items_asked("Merge the items on slide 4 into one") == 1
+    assert deck.asks.items_asked("merge them into a single bullet") == 1
 
 
 def test_an_english_count_ask_reshapes_the_deck(linear_scan):
@@ -44,7 +45,7 @@ def test_an_english_count_ask_reshapes_the_deck(linear_scan):
         "def run(n):\n"
         "    revise.count_change(revise.Plan(scope='parts'), ['a'] * 6, 'shrink' + ' a' * n)\n"
         "    revise.asks_restructure('merge ' + ' ' * (2 * n) + 'items')\n"
-        "    deck.items_asked('into' + ' ' * (2 * n) + 'one')\n",
+        "    deck.asks.items_asked('into' + ' ' * (2 * n) + 'one')\n",
         5_000,
     )
 
@@ -54,7 +55,7 @@ async def test_items_joined_on_one_slide_are_joined_by_code(monkeypatch):
     async def rewrite_slide(**_kwargs):
         raise AssertionError("joining items is not rewritten")
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     bundle = revise_stages.bundle_for(
         request="보고", instruction="2장 항목을 하나로 합쳐줘", model={"id": "m"}, planner=None,
         api_key="k", is_deck=True, title="보고", data={},
@@ -81,12 +82,14 @@ def _payload(text):
 def test_a_question_or_a_named_edit_while_a_card_is_open_is_not_its_answer():
     from app.routers import sessions
 
-    assert sessions._sets_card_aside(_session(), _payload("4장 수치는 어디서 나온 거야?"))
-    assert sessions._sets_card_aside(_session(), _payload("4장을 번호 목록으로 바꿔줘"))
-    assert not sessions._sets_card_aside(_session(), _payload("4장과 5장"))
-    assert not sessions._sets_card_aside(_session(), _payload("모두 한 장으로"))
+    assert sessions.plans._sets_card_aside(_session(), _payload("4장 수치는 어디서 나온 거야?"))
+    assert sessions.plans._sets_card_aside(_session(), _payload("4장을 번호 목록으로 바꿔줘"))
+    assert not sessions.plans._sets_card_aside(_session(), _payload("4장과 5장"))
+    assert not sessions.plans._sets_card_aside(_session(), _payload("모두 한 장으로"))
     # a question leaves any card, a proposed outline too
-    assert sessions._sets_card_aside(_session("plan"), _payload("4장 수치는 어디서 나온 거야?"))
+    assert sessions.plans._sets_card_aside(
+        _session("plan"), _payload("4장 수치는 어디서 나온 거야?")
+    )
 
 
 def test_a_drawn_diagrams_figures_are_shown():
@@ -95,8 +98,8 @@ def test_a_drawn_diagrams_figures_are_shown():
     new = [{"id": "s", "layout": "bullets", "title": "조치", "bullets": [],
             "diagram": {"source": "flowchart LR\n  a[출고 지연 4일] --> e[4분기 목표: 0일]\n"
                         "  x[3\n%]", "caption": "지연 원인"}}]
-    assert deck.lost_across(old, new) == []
-    assert deck.lost_figures(old[0], new[0]) == []
+    assert deck.losses.lost_across(old, new) == []
+    assert deck.losses.lost_figures(old[0], new[0]) == []
 
 
 def test_a_label_line_describing_the_table_is_a_leak(linear_scan):

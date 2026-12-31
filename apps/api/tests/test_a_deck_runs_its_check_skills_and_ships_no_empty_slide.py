@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 
 from app.pipeline.bundle import Bundle, Document, Request
 from app.pipeline.check_stages import DeckGrounding
@@ -152,10 +153,10 @@ def _bundle(text: str, turn: dict, slides: list[dict]) -> Bundle:
 async def test_the_grounding_skill_traces_a_deck_built_on_the_request_s_own_figures(
         monkeypatch):
     async def rewrite_slide(**kwargs):
-        raise deck.SlideNotWritten("빈 슬라이드", {})
+        raise deck.rewrite.SlideNotWritten("빈 슬라이드", {})
 
     # the writer hands back nothing better: the code marks
-    monkeypatch.setattr(deck, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, deck, "rewrite_slide", rewrite_slide)
     slides = [{"layout": "bullets", "title": "FCFS", "bullets": [
         "간트: P1 0-7, P2 7-11, P3 11-12, P4 12-16", "평균 대기시간 4.75", "문맥 교환 1.5ms"]}]
     turn = {"traced": False, "check_keys": [], "writer": {"untrusted_context": []}}
@@ -177,7 +178,7 @@ async def test_the_grounding_skill_traces_a_deck_built_on_the_request_s_own_figu
 def test_internal_text_never_stays_on_a_slide():
     slides = [
         # the stand-in above bullets a later pass filled in
-        {"layout": "bullets", "title": "성능 및 지연 개선", "body": deck.UNWRITTEN,
+        {"layout": "bullets", "title": "성능 및 지연 개선", "body": deck.facts.UNWRITTEN,
          "bullets": ["EM 71.9로 성능 유지", "38ms로 지연 대폭 절감"],
          "notes": "제안 모델 LiteRerank는 EM 71.9로 기존 방식과 동등한 성능을 냈습니다."},
         # the next slides' JSON as the notes
@@ -191,17 +192,19 @@ def test_internal_text_never_stays_on_a_slide():
         {"layout": "bullets", "title": "JSON 응답 예", "bullets": ['{"name": "kim", "age": 3}'],
          "notes": "키와 값이 짝을 이룹니다."},
     ]
-    assert deck.strip_internal_text(slides) == [0, 1, 2]
+    assert deck.cleanup.strip_internal_text(slides) == [0, 1, 2]
     assert "body" not in slides[0] and len(slides[0]["bullets"]) == 2
     assert slides[1]["notes"] == ""
     assert slides[2]["notes"] == "한빛대학교 컴퓨터공학과 이서준입니다."
     assert slides[3]["bullets"] == ['{"name": "kim", "age": 3}']
-    assert not any(deck.unshippable(s) for s in slides)
+    assert not any(deck.cleanup.unshippable(s) for s in slides)
     # a slide with nothing but the stand-in keeps it, and is not shipped as is
-    alone = [{"layout": "bullets", "title": "결론", "body": deck.UNWRITTEN}]
-    deck.strip_internal_text(alone)
-    assert deck.unshippable(alone[0]) == "unwritten"
-    assert deck.unshippable({"layout": "bullets", "title": "결론", "notes": "말."}) == "empty"
+    alone = [{"layout": "bullets", "title": "결론", "body": deck.facts.UNWRITTEN}]
+    deck.cleanup.strip_internal_text(alone)
+    assert deck.cleanup.unshippable(alone[0]) == "unwritten"
+    assert (
+        deck.cleanup.unshippable({"layout": "bullets", "title": "결론", "notes": "말."}) == "empty"
+    )
 
 
 async def _write(monkeypatch, draft: dict, rewrite: dict | None) -> list[dict]:
@@ -219,12 +222,12 @@ async def _write(monkeypatch, draft: dict, rewrite: dict | None) -> list[dict]:
     async def no_figures(**kwargs):
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(deck, "_complete", complete)
-    monkeypatch.setattr(deck.diagrams, "plan", no_figures)
+    patch_package(monkeypatch, deck, "_complete", complete)
+    monkeypatch.setattr(deck.layouts.diagrams, "plan", no_figures)
     plan = [{"title": s["title"], "layout": s["layout"]} for s in draft["slides"]]
     events = [
         event
-        async for event in deck._write_slides(
+        async for event in deck.slides._write_slides(
             plan=plan, title="재순위화 경량화", subtitle="", accent="", request=TALK,
             model="m", api_key="k", trusted_context=[], untrusted_context=[],
             usage={"inputTokens": 0, "outputTokens": 0},
@@ -261,7 +264,7 @@ async def test_a_slide_still_empty_after_its_rewrite_is_dropped_and_said(monkeyp
     events = await _write(monkeypatch, _DRAFT, None)
     slides = next(e["slides"] for e in events if e["type"] == "deck")
     assert [s["title"] for s in slides] == ["재순위화 경량화", "재순위화 방식 비교"]
-    assert not any(deck.UNWRITTEN in json.dumps(s, ensure_ascii=False) for s in slides)
+    assert not any(deck.facts.UNWRITTEN in json.dumps(s, ensure_ascii=False) for s in slides)
     dropped = next(e for e in events if e.get("id") == "dropped")
     assert dropped["status"] == "error" and "「구조별 성능 기여 분석」" in dropped["detail"]
 
@@ -269,7 +272,7 @@ async def test_a_slide_still_empty_after_its_rewrite_is_dropped_and_said(monkeyp
 def test_a_pattern_slide_s_items_and_columns_reach_the_markdown():
     """Flash's 「결론 및 시사점」 (takeaways) and 「구조별 성능 기여 분석」 (compare-2) read empty
     in the Markdown export: their screens are `items` and `columns`."""
-    md = deck.to_markdown("발표", [
+    md = deck.export.to_markdown("발표", [
         {"layout": "takeaways", "title": "결론 및 시사점",
          "items": [["22M로 38ms", "EM 71.9 유지"], ["2단계 구조가 핵심", "제거 시 154ms"]]},
         {"layout": "compare-2", "title": "구조별 성능 기여 분석",

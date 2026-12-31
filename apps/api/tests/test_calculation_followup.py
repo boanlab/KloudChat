@@ -2,6 +2,7 @@
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession, Message, Role, TurnFailure
@@ -79,14 +80,14 @@ def test_chain_is_bounded_to_eight_contiguous_pairs(length, expected):
     for offset in range(length - 1):
         history += pair(question=f"그 결과에 {offset + 3}를 더해줘.", answer=str(500 + offset))
     bodies = [message.content for message in history]
-    assert sessions._calculation_followup_required(
+    assert sessions.calculations._calculation_followup_required(
         history, bodies, "session", "그 합계의 17%는 얼마야?",
     ) is expected
 
 
 def test_older_orphan_does_not_displace_a_completed_arithmetic_seed():
     history = [Message(session_id="session", role=Role.user, content="unfinished")] + pair()
-    assert sessions._calculation_followup_required(
+    assert sessions.calculations._calculation_followup_required(
         history, [message.content for message in history], "session", "그 결과에 7을 더해줘.",
     )
 
@@ -136,7 +137,7 @@ def test_missing_or_untrusted_chain_does_not_force_a_calculator(state):
         bodies[-1] = "[MASKED]"
     elif state == "misaligned_bodies":
         bodies = []
-    assert not sessions._calculation_followup_required(
+    assert not sessions.calculations._calculation_followup_required(
         history, bodies, "session", "그 결과에 5를 더해줘.",
     )
 
@@ -163,12 +164,12 @@ async def test_attachment_followup_does_not_infer_old_operands(monkeypatch):
     def reached(*_args):
         raise NormalRoute
 
-    monkeypatch.setattr(sessions, "_history", history)
-    monkeypatch.setattr(sessions, "_owned_attachments", attachments)
-    monkeypatch.setattr(sessions, "build_tools", tools)
-    monkeypatch.setattr(sessions, "has_headroom", reached)
+    patch_package(monkeypatch, sessions, "_history", history)
+    patch_package(monkeypatch, sessions, "_owned_attachments", attachments)
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
+    patch_package(monkeypatch, sessions, "has_headroom", reached)
     with pytest.raises(NormalRoute):
-        await sessions.send_message(
+        await sessions.send.send_message(
             session.id,
             SendMessage(content="그 결과에 5를 더해줘.", attachments=["synthetic-file"]),
             _request(), user, _NoWriteDb(),
@@ -209,12 +210,12 @@ async def test_retry_uses_trimmed_history_and_stored_request(monkeypatch, has_se
     def reached(*_args):
         raise NormalRoute
 
-    monkeypatch.setattr(sessions, "_history", history)
-    monkeypatch.setattr(sessions, "build_tools", tools)
-    monkeypatch.setattr(sessions, "has_headroom", reached)
+    patch_package(monkeypatch, sessions, "_history", history)
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
+    patch_package(monkeypatch, sessions, "has_headroom", reached)
     db = Db()
     with pytest.raises(HTTPException if has_seed else NormalRoute) as caught:
-        await sessions.send_message(
+        await sessions.send.send_message(
             session.id, SendMessage(content="17 * 23은 얼마야?", retry_of=retry_question.id),
             _request(), user, db,
         )

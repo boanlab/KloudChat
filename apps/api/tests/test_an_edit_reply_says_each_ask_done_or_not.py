@@ -5,6 +5,7 @@ reply says each ask as done, not found or not shown, by part number."""
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import revise_stages, save_stages
 from app.pipeline.bundle import Document
@@ -183,7 +184,7 @@ async def test_a_chart_asked_away_goes_by_hand_and_its_notes_stop_pointing_at_it
     async def no_rewrite(**_kwargs):
         raise AssertionError("a chart taken away is not a rewrite")
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", no_rewrite)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", no_rewrite)
     bundle = _deck_bundle("4장 차트 빼줘", revise.Plan(scope="parts", targets=[3, 4], note="x"))
     _ = [e async for e in revise_stages.Route().run(bundle, Context())]
     assert bundle.plan.revision.targets == [3]
@@ -204,9 +205,9 @@ async def test_a_chart_asked_away_goes_by_hand_and_its_notes_stop_pointing_at_it
 def test_notes_do_not_say_a_slide_lacks_what_it_shows():
     notes = ("본 슬라이드에서는 차트를 사용하지 않고 텍스트로만 서술합니다. 매출은 128억 원으로 "
              "12% 늘었습니다.")
-    assert deck.notes_agree(CHARTED[3], notes) == "매출은 128억 원으로 12% 늘었습니다."
+    assert deck.losses.notes_agree(CHARTED[3], notes) == "매출은 128억 원으로 12% 늘었습니다."
     # no chart on the slide: the sentence is true and stays
-    assert deck.notes_agree(CHARTED[1], notes) == notes
+    assert deck.losses.notes_agree(CHARTED[1], notes) == notes
 
 
 def test_a_long_run_of_spaces_in_an_edit_ask_splits_fast(linear_scan):

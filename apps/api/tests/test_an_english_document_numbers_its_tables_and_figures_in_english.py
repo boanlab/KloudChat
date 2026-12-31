@@ -39,7 +39,7 @@ def _hangul(sections: list[dict]) -> list[str]:
 
 
 def test_an_english_body_gets_english_captions_and_an_english_pointer():
-    out = report.caption_figures_and_tables(_minutes())
+    out = report.captions.caption_figures_and_tables(_minutes())
     first, second = out[0]["content"], out[1]["content"]
     assert first.startswith(DECISIONS[:-1] + " (Table 1).")
     assert "**Table 1. Decisions**" in first
@@ -58,7 +58,7 @@ def test_an_english_sentence_about_a_table_is_not_taken_for_its_caption():
     sections = [{"heading": "Action Items", "content": (
         "The team agreed on owners and deadlines for every open task in the meeting.\n\n"
         "Table 1 lists the action items.\n\n" + ACTIONS)}]
-    body = report.caption_figures_and_tables(sections)[0]["content"]
+    body = report.captions.caption_figures_and_tables(sections)[0]["content"]
     assert "Table 1 lists the action items.\n\n**Table 1. Action Items**\n\n| Task" in body
 
 
@@ -77,7 +77,7 @@ def test_the_writer_s_references_and_figures_are_numbered_in_english():
         "Each stage is drawn again below with its inputs and outputs for the review.\n\n"
         "```mermaid\nflowchart LR\nA-->B\n```\n\n"
         "The costs of each stage are in 〔표〕.\n\n| Stage | Cost |\n|---|---|\n| A | 3 |")}]
-    body = report.caption_figures_and_tables(sections)[0]["content"]
+    body = report.captions.caption_figures_and_tables(sections)[0]["content"]
     assert "as Figure 1 shows in full." in body
     assert "![Figure 1. Pipeline](x.png)" in body
     assert "*Figure 2. Diagram*" in body
@@ -90,7 +90,7 @@ def test_a_dangling_english_reference_goes_with_its_bracket():
     sections = [{"heading": "Scope", "content": (
         "The scope covers the settings page and the onboarding flow only (see 〔그림〕). "
         "Nothing else changes in this release of the product.")}]
-    body = report.caption_figures_and_tables(sections)[0]["content"]
+    body = report.captions.caption_figures_and_tables(sections)[0]["content"]
     assert body == ("The scope covers the settings page and the onboarding flow only. "
                     "Nothing else changes in this release of the product.")
 
@@ -102,7 +102,7 @@ def test_korean_references_code_wrote_into_an_english_document_become_english():
         {"heading": "Action Items", "content": f"Action Items은(는) 표 2와 같습니다.\n\n"
                                                f"**표 2. Action Items**\n\n{ACTIONS}"},
     ]
-    out = report.caption_figures_and_tables(sections)
+    out = report.captions.caption_figures_and_tables(sections)
     assert out[0]["content"].startswith(DECISIONS[:-1] + " (Table 1).\n\n**Table 1. Decisions**")
     assert out[1]["content"].startswith(LED)
     assert not _hangul(out)
@@ -133,7 +133,7 @@ def test_removing_a_table_from_an_english_document_renumbers_the_rest():
     parts, taken, absent = revise.drop_numbered(doc, revise.numbered_removals("remove Table 1"))
     assert (taken, absent) == (["1절의 표 1"], [])
     assert parts[0]["content"] == DECISIONS
-    again = report.caption_figures_and_tables(parts)
+    again = report.captions.caption_figures_and_tables(parts)
     body = again[1]["content"]
     assert body.startswith("See Table 1 for Action Items.\n\n**Table 1. Action Items**")
     assert body.endswith("by Friday, as listed in Table 1.")
@@ -167,7 +167,7 @@ def test_a_korean_document_is_numbered_as_before():
             "| 예산 | 3억 |\n\n〔그림〕과 같이 세 단계로 나뉩니다.\n\n![구조](x.png)")},
         {"heading": "2. 할 일", "content": "| 할 일 | 담당 |\n|---|---|\n| 검수 | 김도윤 |"},
     ]
-    out = report.caption_figures_and_tables(sections)
+    out = report.captions.caption_figures_and_tables(sections)
     assert out[0]["content"] == (
         "사업의 배경은 다음과 같습니다(표 1).\n\n**표 1. 추진 배경**\n\n"
         "| 항목 | 내용 |\n|---|---|\n"
@@ -183,15 +183,16 @@ def test_caption_readers_finish_on_fifty_thousand_spaces(linear_scan):
         blank = " " * n
         for text in (f"Table{blank}1", f"표 1{blank}과 같습니다", f"a{blank}(표 1)",
                      f"({blank}〔그림〕)", f"x. Table 1:{blank}", f"- Table{blank}"):
-            report._english_references(text)
-            report._DANGLING_BRACKET.sub("", text)
-            report._TRAILING_TABLE_CAPTION.search(text)
-            report._table_title(text)
+            report.references._english_references(text)
+            report.markup._DANGLING_BRACKET.sub("", text)
+            report.markup._TRAILING_TABLE_CAPTION.search(text)
+            report.captions._table_title(text)
             quality_gate._STRAY_CAPTION.search(text)
             revised_tables.CAPTION.match(text)
             meeting_memo._POINTER.findall(text)
-        report._renumber_references([{"heading": "A", "content": f"Table{blank}1 Figure{blank}2"}],
-                                    captions.EN)
+        report.references._renumber_references(
+            [{"heading": "A", "content": f"Table{blank}1 Figure{blank}2"}], captions.EN
+        )
         revise.numbered_removals(f"remove table 2{blank}and")
         revise.numbered_removals(f"delete{blank}tables 2,{blank}")
         revise._drop_references(f"See Table 2{blank}x, as shown in{blank}Table 2", "표 2")

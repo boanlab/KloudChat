@@ -33,6 +33,6 @@ def test_retry_after_is_honoured_when_no_reset_is_named() -> None:
 def test_the_document_writers_wait_this_way() -> None:
     from app.services import deck, page, report
 
-    for module in (deck, report, page):
+    for module in (deck.calls, report.calls, page):
         assert module.ratelimit is ratelimit
-    assert sum(deck._BACKOFF) >= 60 and sum(report._BACKOFF) >= 60
+    assert sum(deck.calls._BACKOFF) >= 60 and sum(report.calls._BACKOFF) >= 60

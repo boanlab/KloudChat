@@ -6,6 +6,7 @@ import inspect
 import json
 
 import pytest
+from patching import patch_package
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 from sqlmodel import select
@@ -80,7 +81,7 @@ def test_the_revision_rejects_a_reply_in_place_of_the_part():
 
 
 def test_the_file_turn_is_routed_before_revision():
-    source = inspect.getsource(sessions._send_message)
+    source = inspect.getsource(sessions.send._send_message)
     assert source.find("_hand_over_document(") < source.find("_revise_document(")
     assert "revise.export_request(typed_content)" in source
 
@@ -134,7 +135,7 @@ async def maker(monkeypatch):
         for statement in _DDL:
             await conn.exec_driver_sql(statement)
     made = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    monkeypatch.setattr(sessions, "SessionLocal", made)
+    patch_package(monkeypatch, sessions, "SessionLocal", made)
     yield made
     await engine.dispose()
 
@@ -177,7 +178,7 @@ async def test_pdf_please_hands_over_a_pdf_and_leaves_the_document_alone(maker, 
 
     events = [
         json.loads(chunk.removeprefix("data: "))
-        async for chunk in sessions._hand_over_document(
+        async for chunk in sessions.revisions._hand_over_document(
             user_id="u1", session_id=session_id, formats=revise.export_only("좋아, PDF로 줘.")
         )
     ]
@@ -212,7 +213,7 @@ async def test_both_formats_are_handed_over_and_a_slide_format_is_declined(maker
 
     events = [
         json.loads(chunk.removeprefix("data: "))
-        async for chunk in sessions._hand_over_document(
+        async for chunk in sessions.revisions._hand_over_document(
             user_id="u1", session_id=session_id, formats=["hwpx", "pdf", "pptx"]
         )
     ]

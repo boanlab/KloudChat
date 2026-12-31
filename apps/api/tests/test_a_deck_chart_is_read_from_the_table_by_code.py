@@ -19,13 +19,13 @@ MATERIAL = """아래 자료로 경영진 보고용 분기 실적 슬라이드 8�
 
 
 def test_the_tables_of_the_material_are_read_with_their_title_and_unit() -> None:
-    [table] = deck.material_tables([MATERIAL])
+    [table] = deck.charts.material_tables([MATERIAL])
     assert table["header"][:4] == ["분기", "StarVault", "StarGuard", "컨설팅"]
     assert table["unit"] == "백만 원" and len(table["rows"]) == 4
 
 
 def test_the_chart_plots_the_products_that_make_up_the_total_and_nothing_else() -> None:
-    chart = deck.code_chart("분기별 제품 매출 추이", [MATERIAL])
+    chart = deck.charts.code_chart("분기별 제품 매출 추이", [MATERIAL])
     assert chart is not None
     names = [s["name"] for s in chart["series"]]
     # the product columns, never the total, the contract count or the operating profit
@@ -39,13 +39,13 @@ def test_the_chart_plots_the_products_that_make_up_the_total_and_nothing_else() 
 
 
 def test_a_title_naming_a_column_plots_that_column() -> None:
-    chart = deck.code_chart("분기별 영업이익", [MATERIAL])
+    chart = deck.charts.code_chart("분기별 영업이익", [MATERIAL])
     assert chart is not None and [s["name"] for s in chart["series"]] == ["영업이익"]
 
 
 def test_a_table_that_does_not_fit_the_title_gives_no_chart() -> None:
-    assert deck.code_chart("팀 소개", [MATERIAL]) is None
-    assert deck.code_chart("분기별 매출", ["표가 없는 자료입니다."]) is None
+    assert deck.charts.code_chart("팀 소개", [MATERIAL]) is None
+    assert deck.charts.code_chart("분기별 매출", ["표가 없는 자료입니다."]) is None
 
 
 def test_a_chart_slide_takes_the_tables_figures_over_the_models() -> None:
@@ -53,7 +53,7 @@ def test_a_chart_slide_takes_the_tables_figures_over_the_models() -> None:
               {"layout": "chart", "title": "분기별 제품 매출",
                "chart": {"kind": "bar", "unit": "월", "categories": ["a", "b"],
                          "series": [{"name": "영업이익", "values": [380, 188]}]}}]
-    changed = deck.place_code_charts(slides, MATERIAL, [MATERIAL])
+    changed = deck.charts.place_code_charts(slides, MATERIAL, [MATERIAL])
     assert changed == [1]
     assert [s["name"] for s in slides[1]["chart"]["series"]][:2] == ["StarVault", "StarGuard"]
     assert slides[1]["chart"]["unit"] == "백만 원"
@@ -64,18 +64,18 @@ def test_a_requested_chart_with_none_drawn_turns_the_matching_slide_into_one() -
               {"layout": "bullets", "title": "핵심 실적", "bullets": ["a"]},
               {"layout": "bullets", "title": "분기별 제품 매출 추이", "bullets": ["차트"]},
               {"layout": "bullets", "title": "결정 사항", "bullets": ["b"]}]
-    assert deck.place_code_charts(slides, MATERIAL, [MATERIAL]) == [2]
+    assert deck.charts.place_code_charts(slides, MATERIAL, [MATERIAL]) == [2]
     assert slides[2]["layout"] == "chart" and "bullets" not in slides[2]
     # no chart asked: nothing is turned into one
     plain = [{"layout": "bullets", "title": "분기별 제품 매출 추이", "bullets": ["x"]}]
-    assert deck.place_code_charts(plain, "슬라이드 3장", [MATERIAL]) == []
+    assert deck.charts.place_code_charts(plain, "슬라이드 3장", [MATERIAL]) == []
 
 
 def test_an_explicit_count_is_held_by_merging_the_closest_content_slides() -> None:
     plan = [{"title": "표지", "layout": "title"}, {"title": "목차", "layout": "agenda"},
             *({"title": f"내용 {i}", "layout": "bullets"} for i in range(1, 8)),
             {"title": "마무리", "layout": "closing"}]
-    held = deck.merge_to_count(plan, 8)
+    held = deck.counts.merge_to_count(plan, 8)
     assert len(held) == 8 and held[0]["layout"] == "title" and held[-1]["layout"] == "closing"
 
 

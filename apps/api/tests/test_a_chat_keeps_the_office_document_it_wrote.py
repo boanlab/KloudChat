@@ -4,6 +4,7 @@ card and the conversation reopens on it, after a reload as well as live."""
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 from test_side_calls_are_billed import _TurnDb
 
 from app.models.chat import ChatSession, Message
@@ -28,12 +29,12 @@ async def _turn(monkeypatch, saved: dict) -> tuple[_TurnDb, list[dict]]:
     async def nothing(**_kwargs):
         return None
 
-    monkeypatch.setattr(sessions_router, "SessionLocal", lambda: db)
-    monkeypatch.setattr(sessions_router.agent_service, "run_turn", run_turn)
-    monkeypatch.setattr(sessions_router, "_store_artifacts", nothing)
-    monkeypatch.setattr(sessions_router, "_enrich_memory", nothing)
+    patch_package(monkeypatch, sessions_router, "SessionLocal", lambda: db)
+    monkeypatch.setattr(sessions_router.answer.agent_service, "run_turn", run_turn)
+    patch_package(monkeypatch, sessions_router, "_store_artifacts", nothing)
+    patch_package(monkeypatch, sessions_router, "_enrich_memory", nothing)
     events = []
-    async for chunk in sessions_router._run_turn(
+    async for chunk in sessions_router.answer._run_turn(
         user_id=user.id, api_key="key", auto_memory=False, session_id=session.id,
         model={"id": "local/m", "creditCost": 1, "inputCreditCost": 1}, messages=[], tools=[],
         first_user_message="발표 자료 만들어 줘", is_first_turn=False,

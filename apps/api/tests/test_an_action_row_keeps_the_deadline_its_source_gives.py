@@ -1,7 +1,7 @@
 """An action-item row keeps the deadline the material gives its owner for that task; a day given
 only for something else becomes 「[기한]」."""
 
-from app.services.report import _unsourced_owner_dates
+from app.services.report.dates import _unsourced_owner_dates
 
 SOURCE = """## 주간회의록_20261110.docx
 일시: 2026-11-10(화) 10:00

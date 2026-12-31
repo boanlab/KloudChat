@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from app.models.chat import SessionKind
 from app.models.user import User
-from app.routers.sessions import _personal_pick
+from app.routers.sessions.model_choice import _personal_pick
 from app.schemas.auth import Preferences
 
 

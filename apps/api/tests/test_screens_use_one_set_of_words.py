@@ -52,8 +52,8 @@ def test_no_screen_uses_a_replaced_word():
 def test_step_labels_and_check_results_use_the_current_words():
     shown = [
         *labels.LABELS.values(),
-        *report_checks.LABELS.values(),
-        *report_checks.MODEL_LABELS.values(),
+        *report_checks.record.LABELS.values(),
+        *report_checks.record.MODEL_LABELS.values(),
     ]
     assert not [text for text in shown if _OLD.search(text)]
 

@@ -18,22 +18,22 @@ from app.services.tools import registry
 
 async def test_a_turn_that_raises_does_not_keep_the_conversation_busy() -> None:
     async def turn():
-        sessions._watch_stop("s-broken", asyncio.Event())
+        sessions.claims._watch_stop("s-broken", asyncio.Event())
         yield "data: {}\n\n"
         raise RuntimeError("late failure")
 
-    assert [c async for c in sessions._detached(turn())] == ["data: {}\n\n"]
-    assert not sessions.turn_running_here("s-broken")
+    assert [c async for c in sessions.stream._detached(turn())] == ["data: {}\n\n"]
+    assert not sessions.claims.turn_running_here("s-broken")
 
 
 async def test_an_older_turn_leaves_the_newer_ones_claim() -> None:
     newer, older = asyncio.Event(), asyncio.Event()
-    sessions._watch_stop("s", newer)
-    sessions._watch_stop("s", older)
-    sessions._unwatch_stop("s", older)
-    assert sessions.turn_running_here("s")
-    sessions._unwatch_stop("s", newer)
-    assert not sessions.turn_running_here("s")
+    sessions.claims._watch_stop("s", newer)
+    sessions.claims._watch_stop("s", older)
+    sessions.claims._unwatch_stop("s", older)
+    assert sessions.claims.turn_running_here("s")
+    sessions.claims._unwatch_stop("s", newer)
+    assert not sessions.claims.turn_running_here("s")
 
 
 def test_printed_nuls_never_reach_a_row() -> None:
@@ -53,9 +53,9 @@ def test_a_rolled_back_charge_is_not_applied_later() -> None:
 def test_internal_material_is_remembered_after_the_project_is_left() -> None:
     session = ChatSession(user_id="u", kind=SessionKind.chat, internal_data=True)
     assert session.project_id is None
-    assert sessions._internal_data_present(session, None, None, [])
+    assert sessions.privacy._internal_data_present(session, None, None, [])
     session.internal_data = False
-    assert not sessions._internal_data_present(session, None, None, [])
+    assert not sessions.privacy._internal_data_present(session, None, None, [])
 
 
 def test_a_resumed_run_is_masked_before_it_leaves() -> None:

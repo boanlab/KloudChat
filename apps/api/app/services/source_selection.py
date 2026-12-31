@@ -2,7 +2,7 @@
 
 Stored as switched-off file ids (`SourceSelection.off`), so new sources start on. Context assembly
 (`workspace_context._project_knowledge`) and the `search_knowledge` shelf
-(`sessions._knowledge_shelf`) drop switched-off files through `keep`.
+(`sessions.skills._knowledge_shelf`) drop switched-off files through `keep`.
 """
 
 from __future__ import annotations

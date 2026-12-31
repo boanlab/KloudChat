@@ -22,7 +22,7 @@ from app.routers import sessions
 )
 def test_every_streamed_turn_is_detached(runner: str) -> None:
     """Every streamed route wraps its runner in `_survive_disconnect`."""
-    source = inspect.getsource(sessions._send_message)
+    source = inspect.getsource(sessions.send._send_message)
     where = source.find(f"{runner}(")
     assert where > 0, f"{runner} 가 이 라우트에서 호출되지 않습니다"
     before = source[:where].rstrip()
@@ -34,8 +34,8 @@ def test_every_streamed_turn_is_detached(runner: str) -> None:
 
 def test_the_survivor_keeps_the_work_and_drops_only_the_relay() -> None:
     """Cancelling the response cancels the relay only; the task runs to completion."""
-    source = inspect.getsource(sessions._detached)
+    source = inspect.getsource(sessions.stream._detached)
     assert "asyncio.create_task" in source
-    assert "_detached(" in inspect.getsource(sessions._survive_disconnect)
+    assert "_detached(" in inspect.getsource(sessions.stream._survive_disconnect)
     # A strong reference, or the loop may garbage-collect the task mid-turn.
     assert "_DETACHED" in source

@@ -703,7 +703,7 @@ def _new_table(doc: _Doc, rows: list[list[str]]) -> list[etree._Element]:
     # kept so lxml hands back the same proxies: `is` tells the new children apart
     before = list(body)
     try:
-        report_export._docx_table(doc.document, rows)
+        report_export.docx_styles._docx_table(doc.document, rows)
     except Exception:  # noqa: BLE001 — a style the file lacks: drop the half-made table
         for child in [c for c in body if not any(c is b for b in before)]:
             body.remove(child)

@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession, Message, Role
@@ -120,17 +121,17 @@ async def test_date_extraction_survives_real_turn_and_storage_without_a_tool(mon
         return None
 
     db = Db()
-    monkeypatch.setattr(sessions, "SessionLocal", lambda: db)
-    monkeypatch.setattr(sessions, "build_tools", tools)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions, "SessionLocal", lambda: db)
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
     monkeypatch.setattr(agent, "_stream_once", stream)
-    monkeypatch.setattr(sessions, "_enrichment_model", enrichment)
-    monkeypatch.setattr(sessions.chat_service, "generate_title", title)
-    monkeypatch.setattr(sessions, "_store_artifacts", no_enrichment)
-    monkeypatch.setattr(sessions, "_enrich_memory", no_enrichment)
-    response = await sessions.send_message(
+    patch_package(monkeypatch, sessions, "_enrichment_model", enrichment)
+    monkeypatch.setattr(sessions.answer.chat_service, "generate_title", title)
+    patch_package(monkeypatch, sessions, "_store_artifacts", no_enrichment)
+    patch_package(monkeypatch, sessions, "_enrich_memory", no_enrichment)
+    response = await sessions.send.send_message(
         session.id, SendMessage(content=DATE_EXTRACTION, web_search=False), _request(), user, db,
     )
     events = [json.loads(chunk.removeprefix("data: ")) async for chunk in response.body_iterator]

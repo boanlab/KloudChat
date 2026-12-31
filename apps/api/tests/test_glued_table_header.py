@@ -23,7 +23,7 @@ def test_prose_with_a_bar_and_no_table_is_left_alone():
 
 
 def test_the_exporter_reads_the_glued_table_as_a_table():
-    kinds = [kind for kind, *_ in report_export._markdown_to_lines(GLUED)]
+    kinds = [kind for kind, *_ in report_export.markdown._markdown_to_lines(GLUED)]
     assert "table" in kinds and kinds[0] == "body"
 
 

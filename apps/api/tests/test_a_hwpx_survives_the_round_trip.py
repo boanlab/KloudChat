@@ -90,7 +90,7 @@ def _trip(title: str, parts: list[hwpx_reader.Section]) -> hwpx_reader.Document:
     ]
     # stored as the web report stores it: Markdown
     stored = [richtext.markdown_section(section) for section in sections]
-    return hwpx_reader.read(report_export.to_hwpx(title, richtext.normalise(stored)))
+    return hwpx_reader.read(report_export.hwpx.to_hwpx(title, richtext.normalise(stored)))
 
 
 def _opened() -> tuple[str, list[hwpx_reader.Section]]:
@@ -149,19 +149,19 @@ def test_a_merged_cell_keeps_its_text_but_not_its_span() -> None:
 
 def test_two_tables_written_back_to_back_stay_two() -> None:
     """A second GFM rule row starts a new table; a blank line inside one does not end it."""
-    pairs = report_export._markdown_to_lines(
+    pairs = report_export.markdown._markdown_to_lines(
         "| 가 | 1 |\n| --- | --- |\n\n| 나 | 2 |\n| --- | --- |"
     )
     drawn = [t.flat() for kind, t, _, _d in pairs if kind == "table"]
     assert drawn == [[["가", "1"]], [["나", "2"]]]
 
-    loose = report_export._markdown_to_lines("| a | b |\n| --- | --- |\n\n| 1 | 2 |")
+    loose = report_export.markdown._markdown_to_lines("| a | b |\n| --- | --- |\n\n| 1 | 2 |")
     assert [t.flat() for kind, t, _, _d in loose if kind == "table"] == [[["a", "b"], ["1", "2"]]]
 
 
 def test_code_is_still_stripped_of_its_markers() -> None:
     """Paired backticks are stripped; a lone leading backtick is kept."""
-    assert report_export._strip_inline("실행은 `python -m pytest` 로 한다") == (
+    assert report_export.common._strip_inline("실행은 `python -m pytest` 로 한다") == (
         "실행은 python -m pytest 로 한다"
     )
-    assert report_export._strip_inline("적용 `28.03 `28.03") == "적용 `28.03 `28.03"
+    assert report_export.common._strip_inline("적용 `28.03 `28.03") == "적용 `28.03 `28.03"

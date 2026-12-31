@@ -134,7 +134,7 @@ def _build(args: dict[str, Any], look: Any = None) -> tuple[str, bytes]:
         raise ValueError("title과 slides(한 장 이상)가 있어야 합니다.")
     if len(slides) > pptx_doc.MAX_WRITE:
         raise ValueError(f"slides는 {pptx_doc.MAX_WRITE}장까지입니다.")
-    width, height = deck_export.table_room()
+    width, height = deck_export.layout.table_room()
     for index, slide in enumerate(slides, 1):
         if not str(slide.get("title") or "").strip():
             raise ValueError(f"slides[{index}]에 title이 없습니다.")
@@ -147,7 +147,7 @@ def _build(args: dict[str, Any], look: Any = None) -> tuple[str, bytes]:
             raise ValueError(problem)
         if rows and not slide.get("chart"):
             cells = [[str(cell) for cell in row] for row in rows if row]
-            _size, _heights, fits = deck_export.table_fit(cells, width, height)
+            _size, _heights, fits = deck_export.layout.table_fit(cells, width, height)
             if not fits:
                 # a table that runs past the slide even at the smallest type: the writer
                 # splits it or shortens its cells, within the slide count asked
@@ -172,7 +172,7 @@ def draft_args(args: dict[str, Any]) -> dict[str, Any] | None:
     slides = _slides_of(args)
     if not slides:
         return None
-    width, height = deck_export.table_room()
+    width, height = deck_export.layout.table_room()
     fixed: list[dict[str, Any]] = []
     for index, slide in enumerate(slides[:pptx_doc.MAX_WRITE], 1):
         slide = dict(slide)
@@ -190,7 +190,7 @@ def draft_args(args: dict[str, Any]) -> dict[str, Any] | None:
             cells = [[str(c) for c in row] for row in rows if row] if usable else []
             if not cells or slide.get("chart"):
                 slide.pop("rows", None)
-            elif not deck_export.table_fit(cells, width, height)[2]:
+            elif not deck_export.layout.table_fit(cells, width, height)[2]:
                 # a table too long for the slide even at the smallest type: its lines
                 slide.pop("rows", None)
                 slide["bullets"] += [" | ".join(row) for row in cells][:6]
@@ -204,7 +204,7 @@ def draft_args(args: dict[str, Any]) -> dict[str, Any] | None:
 
 def _overflow_problem(args: dict[str, Any]) -> str:
     """Which slides' text runs past its place even at the smallest type, laid out as the file
-    will be (`deck_export.to_pptx(overflow=)`), or ``: a slide of long bullets beside a
+    will be (`deck_export.pptx.to_pptx(overflow=)`), or ``: a slide of long bullets beside a
     figure, or five long questions, otherwise ends over the footer."""
     found: list[dict] = []
     slides = [{key: value for key, value in slide.items() if key != "image"}
@@ -238,9 +238,9 @@ def count_problem(request: str, args: dict[str, Any], *, slack: int = 0) -> str:
 
     total = _total(args)
     closing = 1 if str(args.get("closing") or "").strip() else 0
-    exact = deck.requested_slides(request)
-    span = None if exact else deck.slide_range(request)
-    about = None if exact or span else deck.about_slides(request)
+    exact = deck.counts.requested_slides(request)
+    span = None if exact else deck.counts.slide_range(request)
+    about = None if exact or span else deck.counts.about_slides(request)
     if exact and abs(total - exact) > slack:
         want = f"{exact}장"
         body = exact - 1 - closing

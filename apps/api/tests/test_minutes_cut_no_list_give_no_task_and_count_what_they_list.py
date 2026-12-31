@@ -20,7 +20,7 @@ def _sec(heading: str, content: str) -> dict:
 def test_an_agreement_word_heading_a_list_goes_and_the_list_stays():
     listed = ("회의에서 합의한 업무는 포스터 시안 준비와 간식비 집행, 그리고 설문 도구 비교표 "
               "제작 3건입니다.")
-    out = report_checks.settle_unsourced([_sec("실행 계획", listed)], TUTOR, strong=False)
+    out = report_checks.minutes.settle_unsourced([_sec("실행 계획", listed)], TUTOR, strong=False)
     assert out[0]["content"] == ("회의에서 정한 업무는 포스터 시안 준비와 간식비 집행, 그리고 "
                                  "설문 도구 비교표 제작 3건입니다.")
     # a clause of its own still goes, the sentence ended again
@@ -49,19 +49,21 @@ def test_a_memo_person_gets_no_task_the_memo_never_gives_them():
         "50만원으로 합의했습니다. 이수연이 포스터 시안을 준비합니다."))
     sections = [decided, _sec("실행 계획", f"{made} 최다은이 비교표를 가져옵니다.\n\n{nobody}")]
     # the names and figures they hold stand elsewhere: they go from a self-hosted writer's text
-    weak = report_checks.settle_unsourced(sections, TUTOR, strong=False)
+    weak = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=False)
     assert weak[1]["content"] == "최다은이 비교표를 가져옵니다."
     assert weak[0] == decided
     # a strong writer's are marked where they stand
-    strong = report_checks.settle_unsourced(sections, TUTOR, strong=True)
+    strong = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=True)
     assert "집행합니다 (확인 필요)." in strong[1]["content"]
 
 
 def test_an_unowned_row_whose_task_no_memo_clause_gives_is_unassigned():
-    rows = report_checks.unassigned_rows([_sec("실행 계획", ACTIONS.format(owner="미정"))], TUTOR)
+    rows = report_checks.minutes.unassigned_rows(
+        [_sec("실행 계획", ACTIONS.format(owner="미정"))], TUTOR
+    )
     assert [task for _, _, task in rows] == [["간식비 50만원 집행 계획 수립"]]
     poster = ACTIONS.format(owner="미정").replace("| 이수연 |", "| 미정 |")
-    rows = report_checks.unassigned_rows([_sec("실행 계획", poster)], TUTOR)
+    rows = report_checks.minutes.unassigned_rows([_sec("실행 계획", poster)], TUTOR)
     assert ["튜터링 포스터 시안 준비"] not in [task for _, _, task in rows]
 
 

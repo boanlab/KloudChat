@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline.report_stages import report_design
 from app.services import design, report
@@ -22,10 +23,10 @@ async def _events(monkeypatch, **kwargs) -> list[dict]:
     async def complete(model, messages, api_key, max_tokens, **_):
         return "점검 결과를 정리했다.", {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     return [
         e
-        async for e in report.write(
+        async for e in report.writing.write(
             request=REQUEST, model="m", api_key="k", web_search=False, approved_plan=PLAN,
             figures_plan=[], **kwargs,
         )

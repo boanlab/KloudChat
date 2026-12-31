@@ -38,7 +38,7 @@ def _picture(index: int) -> Artifact:
 
 
 def _record(db: _Db, session: ChatSession, prompt: str, made: list[Artifact], **kwargs) -> None:
-    sessions_router._record_media(db, session, prompt, made, **kwargs)
+    sessions_router.media._record_media(db, session, prompt, made, **kwargs)
 
 
 def test_the_prompt_is_stored_as_the_person_s_own_message() -> None:

@@ -10,6 +10,7 @@ import types
 import httpx
 import pytest
 import test_a_deepseek_writer_reads_its_reasoning_back as strict_route
+from patching import patch_package
 
 from app.pipeline import compose
 from app.pipeline.bundle import Bundle, Request
@@ -141,10 +142,11 @@ def _host(added: list, settled: list | None = None):
     from app.routers import sessions
 
     return types.SimpleNamespace(
-        SessionLocal=lambda: _Db(added), _strict_model=sessions._strict_model,
-        charge_for_tokens=sessions.charge_for_tokens,
-        settle=lambda _db, _user, cost, **kw: (settled if settled is not None else []).append(
-            (cost, kw["model"])))
+        model_choice=sessions.model_choice, steps=sessions.steps,
+        answer=types.SimpleNamespace(
+            SessionLocal=lambda: _Db(added), charge_for_tokens=sessions.answer.charge_for_tokens,
+            settle=lambda _db, _user, cost, **kw: (settled if settled is not None else []).append(
+                (cost, kw["model"]))))
 
 
 @pytest.mark.asyncio
@@ -281,7 +283,7 @@ async def test_helpers_send_a_saturated_call_to_the_twin_on_a_turn_that_may_leav
         return sent
 
     msgs = [{"role": "user", "content": "x"}]
-    assert await via(lambda: report._complete(LOCAL, msgs, "k", 100)) == [LOCAL, TWIN]
+    assert await via(lambda: report.calls._complete(LOCAL, msgs, "k", 100)) == [LOCAL, TWIN]
     assert await via(lambda: sandbox_tools.write_code(LOCAL, msgs, "k")) == [LOCAL, TWIN]
     assert await via(lambda: critique._complete(LOCAL, "x", "k")) == [LOCAL, TWIN]
     assert await via(lambda: revise.plan(message="고쳐 줘", title="제목", parts=["개요"],
@@ -293,7 +295,7 @@ async def test_helpers_send_a_saturated_call_to_the_twin_on_a_turn_that_may_leav
 async def test_a_call_that_may_not_leave_waits_for_room(gateway, no_sleep) -> None:
     sent: list[str] = []
     gateway(_gateway(sent, room_after=2))
-    text, _ = await report._complete(LOCAL, [{"role": "user", "content": "x"}], "k", 100)
+    text, _ = await report.calls._complete(LOCAL, [{"role": "user", "content": "x"}], "k", 100)
     assert text == f"from {LOCAL}" and sent == [LOCAL, LOCAL, LOCAL]
     assert no_sleep == [20.0, 20.0]
 
@@ -304,7 +306,7 @@ async def test_the_wait_is_bounded_and_the_caller_does_not_wait_again(gateway,
     sent: list[str] = []
     gateway(_gateway(sent))
     with pytest.raises(httpx.HTTPStatusError):
-        await report._complete(LOCAL, [{"role": "user", "content": "x"}], "k", 100)
+        await report.calls._complete(LOCAL, [{"role": "user", "content": "x"}], "k", 100)
     # 60 s at most in the transport, and report's own 429 backoff does not start over
     assert sum(no_sleep) <= saturation.WAIT_BUDGET
     assert sent == [LOCAL] * (len(no_sleep) + 1)
@@ -320,7 +322,7 @@ async def test_a_twins_helper_tokens_go_to_the_twins_own_line(gateway, no_sleep)
     leaving = _leaving(True)
     try:
         saturation.open_ledger()
-        text, spent = await report._complete(LOCAL, [{"role": "user", "content": "x"}],
+        text, spent = await report.calls._complete(LOCAL, [{"role": "user", "content": "x"}],
                                                 "k", 100)
     finally:
         models.TURN_MAY_LEAVE.reset(leaving)
@@ -339,7 +341,7 @@ async def test_without_a_ledger_the_twins_answer_is_left_as_it_came(gateway, no_
     gateway(_gateway(sent))
     leaving = _leaving(True)
     try:
-        _, spent = await report._complete(LOCAL, [{"role": "user", "content": "x"}], "k",
+        _, spent = await report.calls._complete(LOCAL, [{"role": "user", "content": "x"}], "k",
                                              100)
     finally:
         models.TURN_MAY_LEAVE.reset(leaving)
@@ -387,7 +389,7 @@ async def test_a_deck_or_page_call_does_not_restart_the_transports_wait(gateway,
                                                                         no_sleep) -> None:
     from app.services import deck, page
 
-    for call in (deck._complete, page._complete):
+    for call in (deck.calls._complete, page._complete):
         no_sleep.clear()
         gateway(_gateway([]))
         with pytest.raises(httpx.HTTPStatusError):
@@ -410,11 +412,11 @@ async def test_a_stopped_document_bills_the_twin_that_answered(monkeypatch) -> N
         async def exec(self, _query):
             return Rows()
 
-    monkeypatch.setattr(sessions, "SessionLocal", lambda: Db([]))
-    monkeypatch.setattr(sessions, "settle",
+    patch_package(monkeypatch, sessions, "SessionLocal", lambda: Db([]))
+    patch_package(monkeypatch, sessions, "settle",
                         lambda _db, _user, paid, *, model, **_kw: settled.append((model, paid)))
     saturation.open_ledger()[TWIN] = {"inputTokens": 1000, "outputTokens": 1000}
-    events = [e async for e in sessions._settle_stopped_document(
+    events = [e async for e in sessions.stream._settle_stopped_document(
         session_id="s", user_id="u", model=_TWINNED, outline_model=None,
         usage={"inputTokens": 0, "outputTokens": 0}, reason="report.generate")]
     paid = charge_for_tokens(_TWIN_ROW, 1000, 1000)

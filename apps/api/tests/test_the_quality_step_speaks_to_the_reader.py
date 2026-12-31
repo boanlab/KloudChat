@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 
+from patching import patch_package
+
 from app.services import key_figures as kf
 from app.services import report
 
@@ -35,8 +37,8 @@ def test_sentences_that_copy_the_material_are_not_put_to_the_judge(monkeypatch):
         asked.append(messages[0]["content"].split("문장: ", 1)[1].split("\n", 1)[0])
         return "예", {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    found, _ = asyncio.run(report.judge_figure_sentences(
+    patch_package(monkeypatch, report, "_complete", complete)
+    found, _ = asyncio.run(report.review.judge_figure_sentences(
         sections, SETTLED, judge="j", api_key="k", material=RFP))
     assert asked == ["검사항목별 점검표 30종을 함께 만듭니다."]
     assert [f[1] for f in found] == asked
@@ -46,8 +48,10 @@ def test_the_reader_sees_a_label_not_the_instruction():
     why = ("이 문장은 확정 수치(소요예산 99,000,000원, 사업기간 5개월.)와 어긋난다. "
            "정해진 값으로 고치고 그 값으로 계산한 수치도 맞춰라. "
            "다른 경우를 말하는 문장이면 원문을 그대로 답하라.")
-    note = report.reader_note("judged_figure", why)
+    note = report.review.reader_note("judged_figure", why)
     assert note == "정해진 수치와 다를 수 있는 문장(확인 필요)"
-    assert "맞춰라" not in report.reader_note("schedule_over", "일정이 넘는다. 기간 안으로 옮겨라.")
+    assert "맞춰라" not in report.review.reader_note(
+        "schedule_over", "일정이 넘는다. 기간 안으로 옮겨라."
+    )
     web = "웹 자료와 어긋난다: 출시일이 다르다 (근거: 보도자료, https://example.org)"
-    assert report.reader_note("fact", web) == web
+    assert report.review.reader_note("fact", web) == web

@@ -29,15 +29,17 @@ TOOLS = [_tool(registry.qualified("deep-research", mode))
 
 
 def test_a_named_deep_research_runs_the_thorough_mode() -> None:
-    assert sessions._deep_research_tool(ASK, TOOLS) == "mcp__deep-research__detailed_research"
+    assert sessions.asks._deep_research_tool(ASK, TOOLS) == "mcp__deep-research__detailed_research"
     # without the thorough mode offered, the quick one still runs as asked
     quick_only = [t for t in TOOLS if "detailed" not in t.name]
-    assert sessions._deep_research_tool(ASK, quick_only) == "mcp__deep-research__quick_research"
+    assert (
+        sessions.asks._deep_research_tool(ASK, quick_only) == "mcp__deep-research__quick_research"
+    )
 
 
 def test_an_ordinary_question_forces_no_research_mode() -> None:
-    assert sessions._deep_research_tool("근로장학생 시급이 얼마야?", TOOLS) is None
-    assert sessions._deep_research_tool(ASK, [_tool("web_search")]) is None
+    assert sessions.asks._deep_research_tool("근로장학생 시급이 얼마야?", TOOLS) is None
+    assert sessions.asks._deep_research_tool(ASK, [_tool("web_search")]) is None
 
 
 def test_the_research_modes_say_which_ran_and_the_slow_ones_wait_longer() -> None:

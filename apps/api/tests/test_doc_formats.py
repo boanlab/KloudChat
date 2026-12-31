@@ -43,7 +43,7 @@ def test_numbering_styles():
 
 
 def test_a_pasted_outline_is_followed_and_named_sections_are_kept():
-    from app.services.report import given_outline, with_listed_sections
+    from app.services.report.outline import given_outline, with_listed_sections
 
     request = (
         "아래 개요로 한국근현대사 세미나 기말 리포트를 써 줘. 끝에 참고문헌.\n\n---\n"
@@ -67,8 +67,8 @@ def test_a_pasted_outline_is_followed_and_named_sections_are_kept():
 
 
 def test_a_copied_aside_leaves_the_heading_and_a_graph_slide_is_a_chart():
-    from app.services.deck import _grounded_layouts
-    from app.services.report import without_instruction_aside
+    from app.services.deck.layouts import _grounded_layouts
+    from app.services.report.outline import without_instruction_aside
 
     request = "결과(측정 표와 계산한 이득·이론값·오차), 고찰, 결론으로 써 줘."
     assert without_instruction_aside("결과(측정 표와 계산한 이득·이론값·오차)", request) == "결과"
@@ -115,13 +115,13 @@ def test_an_outline_is_taken_from_the_answer_that_has_it_not_every_pasted_headin
         "## 본론 3절 — 바깥에서 본 신문\n## 결론\n"
     )
     request = "아래 개요로 서론·본론 3절·결론의 기말 리포트를 써 줘.\n\n---\n" + material
-    assert report.given_outline(request) == [
+    assert report.outline.given_outline(request) == [
         "서론", "본론 1절 — 검열의 경계", "본론 2절 — 지면의 낙차",
         "본론 3절 — 바깥에서 본 신문", "결론",
     ]
     # Without parts named, the latest run is the outline.
     plain = "아래 개요로 써 줘.\n\n---\n" + material.replace("서론", "도입").replace("결론", "정리")
-    assert report.given_outline(plain)[0] == "본론 1절 — 검열의 경계"
+    assert report.outline.given_outline(plain)[0] == "본론 1절 — 검열의 경계"
 
 
 def test_the_reference_section_keeps_entries_and_drops_citing_advice():
@@ -137,12 +137,14 @@ def test_the_reference_section_keeps_entries_and_drops_citing_advice():
         "**인용할 때의 유의점**\n\n"
         "위 목록 가운데 출판 연도가 비어 있는 항목은 자료에 그 값이 없어 비워 둔 것입니다."
     )
-    out = report.reference_list_only([{"heading": "참고문헌", "content": content}])[0]["content"]
+    out = report.references.reference_list_only([{"heading": "참고문헌", "content": content}])[0][
+        "content"
+    ]
     assert "바랍니다" not in out and "비워 둔" not in out and "세 종은" not in out
     assert "Press, 1988.\n\nSchmid, Andre." in out
     assert "박찬승 (1992). 『한국근대정치사상사연구』. 역사비평사." in out
     body = [{"heading": "결론", "content": "확인하시기 바랍니다."}]
-    assert report.reference_list_only(body) == body
+    assert report.references.reference_list_only(body) == body
 
 
 def test_numbered_entries_broken_across_lines_are_kept_and_a_trailing_note_goes():
@@ -153,7 +155,9 @@ def test_numbered_entries_broken_across_lines_are_kept_and_a_trailing_note_goes(
         "SecAlign: Defending Against Prompt Injection. arXiv:2410.05451, 2024. [12] NAVIGATE. "
         "[13] Adversarial preference learning. ACL Findings 2025."
     )
-    out = report.reference_list_only([{"heading": "참고문헌", "content": numbered}])[0]["content"]
+    out = report.references.reference_list_only([{"heading": "참고문헌", "content": numbered}])[0][
+        "content"
+    ]
     lines = [line for line in out.split("\n") if line.strip()]
     assert [line[:4] for line in lines] == ["[10]", "[11]", "[12]", "[13]"]
     assert "SecAlign" in lines[1]
@@ -162,7 +166,9 @@ def test_numbered_entries_broken_across_lines_are_kept_and_a_trailing_note_goes(
         "(저자 확인 필요). (연도 확인 필요). 『A HISTORY OF KOREA』. Penn Press. "
         "본문에 인용된 사료와 학술 문헌은 위 목록에 정리되어 있습니다."
     )
-    out = report.reference_list_only([{"heading": "참고문헌", "content": noted}])[0]["content"]
+    out = report.references.reference_list_only([{"heading": "참고문헌", "content": noted}])[0][
+        "content"
+    ]
     assert out.split("\n\n")[1].startswith("(저자 확인 필요)") and "정리되어" not in out
 
 
@@ -173,7 +179,7 @@ def test_subheadings_inside_a_section_sit_below_it():
         "목표는 셋이다.\n\n## 분류 기준 확립\n내용\n\n# 원소 기호\n"
         "```\n## 코드 주석\n```\n### 그대로"
     )
-    out = report.demote_subheadings(body).split("\n")
+    out = report.markup.demote_subheadings(body).split("\n")
     assert out[2] == "### 분류 기준 확립" and out[5] == "### 원소 기호"
     assert "## 코드 주석" in out and "### 그대로" in out
 
@@ -183,13 +189,13 @@ def test_a_long_prose_paragraph_is_cut_at_sentence_ends():
 
     sentence = "보안 모델은 내부망에 설치하고 외부 통신을 막습니다. "
     body = (sentence * 40).strip() + "\n| 유형 | 특징 |\n|---|---|\n| 온프레미스 | 격리 |"
-    out = report.split_long_paragraphs(body).split("\n\n")
+    out = report.markup.split_long_paragraphs(body).split("\n\n")
     prose = [p for p in out if not p.startswith("|")]
     assert len(prose) >= 4 and all(len(p) <= 600 for p in prose)
     assert all(p.endswith("막습니다.") for p in prose)
     assert out[-1].startswith("| 유형 | 특징 |")
     short = "짧은 문단입니다.\n\n- 목록\n- 항목"
-    assert report.split_long_paragraphs(short) == short
+    assert report.markup.split_long_paragraphs(short) == short
 
 
 def test_an_approval_inherits_the_planning_turns_web_search():
@@ -199,8 +205,8 @@ def test_an_approval_inherits_the_planning_turns_web_search():
     asked = Message(session_id="s", role=Role.user, content="보고서",
                     routing={"turnOptions": {"webSearch": "auto"}})
     plan = Message(session_id="s", role=Role.assistant, content="다음과 같이 구성하려고 합니다.")
-    assert sessions._planned_web_search([asked, plan]) == "auto"
-    assert sessions._planned_web_search([plan]) is False
+    assert sessions.privacy._planned_web_search([asked, plan]) == "auto"
+    assert sessions.privacy._planned_web_search([plan]) is False
 
 
 def test_figures_are_captioned_below_and_tables_above_numbered_through_the_document():
@@ -216,7 +222,7 @@ def test_figures_are_captioned_below_and_tables_above_numbered_through_the_docum
             "```mermaid\nflowchart LR\n a-->b\n```\n\n*그림: 데이터 흐름*")},
         {"heading": "참고문헌", "content": "김상현 (1990). 『동아일보의 역사』."},
     ]
-    out = report.caption_figures_and_tables(sections)
+    out = report.captions.caption_figures_and_tables(sections)
     first, second = out[0]["content"], out[1]["content"]
     # no caption given: the section's name, never its column names
     assert "**표 1. 시스템 구조**\n\n| 구성 요소" in first
@@ -232,12 +238,12 @@ def test_cleanup_keeps_paragraphs_fences_and_tables_on_their_own_lines():
 
     body = ("첫 문장입니다 [4]. 둘째 문장입니다.\n\n셋째 문단입니다. 넷째입니다.\n\n"
             "```kpi\n99.9% | 탐지율 [4]\n```")
-    assert report.fix_point_units(body) == body
-    assert report.fix_point_units("0.853에서 0.912로 0.059%p 증가했다.\n\n다음.") == (
+    assert report.numbers.fix_point_units(body) == body
+    assert report.numbers.fix_point_units("0.853에서 0.912로 0.059%p 증가했다.\n\n다음.") == (
         "0.853에서 0.912로 0.059 증가했다.\n\n다음.")
     glued = ("발전합니다 [4]. ```kpi\n99.9% | 탐지율\n```\n\n가능합니다 [5]. | 기준 | A |\n"
              "|---|---|\n| x | y |")
-    out = report.unglue_blocks(glued)
+    out = report.markup.unglue_blocks(glued)
     assert "발전합니다 [4].\n\n```kpi" in out and "가능합니다 [5].\n\n| 기준 | A |" in out
 
 
@@ -247,7 +253,7 @@ def test_a_table_caption_written_onto_the_paragraph_is_lifted_above_the_table():
     sec = [{"heading": "배포", "content": (
         "새로운 접근이 필요합니다 [5]. 표: 배포 모델과 아키텍처 유형 비교\n\n"
         "| 기준 | 클라우드 |\n|---|---|\n| 비용 | 낮음 |")}]
-    out = report.caption_figures_and_tables(sec)[0]["content"]
+    out = report.captions.caption_figures_and_tables(sec)[0]["content"]
     # Nobody mentions the table, so the paragraph before it points at it.
     assert out.startswith(
         "새로운 접근이 필요합니다(표 1) [5].\n\n**표 1. 배포 모델과 아키텍처 유형 비교**\n\n| 기준"
@@ -264,7 +270,7 @@ def test_a_run_of_sentences_on_one_source_cites_it_once():
         "| 가 | 나 |\n|---|---|\n| 1 [2] | 2 [2] |\n\n"
         "탐지율은 99.9%입니다 [3]. 이는 제품 발표 수치입니다 [3]."
     )
-    out = report.collapse_repeated_citations(body)
+    out = report.references.collapse_repeated_citations(body)
     first = out.split("\n\n")[0]
     assert first == (
         "게이트웨이 방어는 세 가지 검증으로 구성됩니다. 첫 번째는 입력 검증입니다. "
@@ -282,7 +288,7 @@ def test_a_caption_written_under_the_table_moves_above_it():
     sec = [{"heading": "대응", "content": (
         "설명입니다.\n\n| 통제 영역 | 방법 |\n|---|---|\n| 인젝션 | 가드레일 |\n\n"
         "표: 게이트웨이 레이어 보안 통제 매트릭스\n\n다음 문단입니다.")}]
-    out = report.caption_figures_and_tables(sec)[0]["content"]
+    out = report.captions.caption_figures_and_tables(sec)[0]["content"]
     assert out.count("게이트웨이 레이어 보안 통제 매트릭스") == 1
     assert "**표 1. 게이트웨이 레이어 보안 통제 매트릭스**\n\n| 통제 영역" in out
     assert out.endswith("| 인젝션 | 가드레일 |\n\n다음 문단입니다.")
@@ -296,11 +302,13 @@ def test_placed_figures_are_parsed_shown_and_numbered_where_the_text_points():
         "[[그림: flow | 요청 처리 흐름 | 사용자 요청 → 게이트웨이 → 마스킹 → LLM 서버 → 로그]]\n\n"
         "비교는 〔표〕에 정리했습니다.\n\n| 항목 | 값 |\n|---|---|\n| 가 | 나 |"
     )
-    marks = report.figure_marks(body)
+    marks = report.markup.figure_marks(body)
     assert marks[0]["kind"] == "flow" and marks[0]["caption"] == "요청 처리 흐름"
-    assert "〔그림 준비 중: 요청 처리 흐름〕" in report.shown_while_writing(body)
+    assert "〔그림 준비 중: 요청 처리 흐름〕" in report.markup.shown_while_writing(body)
     drawn = body.replace(marks[0]["mark"], "![요청 처리 흐름](data:image/png;base64,AAAA)")
-    out = report.caption_figures_and_tables([{"heading": "구조", "content": drawn}])[0]["content"]
+    out = report.captions.caption_figures_and_tables([{"heading": "구조", "content": drawn}])[0][
+        "content"
+    ]
     assert "그림 1과 같이 응답은" in out and "〔그림〕" not in out
     assert "비교는 표 1에 정리했습니다." in out and "**표 1. 구조**" in out
 
@@ -310,7 +318,7 @@ def test_a_figure_that_could_not_be_drawn_takes_its_reference_with_it():
 
     body = ("〔그림〕과 같이 요청은 세 단계를 거칩니다.\n\n"
             "[[그림: flow | 흐름 | 가 → 나 → 다]]\n\n다음 문단입니다.")
-    out = report.drop_figure(body, report.figure_marks(body)[0]["mark"])
+    out = report.markup.drop_figure(body, report.markup.figure_marks(body)[0]["mark"])
     assert out == "요청은 세 단계를 거칩니다.\n\n다음 문단입니다."
 
 
@@ -321,9 +329,9 @@ def test_a_figure_the_text_never_mentions_is_pointed_at_and_particles_agree():
         "요청은 세 단계를 거쳐 처리됩니다 [2].\n\n![흐름](data:image/png;base64,AAAA)\n\n"
         "〔표〕는 두 방식을 비교합니다. 〔표〕과 함께 봅니다.\n\n"
         "| 가 | 나 |\n|---|---|\n| 1 | 2 |")}]
-    out = report.caption_figures_and_tables(sec)[0]["content"]
+    out = report.captions.caption_figures_and_tables(sec)[0]["content"]
     assert out.startswith("요청은 세 단계를 거쳐 처리됩니다(그림 1) [2].")
-    fixed = report.fix_number_particles("표 1는 그림 2과 표 3로 그림 10가")
+    fixed = report.markup.fix_number_particles("표 1는 그림 2과 표 3로 그림 10가")
     assert fixed == "표 1은 그림 2와 표 3으로 그림 10이"
 
 
@@ -342,7 +350,7 @@ def test_figures_and_tables_nobody_mentions_are_pointed_at_from_the_prose_before
     sec = [{"heading": "기능", "content": (
         "기능들은 통합되어 작동합니다.\n\n| 구분 | 기술 |\n|---|---|\n| 탐지 | 행위 |\n\n"
         "![연동 구조](data:image/png;base64,AAAA)")}]
-    out = report.caption_figures_and_tables(sec)[0]["content"]
+    out = report.captions.caption_figures_and_tables(sec)[0]["content"]
     assert out.startswith("기능들은 통합되어 작동합니다(표 1, 그림 1).")
 
 
@@ -352,15 +360,17 @@ def test_a_table_written_without_pipes_or_rule_is_repaired_and_captioned():
     body = ("비교하면 〔표〕와 같은 구분이 가능합니다.\n\n표: 벤더별 특성 비교\n"
             "기준 | 플랫폼 A | 벤더 B\n포지션 | 상단 계층 | 분산 배치\n의존도 | 높음 | 낮음\n\n"
             "```kpi\n99.9% | 탐지율\n2025 | 출시 연도\n```")
-    fixed = report.repair_pipe_tables(body)
+    fixed = report.markup.repair_pipe_tables(body)
     head = "| 기준 | 플랫폼 A | 벤더 B |\n|---|---|---|\n"
     assert head + "| 포지션 | 상단 계층 | 분산 배치 |" in fixed
     assert "```kpi\n99.9% | 탐지율\n2025 | 출시 연도\n```" in fixed
-    out = report.caption_figures_and_tables([{"heading": "벤더", "content": fixed}])[0]["content"]
+    out = report.captions.caption_figures_and_tables([{"heading": "벤더", "content": fixed}])[0][
+        "content"
+    ]
     assert out.startswith("비교하면 표 1과 같은 구분이 가능합니다.")
     assert "**표 1. 벤더별 특성 비교**" in out and "\n표:" not in out
     lone = [{"heading": "x", "content": "비교하면 〔표〕와 같은 구분입니다."}]
-    gone = report.caption_figures_and_tables(lone)
+    gone = report.captions.caption_figures_and_tables(lone)
     assert gone[0]["content"] == "비교하면 같은 구분입니다."
 
 
@@ -371,8 +381,10 @@ def test_glued_lesson_tables_split_and_take_numbered_captions_and_a_stray_fence_
     body = ("```\n본 단원은 3차시로 구성됩니다.\n\n표: 1차시 교수·학습 과정\n\n" + head
             + "| 도입 | 질문 | 5 |\n" + head + "| 도입 | 실험 | 5 |\n\n"
             + "![흐름](data:image/png;base64,AAAA)")
-    fixed = report.split_glued_tables(report.balance_fences(body))
+    fixed = report.markup.split_glued_tables(report.markup.balance_fences(body))
     assert not fixed.startswith("```")
-    out = report.caption_figures_and_tables([{"heading": "차시", "content": fixed}])[0]["content"]
+    out = report.captions.caption_figures_and_tables([{"heading": "차시", "content": fixed}])[0][
+        "content"
+    ]
     assert "**표 1. 1차시 교수·학습 과정**" in out and "**표 2. 2차시 교수·학습 과정**" in out
     assert "![그림 1. 흐름](data:image/png;base64,AAAA)" in out

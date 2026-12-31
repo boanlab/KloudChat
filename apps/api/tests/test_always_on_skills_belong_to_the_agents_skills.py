@@ -134,7 +134,7 @@ async def test_installed_and_allowed_skills_not_kept_on_are_offered_through_use_
     db.add(agent)
     await db.commit()
 
-    shelf = await sessions._skill_shelf(db, user, agent=agent,
+    shelf = await sessions.skills._skill_shelf(db, user, agent=agent,
                                         exclude=set(agent.active_skill_ids))
     assert [name for name, _, _ in shelf] == ["공유 절차"]
 

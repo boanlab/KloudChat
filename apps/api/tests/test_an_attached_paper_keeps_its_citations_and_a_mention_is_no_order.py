@@ -28,7 +28,7 @@ def _section(heading: str, content: str) -> dict:
 
 def test_a_market_study_of_a_minutes_service_gets_no_minutes_head() -> None:
     assert doc_formats.detect(MARKET_STUDY) is None
-    assert "Genre: 회의록" not in report._genre_rule(MARKET_STUDY)
+    assert "Genre: 회의록" not in report.genres._genre_rule(MARKET_STUDY)
 
 
 def test_minutes_asked_for_are_still_minutes() -> None:
@@ -39,15 +39,18 @@ def test_minutes_asked_for_are_still_minutes() -> None:
 
 
 def test_a_searched_market_study_is_not_asked_for_material() -> None:
-    assert not report._results_without_data(MARKET_STUDY, [], web=True)
+    assert not report.markup._results_without_data(MARKET_STUDY, [], web=True)
     # an upload the ask points at is still asked for
-    assert report._results_without_data("첨부 파일의 녹취로 시장 동향을 조사해 줘", [], web=True)
+    assert report.markup._results_without_data(
+        "첨부 파일의 녹취로 시장 동향을 조사해 줘", [], web=True
+    )
 
 
 def test_a_press_outline_keeps_no_title_or_lead_sections() -> None:
-    assert report.press_headings(["제목", "부제", "리드", "본문", "노바랩스 소개", "문의"]) == [
-        "본문", "노바랩스 소개", "문의"]
-    assert report.press_headings(["제목", "리드"]) == ["본문"]
+    assert report.outline.press_headings(
+        ["제목", "부제", "리드", "본문", "노바랩스 소개", "문의"]
+    ) == ["본문", "노바랩스 소개", "문의"]
+    assert report.outline.press_headings(["제목", "리드"]) == ["본문"]
 
 
 # ── attached paper as a source ─────────────────────────────────────────

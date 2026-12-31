@@ -60,7 +60,7 @@ def blank(look: office_look.Look | None = None) -> bytes:
     tokens, page = office_look.hwpx(look)
     # no cover to keep clear: a header typed here shows on the first page too
     page = {"firstPageHeader": True, **(page or {})}
-    data = report_export.to_hwpx("", [], tokens=tokens, page_settings=page)
+    data = report_export.hwpx.to_hwpx("", [], tokens=tokens, page_settings=page)
     return hwpx_edit.restyle_first(data, para_pr="3", char_pr="0")
 
 
@@ -72,14 +72,14 @@ def official(
     bracket blank such as 「[수신]」, never a guess."""
     sections, block = office_doc.formatted(title, body, fields, fmt_id)
     tokens, page = office_look.hwpx(look)
-    return report_export.to_hwpx(title, sections, title_block=block, tokens=tokens,
+    return report_export.hwpx.to_hwpx(title, sections, title_block=block, tokens=tokens,
                                  page_settings=page)
 
 
 def plain(title: str, body: str, look: office_look.Look | None = None) -> bytes:
     """A document with no format head: a title line, then the body."""
     tokens, page = office_look.hwpx(look)
-    return report_export.to_hwpx(title, office_doc.body_only(body), tokens=tokens,
+    return report_export.hwpx.to_hwpx(title, office_doc.body_only(body), tokens=tokens,
                                  page_settings=page)
 
 

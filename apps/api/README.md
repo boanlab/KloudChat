@@ -51,6 +51,7 @@ All under `/api` except `/llm`. The complete list is the OpenAPI document at
 | | |
 | --- | --- |
 | `POST /auth/signup` · `login` · `refresh` · `logout` · `password` | Self-hosted authentication and password change; `refresh` rotates the cookie token |
+| `GET /auth/google/start` · `callback` | Google sign-in, when the administrator has set it up |
 | `GET /auth/config` | Public configuration the sign-in screen reads — branding, enabled surfaces, whether password reset exists |
 | `POST /auth/password/forgot` · `reset` · `POST /auth/verify-email` · `verify-email/resend` | Active only when SMTP is configured |
 | `GET/PATCH /auth/me` · `GET /auth/me/access` · `GET /auth/me/sessions` · `DELETE /auth/me/sessions/{family}` · `POST /auth/me/sessions/revoke-others` | Profile and preferences, own sign-in history, own refresh-token families and their revocation |
@@ -70,7 +71,7 @@ All under `/api` except `/llm`. The complete list is the OpenAPI document at
 | `POST /artifacts/{id}/sections/…` · `slides/…` · `blocks/…` · `critique` · `GET {id}/marks` | Rewrite, fact-check, picture and figure on a finished document; review; check marks |
 | `GET /projects` · `files` · `skills` · `memory` · `agents` · `designs` | Workspace (`designs` lists old themes; creating, editing and `POST /designs/extract` answer 410 `themes_retired`: a look is a project's or agent's 디자인 지침) |
 | `GET /projects/{id}/shelf` · `POST …/shelf/text` · `…/shelf/guide/{subject}` · `…/shelf/locate` · `GET/PUT /sessions/{id}/sources` · `…/studio` · `/studio/{id}` · `…/notes` · `/notes/{id}` | The knowledge shelf: sources, guides, per-conversation source selection, Studio items (guides, FAQs, quizzes…) and notes |
-| `GET /files/page` · `/issues/page` · `/publications/{id}/conversations/page` · `/admin/publications/{id}/conversations/page` | Long lists by keyset: `cursor` (opaque, from the last page's `next`; malformed → 422), `limit` (default 50, at most 200); `{items, total, next}`, `next` null on the last page. Files add `box`, `origin`, `q`, `projectId`/`sessionId` filters and per-origin `counts`; issues add `unread`; the admin list needs `reason` (audited per page) and takes `date_from`/`date_to` (inclusive UTC days, on last activity) |
+| `GET /files/page` · `/issues/page` | Long lists by keyset: `cursor` (opaque, from the last page's `next`; malformed → 422), `limit` (default 50, at most 200); `{items, total, next}`, `next` null on the last page. Files add `box`, `origin`, `q`, `projectId`/`sessionId` filters and per-origin `counts`; issues add `unread` |
 | `GET /files/{id}/content` · `text` | File bytes and extracted text (these accept `?t=<token>` for media elements) |
 | `POST /uploads` · `PUT/GET/DELETE /uploads/{id}` · `POST …/finish` · `GET /files/{id}/media` · `stream` · `frames/{n}` · `poster` · `GET /media/estimate` | Large audio and video uploaded in pieces, then read through the media worker (transcript with frames); playback by signed URL, with Range |
 | `POST /forms` · `/forms/from-file` · `/design-brief/read` | Form files (양식) and a design brief read from a file |
@@ -83,15 +84,15 @@ All under `/api` except `/llm`. The complete list is the OpenAPI document at
 | `/push/{config,subscriptions,unsubscribe,test}` | Web Push devices (needs the VAPID keys) |
 | `POST /client-errors` | Errors the browser reports about itself |
 | `POST /shares` · `GET /shared/{token}` · `GET /shares/{id}/views` | Read-only sharing. Reading a `link`-scoped share needs no authentication |
-| `/publications…` · `/bots` · `/bots/{slug}/copy` · `/public/bots` · `/b/{slug}…` | Published chatbots: the owner's screens, members' list and copy (shown as shared agents), and the visitors' |
-| `/bots/v1/models` · `/bots/v1/chat/completions` · `/bots/mcp/{slug}` · `/embed/frame-policy` | A bot's API (OpenAI-compatible), MCP and embed channels |
 | `GET /keys` · `POST` · `DELETE {id}` | API keys users take away with them |
 | `GET /me/usage` | Own usage |
 | `POST /transcriptions` · `POST /audio/speak` | Composer microphone → speech-to-text; an answer read aloud (WAV, self-hosted speech models only) |
+| `GET /legal/{kind}` · `POST /auth/me/agreements` | Published terms and notices (no sign-in needed), and agreeing to them |
+| `GET /announcements` · `POST /announcements/read` | Announcements and which ones were read |
 | `/issues…` | Questions and reports sent from the app, and the answers |
-| `/admin/users…` · `settings` · `models` · `usage` · `audit` · `governance` · `storage` · `publications` · `issues` · `skills` · `user-pipelines` · `perf` | Administration; `POST /admin/storage/reclaim` and `POST /credits/refill` are its manual triggers |
+| `/admin/users…` · `settings` · `models` · `usage` · `audit` · `governance` · `legal` · `announcements` · `storage` · `issues` · `skills` · `user-pipelines` · `perf` | Administration; `POST /admin/storage/reclaim` and `POST /credits/refill` are its manual triggers |
 | `POST /admin/branding/logo` · `DELETE` | Logo upload and removal (`GET /branding/logo` is public) |
-| `/llm/*` | LiteLLM passthrough, plus `kloudchat/super-agent` and `/llm/v1/audio/{transcriptions,speech}` on internal models. A `local/` model KloudLLM refuses as saturated is sent once to its OpenRouter twin, except for a `strict-local/` name, `disable_fallbacks`, `kloudchat/super-agent-strict-local` or a Super Agent route that is strict (personal data kept inside, or a strict-local pick); no other error hands over. Authenticates **by API key, not by session** |
+| `/llm/*` | LiteLLM passthrough, plus `/llm/v1/audio/{transcriptions,speech}` on internal models. A `local/` model KloudLLM refuses as saturated is sent once to its OpenRouter twin, except for a `strict-local/` name or `disable_fallbacks`; no other error hands over. Authenticates **by API key, not by session** |
 | `GET /health` (also `HEAD`) | Reports KloudChat and LiteLLM status separately |
 
 `/docs` serves interactive documentation when `ENV=dev`, and is disabled in
@@ -167,11 +168,12 @@ app/
 │                           security.py (argon2id, JWT, refresh hashing), deps.py (current_identity
 │                           allows pending / current_viewer also takes ?t= / current_user /
 │                           require_admin), request_id.py, logs.py (sanitising outside text)
-├── models/                 SQLAlchemy tables: user, chat, workspace, shelf, publishing,
-│                           push, issues, metrics, governance, settings
+├── models/                 SQLAlchemy tables: user, chat, workspace, shelf,
+│                           announcement, legal, push, issues, metrics, governance, settings
 ├── schemas/                camelCase wire format (1:1 with apps/web/src/types.ts)
 ├── routers/                One module per area of the endpoint table; hwp, docx and pptx are
-│                           instances of office_docs.py
+│                           instances of office_docs.py; sessions/ is a package (send, answer,
+│                           stream, claims, privacy, media, …)
 ├── pipeline/ · pipelines/  Stage runner and the stages (chat, report, deck, page; check, export,
 │                           revise, save) and the TOML process each surface runs
 ├── agents/ · skills/ · bundles/ · patterns/ · design_templates/
@@ -184,12 +186,11 @@ app/
     │                       allowance, monthly refill, pre-flight check, settlement
     ├── chat.py · agent.py · context.py · workspace_context.py   Streamed turn, tool-calling loop,
     │                       system prompt assembly
-    ├── super_agent.py · super_api.py · start_mode.py · adaptive_routing.py   Super Agent routing
     ├── governance.py · netguard.py · ratelimit.py            Policy, PII masking, privacy guard,
     │                       where an outside fetch may go, 429 backoff
-    ├── report.py · deck.py · page.py · outline.py · research.py   Document producers and planning
-    ├── verify.py · checks.py · fact_check.py · key_figures.py · quality_gate.py   Verify-and-repair
-    ├── report_export.py · deck_export.py · page_export.py · printing.py   DOCX/PDF/HWPX, PPTX/PDF,
+    ├── report/ · deck/ · page.py · outline.py · research.py   Document producers and planning
+    ├── report_checks/ · verify.py · checks.py · fact_check.py · key_figures.py · quality_gate.py   Verify-and-repair
+    ├── report_export/ · deck_export/ · page_export.py · printing.py   DOCX/PDF/HWPX, PPTX/PDF,
     │                       PDF through the print service (None when absent)
     ├── hwp_doc.py · docx_doc.py · pptx_doc.py · office_*.py    Office documents and their editing
     ├── diagrams.py · flow_layout.py · diagram_shapes.py · diagram_render.py   Figures: a planned
@@ -200,8 +201,8 @@ app/
     │                       Studio, lexical retrieval and the vector index
     ├── files.py · storage.py · ocr.py · ocr_jobs.py · transcribe.py   Uploads, text extraction,
     │                       scanned pages, speech-to-text
-    ├── publishing.py · bundles.py · skill_*.py · check_skills.py · post_checks.py   Published bots,
-    │                       bundles, skills and the checks they attach
+    ├── bundles.py · skill_*.py · check_skills.py · post_checks.py   Bundles,
+    │                       skills and the checks they attach
     ├── push.py · mail.py · mcp.py                            Web Push, account
     │                       mail, MCP client (stdio and streamable-http)
     ├── perf/ · geoip.py                                      Admin performance figures, offline region lookup

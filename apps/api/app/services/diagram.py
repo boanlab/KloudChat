@@ -9,7 +9,7 @@ import re
 from typing import Any
 
 from app.services import diagram_render, diagram_shapes, figure_kinds
-from app.services.report import _complete
+from app.services.report.calls import _complete
 
 log = logging.getLogger(__name__)
 

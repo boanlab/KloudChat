@@ -44,19 +44,19 @@ def _answering(cost: dict, check: dict):
 
 
 def test_a_count_the_material_does_not_price_per_unit_is_one():
-    material = report._request_material(GPU)
-    assert not report_checks.priced_per_unit(4, material)
+    material = report.writing._request_material(GPU)
+    assert not report_checks.costs.priced_per_unit(4, material)
     # a per-unit price, a count of usage, an unwritten count stand
-    assert report_checks.priced_per_unit(3, "노트북 3대, 대당 250만 원")
-    assert report_checks.priced_per_unit(40, "화상회의 라이선스 1인당 월 8,000원 × 40명")
-    assert report_checks.priced_per_unit(80, "1인 월 6,000원, 직원 80명, 3년 계약")
-    assert report_checks.priced_per_unit(2000, material)
-    assert report_checks.priced_per_unit(5, "차량 운영 5년, 월 89만 원")
+    assert report_checks.costs.priced_per_unit(3, "노트북 3대, 대당 250만 원")
+    assert report_checks.costs.priced_per_unit(40, "화상회의 라이선스 1인당 월 8,000원 × 40명")
+    assert report_checks.costs.priced_per_unit(80, "1인 월 6,000원, 직원 80명, 3년 계약")
+    assert report_checks.costs.priced_per_unit(2000, material)
+    assert report_checks.costs.priced_per_unit(5, "차량 운영 5년, 월 89만 원")
 
 
 async def test_the_gpu_pre_pass_settles_the_instance_price_and_both_musts():
-    pre = await report_checks.prepare(
-        "comparison", GPU, report._request_material(GPU),
+    pre = await report_checks.prepass.prepare(
+        "comparison", GPU, report.writing._request_material(GPU),
         complete=_answering(COUNTED_FOUR, MUSTS), model="m", api_key="k")
     totals = {name: entry["total"] for name, entry in pre.costs["options"].items()}
     assert totals == {"A안": 72_000_000, "B안": 147_000_000}

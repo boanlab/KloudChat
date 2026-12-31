@@ -404,9 +404,9 @@ def write(form: bytes, title: str, slides: list[dict], *,
     size = (int(original.slide_width), int(original.slide_height))
     look = theme_tokens(found, tokens)
     # the house renderer draws each slide into the form's own package, bare
-    drawn = deck_export.render_on(data, title, slides, tokens=look)
+    drawn = deck_export.pptx.render_on(data, title, slides, tokens=look)
     prs = Presentation(io.BytesIO(drawn))
-    written = deck_export.written_slides(slides)
+    written = deck_export.layout.written_slides(slides)
     first_drawn = len(prs.slides) - len(written)
     rendered = list(prs.slides)[first_drawn:]
     every = [lay for master in prs.slide_masters for lay in master.slide_layouts]
@@ -459,7 +459,7 @@ def write(form: bytes, title: str, slides: list[dict], *,
                 for extra in holders["body"][1:]:
                     _remove(extra)
             elif kind == "two" and len(holders["body"]) >= 2:
-                columns = deck_export.columns_of(data_slide, bullets)
+                columns = deck_export.layout.columns_of(data_slide, bullets)
                 for holder, lines in zip(holders["body"], columns, strict=False):
                     _set_lines(holder.text_frame, lines)
                 for extra in holders["body"][len(columns):]:

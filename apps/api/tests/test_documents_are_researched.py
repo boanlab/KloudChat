@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.models.chat import SessionKind
-from app.services import context, deck, report, research
+from app.services import context, deck, report, research, settings_store
 
 
 class _Client:
@@ -74,8 +74,7 @@ def gateway(monkeypatch):
     async def litellm_config():
         return "http://mock-litellm", "unused"
 
-    for module in (deck, report, research):
-        monkeypatch.setattr(module.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(settings_store, "litellm_config", litellm_config)
     return monkeypatch
 
 
@@ -89,9 +88,8 @@ def searched(gateway):
     async def run(_request, **_kwargs):
         return _FINDINGS
 
-    for module in (deck, report):
-        gateway.setattr(module.research, "available", available)
-        gateway.setattr(module.research, "run", run)
+    gateway.setattr(research, "available", available)
+    gateway.setattr(research, "run", run)
     return gateway
 
 
@@ -102,8 +100,7 @@ def unsearchable(gateway):
     async def available():
         return False
 
-    for module in (deck, report):
-        gateway.setattr(module.research, "available", available)
+    gateway.setattr(research, "available", available)
     return gateway
 
 
@@ -121,9 +118,9 @@ def _user_blocks(post: dict) -> str:
 async def test_a_report_researches_before_it_plans(searched):
     posts: list[dict] = []
     replies = ['{"title": "제목", "sections": ["가", "나", "다"]}']
-    searched.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    searched.setattr(report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
 
-    events = [e async for e in report.write(request="보고서", model="m", api_key="k")]
+    events = [e async for e in report.writing.write(request="보고서", model="m", api_key="k")]
 
     steps = [e["id"] for e in events if e["type"] == "step"]
     assert steps.index("sources") < steps.index("outline")
@@ -132,9 +129,9 @@ async def test_a_report_researches_before_it_plans(searched):
 
 async def test_a_deck_researches_before_it_plans(searched):
     posts: list[dict] = []
-    searched.setattr(deck.httpx, "AsyncClient", lambda **kw: _Client([_PLAN], posts, **kw))
+    searched.setattr(deck.calls.httpx, "AsyncClient", lambda **kw: _Client([_PLAN], posts, **kw))
 
-    events = [e async for e in deck.write(request="발표", model="m", api_key="k")]
+    events = [e async for e in deck.writing.write(request="발표", model="m", api_key="k")]
 
     steps = [e["id"] for e in events if e["type"] == "step"]
     assert steps.index("sources") < steps.index("outline")
@@ -144,12 +141,12 @@ async def test_a_deck_researches_before_it_plans(searched):
 async def test_the_pages_reach_every_section_as_data_not_instructions(searched):
     posts: list[dict] = []
     replies = ["본문"] * 3
-    searched.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    searched.setattr(report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
 
     approved = {"title": "제목", "sections": ["가", "나", "다"]}
     events = [
         e
-        async for e in report.write(
+        async for e in report.writing.write(
             request="보고서", model="m", api_key="k", approved_plan=approved
         )
     ]
@@ -165,12 +162,12 @@ async def test_the_pages_reach_every_section_as_data_not_instructions(searched):
 async def test_the_shelf_the_prose_cites_is_the_one_that_was_read(searched):
     posts: list[dict] = []
     replies = ["본문"] * 3
-    searched.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    searched.setattr(report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
 
     approved = {"title": "제목", "sections": ["가", "나", "다"]}
     events = [
         e
-        async for e in report.write(
+        async for e in report.writing.write(
             request="보고서", model="m", api_key="k", approved_plan=approved
         )
     ]
@@ -194,11 +191,11 @@ async def test_the_shelf_the_prose_cites_is_the_one_that_was_read(searched):
 async def test_project_knowledge_becomes_numbered_report_evidence(searched):
     posts: list[dict] = []
     replies = ["본문 [2]"] * 3
-    searched.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    searched.setattr(report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
 
     events = [
         e
-        async for e in report.write(
+        async for e in report.writing.write(
             request="보고서",
             model="m",
             api_key="k",
@@ -235,11 +232,11 @@ async def test_project_knowledge_becomes_numbered_report_evidence(searched):
 async def test_an_attached_file_is_a_numbered_source_of_its_own(searched):
     posts: list[dict] = []
     replies = ["본문 [2]"] * 3
-    searched.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    searched.setattr(report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
 
     events = [
         e
-        async for e in report.write(
+        async for e in report.writing.write(
             request="첨부한 논문을 선행연구 근거로 연구 계획서를 써줘.",
             model="m",
             api_key="k",
@@ -268,9 +265,11 @@ async def test_an_attached_file_is_a_numbered_source_of_its_own(searched):
 async def test_an_unresearchable_report_is_told_it_is_unresearched(unsearchable):
     posts: list[dict] = []
     replies = ['{"title": "제목", "sections": ["가", "나", "다"]}']
-    unsearchable.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    unsearchable.setattr(
+        report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw)
+    )
 
-    events = [e async for e in report.write(request="보고서", model="m", api_key="k")]
+    events = [e async for e in report.writing.write(request="보고서", model="m", api_key="k")]
 
     assert "sources" not in [e["id"] for e in events if e["type"] == "step"]
     assert research.UNRESEARCHED_RULE in _system(posts[0])
@@ -282,10 +281,13 @@ async def test_an_unresearchable_report_is_told_it_is_unresearched(unsearchable)
 async def test_a_toggle_switched_off_is_a_choice_and_gets_no_disclaimer(searched):
     posts: list[dict] = []
     replies = ['{"title": "제목", "sections": ["가", "나", "다"]}']
-    searched.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    searched.setattr(report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
 
     events = [
-        e async for e in report.write(request="보고서", model="m", api_key="k", web_search=False)
+        e
+        async for e in report.writing.write(
+            request="보고서", model="m", api_key="k", web_search=False
+        )
     ]
 
     assert "sources" not in [e["id"] for e in events if e["type"] == "step"]

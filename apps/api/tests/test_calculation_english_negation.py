@@ -1,6 +1,7 @@
 """Supported English arithmetic commands also honor explicit negative commands."""
 
 import pytest
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession
@@ -45,9 +46,9 @@ async def test_send_message_does_not_require_tools_for_a_negated_english_operati
         raise ReachedOrdinaryCreditCheck
 
     db = _NoWriteDb()
-    monkeypatch.setattr(sessions, "has_headroom", stop_before_any_write)
+    patch_package(monkeypatch, sessions, "has_headroom", stop_before_any_write)
     with pytest.raises(ReachedOrdinaryCreditCheck):
-        await sessions.send_message(
+        await sessions.send.send_message(
             session.id,
             SendMessage(
                 content="Do not add 5 and 9. Keep the numbers unchanged.", web_search=False,

@@ -37,15 +37,15 @@ def test_a_slide_is_set_at_18_a_sparse_one_at_22_and_a_crowded_one_steps_down() 
         "title": "왜 문제인가",
         "bullets": ["에이전트는 입력을 명령으로 오인할 수 있음"] * 3,
     }
-    assert deck.auto_fit(dict(sparse))["textScale"] == deck_type.SCALES[0]
+    assert deck.fit.auto_fit(dict(sparse))["textScale"] == deck_type.SCALES[0]
     line = "시스템 권한이 부여된 에이전트는 외부 문서에 숨은 악성 지시를 수행할 위험이 크다"
     ordinary = {"layout": "bullets", "title": "왜 문제인가", "bullets": [line] * 6}
-    assert "textScale" not in deck.auto_fit(dict(ordinary))
+    assert "textScale" not in deck.fit.auto_fit(dict(ordinary))
     crowded = {**ordinary, "bullets": [line] * 10}
-    scale = deck.auto_fit(dict(crowded))["textScale"]
+    scale = deck.fit.auto_fit(dict(crowded))["textScale"]
     assert scale in deck_type.SCALES and scale < 1
     # More lines need more steps: the ladder is walked, not jumped.
-    more = deck.auto_fit({**crowded, "bullets": [line] * 12})["textScale"]
+    more = deck.fit.auto_fit({**crowded, "bullets": [line] * 12})["textScale"]
     assert more < scale
 
 
@@ -75,19 +75,19 @@ def test_a_long_title_takes_its_room_from_the_body() -> None:
         **short,
         "title": "문서 검색 시스템 도입 검토 보고서의 주요 결론과 후속 조치 권고 사항 정리",
     }
-    assert deck.auto_fit(dict(long)).get("textScale", 1.0) <= deck.auto_fit(dict(short)).get(
-        "textScale", 1.0
-    )
+    assert deck.fit.auto_fit(dict(long)).get("textScale", 1.0) <= deck.fit.auto_fit(
+        dict(short)
+    ).get("textScale", 1.0)
 
 
 def test_tables_and_cards_size_themselves() -> None:
     """Short tables and card rows sit at the 18 pt body size or above, never below."""
     table = {"layout": "table", "title": "비교", "rows": [["구분", "값"], ["가", "1"], ["나", "2"]]}
-    assert deck.auto_fit(dict(table)).get("textScale", 1.0) >= 1.0
+    assert deck.fit.auto_fit(dict(table)).get("textScale", 1.0) >= 1.0
     cards = {"layout": "cards", "title": "네 가지", "cards": [["이름", "설명"]] * 2}
-    assert deck.auto_fit(dict(cards)).get("textScale", 1.0) >= 1.0
+    assert deck.fit.auto_fit(dict(cards)).get("textScale", 1.0) >= 1.0
     cover = {"layout": "title", "title": "표지", "bullets": []}
-    assert "textScale" not in deck.auto_fit(dict(cover))
+    assert "textScale" not in deck.fit.auto_fit(dict(cover))
 
 
 def test_a_deck_settles_on_one_body_size() -> None:
@@ -101,18 +101,18 @@ def test_a_deck_settles_on_one_body_size() -> None:
         {"layout": "closing", "title": "마무리"},
     ]
     for slide in slides:
-        deck.auto_fit(slide)
-    deck.harmonize(slides)
+        deck.fit.auto_fit(slide)
+    deck.fit.harmonize(slides)
     # Short slides alone would be 22 pt; one ordinary slide holds the deck at 18 (no scale).
     assert "textScale" not in slides[1] and "textScale" not in slides[3]
     assert slides[2]["textScale"] < 1
     assert "textScale" not in slides[0] and "textScale" not in slides[4]
-    assert deck.deck_scale(slides) == 1.0
+    assert deck.fit.deck_scale(slides) == 1.0
 
 
 def test_a_hand_set_scale_is_left_alone() -> None:
     slide = {"layout": "bullets", "title": "요약", "bullets": ["한 줄"], "textScale": 0.9}
-    assert deck.auto_fit(dict(slide))["textScale"] == 0.9
+    assert deck.fit.auto_fit(dict(slide))["textScale"] == 0.9
 
 
 def test_columns_follow_their_widest_cell() -> None:
@@ -132,7 +132,7 @@ def test_columns_follow_their_widest_cell() -> None:
 def test_a_run_of_bullet_slides_is_broken_up() -> None:
     plan = [{"title": f"{i}", "layout": "bullets"} for i in range(6)]
     plan[0]["layout"] = "title"
-    varied = deck.vary_layouts(plan)
+    varied = deck.layouts.vary_layouts(plan)
     assert [item["layout"] for item in varied] == [
         "title",
         "bullets",
@@ -143,7 +143,7 @@ def test_a_run_of_bullet_slides_is_broken_up() -> None:
     ]
     # Two in a row are fine.
     two = [{"title": "a", "layout": "bullets"}, {"title": "b", "layout": "bullets"}]
-    assert [item["layout"] for item in deck.vary_layouts(two)] == ["bullets", "bullets"]
+    assert [item["layout"] for item in deck.layouts.vary_layouts(two)] == ["bullets", "bullets"]
 
 
 def _every_layout() -> list[dict]:
@@ -197,9 +197,11 @@ def test_every_layout_exports_at_both_ends_of_the_scale() -> None:
         slides = [{**slide, "textScale": scale} for slide in _every_layout()]
         for look in ("editorial", "minimal", "dark"):
             tokens = {"visualStyle": look, "accent": "#1e3a8a"}
-            built = Presentation(io.BytesIO(deck_export.to_pptx("확인", slides, tokens=tokens)))
+            built = Presentation(
+                io.BytesIO(deck_export.pptx.to_pptx("확인", slides, tokens=tokens))
+            )
             assert len(built.slides) == len(slides)
-            assert deck_export.to_pdf("확인", slides, tokens=tokens).startswith(b"%PDF")
+            assert deck_export.pdf.to_pdf("확인", slides, tokens=tokens).startswith(b"%PDF")
 
 
 def test_the_title_holds_still_at_every_scale() -> None:
@@ -208,7 +210,7 @@ def test_the_title_holds_still_at_every_scale() -> None:
 
     def title_size(scale: float) -> float:
         slides = [{"layout": "bullets", "title": "요약", "bullets": ["한 줄"], "textScale": scale}]
-        built = Presentation(io.BytesIO(deck_export.to_pptx("확인", slides)))
+        built = Presentation(io.BytesIO(deck_export.pptx.to_pptx("확인", slides)))
         return next(
             run.font.size.pt
             for shape in built.slides[0].shapes
@@ -225,9 +227,9 @@ def test_every_look_the_slides_draw_can_be_exported() -> None:
     """A look the shared slides draw has an export twin, a prompt label and a style word."""
     from app.services import design
 
-    assert set(deck_export._LOOKS) == set(design.VISUAL_STYLES)
-    assert set(deck._STYLES.values()) == set(design.VISUAL_STYLES)
-    assert set(deck._STYLE_LABELS) == set(design.VISUAL_STYLES)
+    assert set(deck_export.looks._LOOKS) == set(design.VISUAL_STYLES)
+    assert set(deck.looks._STYLES.values()) == set(design.VISUAL_STYLES)
+    assert set(deck.looks._STYLE_LABELS) == set(design.VISUAL_STYLES)
     panel = (
         Path(__file__).resolve().parents[3] / "apps/web/src/components/slides/SlideView.tsx"
     ).read_text(encoding="utf-8")
@@ -240,8 +242,8 @@ def test_every_look_the_slides_draw_can_be_exported() -> None:
     ]
     for look in ("pastel", "forest", "slate", "paper"):
         tokens = {"visualStyle": look, "accent": "#15803d"}
-        assert deck_export.to_pdf("확인", slides, tokens=tokens).startswith(b"%PDF")
-        assert deck_export.to_pptx("확인", slides, tokens=tokens)
+        assert deck_export.pdf.to_pdf("확인", slides, tokens=tokens).startswith(b"%PDF")
+        assert deck_export.pptx.to_pptx("확인", slides, tokens=tokens)
 
 
 def test_a_long_deck_opens_with_an_agenda_whatever_the_model_called_it() -> None:
@@ -249,11 +251,11 @@ def test_a_long_deck_opens_with_an_agenda_whatever_the_model_called_it() -> None
     plan = [{"title": f"{i}", "layout": "bullets"} for i in range(8)]
     plan[0]["layout"] = "title"
     plan[1]["title"] = "발표 순서"
-    assert deck.ensure_agenda(plan)[1]["layout"] == "agenda"
+    assert deck.enumerated.ensure_agenda(plan)[1]["layout"] == "agenda"
     # No such slide at all: one is put after the cover.
     bare = [{"title": f"{i}", "layout": "bullets"} for i in range(8)]
     bare[0]["layout"] = "title"
-    assert deck.ensure_agenda(bare)[1] == {"title": "발표 순서", "layout": "agenda"}
+    assert deck.enumerated.ensure_agenda(bare)[1] == {"title": "발표 순서", "layout": "agenda"}
     # A short deck is left alone.
     short = [{"title": "표지", "layout": "title"}, {"title": "발표 순서", "layout": "bullets"}]
-    assert deck.ensure_agenda(short)[1]["layout"] == "bullets"
+    assert deck.enumerated.ensure_agenda(short)[1]["layout"] == "bullets"

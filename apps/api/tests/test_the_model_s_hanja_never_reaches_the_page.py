@@ -61,7 +61,7 @@ def test_json_brackets_are_not_a_gloss() -> None:
     """JSON values are read after parsing, so array brackets are not a gloss."""
     from app.services import deck
 
-    parsed = deck._json_object('{"title": "AI", "slides": [{"title": "대학生的 격차"}]}')
+    parsed = deck.calls._json_object('{"title": "AI", "slides": [{"title": "대학生的 격차"}]}')
     assert parsed["slides"][0]["title"] == "대학생적 격차"
 
 
@@ -69,7 +69,7 @@ def test_a_gloss_inside_json_is_still_a_gloss() -> None:
     """A gloss inside a JSON value is still exempt."""
     from app.services import deck
 
-    parsed = deck._json_object('{"body": "분산(分散) 처리를 도입한다"}')
+    parsed = deck.calls._json_object('{"body": "분산(分散) 처리를 도입한다"}')
     assert parsed["body"] == "분산(分散) 처리를 도입한다"
 
 
@@ -77,7 +77,10 @@ def test_the_keys_are_left_alone() -> None:
     """JSON keys are left alone."""
     from app.services import deck
 
-    assert set(deck._json_object('{"bullets": ["가"], "notes": "나"}')) == {"bullets", "notes"}
+    assert set(deck.calls._json_object('{"bullets": ["가"], "notes": "나"}')) == {
+        "bullets",
+        "notes",
+    }
 
 
 @pytest.mark.parametrize(

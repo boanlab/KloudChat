@@ -12,6 +12,7 @@ from zipfile import ZipFile
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from patching import patch_package
 from pypdf import PdfReader
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import select
@@ -162,34 +163,34 @@ def test_structural_empty_rows_match_the_original_html_grid(
     assert len(original.rows) == expected_rows
     tables = [
         payload
-        for kind, payload, *_ in report_export._markdown_to_lines(
+        for kind, payload, *_ in report_export.markdown._markdown_to_lines(
             section["content"], section["tables"]
         )
         if kind == "table"
     ]
     assert tables == [original]
-    assert report_export._export_grid(tables[0]).rows == original.rows
+    assert report_export.markdown._export_grid(tables[0]).rows == original.rows
     if format == "docx":
-        with ZipFile(BytesIO(report_export.to_docx("Rows", sections))) as archive:
+        with ZipFile(BytesIO(report_export.docx.to_docx("Rows", sections))) as archive:
             document = ET.fromstring(archive.read("word/document.xml"))
         table = document.find(f".//{W}tbl")
         assert len(table.findall(f"{W}tr")) == expected_rows
     elif format == "hwpx":
-        with ZipFile(BytesIO(report_export.to_hwpx("Rows", sections))) as archive:
+        with ZipFile(BytesIO(report_export.hwpx.to_hwpx("Rows", sections))) as archive:
             document = ET.fromstring(archive.read("Contents/section0.xml"))
         table = document.find(f".//{HP}tbl")
         assert int(table.get("rowCnt")) == expected_rows
     else:
         drawn = []
-        real_pdf_table = report_export._pdf_table
+        real_pdf_table = report_export.pdf_blocks._pdf_table
 
         def observe(*args, **kwargs):
             table = real_pdf_table(*args, **kwargs)
             drawn.append(table)
             return table
 
-        monkeypatch.setattr(report_export, "_pdf_table", observe)
-        body = report_export.to_pdf("Rows", sections)
+        patch_package(monkeypatch, report_export, "_pdf_table", observe)
+        body = report_export.pdf.to_pdf("Rows", sections)
         assert PdfReader(BytesIO(body)).pages
         assert len(drawn) == 1
         assert drawn[0]._nrows == expected_rows
@@ -198,10 +199,12 @@ def test_structural_empty_rows_match_the_original_html_grid(
 def test_plain_markdown_keeps_its_existing_empty_row_cleanup():
     source = "| A | B |\n|---|---|\n| C | D |\n|  |  |\n| E | F |"
     tables = [
-        payload for kind, payload, *_ in report_export._markdown_to_lines(source) if kind == "table"
+        payload
+        for kind, payload, *_ in report_export.markdown._markdown_to_lines(source)
+        if kind == "table"
     ]
     assert [table.flat() for table in tables] == [[["A", "B"]], [["C", "D"], ["E", "F"]]]
-    assert report_export._export_grid([["A", "B"], ["", ""], ["C", "D"]]).flat() == [
+    assert report_export.markdown._export_grid([["A", "B"], ["", ""], ["C", "D"]]).flat() == [
         ["A", "B"],
         ["C", "D"],
     ]
@@ -217,8 +220,8 @@ def test_unrelated_html_grid_does_not_change_markdown_table_boundaries(position,
     if position == "after":
         pieces.reverse()
     section = _converted("".join(pieces))
-    actual = report_export._markdown_to_lines(section["content"], section["tables"])
-    expected = report_export._markdown_to_lines(section["content"])
+    actual = report_export.markdown._markdown_to_lines(section["content"], section["tables"])
+    expected = report_export.markdown._markdown_to_lines(section["content"])
     assert actual == expected
 
 
@@ -226,9 +229,9 @@ def test_unrelated_html_grid_does_not_change_markdown_table_boundaries(position,
 def test_unmatched_grid_prefix_does_not_change_markdown_table_boundaries(separator):
     source = f"| A | B |\n|---|---|\n| C | D |\n{separator}\n| E | F |"
     grid = richtext.Grid(rows=[[richtext.Cell("A"), richtext.Cell("B")]])
-    assert report_export._markdown_to_lines(source, [grid]) == report_export._markdown_to_lines(
-        source
-    )
+    assert report_export.markdown._markdown_to_lines(
+        source, [grid]
+    ) == report_export.markdown._markdown_to_lines(source)
 
 
 @pytest.mark.parametrize("format", ["docx", "hwpx", "pdf"])
@@ -239,7 +242,7 @@ def test_mixed_html_and_markdown_exports_keep_the_original_plain_table_boundarie
     )
     section = _converted(markup)
     plain = {key: value for key, value in section.items() if key != "tables"}
-    export = getattr(report_export, f"to_{format}")
+    export = getattr(getattr(report_export, format), f"to_{format}")
     actual, expected = export("Mixed tables", [section]), export("Mixed tables", [plain])
     if format == "pdf":
         actual_pages = PdfReader(BytesIO(actual)).pages
@@ -265,13 +268,15 @@ def test_only_the_matched_table_keeps_structural_empty_rows(position, separated)
     section = _converted("".join(pieces))
     tables = [
         payload
-        for kind, payload, *_ in report_export._markdown_to_lines(
+        for kind, payload, *_ in report_export.markdown._markdown_to_lines(
             section["content"], section["tables"]
         )
         if kind == "table"
     ]
     expected = [
-        payload for kind, payload, *_ in report_export._markdown_to_lines(source) if kind == "table"
+        payload
+        for kind, payload, *_ in report_export.markdown._markdown_to_lines(source)
+        if kind == "table"
     ]
     expected.insert(0 if position == "before" else len(expected), section["tables"][0])
     assert tables == expected
@@ -285,7 +290,7 @@ def test_adjacent_structural_grids_keep_their_own_empty_rows():
     section = _converted(markup)
     tables = [
         payload
-        for kind, payload, *_ in report_export._markdown_to_lines(
+        for kind, payload, *_ in report_export.markdown._markdown_to_lines(
             section["content"], section["tables"]
         )
         if kind == "table"
@@ -296,4 +301,4 @@ def test_adjacent_structural_grids_keep_their_own_empty_rows():
 def test_an_entirely_empty_html_table_still_emits_no_export_table():
     sections = [_converted("<table><tr><td></td></tr></table>")]
     assert sections[0]["content"] == ""
-    assert report_export._export_grid(sections[0]["tables"][0]).rows == []
+    assert report_export.markdown._export_grid(sections[0]["tables"][0]).rows == []

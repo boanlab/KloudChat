@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 import pytest
+from patching import patch_package
 
 from app.services import report
 
@@ -51,13 +52,13 @@ async def test_rewrite_normalises_only_its_own_leading_heading(
     async def complete(*_args, **_kwargs):
         return generated, spent
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     sections = [
         {"id": "target", "heading": heading, "content": "Old findings."},
         {"id": "other", "heading": "Limits", "content": "Original limits."},
     ]
     before = deepcopy(sections)
-    body, usage = await report.rewrite_section(
+    body, usage = await report.sections.rewrite_section(
         request="Summarise the supplied facts.",
         heading=heading,
         sections=sections,
@@ -70,7 +71,7 @@ async def test_rewrite_normalises_only_its_own_leading_heading(
     assert body == expected
     assert usage == spent
     assert sections == before
-    markdown = report.to_markdown("Report", [{**sections[0], "content": body}, sections[1]])
+    markdown = report.finish.to_markdown("Report", [{**sections[0], "content": body}, sections[1]])
     assert markdown.count(f"## {heading}") == 1
     assert "## Limits\n\nOriginal limits." in markdown
 
@@ -98,9 +99,9 @@ async def test_a_rewrite_keeps_the_section_s_table(monkeypatch, generated, note,
     async def complete(*_args, **_kwargs):
         return generated, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     sections = [{"id": "t", "heading": "국내 동향", "content": _WITH_TABLE}]
-    body, _ = await report.rewrite_section(
+    body, _ = await report.sections.rewrite_section(
         request="연구계획서", heading="국내 동향", sections=sections, target_id="t",
         model="m", api_key="k", note=note)
     assert body == expected

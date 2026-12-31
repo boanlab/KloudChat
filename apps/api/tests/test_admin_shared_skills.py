@@ -171,7 +171,9 @@ async def test_a_template_brings_the_admins_row_not_someones_shared_copy(db):
     await db.commit()
 
     template = SimpleNamespace(skills=("citation",))
-    blocks, event = await sessions._template_skills(db, template, SessionKind.report, None)
+    blocks, event = await sessions.agent_drafts._template_skills(
+        db, template, SessionKind.report, None
+    )
 
     assert [s["id"] for s in event["skills"]] == [origin.id]
     assert "내가 고친 절차" not in blocks[0]

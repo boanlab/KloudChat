@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 from sqlalchemy.sql.dml import Update
 from turn_fakes import _Db, _patch_route_services, _request, _Result, _user
 
@@ -55,12 +56,12 @@ def _capture_chat_turn(monkeypatch) -> dict:
         captured.update(kwargs)
         yield 'data: {"type":"done"}\n\n'
 
-    monkeypatch.setattr(sessions_router, "_run_turn", run_turn)
+    patch_package(monkeypatch, sessions_router, "_run_turn", run_turn)
     return captured
 
 
 async def _send(db: _Transcript, payload: SendMessage) -> None:
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         db.session.id, payload, _request(f"/sessions/{db.session.id}/messages"), _user(), db
     )
     async for _chunk in response.body_iterator:
@@ -132,7 +133,7 @@ async def test_only_the_latest_question_can_be_rerun(monkeypatch):
     )
     _capture_chat_turn(monkeypatch)
 
-    with pytest.raises(sessions_router.HTTPException) as refused:
+    with pytest.raises(sessions_router.send.HTTPException) as refused:
         await _send(db, SendMessage(content="먼저", retry_of="q1"))
     assert refused.value.status_code == 409
     assert refused.value.detail == "retry_not_latest"
@@ -146,7 +147,7 @@ async def test_a_question_from_another_conversation_cannot_be_rerun_here(monkeyp
     db.messages.append(other)
     _capture_chat_turn(monkeypatch)
 
-    with pytest.raises(sessions_router.HTTPException) as refused:
+    with pytest.raises(sessions_router.send.HTTPException) as refused:
         await _send(db, SendMessage(content="남의 질문", retry_of="q9"))
     assert refused.value.status_code == 404
 

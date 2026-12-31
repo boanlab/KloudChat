@@ -84,7 +84,9 @@ async def test_a_rule_in_words_is_judged_quoted_and_never_rewritten():
         return json.dumps({"items": [{"sentence": "예산은 충분하다고 판단됨.", "rule": 1,
                                       "why": "근거 수치 없음"}]}), {}
 
-    check = report_checks.judge_rules(["판단에는 근거 수치를 붙인다."], complete, "judge", "k")
+    check = report_checks.judge.judge_rules(
+        ["판단에는 근거 수치를 붙인다."], complete, "judge", "k"
+    )
     found, _ = await check(verify.Doc(sections, "자료"))
     assert "1. 판단에는 근거 수치를 붙인다." in asked[0]
     assert [(f.code, f.sentence, f.auto) for f in found] == [
@@ -102,7 +104,7 @@ async def test_structure_rules_are_checked_by_code():
     process = process_settings.apply(process_settings.DEFAULT, process_settings.clean({
         "structure": {"sections": ["개요", "결정 사항", "할 일"],
                       "tables": [{"columns": ["할 일", "담당", "기한"], "heading": "할 일"}]}}))
-    checks = report_checks.structure_checks(process)
+    checks = report_checks.structure.structure_checks(process)
     ok = [{"heading": "개요", "content": "a"}, {"heading": "결정 사항", "content": "b"},
           {"heading": "할 일", "content": "| 할 일 | 담당 | 기한 |\n|---|---|---|\n| x | y | z |"}]
     bad = [{"heading": "할 일", "content": "- x"}, {"heading": "개요", "content": "a"}]
@@ -117,7 +119,7 @@ async def test_structure_rules_are_checked_by_code():
     assert codes == ["section_missing", "section_order", "table_missing"]
     # A fixed outline is set by code: its order is not checked again.
     fixed = process_settings.apply(process, {"fixed_outline": True})
-    assert len(report_checks.structure_checks(fixed)) == 1
+    assert len(report_checks.structure.structure_checks(fixed)) == 1
 
 
 def test_a_summary_callout_and_a_page_limit_are_structure_data():
@@ -125,17 +127,17 @@ def test_a_summary_callout_and_a_page_limit_are_structure_data():
 
     settings = process_settings.apply(process_settings.DEFAULT, process_settings.clean({
         "structure": {"summary_lines": 3, "page_limit": 2}}))
-    pre = report_checks.Prepass(format_id="", process=settings)
+    pre = report_checks.record.Prepass(format_id="", process=settings)
     sections = [{"heading": "현황", "content": "- 내용"}]
-    amended = report_checks.amendments(pre, sections, "", "", [])
+    amended = report_checks.amend.amendments(pre, sections, "", "", [])
     assert [a.code for a in amended] == ["summary_missing"]
     assert "exactly 3 plain lines" in amended[0].instruction
     assert settings.has_stage("page-limit")
-    assert report_checks.page_limit(settings, "정리해 줘") == 2
+    assert report_checks.pages.page_limit(settings, "정리해 줘") == 2
     # Two lines is the 개조식 report's own instruction, word for word.
-    gaejo = report_checks.Prepass(format_id="gaejo")
-    assert report_checks.amendments(gaejo, sections, "", "", [])[0].instruction \
-        == report_checks._summary_instruction(2)
+    gaejo = report_checks.record.Prepass(format_id="gaejo")
+    assert report_checks.amend.amendments(gaejo, sections, "", "", [])[0].instruction \
+        == report_checks.amend._summary_instruction(2)
 
 
 def test_every_named_check_and_calculation_can_be_attached_by_name():
@@ -146,9 +148,9 @@ def test_every_named_check_and_calculation_can_be_attached_by_name():
         "judged": list(process_settings.JUDGED), "amend": list(process_settings.AMENDS),
         "head": list(process_settings.HEADS), "stages": list(process_settings.STAGES)})
     settings = process_settings.apply(process_settings.DEFAULT, every)
-    pre = report_checks.Prepass(format_id="", process=settings)
-    assert len(report_checks.checks(pre)) >= 2  # those with nothing to check build none
-    assert len(report_checks.model_checks(pre, complete=lambda *a: None, judge="j",
+    pre = report_checks.record.Prepass(format_id="", process=settings)
+    assert len(report_checks.families.checks(pre)) >= 2  # those with nothing to check build none
+    assert len(report_checks.structure.model_checks(pre, complete=lambda *a: None, judge="j",
                                           api_key="k")) == len(process_settings.JUDGED)
     with pytest.raises(process_settings.ProcessError):
         process_settings.clean({"checks": ["no-such-check"]})

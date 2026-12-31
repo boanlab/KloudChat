@@ -106,10 +106,10 @@ def test_search_on_keeps_established_knowledge_for_a_small_writer() -> None:
 
 
 def _section(model: str) -> list[dict]:
-    prompt = report._SECTION_PROMPT.format(
+    prompt = report.prompts._SECTION_PROMPT.format(
         heading="시장 규모", outline="1. 시장 규모", written="(nothing yet)", refs="(none)",
         request="AI 튜터 시장의 TAM·SAM·SOM을 추정해 줘", role="본문", blocks="", others="",
-        facts=report._facts_line("AI 튜터 시장의 TAM·SAM·SOM을 추정해 줘", []), genre="",
+        facts=report.facts._facts_line("AI 튜터 시장의 TAM·SAM·SOM을 추정해 줘", []), genre="",
     )
     return context.build_document_messages(SessionKind.report, prompt, model=model)
 
@@ -135,27 +135,30 @@ def test_a_strong_report_writer_keeps_only_the_structure_rules() -> None:
 
 def test_the_full_section_rules_allow_a_stated_assumption_for_an_estimate() -> None:
     """「state an assumption」 not overridden by 「Never invent … ratios」."""
-    rules = report._SECTION_PROMPT
+    rules = report.prompts._SECTION_PROMPT
     assert "ratios, causes of failure" not in rules
     assert "TAM·SAM·SOM" in rules and "stated 「가정」 with their basis" in rules
-    assert "stated 「가정」 with their basis" in report._DRAFT_PROMPT
-    assert "estimate" in report._facts_line("AI 튜터 시장 규모를 추정해 줘", [])
+    assert "stated 「가정」 with their basis" in report.prompts._DRAFT_PROMPT
+    assert "estimate" in report.facts._facts_line("AI 튜터 시장 규모를 추정해 줘", [])
 
 
 def test_a_strong_writer_keeps_the_block_syntax_of_the_draft() -> None:
-    light = prompt_tier.for_writer(report._DRAFT_PROMPT, light=True)
+    light = prompt_tier.for_writer(report.prompts._DRAFT_PROMPT, light=True)
     assert "```kpi" not in light and "```callout" in light and "Prose is the default" not in light
     assert "## 제목" in light
 
 
 def test_a_strong_deck_writer_keeps_the_json_fields() -> None:
-    light = prompt_tier.for_writer(deck._DRAFT_PROMPT, light=True)
+    light = prompt_tier.for_writer(deck.prompts._DRAFT_PROMPT, light=True)
     for kept in ('"rows"', '"timeline"', '"notes"', "Answer with a JSON object only",
                  "Do not use emoji"):
         assert kept in light
     for gone in ("Figures only from the usable figures", "On a slide that teaches rules"):
         assert gone not in light
-    assert prompt_tier.for_writer(deck._DRAFT_PROMPT, light=False) == deck._DRAFT_PROMPT
+    assert (
+        prompt_tier.for_writer(deck.prompts._DRAFT_PROMPT, light=False)
+        == deck.prompts._DRAFT_PROMPT
+    )
 
 
 def test_a_persons_own_bullet_is_not_dropped() -> None:
@@ -169,7 +172,7 @@ def test_a_persons_own_bullet_is_not_dropped() -> None:
 
 
 def test_the_step_log_names_the_light_setup() -> None:
-    step = sessions._setup_step(STRONG)
+    step = sessions.steps._setup_step(STRONG)
     assert step["label"] == prompt_tier.SETUP_LABEL
     assert step["detail"].startswith("light setup") and STRONG in step["detail"]
 

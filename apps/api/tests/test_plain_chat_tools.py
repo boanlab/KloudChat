@@ -2,6 +2,7 @@
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession, Message
@@ -94,7 +95,7 @@ async def _routed_turn(
             for role, text in history
         ]
 
-    resolve = sessions._resolve_privacy
+    resolve = sessions.privacy._resolve_privacy
 
     async def privacy(**kwargs):
         captured["privacy_sources"].append(kwargs["sources"])
@@ -109,7 +110,7 @@ async def _routed_turn(
 
     async def stream(**kwargs):
         captured.update(kwargs)
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     class Db(_NoWriteDb):
         async def get(self, *_args):
@@ -118,18 +119,20 @@ async def _routed_turn(
         def is_modified(self, _row):
             return False
 
-    monkeypatch.setattr(sessions, "assemble", assemble)
-    monkeypatch.setattr(sessions, "agent_settings", agent_settings)
-    monkeypatch.setattr(sessions, "_knowledge_shelf", shelf)
-    monkeypatch.setattr(sessions, "build_tools", tools)
-    monkeypatch.setattr(sessions, "_history", stored_history)
-    monkeypatch.setattr(sessions, "_resolve_privacy", privacy)
+    monkeypatch.setattr(sessions.send, "assemble", assemble)
+    monkeypatch.setattr(sessions.send, "agent_settings", agent_settings)
+    patch_package(monkeypatch, sessions, "_knowledge_shelf", shelf)
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
+    patch_package(monkeypatch, sessions, "_history", stored_history)
+    patch_package(monkeypatch, sessions, "_resolve_privacy", privacy)
     monkeypatch.setattr(settings_store, "tools_config", backends)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", unused_key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions.litellm_service, "user_key", lambda _user: "synthetic-unused-key")
-    monkeypatch.setattr(sessions, "_run_turn", stream)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", unused_key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(
+        sessions.send.litellm_service, "user_key", lambda _user: "synthetic-unused-key"
+    )
+    patch_package(monkeypatch, sessions, "_run_turn", stream)
     db = Db()
     payload = SendMessage(
         content=question,
@@ -138,13 +141,13 @@ async def _routed_turn(
     )
     if expect_unavailable:
         with pytest.raises(HTTPException) as caught:
-            await sessions.send_message(session.id, payload, _request(), user, db)
+            await sessions.send.send_message(session.id, payload, _request(), user, db)
         assert caught.value.status_code == 409
         assert caught.value.detail == "calculation_tool_unavailable"
         assert db.added == [] and db.commits == 0 and captured["keys"] == []
         assert "tools" not in captured
         return captured
-    response = await sessions.send_message(session.id, payload, _request(), user, db)
+    response = await sessions.send.send_message(session.id, payload, _request(), user, db)
     _ = [event async for event in response.body_iterator]
     assert captured["tool_definitions"] == openai_snapshot(captured["tools"])
     captured["names"] = [row["function"]["name"] for row in captured["tool_definitions"]]

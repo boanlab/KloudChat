@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
@@ -58,8 +59,8 @@ async def maker(monkeypatch):
         await conn.exec_driver_sql(_USERS)
         await conn.run_sync(lambda c: SQLModel.metadata.create_all(c, tables=tables))
     made = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    monkeypatch.setattr(sessions, "SessionLocal", made)
-    monkeypatch.setattr(sessions, "settle", lambda *a, **k: None)
+    patch_package(monkeypatch, sessions, "SessionLocal", made)
+    patch_package(monkeypatch, sessions, "settle", lambda *a, **k: None)
     yield made
     await engine.dispose()
 
@@ -104,7 +105,7 @@ def _rewriting(maker, artifact_id: str, *, saved_slide: int, notes: list[str]):
 
 async def _turn(session_id: str, target: int) -> list[dict]:
     return [json.loads(chunk.removeprefix("data: "))
-            async for chunk in sessions._revise_document(
+            async for chunk in sessions.revisions._revise_document(
                 user_id="u1", api_key="k", session_id=session_id, model={"id": "m"},
                 instruction=f"{target + 1}장을 다듬어 줘",
                 plan=revise.Plan(scope="parts", targets=[target], note="다듬기"))]
@@ -113,7 +114,7 @@ async def _turn(session_id: str, target: int) -> list[dict]:
 async def test_a_revision_of_another_slide_goes_on_top_of_the_hand_save(maker, monkeypatch):
     session_id, artifact_id = await _deck(maker, "앞으로 기관명은 익명으로 써 줘")
     notes: list[str] = []
-    monkeypatch.setattr(deck, "rewrite_slide",
+    patch_package(monkeypatch, deck, "rewrite_slide",
                         _rewriting(maker, artifact_id, saved_slide=1, notes=notes))
     events = await _turn(session_id, 2)
     assert "앞으로 기관명은 익명으로 써 줘" in notes[0]
@@ -130,7 +131,7 @@ async def test_a_revision_of_another_slide_goes_on_top_of_the_hand_save(maker, m
 
 async def test_a_revision_of_the_same_slide_is_kept_apart_as_a_draft(maker, monkeypatch):
     session_id, artifact_id = await _deck(maker)
-    monkeypatch.setattr(deck, "rewrite_slide",
+    patch_package(monkeypatch, deck, "rewrite_slide",
                         _rewriting(maker, artifact_id, saved_slide=2, notes=[]))
     events = await _turn(session_id, 2)
     async with maker() as db:
@@ -166,13 +167,13 @@ def test_merge_puts_only_untouched_parts_on_top():
 
 async def test_a_rewrite_of_the_whole_document_keeps_a_hand_save_made_meanwhile(maker):
     session_id, artifact_id = await _deck(maker)
-    base = await sessions._document_base(session_id)
+    base = await sessions.documents._document_base(session_id)
     assert base == {"artifactId": artifact_id, "version": 1, "title": "3분기 실적 보고"}
     await _hand_save(maker, artifact_id, 1, ["손으로 고친 줄"])
     drafted: list[str] = []
     async with maker() as db:
         session = await db.get(ChatSession, session_id)
-        made = await sessions._store_document(
+        made = await sessions.documents._store_document(
             db, session, user_id="u1", project_id=None, kind=ArtifactKind.deck,
             title="새 덱", data={"kind": "deck", "slides": SLIDES[:1]}, summary="재생성 전",
             base=base, drafted=drafted)
@@ -196,7 +197,7 @@ async def test_a_corrected_file_sent_later_wins_the_budget(maker, monkeypatch):
             db.add(Message(session_id=session_id, role=Role.user, content="자료",
                            attachments=[{"id": row.id, "name": row.name}]))
         await db.commit()
-    monkeypatch.setattr(sessions, "file_budget", lambda model: 600)
+    monkeypatch.setattr(sessions.send, "file_budget", lambda model: 600)
     seen: list[list[str]] = []
 
     async def rewrite(**kwargs):
@@ -204,7 +205,7 @@ async def test_a_corrected_file_sent_later_wins_the_budget(maker, monkeypatch):
         target = next(s for s in kwargs["slides"] if s["id"] == kwargs["target_id"])
         return dict(target), {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(deck, "rewrite_slide", rewrite)
+    patch_package(monkeypatch, deck, "rewrite_slide", rewrite)
     await _turn(session_id, 2)
     joined = "\n".join(seen[0])
     assert "120억(정정)" in joined and "100억" not in joined
@@ -216,10 +217,10 @@ async def test_a_move_moves_the_part_and_rewrites_nothing(maker, monkeypatch):
     async def no_rewrite(**_kwargs):
         raise AssertionError("a move rewrites nothing")
 
-    monkeypatch.setattr(deck, "rewrite_slide", no_rewrite)
+    patch_package(monkeypatch, deck, "rewrite_slide", no_rewrite)
     plan, _ = await _plan(maker, session_id, "요청 사항 장을 맨 앞으로 옮겨 줘")
     assert plan.targets == [] and not plan.restructures
-    async for _ in sessions._revise_document(
+    async for _ in sessions.revisions._revise_document(
             user_id="u1", api_key="k", session_id=session_id, model={"id": "m"},
             instruction="요청 사항 장을 맨 앞으로 옮겨 줘", plan=plan):
         pass
@@ -232,8 +233,9 @@ async def test_a_move_moves_the_part_and_rewrites_nothing(maker, monkeypatch):
 async def _plan(maker, session_id: str, text: str):
     async with maker() as db:
         session = await db.get(ChatSession, session_id)
-        return await sessions._revision_plan(db, session, instruction=text, model={"id": "m"},
-                                             api_key="k")
+        return await sessions.revisions._revision_plan(
+            db, session, instruction=text, model={"id": "m"}, api_key="k"
+        )
 
 
 async def test_undo_restores_the_version_before_as_the_newest(maker):
@@ -244,8 +246,12 @@ async def test_undo_restores_the_version_before_as_the_newest(maker):
     assert revise.asks_undo("방금 고친 거 취소해 줘") == (True, None)
     assert revise.asks_undo("v1으로 되돌려 줘") == (True, 1)
     assert revise.asks_undo("3장을 줄여 줘")[0] is False
-    events = [e async for e in sessions._undo_document(user_id="u1", session_id=session_id,
-                                                        version=None)]
+    events = [
+        e
+        async for e in sessions.revisions._undo_document(
+            user_id="u1", session_id=session_id, version=None
+        )
+    ]
     async with maker() as db:
         artifact = await db.get(Artifact, artifact_id)
     assert artifact.version == 3 and artifact.data["slides"] == SLIDES

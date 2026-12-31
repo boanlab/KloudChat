@@ -46,8 +46,8 @@ async def _capture_route(monkeypatch, question, toggle, *, strict=False, support
         builds.append(kwargs)
         return [tool] if kwargs["web_search"] else []
 
-    monkeypatch.setattr(sessions, "build_tools", build_tools)
-    response = await sessions.send_message(
+    monkeypatch.setattr(sessions.send, "build_tools", build_tools)
+    response = await sessions.send.send_message(
         session.id, SendMessage(content=question, web_search=toggle),
         _request(), user, _RouteDb(),
     )

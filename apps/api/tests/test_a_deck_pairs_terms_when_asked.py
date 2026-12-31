@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.services.deck import bilingual_terms_rule
+from app.services.deck.prompts import bilingual_terms_rule
 
 PAPER = (
     "ClaimCheck decomposes a summary into atomic claims. Each atomic claim is checked by "

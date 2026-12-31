@@ -7,6 +7,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from patching import patch_package
 from test_an_edit_reply_says_each_ask_done_or_not import CHARTED
 
 from app.pipeline import revise_stages
@@ -58,7 +59,7 @@ async def test_a_question_rewrites_no_slide_even_when_planned_for_all(monkeypatc
         asked.append(messages[0]["content"])
         return "2장 「매출 추이」가 핵심입니다.", {"inputTokens": 5, "outputTokens": 3}
 
-    monkeypatch.setattr(report, "_complete", answer)
+    patch_package(monkeypatch, report, "_complete", answer)
     whole = revise.Plan(scope="whole", targets=list(range(len(CHARTED))), note="전체")
     bundle = _deck("이 슬라이드의 핵심 메시지가 뭐야? 설명만 해줘.", whole)
     reason, events = await _stopped_with(bundle)
@@ -88,7 +89,7 @@ async def test_an_outline_reading_of_words_with_no_edit_is_asked_back(monkeypatc
 
     monkeypatch.setattr(revise, "plan", planner)
     ask = "발표 흐름이 좀 어색한 느낌이야"
-    plan, _ = await sessions_router._revision_plan(
+    plan, _ = await sessions_router.revisions._revision_plan(
         Db(), SimpleNamespace(artifact_id="a1"), instruction=ask, model={"id": "m"},
         api_key="k")
     assert plan.scope == "ask" and not plan.restructures and not plan.revises
@@ -126,7 +127,7 @@ async def test_a_look_alike_table_the_report_already_had_stays_through_the_edit(
         raise AssertionError("each ask names its place")
 
     monkeypatch.setattr(revise_stages.revise, "plan", no_planner)
-    monkeypatch.setattr(revise_stages._report(), "_complete", complete)
+    patch_package(monkeypatch, revise_stages._report(), "_complete", complete)
     bundle = revise_stages.bundle_for(
         request="주간 업무 보고", instruction="표 2와 그림 1은 빼고, 맨 앞에 3줄 요약을 넣어줘.",
         model={"id": "m"}, planner=None, api_key="k", is_deck=False, title="주간 업무 보고",

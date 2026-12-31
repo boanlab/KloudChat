@@ -6,7 +6,7 @@ import pytest
 from test_documents_are_researched import _Client, _user_blocks
 
 from app.pipeline import report_stages
-from app.services import report, research
+from app.services import report, research, settings_store
 
 
 def _page(n: int, host: str, body: str) -> tuple[dict, str]:
@@ -86,8 +86,7 @@ def gateway(monkeypatch):
     async def litellm_config():
         return "http://mock-litellm", "unused"
 
-    for module in (report, research):
-        monkeypatch.setattr(module.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(settings_store, "litellm_config", litellm_config)
     calls: list[str] = []
 
     async def available():
@@ -102,18 +101,20 @@ def gateway(monkeypatch):
             context="[1] 재검색\n출처: https://comworld.co.kr/a\n학령인구 학생 수 추이 자료",
             queries=["학생 수"], searched=True)
 
-    monkeypatch.setattr(report.research, "available", available)
-    monkeypatch.setattr(report.research, "run", run)
+    monkeypatch.setattr(report.additions.research, "available", available)
+    monkeypatch.setattr(report.additions.research, "run", run)
     return monkeypatch, calls
 
 
 async def test_writing_the_approved_outline_uses_the_outline_pages(gateway):
     patch, calls = gateway
     posts: list[dict] = []
-    patch.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(["본문"] * 8, posts, **kw))
+    patch.setattr(
+        report.calls.httpx, "AsyncClient", lambda **kw: _Client(["본문"] * 8, posts, **kw)
+    )
     approved = {"title": "공공 SaaS 정책 동향", "sections": _HEADINGS,
                 report_stages.PLAN_RESEARCH: research.carried(_outline_findings(), 3)}
-    events = [e async for e in report.write(request="공공기관 SaaS 정책 동향 보고서",
+    events = [e async for e in report.writing.write(request="공공기관 SaaS 정책 동향 보고서",
                                             model="m", api_key="k", approved_plan=approved)]
     assert calls == [], "every heading was covered: no second search"
     shelf = next(e["sources"] for e in events if e["type"] == "sources")
@@ -124,10 +125,12 @@ async def test_writing_the_approved_outline_uses_the_outline_pages(gateway):
 async def test_a_heading_the_pages_miss_is_searched_and_merged(gateway):
     patch, calls = gateway
     posts: list[dict] = []
-    patch.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(["본문"] * 8, posts, **kw))
+    patch.setattr(
+        report.calls.httpx, "AsyncClient", lambda **kw: _Client(["본문"] * 8, posts, **kw)
+    )
     approved = {"title": "t", "sections": [*_HEADINGS, "학령인구 학생 수 추이"],
                 report_stages.PLAN_RESEARCH: research.carried(_outline_findings(), 3)}
-    events = [e async for e in report.write(request="에듀테크 시장 보고서", model="m",
+    events = [e async for e in report.writing.write(request="에듀테크 시장 보고서", model="m",
                                             api_key="k", approved_plan=approved)]
     assert len(calls) == 1 and calls[0].startswith("자료를 더 찾을 부분: 학령인구 학생 수 추이")
     shelf = next(e["sources"] for e in events if e["type"] == "sources")
@@ -139,8 +142,8 @@ async def test_the_outline_pass_stores_its_pages_on_the_proposal(gateway):
     patch, _calls = gateway
     posts: list[dict] = []
     replies = ['{"title": "제목", "sections": ["가", "나", "다"]}']
-    patch.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
-    events = [e async for e in report.write(request="보고서", model="m", api_key="k")]
+    patch.setattr(report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, posts, **kw))
+    events = [e async for e in report.writing.write(request="보고서", model="m", api_key="k")]
     plan = next(e["plan"] for e in events if e["type"] == "proposal")
     stored = plan[report_stages.PLAN_RESEARCH]
     assert [s["url"] for s in stored["sources"]] == ["https://comworld.co.kr/a"]

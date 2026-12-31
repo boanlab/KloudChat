@@ -10,6 +10,7 @@ import io
 import zipfile
 
 import pytest
+from patching import patch_package
 from sqlalchemy import MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -79,7 +80,7 @@ def test_a_request_without_a_file_stays_the_html_report(request_text):
 
 
 def _report_data() -> dict:
-    key = report_export.diagram_key(CHART)
+    key = report_export.markdown.diagram_key(CHART)
     return {
         "design": {"accent": "#1F4E79"},
         "citationStyle": "APA",
@@ -136,8 +137,8 @@ async def test_the_figures_are_drawn_where_the_exporters_look(monkeypatch):
     sections = [{"id": "s", "heading": "h",
                  "content": f"```chart\n{CHART}\n```\n\n```mermaid\n{FLOW}\n```"}]
     drawn = await report_office.drawn(sections, None)
-    assert set(drawn[0]["diagrams"]) == {report_export.diagram_key(CHART),
-                                         report_export.diagram_key(FLOW)}
+    assert set(drawn[0]["diagrams"]) == {report_export.markdown.diagram_key(CHART),
+                                         report_export.markdown.diagram_key(FLOW)}
 
 
 @pytest.mark.asyncio
@@ -163,19 +164,19 @@ async def maker(tmp_path, monkeypatch):
     async with engine.begin() as conn:
         await conn.run_sync(copied.create_all)
     made = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    monkeypatch.setattr(sessions, "SessionLocal", made)
+    patch_package(monkeypatch, sessions, "SessionLocal", made)
     yield made
     await engine.dispose()
 
 
 async def _save(maker, session_id: str, turn_office: str) -> None:
     model = {"id": "fixture/writer", "creditCost": 0, "inputCreditCost": 0}
-    turn = sessions._report_turn(
+    turn = sessions.reports._report_turn(
         user_id="u1", model=model, outline_model=None, project_id=None, routing=None,
         skills_event=None, context_steps=None, carry_from=None, carry_note="",
         office=turn_office)
     data = _report_data()
-    work = sessions._told_bundle(
+    work = sessions.runs._told_bundle(
         {"report": {"sections": data["sections"]}, "sources": {"sources": data["sources"]},
          "title": {"title": "2027년 사업계획"}},
         usage={"inputTokens": 0, "outputTokens": 0}, turn=turn, request="한글로 사업계획 보고서",
@@ -207,7 +208,7 @@ async def test_the_save_stores_the_file_and_a_rerun_makes_its_next_version(maker
         # a work document in 한글 names its sources in a 「근거 자료」 list (`office_finish`)
         assert "근거 자료" in made[0].data["text"] and "[1]" not in made[0].data["text"]
         assert [m.role for m in said] == [Role.assistant] and "한글 문서" in said[0].content
-        assert await sessions._office_report(db, session) is not None
+        assert await sessions.office._office_report(db, session) is not None
 
     # a rerun of the run (no file named in its turn) writes the same file's next version
     await _save(maker, "s1", "")
@@ -224,7 +225,7 @@ async def test_the_save_stores_the_file_and_a_rerun_makes_its_next_version(maker
 
 
 def test_its_follow_ups_run_as_chat_turns_with_the_office_tools_and_the_pre_read():
-    source = inspect.getsource(sessions._send_message)
+    source = inspect.getsource(sessions.send._send_message)
     # the turn's surface is decided once, from the conversation's document
     assert ("kind = SessionKind.chat if await _office_report(db, session) else session.kind"
             in source)
@@ -238,18 +239,18 @@ def test_its_follow_ups_run_as_chat_turns_with_the_office_tools_and_the_pre_read
 
 def test_a_pick_on_the_screen_wins_over_the_words():
     asks_hwp = "한글 문서로 2027 사업계획 보고서 써 줘"
-    assert sessions._report_output("", asks_hwp) == "hwp"
-    assert sessions._report_output("docx", asks_hwp) == "docx"
+    assert sessions.documents._report_output("", asks_hwp) == "hwp"
+    assert sessions.documents._report_output("docx", asks_hwp) == "docx"
     # an older plan's 「web」 is no file pick: the words, else a 한글 file
-    assert sessions._report_output("web", asks_hwp) == "hwp"
+    assert sessions.documents._report_output("web", asks_hwp) == "hwp"
     # nothing named: a 한글 file; Word only when named or picked
-    assert sessions._report_output("", "2027 사업계획 보고서 써 줘") == "hwp"
-    assert sessions._report_output("", "Word로 2027 사업계획 보고서 써 줘") == "docx"
+    assert sessions.documents._report_output("", "2027 사업계획 보고서 써 줘") == "hwp"
+    assert sessions.documents._report_output("", "Word로 2027 사업계획 보고서 써 줘") == "docx"
     # the decided file waits on the outline card for the approval that writes it
-    source = inspect.getsource(sessions._send_message)
+    source = inspect.getsource(sessions.send._send_message)
     assert 'payload.output_format or str(pending.get("output") or "")' in source
     assert '**({"output": output} if output else {})' in inspect.getsource(
-        sessions._settle_plan_turn)
+        sessions.plans._settle_plan_turn)
 
 
 @pytest.mark.parametrize("kind", [ArtifactKind.hwp, ArtifactKind.docx])
@@ -317,9 +318,9 @@ def test_the_hwp_outline_names_its_chapters_so_a_numbered_part_can_be_found():
 def test_a_numbered_chapter_is_located_by_the_server(kind, monkeypatch):
     # the model is told where 「3장」 stands, counted on the file's chapter headings
     data = report_office.file_bytes(kind, "2027년 사업계획", _report_data())
-    monkeypatch.setattr(sessions.office_doc, "read", lambda _artifact: data)
+    monkeypatch.setattr(sessions.send.office_doc, "read", lambda _artifact: data)
     document = Artifact(user_id="u", kind=kind, title="t", data={})
-    said = sessions._named_parts(document, "3장을 두 문단으로 줄여 줘")
+    said = sessions.office._named_parts(document, "3장을 두 문단으로 줄여 줘")
     assert "3장:" in said and "「3장」" in said and "「시장」" not in said
-    assert sessions._named_parts(document, "결론을 다듬어 줘") == ""
-    assert sessions._named_parts(document, "99장을 지워 줘") == ""
+    assert sessions.office._named_parts(document, "결론을 다듬어 줘") == ""
+    assert sessions.office._named_parts(document, "99장을 지워 줘") == ""

@@ -1,4 +1,4 @@
-# A deck: written by `deck.py` in one pass (`make`: it plans and offers, or writes the
+# A deck: written by `services/deck/` in one pass (`make`: it plans and offers, or writes the
 # approved outline), carried slides put back on a restructure, stored. A follow-up revises
 # it: routed, its slides rewritten.
 

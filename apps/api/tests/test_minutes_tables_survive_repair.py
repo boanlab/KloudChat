@@ -31,16 +31,16 @@ COMBINED = """| 안건 | 논의·결정 내용 | 후속 작업(담당·기한) |
 
 
 def test_a_second_header_keeps_its_table_apart():
-    split = richtext.tidy_tables(report.split_glued_tables(STACKED))
+    split = richtext.tidy_tables(report.markup.split_glued_tables(STACKED))
     assert "공유 |\n| 미제출" in split and "재요청 |\n\n| 항목 | 담당" in split
-    found = report_checks.tables([{"heading": "후속 조치", "content": STACKED}])
+    found = report_checks.common.tables([{"heading": "후속 조치", "content": STACKED}])
     assert [len(t.rows) for t in found] == [2, 1]
 
 
 def test_minutes_repair_adds_columns_without_turning_a_rule_into_a_row():
     sections = [{"heading": "후속 조치", "content": STACKED}]
-    widened, _ = report_checks.minutes_columns(sections, [])
-    grounded, _ = report_checks.minutes_grounding(widened, MEMO)
+    widened, _ = report_checks.minutes.minutes_columns(sections, [])
+    grounded, _ = report_checks.minutes.minutes_grounding(widened, MEMO)
     body = grounded[0]["content"]
     assert "[담당자] | --- |" not in body and "| --- |" not in body.replace("|---|", "")
     # one meeting, no mail: no 출처 column added
@@ -49,14 +49,16 @@ def test_minutes_repair_adds_columns_without_turning_a_rule_into_a_row():
 
 def test_a_combined_owner_and_due_column_is_left_whole():
     sections = [{"heading": "결정 사항", "content": COMBINED}]
-    widened, _ = report_checks.minutes_columns(sections, [])
-    grounded, codes = report_checks.minutes_grounding(widened, MEMO)
+    widened, _ = report_checks.minutes.minutes_columns(sections, [])
+    grounded, codes = report_checks.minutes.minutes_grounding(widened, MEMO)
     assert "담당 사업별 집행계획 제출(박정민 팀장에게, 10/23까지)" in grounded[0]["content"]
     assert "minutes_owner" not in codes
 
 
 def test_a_deferred_cell_keeps_its_reason_in_the_note_not_in_the_owner():
-    out, moved = report_checks.minutes_deferred([{"heading": "후속 조치", "content": STACKED}])
+    out, moved = report_checks.minutes.minutes_deferred(
+        [{"heading": "후속 조치", "content": STACKED}]
+    )
     assert moved == 1
     row = "| 디자인 업체 최종 결정 | 미정 | 미정 | 정현우 과장 복귀 후, 다음 회의에서 |"
     assert row in out[0]["content"]
@@ -67,7 +69,7 @@ def test_next_meeting_is_the_date_the_memo_gives():
     said = [r for r in rows if r["text"].startswith("다음 회의 때")]
     assert said and said[0]["status"] == "ok" and said[0]["date"] == "2026-10-15"
     table = [{"heading": "후속 조치", "content": STACKED.split("\n| 항목")[0]}]
-    filled, count = report_checks.minutes_due_fill(table, rows)
+    filled, count = report_checks.minutes.minutes_due_fill(table, rows)
     assert count == 1
     row = "| 모바일 화면 검수 체크리스트 작성 및 공유 | 김도윤 | 2026-10-15(목) |"
     assert row in filled[0]["content"]
@@ -75,10 +77,10 @@ def test_next_meeting_is_the_date_the_memo_gives():
 
 def test_today_is_no_deadline_in_minutes():
     leak = "또한, 10월 11일(일)과 10월 23일(금)의 마감 기한이 있는 예산 업무를 이행해야 합니다."
-    out = report.blank_today(leak, MEMO, dt.date(2026, 10, 11))
+    out = report.dates.blank_today(leak, MEMO, dt.date(2026, 10, 11))
     assert out == "또한, [일자]와 10월 23일(금)의 마감 기한이 있는 예산 업무를 이행해야 합니다."
     # A date the memo gives stays, even on the day it is written.
-    assert report.blank_today("10월 15일(목) 다음 회의", MEMO, dt.date(2026, 10, 15)) == (
+    assert report.dates.blank_today("10월 15일(목) 다음 회의", MEMO, dt.date(2026, 10, 15)) == (
         "10월 15일(목) 다음 회의")
 
 
@@ -88,8 +90,9 @@ def test_a_due_goes_only_to_the_row_whose_owner_said_or_is_named_with_it():
              "| LMS 모바일 화면 검수 체크리스트 공유 | 김도윤 | 미정 | 다음 회의 때 공유 |\n"
              "| LMS 모바일 화면 학생 테스트 그룹 모집 | 최하늘 | [기한] | 학생회 통해 진행 |\n"
              "| LMS 모바일 화면 체크리스트 검토 | 미정 | 미정 | - |")
-    filled, count = report_checks.minutes_due_fill([{"heading": "후속 조치", "content": table}],
-                                                   rows)
+    filled, count = report_checks.minutes.minutes_due_fill(
+        [{"heading": "후속 조치", "content": table}], rows
+    )
     text = filled[0]["content"]
     assert count == 1
     assert "| LMS 모바일 화면 검수 체크리스트 공유 | 김도윤 | 2026-10-15(목) |" in text
@@ -97,7 +100,9 @@ def test_a_due_goes_only_to_the_row_whose_owner_said_or_is_named_with_it():
     # alone in its table, the other person's row still gets no date from 김도윤's line
     alone = ("| 항목 | 담당 | 기한 | 비고 |\n|---|---|---|---|\n"
              "| LMS 모바일 화면 학생 테스트 그룹 모집 | 최하늘 | [기한] | 학생회 통해 진행 |")
-    filled, count = report_checks.minutes_due_fill([{"heading": "후속", "content": alone}], rows)
+    filled, count = report_checks.minutes.minutes_due_fill(
+        [{"heading": "후속", "content": alone}], rows
+    )
     assert count == 0 and "[기한]" in filled[0]["content"]
     # 「다음 주부터 매주 월요일」 said by 문서아 about the GPU 서버 예약표: not 오지호's row
     memo = ("[녹취] 2026-10-14(수) 연구실 회의\n"
@@ -107,6 +112,8 @@ def test_a_due_goes_only_to_the_row_whose_owner_said_or_is_named_with_it():
     table = ("| 할 일 | 담당 | 기한 |\n|---|---|---|\n"
              "| GPU 서버 우선 배정 | 오지호 | 미정 |\n"
              "| GPU 서버 예약표 갱신 | 문서아 | 미정 |")
-    filled, count = report_checks.minutes_due_fill([{"heading": "할 일", "content": table}], rows)
+    filled, count = report_checks.minutes.minutes_due_fill(
+        [{"heading": "할 일", "content": table}], rows
+    )
     text = filled[0]["content"]
     assert "| GPU 서버 우선 배정 | 오지호 | 미정 |" in text

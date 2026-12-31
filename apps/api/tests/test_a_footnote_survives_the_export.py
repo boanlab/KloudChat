@@ -31,7 +31,9 @@ def test_two_notes_stay_two_notes() -> None:
 
 
 def test_a_note_is_not_a_bullet() -> None:
-    kinds = [k for k, _, _, _d in report_export._markdown_to_lines(richtext.to_markdown(_CITED))]
+    kinds = [
+        k for k, _, _, _d in report_export.markdown._markdown_to_lines(richtext.to_markdown(_CITED))
+    ]
     assert kinds == ["body", "body", "note", "note"], kinds
 
 
@@ -46,7 +48,7 @@ def test_the_mark_and_the_note_are_paired_by_position() -> None:
 
 def test_word_gets_real_footnotes() -> None:
     """The docx carries real footnotes: part, relationship, content type, reference runs."""
-    data = report_export.to_docx("제목", _sections())
+    data = report_export.docx.to_docx("제목", _sections())
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         assert "word/footnotes.xml" in archive.namelist()
         footnotes = archive.read("word/footnotes.xml").decode()
@@ -73,15 +75,15 @@ def test_word_gets_real_footnotes() -> None:
 def test_a_document_with_no_notes_has_no_footnote_part() -> None:
     # No empty `footnotes.xml` part.
     plain = [{"heading": "성과", "content": "각주 없는 문단."}]
-    with zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", plain))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("제목", plain))) as archive:
         assert "word/footnotes.xml" not in archive.namelist()
 
 
 def test_the_other_two_formats_put_the_notes_under_the_section() -> None:
     """PDF and HWPX gather numbered notes in small type under the section."""
-    assert report_export.to_pdf("제목", _sections()).startswith(b"%PDF")
+    assert report_export.pdf.to_pdf("제목", _sections()).startswith(b"%PDF")
 
-    with zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", _sections()))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", _sections()))) as archive:
         body = archive.read("Contents/section0.xml").decode()
         header = archive.read("Contents/header.xml").decode()
     assert "보안운영팀 2025년 4분기 집계." in body
@@ -94,7 +96,7 @@ def test_the_other_two_formats_put_the_notes_under_the_section() -> None:
 def test_a_note_with_no_paragraph_before_it_is_still_written() -> None:
     """A note with no preceding paragraph is still written."""
     orphan = [{"heading": "성과", "content": "[^1]: 출처만 있고 본문이 없다."}]
-    data = report_export.to_docx("제목", orphan)
+    data = report_export.docx.to_docx("제목", orphan)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         document = archive.read("word/document.xml").decode()
     assert "출처만 있고 본문이 없다." in document
@@ -106,10 +108,10 @@ def test_the_notation_never_reaches_the_page() -> None:
     """`[^1]` never appears in any exported format."""
     sections = _sections()
 
-    with zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", sections))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("제목", sections))) as archive:
         assert "[^1]" not in archive.read("word/document.xml").decode()
 
-    with zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", sections))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", sections))) as archive:
         body = archive.read("Contents/section0.xml").decode()
     assert "[^1]" not in body
     # A single superscript character: no extra char shape or id.
@@ -117,13 +119,13 @@ def test_the_notation_never_reaches_the_page() -> None:
     # The note carries the same mark.
     assert "¹ 보안운영팀" in body
 
-    pdf = report_export.to_pdf("제목", sections)
+    pdf = report_export.pdf.to_pdf("제목", sections)
     assert pdf.startswith(b"%PDF")
 
 
 def test_the_word_mark_sits_where_the_writer_put_it() -> None:
     """Each docx footnote reference sits in the paragraph that cited it."""
-    data = report_export.to_docx("제목", _sections())
+    data = report_export.docx.to_docx("제목", _sections())
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         document = archive.read("word/document.xml").decode()
 
@@ -138,7 +140,7 @@ def test_the_word_mark_sits_where_the_writer_put_it() -> None:
 def test_a_mark_with_no_note_is_dropped() -> None:
     """A mark without a note is dropped rather than leaked."""
     orphan = [{"heading": "성과", "content": "출처가 없는 문장[^7]."}]
-    with zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", orphan))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("제목", orphan))) as archive:
         document = archive.read("word/document.xml").decode()
     assert "[^7]" not in document
     assert "w:footnoteReference" not in document

@@ -10,7 +10,7 @@ import pytest
 
 from app.services import deck, report, skill_packages
 
-APP = Path(report.__file__).resolve().parents[1]
+APP = Path(report.__file__).resolve().parents[2]
 
 #: the blanks a writer was told to leave for values; a person's own slots ([작성자]) are fine
 VALUE_BLANK = re.compile(
@@ -34,8 +34,12 @@ def _writing_texts() -> list[tuple[str, str]]:
     for genre in tomllib.loads((APP / "genres.toml").read_text(encoding="utf-8"))["genres"]:
         if "rule" in genre:  # the others carry a template's genre.md, read above
             out.append((f"genre {genre['id']}", genre["rule"]))
-    out += [("report section", report._SECTION_PROMPT), ("report draft", report._DRAFT_PROMPT),
-            ("report table fix", report._TABLE_FIX_PROMPT), ("report amend", report._AMEND_PROMPT)]
+    out += [
+        ("report section", report.prompts._SECTION_PROMPT),
+        ("report draft", report.prompts._DRAFT_PROMPT),
+        ("report table fix", report.prompts._TABLE_FIX_PROMPT),
+        ("report amend", report.prompts._AMEND_PROMPT),
+    ]
     return out
 
 
@@ -48,7 +52,7 @@ def test_no_writing_prompt_asks_for_a_value_blank(where, text):
 
 
 def test_the_report_prompts_keep_never_inventing_and_say_how_to_write_around():
-    for prompt in (report._SECTION_PROMPT, report._DRAFT_PROMPT):
+    for prompt in (report.prompts._SECTION_PROMPT, report.prompts._DRAFT_PROMPT):
         assert "never made up" in prompt or "Never invent" in prompt
         assert "미정" in prompt and "확인 필요" in prompt
         assert "fills in themselves" in prompt
@@ -64,4 +68,6 @@ def test_the_skills_people_judged_carry_the_claude_like_rules():
     drafting = skill_packages.package_for("document-drafting").body
     assert "끝.」" in drafting and "발신 명의" in drafting
     # the deck writer's own rules too
-    assert "No quiz" in deck._DRAFT_PROMPT and not VALUE_BLANK.search(deck._DRAFT_PROMPT)
+    assert "No quiz" in deck.prompts._DRAFT_PROMPT and not VALUE_BLANK.search(
+        deck.prompts._DRAFT_PROMPT
+    )

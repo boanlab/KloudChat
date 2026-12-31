@@ -107,7 +107,7 @@ def test_the_documents_and_one_deck_are_shown_the_other_decks_kept():
     for template_id in HIDDEN_DECKS:
         # Still chosen by id: an old conversation or agent keeps it.
         assert design_templates.choosable(template_id).id == template_id
-        assert sessions_router._resolved_template_id(template_id, SessionKind.slides) \
+        assert sessions_router.agent_drafts._resolved_template_id(template_id, SessionKind.slides) \
             == template_id
     # A new template starts only from a shown one.
     from app.services import user_templates
@@ -131,7 +131,7 @@ def test_a_deck_in_a_hidden_template_still_exports(template_id):
     template = design_templates.get(template_id)
     slides = [{"layout": "cover", "title": "점검 결과", "bullets": ["시설팀"]},
               {"layout": "bullets", "title": "점검은 12건이다", "bullets": ["완료 10건"]}]
-    data = deck_export.to_pptx("점검", slides, template=template.pptx_template)
+    data = deck_export.pptx.to_pptx("점검", slides, template=template.pptx_template)
     assert data[:2] == b"PK"
     assert len(Presentation(io.BytesIO(data)).slides) == 2
 
@@ -319,7 +319,7 @@ def test_xlsx_clean_removes_identical_rows_only_when_asked(tmp_path):
 
 def test_an_unknown_id_is_still_refused():
     with pytest.raises(HTTPException):
-        sessions_router._resolved_template_id("deck-nope", SessionKind.slides)
+        sessions_router.agent_drafts._resolved_template_id("deck-nope", SessionKind.slides)
 
 
 

@@ -244,7 +244,7 @@ async def test_a_search_asks_every_variant_and_reads_the_papers_pages(recorded):
     assert meta == {"author": "이용준, 강장묵, 김지효", "year": "2024",
                     "publisher": "한국산학기술학회 논문지, 25(3)",
                     "doi": "10.5762/KAIS.2024.25.3.10"}
-    assert report_export.citation_text({"title": gpt["title"], **meta}, "APA") == (
+    assert report_export.common.citation_text({"title": gpt["title"], **meta}, "APA") == (
         "이용준, 강장묵, 김지효. (2024). GPT 4.0의 우회 공격과 LLM 침입 차단 모델에 대한 연구. "
         "한국산학기술학회 논문지, 25(3). https://doi.org/10.5762/KAIS.2024.25.3.10")
 
@@ -264,7 +264,7 @@ async def test_without_meta_tags_a_paper_is_its_title_venue_and_link(recorded, m
     riss = next(h for h in hits if h["url"] == _RISS)
     assert riss["title"] == "거대언어모델의 차별문제 비교 연구"
     assert research.bibliography(riss) == {"publisher": "RISS"}
-    assert report_export.citation_text(
+    assert report_export.common.citation_text(
         {"title": riss["title"], "url": riss["url"], **research.bibliography(riss)},
         "APA") == (
         f"거대언어모델의 차별문제 비교 연구. RISS. {_RISS}")

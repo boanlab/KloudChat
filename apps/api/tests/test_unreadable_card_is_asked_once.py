@@ -1,5 +1,6 @@
 """A reply to the 「읽지 못한 파일」 card goes on with what was read; it is not asked again."""
 
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession, Message, Role, SessionKind
@@ -56,14 +57,14 @@ async def _send(monkeypatch, *, pending, content, answers=None, history=()):
         async def get(self, *_args):
             return None
 
-    monkeypatch.setattr(sessions, "assemble", assemble)
-    monkeypatch.setattr(sessions, "_owned_attachments", owned)
-    monkeypatch.setattr(sessions, "_history", stored_history)
-    monkeypatch.setattr(sessions, "_document_route", route)
+    monkeypatch.setattr(sessions.send, "assemble", assemble)
+    patch_package(monkeypatch, sessions, "_owned_attachments", owned)
+    patch_package(monkeypatch, sessions, "_history", stored_history)
+    patch_package(monkeypatch, sessions, "_document_route", route)
     db = Db()
     payload = SendMessage(content=content, answers=answers)
     try:
-        response = await sessions.send_message(session.id, payload, _request(), user, db)
+        response = await sessions.send.send_message(session.id, payload, _request(), user, db)
     except _Reached:
         return None, seen, session, db
     return response, seen, session, db
