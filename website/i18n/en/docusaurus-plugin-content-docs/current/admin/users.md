@@ -25,7 +25,7 @@ Anyone who signs in with a temporary password, or after an administrator resets 
 |---|---|
 | Credits | Change the monthly limit. The gateway budget is adjusted too |
 | Limit models | Choose the models this account can use. Leave it empty to allow all models. The limit also applies to API keys |
-| Edit account | Edit the name and email, or generate a random password with **Reset password**. Saving signs the user out on all devices |
+| Edit account | Edit the name and email, or generate a random password with **Reset password**. Saving signs the user out on all devices. If the person was issued a new Google account, **Unlink** the old one here |
 | Manage keys | Reissue or replace the gateway key. Reissuing revokes the existing key immediately. You can also view and delete the API keys the user created |
 | Make admin / Remove admin | Grants or removes administrator rights after you confirm. This is recorded in the audit log. You can't remove your own rights or those of the last administrator |
 | Suspend / Reinstate | Can be undone, and is recorded |

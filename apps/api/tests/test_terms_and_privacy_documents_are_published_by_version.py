@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -222,6 +222,13 @@ async def test_a_coming_revision_is_announced_until_it_takes_effect(db):
 
     await router.withdraw("terms", 2, REQUEST, ADMIN, db)
     assert await announcements.for_user(db, user) == []
+
+
+def test_the_day_of_a_moment_is_the_day_where_the_service_is_used(monkeypatch):
+    monkeypatch.setattr(legal.settings, "timezone", "Asia/Seoul")
+    # half past midnight in Seoul is still the day before in UTC
+    assert legal.local_date(datetime(2026, 12, 31, 15, 30, tzinfo=UTC)) == date(2027, 1, 1)
+    assert legal.local_date(datetime(2026, 12, 31, 14, 30)) == date(2026, 12, 31)
 
 
 @pytest.mark.anyio

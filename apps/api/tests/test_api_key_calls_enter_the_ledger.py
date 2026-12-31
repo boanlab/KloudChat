@@ -12,6 +12,7 @@ from app.models.user import ApiKey, CreditLedger, User
 from app.routers import usage as usage_router
 from app.services import api_key_usage
 from app.services import credits as credits_service
+from app.services.credits import cycle_start
 
 _CATALOG = {
     "models": [
@@ -68,7 +69,8 @@ async def test_each_call_is_one_row_charged_at_the_instance_rates(db, proxy):  #
     rows, _ = proxy
     user = await _account(db)
     await _key(db, user, "sk-member-one")
-    now = datetime.now(UTC)
+    # the calls below stay in this month on its first day too
+    now = max(datetime.now(UTC), cycle_start() + timedelta(hours=1))
     rows += [
         _log("r1", "sk-member-one", model="openai/gpt-5-mini", tokens_in=2000, tokens_out=1000,
              at=now - timedelta(minutes=20)),

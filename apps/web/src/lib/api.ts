@@ -896,6 +896,8 @@ export const adminApi = {
   /** Sets a new password and signs the account out everywhere. */
   resetPassword: (id: string, password: string) =>
     call<User>(`/admin/users/${id}/password`, body({ password })),
+  /** Lets another Google account be joined; signs the account out everywhere. */
+  unlinkGoogle: (id: string) => call<User>(`/admin/users/${id}/google`, { method: 'DELETE' }),
   /** The whole catalogue, for the restriction picker: not narrowed to the administrator's own list. */
   catalogue: () => call<{ id: string; label: string; kinds: string[] }[]>('/admin/models'),
   /** Every key an account holds: KloudChat's own (preview only) and the ones the person issued. */

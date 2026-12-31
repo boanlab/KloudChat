@@ -33,6 +33,7 @@ ACTIONS: frozenset[str] = frozenset(
         "user.role",
         "user.update",
         "user.password_reset",
+        "user.google_unlink",
         "user.litellm_key",
         "user.delete",
         "user.models",

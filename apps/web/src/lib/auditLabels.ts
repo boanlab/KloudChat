@@ -24,6 +24,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'user.role': '권한 변경',
   'user.update': '계정 정보 수정',
   'user.password_reset': '비밀번호 재설정',
+  'user.google_unlink': 'Google 계정 연결 해제',
   'user.litellm_key': 'LiteLLM 키 교체',
   'user.delete': '계정 삭제',
   'user.models': '모델 허용 변경',
