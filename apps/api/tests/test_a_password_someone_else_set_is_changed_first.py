@@ -18,7 +18,6 @@ from app.models.user import AuditEvent, PasswordReset, User, UserRole, UserStatu
 from app.routers import admin, auth
 from app.schemas.admin import CreateUserRequest, ResetPasswordRequest
 from app.schemas.auth import PasswordChange
-from app.schemas.auth import PasswordReset as ResetIn
 from app.services import mail, settings_store
 
 REQUEST = SimpleNamespace(headers={}, client=SimpleNamespace(host="127.0.0.1"))
@@ -129,8 +128,8 @@ async def test_an_invited_account_sets_its_password_from_the_mail(db, boss, monk
     # sqlite drops the zone the check compares with
     from datetime import UTC
     ticket.expires_at = ticket.expires_at.replace(tzinfo=UTC)
-    await auth.reset_password(ResetIn(token=token, new_password="only-i-know-this"), REQUEST,
-                              Response(), db)
+    payload = SimpleNamespace(token=token, new_password="only-i-know-this")
+    await auth.reset_password(payload, REQUEST, Response(), db)
     assert not user.must_change_password and verify_password("only-i-know-this",
                                                              user.password_hash)
 
