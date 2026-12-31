@@ -4,6 +4,7 @@ import { forgetStoredDraft, purgeStoredDrafts } from '@/lib/drafts'
 import { findUnsent, forgetUnsent, keepUnsent, purgeUnsent, unsentId } from '@/lib/unsentSessions'
 import { create } from 'zustand'
 import { applyBrand } from '@/lib/brand'
+import type { AgreementDue, LegalKind, LegalLink } from '@/lib/legal'
 import {
   errorCode,
   errorMessage,
@@ -304,7 +305,7 @@ interface State {
   editImage: (sessionId: string, prompt: string, source: ImageEditSource) => Promise<void>
   bootstrap: () => Promise<void>
   login: (email: string, password: string) => Promise<void>
-  signup: (email: string, password: string, name: string) => Promise<void>
+  signup: (email: string, password: string, name: string, agreed?: Partial<Record<LegalKind, number>>) => Promise<void>
   adoptSession: (session: AuthSession) => void
   logout: (reason?: 'idle') => Promise<void>
   refreshMe: () => Promise<void>
@@ -542,6 +543,13 @@ interface State {
   setSessionReasoning: (id: string, mode: ReasoningMode) => Promise<void>
   /** An empty logo draws the default mark. */
   brand: { name: string; logo: string }
+  /** Terms to agree to before the app opens; set at sign-in or load, never over open work. */
+  agreementsDue: AgreementDue[]
+  agree: (agreed: Partial<Record<LegalKind, number>>) => Promise<void>
+  /** Why Google sign-in came back without a session (`routers/google_auth`). */
+  googleOutcome: string | null
+  /** Published terms and notices. */
+  legal: LegalLink[]
   /** Re-reads `/auth/config` so an admin's saved change shows without a reload. */
   refreshConfig: () => Promise<void>
   /** Chat is always among them. */
@@ -970,6 +978,16 @@ function markSession(has: boolean) {
     // No storage: a reload after an expiry shows the plain sign-in screen.
   }
 }
+/** `?google=` left by the way back from Google; taken off the address once read. */
+function takeGoogleOutcome(): string | null {
+  const url = new URL(window.location.href)
+  const outcome = url.searchParams.get('google')
+  if (outcome === null) return null
+  url.searchParams.delete('google')
+  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+  return outcome
+}
+
 function rememberSignedOut(out: boolean) {
   if (!out) markSession(true)
   try {
@@ -1116,6 +1134,10 @@ export const useStore = create<State>((set, get) => ({
   bootstrap: async () => {
     if (inFlight) return inFlight
     inFlight = (async () => {
+      const google = takeGoogleOutcome()
+      // The cookie just arrived with the page.
+      if (google === 'ok') rememberSignedOut(false)
+      else if (google) set({ googleOutcome: google })
       // No cookie after a sign-out or failed refresh: asking only logs a 401.
       if (knownSignedOut()) {
         // Signed out by an expiry (not by choice): the reload still says why.
@@ -1130,6 +1152,7 @@ export const useStore = create<State>((set, get) => ({
         rememberSignedOut(false)
         takeAccount(set, session.user.id)
         setAccessToken(session.accessToken, session.expiresIn)
+        if (!get().authenticated) set({ agreementsDue: session.agreementsDue ?? [] })
         set({ authenticated: true, user: session.user, authLoading: false, authError: null })
         void authConfig
           .get()
@@ -1139,6 +1162,7 @@ export const useStore = create<State>((set, get) => ({
             setMediaUpload(c.upload)
             set({
               brand: c.brand,
+              legal: c.legal ?? [],
               enabledKinds: (c.enabledKinds ?? ['chat']) as SessionKind[],
               idleTimeoutMinutes: c.idleTimeoutMinutes ?? 0,
               dictationEnabled: Boolean(c.dictationEnabled),
@@ -1185,7 +1209,8 @@ export const useStore = create<State>((set, get) => ({
       rememberSignedOut(false)
       takeAccount(set, session.user.id)
       setAccessToken(session.accessToken, session.expiresIn)
-      set({ authenticated: true, user: session.user, authLoading: false, signedOutReason: null })
+      set({ authenticated: true, user: session.user, authLoading: false, signedOutReason: null,
+        agreementsDue: session.agreementsDue ?? [] })
       scheduleRefresh(session.expiresIn, () => void renewSession())
       announce({ type: 'signed-in', userId: session.user.id })
       // Enabled kinds and the idle limit of this workspace, not the signed-out defaults.
@@ -1210,6 +1235,7 @@ export const useStore = create<State>((set, get) => ({
     takeAccount(set, session.user.id)
     setAccessToken(session.accessToken, session.expiresIn)
     set((state) => ({ authenticated: true, user: session.user, authLoading: false, authError: null,
+      agreementsDue: session.agreementsDue ?? [],
       accountEpoch: state.accountEpoch + 1, messageEdit: null, messageEditBusy: false }))
     scheduleRefresh(session.expiresIn, () => void renewSession())
     announce({ type: 'signed-in', userId: session.user.id })
@@ -1217,17 +1243,17 @@ export const useStore = create<State>((set, get) => ({
     void get().loadModels()
   },
 
-  signup: async (email, password, name) => {
+  signup: async (email, password, name, agreed) => {
     set({ authError: null })
     try {
-      const { user, session } = await auth.signup(email, password, name)
+      const { user, session } = await auth.signup(email, password, name, agreed)
       if (session) {
         // `open` signup mode, or the bootstrap admin. The flag a sign-out left would keep the
         // next load from asking for the refresh cookie signup just set.
         rememberSignedOut(false)
         takeAccount(set, session.user.id)
         setAccessToken(session.accessToken, session.expiresIn)
-        set({ authenticated: true, user: session.user, authLoading: false })
+        set({ authenticated: true, user: session.user, authLoading: false, agreementsDue: session.agreementsDue ?? [] })
         scheduleRefresh(session.expiresIn, () => void renewSession())
         announce({ type: 'signed-in', userId: session.user.id })
         configureAndWatch(get)
@@ -1278,6 +1304,14 @@ export const useStore = create<State>((set, get) => ({
   },
   changePassword: async (currentPassword, newPassword) => {
     await auth.changePassword(currentPassword, newPassword)
+    const user = get().user
+    if (!user?.mustChangePassword) return
+    // The old access token ended with the password, and nothing could load before.
+    await renewSession()
+    set({ user: { ...user, mustChangePassword: false } })
+    void get().loadModels()
+    void get().loadSessions()
+    void get().loadWorkspace()
   },
 
   theme: initialTheme,
@@ -2392,6 +2426,13 @@ export const useStore = create<State>((set, get) => ({
     await sessionsApi.update(id, { reasoningMode: mode }).catch(() => get().loadSessions())
   },
   brand: { name: 'KloudChat', logo: '' },
+  googleOutcome: null,
+  legal: [],
+  agreementsDue: [],
+  agree: async (agreed) => {
+    const { user, agreementsDue } = await auth.agree(agreed)
+    set({ user, agreementsDue })
+  },
   refreshConfig: async () => {
     const c = await authConfig.get().catch(() => null)
     if (!c) return
@@ -2400,6 +2441,7 @@ export const useStore = create<State>((set, get) => ({
     setMediaUpload(c.upload)
     set({
       brand: c.brand,
+      legal: c.legal ?? [],
       enabledKinds: (c.enabledKinds ?? ['chat']) as SessionKind[],
       idleTimeoutMinutes: c.idleTimeoutMinutes ?? 0,
       dictationEnabled: Boolean(c.dictationEnabled),

@@ -5,6 +5,7 @@ import { Code2,
   Flag,
   History,
   LogOut,
+  Megaphone,
   Server,
   Keyboard,
   Settings,
@@ -15,6 +16,7 @@ import { Code2,
 } from 'lucide-react'
 import { useMatch, useNavigate } from 'react-router-dom'
 import { Dropdown, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui'
+import { useUnreadAnnouncements } from '@/lib/announcements'
 import { useIssues } from '@/lib/issues'
 import { usePhone } from '@/lib/useMediaQuery'
 import { useT } from '@/lib/useT'
@@ -31,6 +33,7 @@ function AccountItems() {
   const logout = useStore((s) => s.logout)
   const pendingUsers = useStore((s) => s.usersPage?.summary.pending ?? 0)
   const unreadIssues = useIssues((s) => s.unread)
+  const unreadNotices = useUnreadAnnouncements()
   // Current conversation, attachable to a 「문의·신고」 report.
   const sessionId = useMatch('/s/:sessionId')?.params.sessionId
 
@@ -50,6 +53,13 @@ function AccountItems() {
       </MenuItem>
       <MenuItem icon={<ChartColumn size={14} />} onClick={() => navigate('/usage')}>
         {t('사용량')}
+      </MenuItem>
+      <MenuItem
+        icon={<Megaphone size={14} />}
+        onClick={() => navigate('/announcements')}
+        hint={unreadNotices > 0 ? `${t('새 공지')} ${unreadNotices}` : undefined}
+      >
+        {t('공지사항')}
       </MenuItem>
       <MenuItem
         icon={<Flag size={14} />}
@@ -86,6 +96,9 @@ function AccountItems() {
           <MenuItem icon={<Flag size={14} />} onClick={() => navigate('/admin/issues')}>
             {t('문의·신고 관리')}
           </MenuItem>
+          <MenuItem icon={<Megaphone size={14} />} onClick={() => navigate('/admin/announcements')}>
+            {t('공지사항 관리')}
+          </MenuItem>
           <MenuItem icon={<ChartColumn size={14} />} onClick={() => navigate('/admin/usage')}>
             {t('사용량 조회')}
           </MenuItem>
@@ -114,6 +127,7 @@ export function AccountMenu() {
   const user = useStore((s) => s.user)
   const pendingUsers = useStore((s) => s.usersPage?.summary.pending ?? 0)
   const unreadIssues = useIssues((s) => s.unread)
+  const unreadNotices = useUnreadAnnouncements()
 
   return (
     <Dropdown
@@ -142,6 +156,13 @@ export function AccountMenu() {
               {pendingUsers}
             </span>
           )}
+          {unreadNotices > 0 && (
+            <span
+              aria-label={t('새 공지 {n}건').replace('{n}', String(unreadNotices))}
+              className="size-2 shrink-0 rounded-full bg-accent"
+              role="img"
+            />
+          )}
           {unreadIssues > 0 && (
             <span
               aria-label={t('신고 답변 {n}건').replace('{n}', String(unreadIssues))}
@@ -165,6 +186,7 @@ export function AccountMenuCompact() {
   const user = useStore((s) => s.user)
   const pendingUsers = useStore((s) => s.usersPage?.summary.pending ?? 0)
   const unreadIssues = useIssues((s) => s.unread)
+  const unreadNotices = useUnreadAnnouncements()
 
   return (
     <Dropdown
@@ -178,8 +200,8 @@ export function AccountMenuCompact() {
           style={{ background: user?.avatarColor }}
         >
           {user?.name?.[0] ?? 'U'}
-          {((user?.role === 'admin' && pendingUsers > 0) || unreadIssues > 0) && (
-            <span className={`absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-bg ${unreadIssues > 0 ? 'bg-accent' : 'bg-warn'}`} />
+          {((user?.role === 'admin' && pendingUsers > 0) || unreadIssues > 0 || unreadNotices > 0) && (
+            <span className={`absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-bg ${unreadIssues > 0 || unreadNotices > 0 ? 'bg-accent' : 'bg-warn'}`} />
           )}
         </button>
       )}

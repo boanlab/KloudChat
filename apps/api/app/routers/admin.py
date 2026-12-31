@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC
+import secrets
+from datetime import UTC, timedelta
 from typing import Literal
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, status
 from sqlalchemy import case, func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, col, delete, select, update
 
 from app.core.config import settings
@@ -42,6 +44,8 @@ from app.schemas.admin import (
     AdminKeysOut,
     AllowedModelsRequest,
     ApproveRequest,
+    CreatedUser,
+    CreateUserRequest,
     KloudChatKeyOut,
     ModelPicksReset,
     ReplaceKeyRequest,
@@ -63,8 +67,10 @@ from app.services import (
     connector_defaults,
     csv_export,
     digest_jobs,
+    google_signin,
     model_picks,
     ocr,
+    password_tickets,
     settings_store,
     tools_gateway,
 )
@@ -173,6 +179,9 @@ _SETTING_SECTION: dict[str, str] = {
     "signup_mode": "signup",
     "signup_domains": "signup",
     "signup_verify_email": "signup",
+    "google_enabled": "signup",
+    "google_client_id": "signup",
+    "google_client_secret": "signup",
 }
 
 
@@ -332,6 +341,7 @@ async def get_settings(admin: AdminUser, db: DbSession):
     values = await settings_store.all_values(force=True)
     smtp = await settings_store.smtp_config()
     signup = await settings_store.signup_policy()
+    google = await google_signin.config()
     backends = await settings_store.tools_config()
     stored_base = values.get(settings_store.LITELLM_BASE_URL, "")
     stored_key = values.get(settings_store.LITELLM_APP_KEY, "")
@@ -375,6 +385,13 @@ async def get_settings(admin: AdminUser, db: DbSession):
             # False if verification requested but no mail server
             "verificationActive": signup.verification,
         },
+        "google": {
+            "enabled": values.get(settings_store.GOOGLE_ENABLED, "") == "on",
+            "clientId": google.client_id,
+            "secretSet": bool(google.client_secret),
+            # empty until the service address is set
+            "redirectUri": google.redirect_uri,
+        },
         "enabledKinds": await settings_store.enabled_kinds(),
         "tools": {
             "toolsBaseUrl": values.get(settings_store.TOOLS_BASE_URL, ""),
@@ -408,6 +425,26 @@ async def get_settings(admin: AdminUser, db: DbSession):
     }
 
 
+def _check_google(payload: SystemSettingsIn, stored: dict[str, str]) -> None:
+    """Google sign-in stays on only with all it needs; a save that takes one away is refused."""
+    def after(field: str, key: str) -> str:
+        value = getattr(payload, field)
+        return (stored.get(key, "") if value is None else value).strip()
+
+    if after("google_enabled", settings_store.GOOGLE_ENABLED) != "on":
+        return
+    missing = None
+    if not settings_store.parse_domains(after("signup_domains", settings_store.SIGNUP_DOMAINS)):
+        missing = "Google 로그인을 사용하려면 가입 가능한 이메일 도메인을 입력하세요."
+    elif not after("google_client_id", settings_store.GOOGLE_CLIENT_ID) \
+            or not after("google_client_secret", settings_store.GOOGLE_CLIENT_SECRET):
+        missing = "Google 클라이언트 ID와 비밀 키를 입력하세요."
+    elif not (after("app_base_url", settings_store.APP_BASE_URL) or settings.app_base_url):
+        missing = "Google 로그인을 사용하려면 메일 탭에서 서비스 주소를 입력하세요."
+    if missing:
+        raise HTTPException(422, detail=missing)
+
+
 @router.put("/settings")
 async def put_settings(
     payload: SystemSettingsIn, request: Request, admin: AdminUser, db: DbSession
@@ -416,6 +453,7 @@ async def put_settings(
     await _check_ocr(payload)
     await _check_model_roles(payload)
     before_stored = await settings_store.stored(db)
+    _check_google(payload, before_stored)
     before: dict[str, str] = {}
     after: dict[str, str] = {}
     if payload.base_url is not None:
@@ -461,6 +499,9 @@ async def put_settings(
         ("signup_mode", settings_store.SIGNUP_MODE),
         ("signup_domains", settings_store.SIGNUP_DOMAINS),
         ("signup_verify_email", settings_store.SIGNUP_VERIFY_EMAIL),
+        ("google_enabled", settings_store.GOOGLE_ENABLED),
+        ("google_client_id", settings_store.GOOGLE_CLIENT_ID),
+        ("google_client_secret", settings_store.GOOGLE_CLIENT_SECRET),
     ):
         value = getattr(payload, field)
         if value is not None:
@@ -813,6 +854,63 @@ async def export_users(
     )
 
 
+#: no look-alikes (0/O, 1/l/I): read aloud or copied by hand
+_PASSWORD_LETTERS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+@router.post("/users", response_model=CreatedUser, status_code=status.HTTP_201_CREATED)
+async def create_user(
+    payload: CreateUserRequest, request: Request, admin: AdminUser, db: DbSession
+):
+    """Active account; its password comes from a mailed link or is changed at first sign-in."""
+    email = payload.email.strip().lower()
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(422, detail="이름을 입력하세요.")
+    if (await db.exec(select(User).where(User.email == email))).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="이미 사용 중인 이메일입니다.")
+    password = "".join(secrets.choice(_PASSWORD_LETTERS) for _ in range(14))
+    user = User(
+        email=email, name=name, password_hash=hash_password(password), must_change_password=True,
+        status=UserStatus.active, email_verified_at=utcnow(),
+    )
+    db.add(user)
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail="이미 사용 중인 이메일입니다."
+        ) from None
+    allowance = (payload.monthly_credits if payload.monthly_credits is not None
+                 else await settings_store.default_monthly_credits())
+    grant_initial_allowance(db, user, allowance)
+    await provision_user(user)
+    await connector_defaults.provide(db, user)
+    db.add(user)
+    link = None
+    if payload.invite and await settings_store.mail_enabled():
+        link = await password_tickets.issue(
+            db, user, ttl=timedelta(days=password_tickets.INVITE_TTL_DAYS), ip=client_ip(request)
+        )
+    _audit(db, request, admin, "user.create", email, f"credits={allowance}")
+    await db.commit()
+    await db.refresh(user)
+
+    mailed = False
+    if link:
+        subject, body = mail_service.invite_message(
+            name=name, link=link, days=password_tickets.INVITE_TTL_DAYS
+        )
+        try:
+            await mail_service.send(to=email, subject=subject, body=body)
+            mailed = True
+        except mail_service.MailError as exc:
+            # the temporary password still gets the person in
+            log.warning("invitation mail failed: %s", exc)
+    return CreatedUser(user=UserOut.of(user), mailed=mailed, password=None if mailed else password)
+
+
 @router.post("/users/{user_id}/approve", response_model=UserOut)
 async def approve(
     user_id: str, payload: ApproveRequest, request: Request, admin: AdminUser, db: DbSession,
@@ -1042,9 +1140,10 @@ async def update_user(
 async def reset_password(
     user_id: str, payload: ResetPasswordRequest, request: Request, admin: AdminUser, db: DbSession
 ):
-    """New password; all sign-ins ended."""
+    """New password, to be changed at the next sign-in; all sign-ins ended."""
     user = await _load(db, user_id)
     user.password_hash = hash_password(payload.password)
+    user.must_change_password = user.id != admin.id
     user.sessions_ended_at = utcnow()
     db.add(user)
     await db.exec(delete(RefreshToken).where(RefreshToken.user_id == user.id))

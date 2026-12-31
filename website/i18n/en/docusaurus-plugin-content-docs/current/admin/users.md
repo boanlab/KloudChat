@@ -10,6 +10,15 @@ This is the **Manage users** screen in the Manage menu. The top shows the total 
 
 If the sign-up mode is **Approval required**, new accounts are registered as pending and the account menu shows "N awaiting approval". Select **Approve** on a row to approve the account right away with the basic plan's credits. The model gateway user and key are created at that point. Use **Reject** for accounts you won't approve. Accounts that haven't completed email verification have an **Email not verified** badge. Approving such an account also marks its email as verified. To handle several accounts at once, select them with the checkboxes at the start of the rows, then select **Approve selected** or **Reject selected** above the list. Only the selected accounts that are pending approval are processed.
 
+## Creating accounts
+
+Select **Create account** and enter a name, email and monthly credits to make an account that's ready to use without approval. The sign-up mode and allowed domains don't apply.
+
+- **Let the user choose it**: Emails a link to set the password. It's valid for 7 days and is available only when a mail server is set up.
+- **Create a temporary password**: Shows a temporary password once. Give it to the user yourself.
+
+Anyone who signs in with a temporary password, or after an administrator resets their password, must choose a new one before using the service. The same goes for the first administrator account set in `.env` during installation.
+
 ## Managing individual users
 
 | Button | What you can do |

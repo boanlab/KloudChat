@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from fastapi import HTTPException
 
@@ -17,6 +19,10 @@ class _Upload:
     async def read(self) -> bytes:
         self.read_called = True
         return self.data
+
+
+async def _google_off():
+    return SimpleNamespace(enabled=False)
 
 
 async def test_a_file_over_the_limit_is_refused_before_it_is_read(monkeypatch):
@@ -70,6 +76,9 @@ async def test_config_tells_the_screens_the_limit(monkeypatch):
     monkeypatch.setattr(auth.settings_store, "contact_email", _none)
     monkeypatch.setattr(auth.settings_store, "enabled_kinds", _kinds)
     monkeypatch.setattr(auth.transcribe_service, "available", _false)
+    monkeypatch.setattr(auth.legal_service, "summary", _none)
+    monkeypatch.setattr(auth.google_signin, "config", _google_off)
+    monkeypatch.setattr(auth.announcement_service, "on_login", _none)
     monkeypatch.setattr(auth.settings, "max_upload_mb", 75)
 
     body = await auth.auth_config(db=None)

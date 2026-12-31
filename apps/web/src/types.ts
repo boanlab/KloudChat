@@ -1,3 +1,4 @@
+import type { LegalKind } from '@/lib/legal'
 /** Domain types: a `Session` of a `SessionKind` produces `Artifact`s; no proxy credential here. */
 
 import type { PatternName } from '@/components/slides/patterns'
@@ -40,6 +41,13 @@ export interface User {
   preferences: Preferences
   /** Empty means the whole catalogue. */
   allowedModels: string[]
+  /** Someone else set the password: only a new one opens the app. */
+  mustChangePassword?: boolean
+  /** False: signs in with Google only. */
+  hasPassword?: boolean
+  googleLinked?: boolean
+  /** Document kind → version agreed to at sign-up. */
+  agreements?: Partial<Record<LegalKind, { version: number; at: string }>>
   createdAt: string
   /** Null for an account that has never signed in. */
   lastActiveAt: string | null

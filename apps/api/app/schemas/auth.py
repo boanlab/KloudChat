@@ -31,6 +31,8 @@ class SignupRequest(Wire):
     # upper bound: argon2 DoS guard
     password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
     name: str = Field(min_length=1, max_length=80)
+    #: document kind → version agreed to (`services.legal.AGREED`)
+    agreed: dict[str, int] = Field(default_factory=dict, max_length=10)
 
 
 class LoginRequest(Wire):
@@ -138,12 +140,19 @@ class UserOut(Wire):
     preferences: Preferences = Preferences()
     #: empty = whole catalogue
     allowed_models: list[str] = []
+    must_change_password: bool = False
+    has_password: bool = True
+    google_linked: bool = False
+    agreements: dict[str, dict] = {}
 
     @classmethod
     def of(cls, user: User) -> UserOut:
         out = cls.model_validate(user, from_attributes=True)
         out.preferences = Preferences.of(user)
         out.allowed_models = list(user.allowed_models or [])
+        out.has_password = bool(user.password_hash)
+        out.google_linked = bool(user.google_sub)
+        out.agreements = dict(user.agreements or {})
         return out
 
 
@@ -153,6 +162,18 @@ class SessionOut(Wire):
     access_token: str
     expires_in: int
     user: UserOut
+    #: published terms to agree to before the app opens (`services.legal.due`)
+    agreements_due: list[dict] = []
+
+
+class AgreementsIn(Wire):
+    #: document kind → version agreed to
+    agreed: dict[str, int] = Field(max_length=10)
+
+
+class AgreementsOut(Wire):
+    user: UserOut
+    agreements_due: list[dict] = []
 
 
 class SignupResponse(Wire):

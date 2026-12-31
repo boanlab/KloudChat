@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from pydantic import ValidationError
 
@@ -32,6 +34,10 @@ def test_every_form_refuses_one_short_and_takes_the_minimum(form):
         form("a" * (PASSWORD_MIN_LENGTH - 1))
     # Letters only: no digit or symbol is asked for, so none is checked.
     form("a" * PASSWORD_MIN_LENGTH)
+
+
+async def _google_off():
+    return SimpleNamespace(enabled=False)
 
 
 async def test_config_hands_the_rule_and_the_lockout_to_the_screens(monkeypatch):
@@ -68,6 +74,9 @@ async def test_config_hands_the_rule_and_the_lockout_to_the_screens(monkeypatch)
     monkeypatch.setattr(auth.settings_store, "contact_email", _value)
     monkeypatch.setattr(auth.settings_store, "enabled_kinds", _kinds)
     monkeypatch.setattr(auth.transcribe_service, "available", _false)
+    monkeypatch.setattr(auth.legal_service, "summary", _value)
+    monkeypatch.setattr(auth.google_signin, "config", _google_off)
+    monkeypatch.setattr(auth.announcement_service, "on_login", _value)
     monkeypatch.setattr(auth.settings, "login_max_failures", 5)
     monkeypatch.setattr(auth.settings, "login_lockout_min", 15)
     monkeypatch.setattr(auth.settings, "timezone", "Europe/Berlin")
@@ -119,6 +128,9 @@ async def test_a_closed_signup_is_offered_only_for_the_first_account(monkeypatch
     monkeypatch.setattr(auth.settings_store, "contact_email", _value)
     monkeypatch.setattr(auth.settings_store, "enabled_kinds", _kinds)
     monkeypatch.setattr(auth.transcribe_service, "available", _false)
+    monkeypatch.setattr(auth.legal_service, "summary", _value)
+    monkeypatch.setattr(auth.google_signin, "config", _google_off)
+    monkeypatch.setattr(auth.announcement_service, "on_login", _value)
     monkeypatch.setattr(auth, "user_count", _count)
 
     body = await auth.auth_config(db=None)

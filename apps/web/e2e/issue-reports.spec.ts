@@ -132,6 +132,7 @@ async function fixture(page: Page, testInfo: TestInfo, { admin = false } = {}) {
       const items = url.searchParams.get('unread') === 'true' ? mine.filter((r) => r.unread) : mine
       return route.fulfill({ json: { items, total: items.length, next: null, unread: mine.filter((r) => r.unread).length } })
     }
+    if (method === 'GET' && path === '/announcements') return route.fulfill({ json: [] })
     if (method === 'GET' && path === '/issues/unread') return route.fulfill({ json: { count: mine.filter((r) => r.unread).length } })
     // The shell's bot badges (`useBotAttentionBadge`).
     if (method === 'GET' && /^\/issues\/[^/]+$/.test(path)) {

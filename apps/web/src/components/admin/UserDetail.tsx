@@ -6,6 +6,7 @@ import { CopyButton } from '@/components/ui/CopyButton'
 import { RelTime } from '@/components/ui/RelTime'
 import { adminApi, errorMessage, usageApi, type AuditRow, type UserOverview } from '@/lib/api'
 import { actionLabel } from '@/lib/auditLabels'
+import { LEGAL_LABEL, type LegalKind } from '@/lib/legal'
 import { USER_STATUS_LABEL } from '@/lib/userStatus'
 import { useT } from '@/lib/useT'
 import { cn, formatDate, formatDateTime } from '@/lib/utils'
@@ -80,6 +81,10 @@ export function UserDetail({
   const facts: [string, ReactNode][] = user
     ? [
         [t('가입'), formatDate(user.createdAt)],
+        ...Object.entries(user.agreements ?? {}).map(([kind, given]): [string, ReactNode] => [
+          t('{name} 동의').replace('{name}', t(LEGAL_LABEL[kind as LegalKind])),
+          `${t('버전 {n}').replace('{n}', String(given.version))} · ${formatDate(given.at)}`,
+        ]),
         [t('마지막 활동'), user.lastActiveAt ? <RelTime key="active" iso={user.lastActiveAt} /> : t('없음')],
         [t('다음 리필'), overview?.nextReset ? formatDate(overview.nextReset) : '—'],
         [t('사용 가능한 모델'), user.allowedModels.length ? t('{n}개로 제한').replace('{n}', String(user.allowedModels.length)) : t('전체')],

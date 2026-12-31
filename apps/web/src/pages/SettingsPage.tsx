@@ -6,6 +6,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { PageBody } from '@/components/layout/AppShell'
 import { TopBar } from '@/components/layout/TopBar'
 import { Button, PageHeader } from '@/components/ui'
+import { LegalLinks } from '@/components/auth/LegalLinks'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
@@ -70,6 +71,7 @@ function SettingsList({ onLogout }: { onLogout: () => void }) {
 export function SettingsPage() {
   const t = useT()
   const { logout } = useStore()
+  const legal = useStore((s) => s.legal)
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const phone = useMediaQuery('(max-width: 40rem)')
@@ -114,7 +116,12 @@ export function SettingsPage() {
             </span>
           )}
         />
-        <PageBody>{list ? <SettingsList onLogout={() => void signOut()} /> : sections}</PageBody>
+        <PageBody>{list ? (
+          <>
+            <SettingsList onLogout={() => void signOut()} />
+            <LegalLinks items={legal} className="mt-5 px-1" />
+          </>
+        ) : sections}</PageBody>
       </>
     )
   }
@@ -158,6 +165,7 @@ export function SettingsPage() {
         </nav>
 
         {sections}
+        <LegalLinks items={legal} className="mt-8 border-t border-line pt-3" />
       </PageBody>
     </>
   )

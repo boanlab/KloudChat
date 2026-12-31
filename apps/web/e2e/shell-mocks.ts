@@ -1,5 +1,6 @@
-/** Empty answers for the shell's per-page reads (`useIssueBadge`, `useBotAttentionBadge`, `ContextGauge`), for specs that count other requests as unexpected. */
+/** Empty answers for the shell's per-page reads (`useIssueBadge`, `useAnnouncementWatch`, `useBotAttentionBadge`, `ContextGauge`), for specs that count other requests as unexpected. */
 export function shellRead(method: string, path: string): { json: unknown } | null {
+  if (method === 'GET' && path === '/announcements') return { json: [] }
   if (method === 'GET' && path === '/issues/unread') return { json: { count: 0 } }
   if (method === 'POST' && path === '/sessions/context-usage') return { json: contextUsage() }
   return null

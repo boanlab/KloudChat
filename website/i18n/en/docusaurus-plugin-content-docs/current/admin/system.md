@@ -64,6 +64,31 @@ Web search always uses strict safe search. For search engine settings, see `docs
 - **Email verification**: Has no effect without a mail server.
 - **Monthly credits for new accounts**: The monthly credits granted at sign-up or approval. You can change them for each account when you approve it.
 
+### Google sign-in
+
+Lets people sign up and sign in with a Google account. Enter the **Allowed email domains** and the **service address** on the Email tab first; it can't be turned on without them.
+
+1. Turn on **Sign up and sign in with Google**, then copy the redirect URI shown.
+2. In the Google Cloud console, create an OAuth client for a **Web application** and add the copied address under **Authorized redirect URIs**. If only your members will use it, set the consent screen's user type to **Internal**.
+3. Enter the client ID and secret, then save. **Continue with Google** appears on the sign-in screen.
+
+- Only Google accounts from the allowed domains can sign up, and the sign-up mode (approval required, immediate access or closed) applies the same way.
+- The account must be managed by an organization through Google Workspace. A personal Google account that someone registered with an institution's address can't be used. `gmail.com` works only if you list it as an allowed domain.
+- If an account with the same email already exists, the user signs in with its password once to link it. An account an administrator created is linked right away if its password hasn't been changed yet.
+- Allowed domains are checked only at sign-up. To stop someone who already has an account, suspend it under **Manage users**.
+
+## Terms & notices
+
+Write and publish the privacy policy, terms of use, personal data collection notice and AI use guide. Each comes with a Korean and an English draft that reflects your current policy settings (conversation retention, internal material, personal data masking). Only administrators can see a document until it's published.
+
+1. Under **To fill in**, enter details such as the institution name and privacy officer. A document with `【 】` items left can't be published. Clear the English text if you don't want to offer one.
+2. Check the result with **Preview**, and select **Save as draft** if you need more time. Have your privacy officer or legal team review it before you publish.
+3. Set the **Effective date** and select **Publish**. A new version applies from its effective date; the earlier version applies until then. For a later date, **Announce it in advance** shows an important announcement until the day before.
+
+Published documents are linked from the sign-in screen and settings (the collection notice from the sign-up form only), and can be read without signing in. Once the **Terms of use** or **Personal data collection notice** is published, new users must agree to it when they sign up. If **Ask existing users to agree too** is on when you publish (the default), existing users must also agree the next time they sign in or reopen the app after the effective date. Turn it off for fixes that don't change the meaning, such as typos. Screens already in use aren't interrupted, and calls made with API keys aren't asked. The version and date a user agreed to appear in their details under **Manage users**; earlier agreements are in the audit log.
+
+A published version can't be edited, so publish a new version to change it. Earlier versions stay available on the public page. To take back a version published by mistake, select **Unpublish**: it leaves the public page and the version before it applies again. If you change policy settings, check that the documents still match.
+
 ## Email
 
 Set the SMTP host, port, security, account and sender address, and the service address used in email links (**Use current address** fills it in). Then check the setup with **Send test email**. Once this is set up, a password reset link appears on the sign-in screen and you can turn on email verification.
@@ -85,6 +110,7 @@ Time, YouTube transcript and Deep research are provided by default. If you stop 
 
 ## Management outside the System tabs
 
+- **Manage announcements** screen: Post announcements for everyone. They appear under **Announcements** in the account menu, which shows a dot while any are unread. **Important** ones also appear above every screen until the user closes them or the end date passes. Turn on **Show on the sign-in screen too** to show one to people who aren't signed in. Screens already open show it within five minutes. Editing an announcement doesn't notify people who have read it, so post a new one to tell them again.
 - **Usage** screen: charts by period (7, 30 or 90 days, or **Custom**), views by model, screen and user (sortable and searchable), CSV export, and storage. Under storage, you can check disk usage and clean up orphaned files. When storage is full, files are cleaned up automatically, oldest first.
 - **Store**: Agents shared by an administrator account have an **Official** badge, and skills show the name of the person who shared them. Built-in skills belong to the first administrator account and are shared with everyone from the start. Administrators can edit them or stop sharing them under **Customize** › **Advanced** › **Skills**, like any other skill. Edited skills aren't overwritten by new versions. Unedited skills, and users' unedited copies, get the new versions. Built-in skills hidden from the lists (used only as parts of other features) are visible to administrators only when **Show hidden** is on.
 - **Performance** screen: calls, output tokens, latency and error rate for each model, requests in progress, and API replica and host metrics. Items over their thresholds are marked as warning or overload. The first screen is a dashboard with status verdicts, key figures, and calls and latency by model. Select a figure to open host or model trends. The state of GPU nodes and model servers is shown in KloudLLM. Thresholds are set with the API container's `PERF_*` environment variables.

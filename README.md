@@ -178,6 +178,7 @@ advances on its own.
 To create the administrator without a signup, set `KCHAT_ADMIN_EMAIL` and
 `KCHAT_ADMIN_PASSWORD` in `.env`. They apply only when the database has no
 accounts at all, so changing them later never resets an existing password.
+The first sign-in asks for a new password, since `.env` keeps this one in plain text.
 
 ### Connecting the backend
 

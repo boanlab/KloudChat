@@ -29,12 +29,14 @@ def _jsonb_on_sqlite(type_, compiler, **kw) -> str:
 _USERS = """
 CREATE TABLE users (
     id VARCHAR PRIMARY KEY, email VARCHAR, password_hash VARCHAR,
-    sessions_ended_at TEXT, name VARCHAR,
+    sessions_ended_at TEXT, must_change_password INTEGER, name VARCHAR,
     role VARCHAR, status VARCHAR, monthly_credits INTEGER, credits_used INTEGER,
     cycle_resets_at DATETIME, litellm_user_id VARCHAR, litellm_key VARCHAR,
     litellm_key_preview VARCHAR, litellm_key_issued_at DATETIME, avatar_color VARCHAR,
-    allowed_models JSON, preferences JSON, created_at DATETIME, last_active_at DATETIME,
-    email_verified_at DATETIME
+    allowed_models JSON, preferences JSON,
+    agreements JSON, created_at DATETIME, last_active_at DATETIME,
+    email_verified_at DATETIME,
+    google_sub TEXT
 )
 """
 

@@ -99,6 +99,20 @@ def reset_message(*, name: str, link: str, minutes: int) -> tuple[str, str]:
     return subject, body
 
 
+def invite_message(*, name: str, link: str, days: int) -> tuple[str, str]:
+    """Subject and body for an account an administrator made."""
+    subject = "KloudChat 계정 안내"
+    body = (
+        f"{name}님,\n\n"
+        "KloudChat 계정이 만들어졌습니다. 아래 링크에서 비밀번호를 설정하면 바로 사용할 수 "
+        "있습니다.\n\n"
+        f"{link}\n\n"
+        f"이 링크는 {days}일 뒤에 만료되며, 한 번만 사용할 수 있습니다. 만료되면 로그인 화면의 "
+        "「비밀번호를 잊으셨나요?」에서 새 링크를 받으세요.\n"
+    )
+    return subject, body
+
+
 def verification_message(*, name: str, link: str, minutes: int) -> tuple[str, str]:
     """Signup-confirmation subject and body."""
     subject = "KloudChat 가입 확인"
@@ -124,4 +138,5 @@ def approval_message(*, name: str, link: str) -> tuple[str, str]:
     return subject, body
 
 
-__all__ = ["MailError", "approval_message", "reset_message", "send", "verification_message"]
+__all__ = ["MailError", "approval_message", "invite_message", "reset_message", "send",
+           "verification_message"]

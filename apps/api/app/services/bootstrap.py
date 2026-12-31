@@ -56,6 +56,8 @@ async def seed_admin() -> None:
             name=settings.bootstrap_admin_name,
             role=UserRole.admin,
             status=UserStatus.active,
+            # `.env` keeps it in plain text
+            must_change_password=True,
         )
         db.add(user)
         await db.flush()

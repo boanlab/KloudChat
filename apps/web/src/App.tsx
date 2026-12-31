@@ -18,6 +18,11 @@ import { SessionPage } from '@/pages/SessionPage'
 import { useStore } from '@/store/useStore'
 
 // Lazy screens: only home, session and login ship in the first bundle.
+const AnnouncementsPage = lazy(() => import('@/pages/AnnouncementsPage').then((m) => ({ default: m.AnnouncementsPage })))
+const AdminAnnouncementsPage = lazy(() => import('@/pages/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage })))
+const FirstPasswordPage = lazy(() => import('@/pages/FirstPasswordPage').then((m) => ({ default: m.FirstPasswordPage })))
+const AgreementPage = lazy(() => import('@/pages/AgreementPage').then((m) => ({ default: m.AgreementPage })))
+const LegalPage = lazy(() => import('@/pages/LegalPage').then((m) => ({ default: m.LegalPage })))
 const AdminIssuesPage = lazy(() => import('@/pages/AdminIssuesPage').then((m) => ({ default: m.AdminIssuesPage })))
 const AdminGovernancePage = lazy(() => import('@/pages/AdminGovernancePage').then((m) => ({ default: m.AdminGovernancePage })))
 const AdminSystemPage = lazy(() => import('@/pages/AdminSystemPage').then((m) => ({ default: m.AdminSystemPage })))
@@ -153,6 +158,8 @@ function Authenticated() {
   const authLoading = useStore((s) => s.authLoading)
   const status = useStore((s) => s.user?.status)
   const role = useStore((s) => s.user?.role)
+  const mustChangePassword = useStore((s) => s.user?.mustChangePassword)
+  const agreementsDue = useStore((s) => s.agreementsDue.length > 0)
   useAllowanceRefresh()
   useLanguageSync()
   useHomeAfterApproval(status)
@@ -163,6 +170,8 @@ function Authenticated() {
   if (!authenticated) return <LoginPage />
   // Signup lands in `pending`; nothing is reachable until an admin approves.
   if (status !== 'active') return <PendingApprovalPage />
+  if (mustChangePassword) return <Suspense fallback={<Spinner />}><FirstPasswordPage /></Suspense>
+  if (agreementsDue) return <Suspense fallback={<Spinner />}><AgreementPage /></Suspense>
 
   return (
     <Suspense fallback={<Spinner />}>
@@ -199,6 +208,7 @@ function Authenticated() {
           <Route path="history" element={<HistoryPage />} />
           <Route path="usage" element={<MyUsagePage />} />
           <Route path="issues" element={<IssuesPage />} />
+          <Route path="announcements" element={<AnnouncementsPage />} />
           <Route path="connectors" element={<ToHub tab="connectors" />} />
           <Route path="agent-setup" element={<AgentSetupPage />} />
           <Route path="api-setup" element={<ApiSetupPage />} />
@@ -214,6 +224,7 @@ function Authenticated() {
             <Route path="performance/models" element={<PerfModelsPage />} />
             <Route path="system/*" element={<AdminSystemPage />} />
             <Route path="governance" element={<AdminGovernancePage />} />
+            <Route path="announcements" element={<AdminAnnouncementsPage />} />
             <Route path="issues" element={<AdminIssuesPage />} />
             <Route path="issues/:issueId" element={<AdminIssuesPage />} />
             <Route path="*" element={<NotFoundPage />} />
@@ -235,8 +246,9 @@ function Root() {
     <>
       <Suspense fallback={<Spinner />}>
         <Routes>
-          {/* Share links need no account, so they sit outside the auth gate. */}
+          {/* Share links and published terms need no account, so they sit outside the auth gate. */}
           <Route path="/share/:token" element={<ShareRoute />} />
+          <Route path="/legal/:kind" element={<LegalPage />} />
           <Route path="*" element={<Authenticated />} />
         </Routes>
       </Suspense>

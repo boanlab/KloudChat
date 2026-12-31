@@ -783,6 +783,11 @@ async def test_valid_refresh_leaves_an_ordinary_account_catalog_alone(monkeypatc
     monkeypatch.setattr(auth_router, "new_refresh_token", lambda: next(issued))
     monkeypatch.setattr(auth_router, "create_access_token", lambda *_: ("access", 900))
 
+    async def nothing_due(*_args, **_kwargs):
+        return []
+
+    monkeypatch.setattr(auth_router.legal_service, "due", nothing_due)
+
     async def rotate(raw: str):
         request = Request(
             {

@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { useT, useTIn } from '@/lib/useT'
 import { BrandingSection } from './settings/BrandingSection'
 import { FeaturesSection } from './settings/FeaturesSection'
+import { LegalSection } from './settings/LegalSection'
 import { MailSection } from './settings/MailSection'
 import { ModelPicksSection } from './settings/ModelPicksSection'
 import { ModelRolesSection } from './settings/ModelRolesSection'
@@ -24,6 +25,7 @@ const tabs = [
   { to: '/admin/system/features', label: '기능', end: false },
   { to: '/admin/system/policy', label: '정책', end: false },
   { to: '/admin/system/signup', label: '회원 가입', end: false },
+  { to: '/admin/system/legal', label: '약관·안내', end: false },
   { to: '/admin/system/mail', label: '메일', end: false },
   { to: '/admin/system/branding', label: '브랜딩', end: false },
 ]
@@ -167,6 +169,14 @@ export function AdminSystemPage() {
                 title={t('회원 가입')}
               >
                 <SignupSection settings={settings} onSaved={reload} />
+              </Group>
+            }
+          />
+          <Route
+            path="legal"
+            element={
+              <Group title={t('약관·안내')} description={t('개인정보 처리방침과 이용약관 등 이용자에게 공개할 문서를 작성하고 게시합니다.')}>
+                <LegalSection />
               </Group>
             }
           />

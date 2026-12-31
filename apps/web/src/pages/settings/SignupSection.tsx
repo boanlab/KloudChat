@@ -1,7 +1,8 @@
 import { TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Field, Input } from '@/components/ui'
-import { ApiError, adminApi, type SystemSettings } from '@/lib/api'
+import { CopyButton } from '@/components/ui/CopyButton'
+import { adminApi, errorMessage, type SystemSettings } from '@/lib/api'
 import { useT } from '@/lib/useT'
 import { useUnsavedMark } from '@/lib/unsaved'
 
@@ -19,7 +20,7 @@ const MODES: { value: 'open' | 'approval' | 'closed'; label: string; note: strin
   {
     value: 'closed',
     label: '받지 않음',
-    note: '가입 신청을 받지 않습니다. 새 계정이 필요하면 가입 방식을 잠시 바꿔 신청을 받으세요.',
+    note: '가입 신청을 받지 않습니다. 새 계정은 사용자 관리에서 만듭니다.',
   },
 ]
 
@@ -35,6 +36,7 @@ export function SignupSection({
   const [domains, setDomains] = useState('')
   const [verify, setVerify] = useState(false)
   const [credits, setCredits] = useState('')
+  const [google, setGoogle] = useState({ on: false, id: '', secret: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Typing wins over a late fetch.
@@ -51,6 +53,7 @@ export function SignupSection({
     setMode(settings.signup.mode)
     setDomains(settings.signup.domains.join(', '))
     setVerify(settings.signup.verifyEmail)
+    setGoogle({ on: settings.google.enabled, id: settings.google.clientId, secret: '' })
     setCredits(String(settings.modelRoles?.defaultMonthlyCredits ?? ''))
   }, [settings])
 
@@ -61,6 +64,9 @@ export function SignupSection({
     mode !== stored.mode ||
     domains.trim() !== stored.domains.join(', ') ||
     verify !== stored.verifyEmail ||
+    google.on !== settings.google.enabled ||
+    google.id.trim() !== settings.google.clientId ||
+    google.secret.trim() !== '' ||
     (settings.modelRoles !== undefined &&
       credits.trim() !== String(settings.modelRoles.defaultMonthlyCredits))
   const creditsValid = /^\d{1,10}$/.test(credits.trim()) && Number(credits.trim()) <= 1_000_000_000
@@ -73,16 +79,15 @@ export function SignupSection({
         signupMode: mode,
         signupDomains: domains,
         signupVerifyEmail: verify ? 'on' : '',
+        googleEnabled: google.on ? 'on' : '',
+        googleClientId: google.id.trim(),
+        ...(google.secret.trim() ? { googleClientSecret: google.secret.trim() } : {}),
         ...(settings.modelRoles ? { defaultMonthlyCredits: credits.trim() } : {}),
       })
       markDirty(false)
       await onSaved()
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.detail
-          ? `${t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')} (${err.detail})`
-          : t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.'),
-      )
+      setError(errorMessage(err, t('저장하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
     } finally {
       setBusy(false)
     }
@@ -163,6 +168,79 @@ export function SignupSection({
           </p>
         )}
       </Field>
+
+      {/* Not a `Field`: its label would make every line here toggle the box. */}
+      <section aria-label={t('Google 로그인')}>
+        <p className="mb-1.5 text-base font-medium">{t('Google 로그인')}</p>
+        <div className="space-y-3 rounded-control border border-line px-3 py-2.5">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={google.on}
+              onChange={(e) => {
+                markDirty(true)
+                setGoogle({ ...google, on: e.target.checked })
+              }}
+              className="mt-1 size-4 accent-[var(--accent)]"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="text-base font-medium">{t('Google 계정으로 가입하고 로그인하기')}</span>
+              <span className="block text-sm text-muted">
+                {t('위에 입력한 도메인의 Google 계정만 가입할 수 있습니다. 가입 방식(승인 후 사용·바로 사용)은 똑같이 적용됩니다.')}
+              </span>
+            </span>
+          </label>
+          {google.on && !domains.trim() && (
+            <p className="flex items-start gap-1.5 text-sm text-warn">
+              <TriangleAlert size={14} className="mt-0.5 shrink-0" />
+              {t('Google 로그인을 사용하려면 가입 가능한 이메일 도메인을 입력하세요.')}
+            </p>
+          )}
+          {google.on && (
+            <>
+              <div>
+                <p className="text-sm text-muted">{t('Google Cloud 콘솔에서 웹 애플리케이션용 OAuth 클라이언트를 만들고, 승인된 리디렉션 URI에 아래 주소를 등록하세요.')}</p>
+                {settings.google.redirectUri ? (
+                  <div className="mt-1 flex items-center gap-2">
+                    <code className="min-w-0 flex-1 font-mono text-sm break-all">{settings.google.redirectUri}</code>
+                    <CopyButton text={settings.google.redirectUri} label={t('리디렉션 URI')} />
+                  </div>
+                ) : (
+                  <p className="mt-1 flex items-start gap-1.5 text-sm text-warn">
+                    <TriangleAlert size={14} className="mt-0.5 shrink-0" />
+                    {t('Google 로그인을 사용하려면 메일 탭에서 서비스 주소를 입력하세요.')}
+                  </p>
+                )}
+              </div>
+              <Input
+                aria-label={t('Google 클라이언트 ID')}
+                placeholder={t('클라이언트 ID')}
+                value={google.id}
+                maxLength={300}
+                autoComplete="off"
+                onChange={(e) => {
+                  markDirty(true)
+                  setGoogle({ ...google, id: e.target.value })
+                }}
+                className="font-mono text-base"
+              />
+              <Input
+                type="password"
+                aria-label={t('Google 클라이언트 비밀 키')}
+                placeholder={settings.google.secretSet ? t('비밀 키가 저장되어 있습니다. 바꿀 때만 입력하세요.') : t('클라이언트 비밀 키')}
+                value={google.secret}
+                maxLength={300}
+                autoComplete="new-password"
+                onChange={(e) => {
+                  markDirty(true)
+                  setGoogle({ ...google, secret: e.target.value })
+                }}
+                className="font-mono text-base"
+              />
+            </>
+          )}
+        </div>
+      </section>
 
       {settings.modelRoles && (
         <Field

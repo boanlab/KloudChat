@@ -68,3 +68,7 @@ Turn on **Internal-only conversation** in the model picker, and no model in that
 ## Share links
 
 Depending on the scope you set, a shared conversation can be viewed by all signed-in users or by anyone with the link. [Sharing](write/share)
+
+## Privacy policy and terms
+
+Your institution's privacy policy and terms of use are linked from the sign-in screen and the bottom of settings, once an administrator has published them.
