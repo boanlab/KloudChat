@@ -40,6 +40,14 @@ def signed_out(user: User, claims: dict) -> bool:
     return int(claims.get("iat") or 0) < int(ended.timestamp())
 
 
+def _own_password(user: User) -> None:
+    """A password someone else set only opens the screen that changes it."""
+    if user.must_change_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="password_change_required"
+        )
+
+
 async def current_identity(request: Request, db: DbSession) -> User:
     """Live user for the access token; blocks suspension only (row status, not claims)."""
     token = _bearer(request)
@@ -82,6 +90,7 @@ async def current_viewer(request: Request, db: DbSession) -> User:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_suspended")
     if user.status is UserStatus.pending:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_pending")
+    _own_password(user)
     return user
 
 
@@ -92,6 +101,7 @@ async def current_user(user: CurrentIdentity) -> User:
     """Approved, non-pending account."""
     if user.status is UserStatus.pending:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_pending")
+    _own_password(user)
     return user
 
 

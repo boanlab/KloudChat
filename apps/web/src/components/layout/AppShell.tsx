@@ -2,11 +2,13 @@ import { WifiOff, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { IssueReportDialog } from '@/components/issues/IssueReportDialog'
+import { useAnnouncementWatch } from '@/lib/announcements'
 import { useIssueBadge, useIssues } from '@/lib/issues'
 import { routeTitle, setBrandTitle, setPageTitle, setUnreadTitle } from '@/lib/pageTitle'
 import { useNarrowLayout } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
 import { useStore } from '@/store/useStore'
+import { AnnouncementBar } from './AnnouncementBar'
 import { KeyboardShortcuts } from './KeyboardShortcuts'
 import { Notices } from './Notices'
 import { SearchDialog } from './SearchDialog'
@@ -182,6 +184,7 @@ export function AppShell() {
   const open = sidebar !== 'hidden'
   const location = useLocation()
   useIssueBadge()
+  useAnnouncementWatch()
   useConfigWatch()
   useTabTitle(location.pathname)
 
@@ -295,6 +298,7 @@ export function AppShell() {
         className="flex min-w-0 flex-1 flex-col outline-none"
         inert={drawerOpen ? true : undefined}
       >
+        <AnnouncementBar />
         <Outlet />
       </main>
       <UndoBar />

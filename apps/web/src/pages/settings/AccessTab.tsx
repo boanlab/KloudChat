@@ -20,6 +20,8 @@ import { PasswordSection } from './PasswordSection'
 const ACTION_LABEL: Record<string, string> = {
   login: '로그인',
   signup: '가입',
+  'terms.agree': '약관 동의',
+  'google.link': 'Google 계정 연결',
   'password.change': '비밀번호 변경',
   'password.reset': '비밀번호 재설정',
   'password.reset_requested': '비밀번호 재설정 요청',
@@ -328,9 +330,21 @@ function AccessLog() {
 export function AccessTab() {
   // a new password signs the other devices out: the list is read again
   const [changes, setChanges] = useState(0)
+  const user = useStore((s) => s.user)
+  const t = useT()
   return (
     <div className="space-y-8">
-      <PasswordSection onChanged={() => setChanges((n) => n + 1)} />
+      {user?.googleLinked && (
+        <section className="space-y-1">
+          <h3 className="text-base font-medium">{t('Google 로그인')}</h3>
+          <p className="text-base text-muted">
+            {user.hasPassword === false
+              ? t('Google 계정으로 로그인합니다. 비밀번호도 사용하려면 로그인 화면의 「비밀번호를 잊으셨나요?」에서 설정하거나 관리자에게 요청하세요.')
+              : t('Google 계정이 연결되어 있습니다. 비밀번호와 Google 중 편한 방법으로 로그인하세요.')}
+          </p>
+        </section>
+      )}
+      {user?.hasPassword !== false && <PasswordSection onChanged={() => setChanges((n) => n + 1)} />}
       <ActiveSessions key={changes} />
       <AccessLog />
     </div>

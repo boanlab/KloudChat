@@ -1,12 +1,18 @@
-import { ArrowRight, CircleCheck, Clock, Loader2, TriangleAlert } from 'lucide-react'
+import { ArrowRight, CircleCheck, Clock, Loader2, Megaphone, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { AgreementBoxes } from '@/components/auth/AgreementBoxes'
+import { LegalLinks } from '@/components/auth/LegalLinks'
 import { PasswordRule } from '@/components/auth/PasswordRule'
-import { Button, Field, Input, RequiredNote } from '@/components/ui'
+import { Button, ButtonLink, Field, Input, RequiredNote } from '@/components/ui'
+import { GoogleMark } from '@/components/auth/GoogleMark'
 import { Brand } from '@/components/layout/Brand'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
+import { Markdown } from '@/components/chat/Markdown'
+import { announcementIn, type AnnouncementText } from '@/lib/announcements'
 import { applyBrand } from '@/lib/brand'
 import { ApiError, authConfig, isSentence } from '@/lib/api'
 import { checkRequired, DEFAULT_PASSWORD_MIN, passwordProblem } from '@/lib/formCheck'
+import { missesAgreement, type Agreed, type LegalLink } from '@/lib/legal'
 import { kindMeta, kindOrder } from '@/lib/kinds'
 import type { SessionKind } from '@/types'
 import { useStore } from '@/store/useStore'
@@ -30,8 +36,22 @@ const ERRORS: Record<string, string> = {
   invalid_verify_token: '확인 링크가 올바르지 않습니다. 로그인한 뒤 확인 이메일을 다시 받으세요.',
   verify_token_used: '이미 확인한 링크입니다. 로그인하세요.',
   verify_token_expired: '확인 링크가 만료되었습니다. 로그인한 뒤 확인 이메일을 다시 받으세요.',
+  agreement_required: '약관을 확인하고 동의해야 가입할 수 있습니다.',
   network_error: '서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.',
 }
+
+/** `?google=` outcomes; anything else gets the general line. */
+const GOOGLE_ERRORS: Record<string, string> = {
+  cancelled: 'Google 로그인을 취소했습니다.',
+  expired: 'Google 로그인 시간이 지났습니다. 다시 시도하세요.',
+  domain: '이 Google 계정의 이메일 도메인으로는 가입할 수 없습니다. 허용된 도메인의 계정을 사용하세요.',
+  unverified: '기관에서 관리하는 Google 계정이 아닙니다. 기관에서 발급한 Google 계정을 사용하세요.',
+  closed: '현재 가입할 수 없습니다. 관리자에게 문의하세요.',
+  suspended: '정지된 계정입니다. 관리자에게 문의하세요.',
+  other_account: '이 이메일의 계정에는 다른 Google 계정이 연결되어 있습니다. 관리자에게 문의하세요.',
+  off: '지금은 Google로 로그인할 수 없습니다. 이메일과 비밀번호로 로그인하세요.',
+}
+const GOOGLE_FAILED = 'Google로 로그인하지 못했습니다. 잠시 뒤 다시 시도하세요.'
 
 const UNKNOWN_ERROR = '요청을 처리하지 못했습니다. 잠시 뒤 다시 시도하세요.'
 
@@ -78,6 +98,14 @@ export function LoginPage() {
   // Null until the public config answers: no render on a guess.
   const [resetEnabled, setResetEnabled] = useState<boolean | null>(null)
   const [enabledKinds, setEnabledKinds] = useState<SessionKind[] | null>(null)
+  const googleOutcome = useStore((s) => s.googleOutcome)
+  const [google, setGoogle] = useState(false)
+  const [posted, setPosted] = useState<AnnouncementText[]>([])
+  const [legal, setLegal] = useState<LegalLink[]>([])
+  const [agreed, setAgreed] = useState<Agreed>({})
+  const [agreeError, setAgreeError] = useState(false)
+  const agreeRef = useRef<HTMLFieldSetElement>(null)
+  const toAgree = legal.filter((d) => d.agree)
   const [brand, setBrand] = useState({ name: 'KloudChat', logo: '' })
 
   useEffect(() => {
@@ -85,6 +113,9 @@ export function LoginPage() {
       .get()
       .then((c) => {
         setResetEnabled(c.passwordResetEnabled)
+        setLegal(c.legal ?? [])
+        setPosted(c.announcements ?? [])
+        setGoogle(c.googleSignIn === true)
         if (c.signup) setSignupPolicy(c.signup)
         if (c.password?.minLength) setPasswordMin(c.password.minLength)
         if (c.login) setLockout(c.login)
@@ -183,10 +214,15 @@ export function LoginPage() {
       passwordRef.current?.focus()
       return
     }
+    if (mode === 'signup' && missesAgreement(toAgree, agreed)) {
+      setAgreeError(true)
+      agreeRef.current?.querySelector<HTMLInputElement>('input:not(:checked)')?.focus()
+      return
+    }
     setBusy(true)
     try {
       if (mode === 'login') await login(email, password)
-      else await signup(email, password, name)
+      else await signup(email, password, name, agreed)
       setFailures(0)
     } catch (err) {
       // Reason in `authError`; wrong password cleared.
@@ -194,6 +230,10 @@ export function LoginPage() {
         setFailures((n) => n + 1)
         setPassword('')
         passwordRef.current?.focus()
+      }
+      // A document was published while the form was open.
+      if (err instanceof ApiError && err.detail === 'agreement_required') {
+        await authConfig.get().then((c) => setLegal(c.legal ?? [])).catch(() => undefined)
       }
     } finally {
       setBusy(false)
@@ -265,13 +305,30 @@ export function LoginPage() {
         <p className="relative text-xs text-faint">Apache-2.0</p>
       </div>
 
-      <div className="relative flex flex-1 items-center justify-center p-6">
+      {/* `m-auto`, not `items-center`: a form taller than the screen scrolls from its top. */}
+      <div className="relative flex min-w-0 flex-1 overflow-y-auto p-6">
         <ThemeToggle className="absolute top-5 right-5" />
 
-        <div className="w-full max-w-sm">
+        <div className="m-auto w-full max-w-sm">
           <div className="mb-7 lg:hidden">
             <Brand name={brand.name} logo={brand.logo} size="md" />
           </div>
+          {posted.length > 0 && (
+            <section aria-label={t('공지사항')} className="mb-6 space-y-2">
+              {posted.map((row) => {
+                const { title, body } = announcementIn(lang, row)
+                return (
+                  <div key={row.id} className="rounded-control border border-accent/25 bg-accent-soft px-3 py-2.5">
+                    <p className="flex items-start gap-2 text-base font-medium">
+                      <Megaphone size={15} className="mt-1 shrink-0 text-accent" aria-hidden />
+                      {title}
+                    </p>
+                    {body && <Markdown className="mt-1 pl-[23px] text-sm">{body}</Markdown>}
+                  </div>
+                )
+              })}
+            </section>
+          )}
           <h2 className="text-xl font-semibold tracking-tight">
             {resetToken ? t('새 비밀번호 설정') : forgotOpen ? t('비밀번호 재설정') : mode === 'login' ? t('로그인') : t('계정 만들기')}
           </h2>
@@ -425,6 +482,19 @@ export function LoginPage() {
             </div>
           )}
 
+          {googleOutcome === 'link' && !resetToken && !forgotOpen && (
+            <div role="status" className="mt-5 flex items-start gap-2 rounded-control border border-line bg-elevated px-3 py-2.5 text-base text-muted">
+              <CircleCheck size={14} className="mt-1 shrink-0" />
+              <span>{t('이 이메일로 만든 계정이 이미 있습니다. 비밀번호로 한 번 로그인하면 Google 계정이 연결되고, 다음부터는 Google로 바로 로그인할 수 있습니다.')}</span>
+            </div>
+          )}
+          {googleOutcome && googleOutcome !== 'link' && !resetToken && !forgotOpen && (
+            <div role="alert" className="mt-5 flex items-start gap-2 rounded-control border border-danger/25 bg-danger/5 px-3 py-2.5 text-base text-danger">
+              <TriangleAlert size={14} className="mt-1 shrink-0" />
+              <span>{t(GOOGLE_ERRORS[googleOutcome] ?? GOOGLE_FAILED)}</span>
+            </div>
+          )}
+
           {!resetToken && !forgotOpen && signupOpen && (
           <div className="mt-6 flex gap-1 rounded-control border border-line bg-elevated p-1">
             {(
@@ -539,6 +609,19 @@ export function LoginPage() {
                 )
               ))}
 
+            {mode === 'signup' && toAgree.length > 0 && (
+              <AgreementBoxes
+                ref={agreeRef}
+                items={toAgree}
+                agreed={agreed}
+                onChange={(next) => {
+                  setAgreed(next)
+                  setAgreeError(false)
+                }}
+                error={agreeError ? t('약관을 확인하고 동의해야 가입할 수 있습니다.') : null}
+              />
+            )}
+
             {authText && (
               <div role="alert" className="flex items-start gap-2 rounded-control border border-danger/30 bg-danger/5 px-3 py-2.5 text-base text-danger">
                 <TriangleAlert size={14} className="mt-0.5 shrink-0" />
@@ -567,6 +650,24 @@ export function LoginPage() {
             </Button>
           </form>
           )}
+          {google && !resetToken && !forgotOpen && (
+            <>
+              <div className="my-4 flex items-center gap-3 text-sm text-faint" aria-hidden>
+                <span className="h-px flex-1 bg-line" />
+                {t('또는')}
+                <span className="h-px flex-1 bg-line" />
+              </div>
+              <ButtonLink
+                size="lg"
+                className="w-full"
+                href={`/api/auth/google/start?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}
+              >
+                <GoogleMark />
+                {t('Google로 계속하기')}
+              </ButtonLink>
+            </>
+          )}
+          <LegalLinks items={legal} className="mt-6 justify-center" />
         </div>
       </div>
     </div>

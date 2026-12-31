@@ -35,10 +35,12 @@ const COMMON = [
 const ADMIN_ONLY = [
   '/admin/users',
   '/admin/usage',
+  '/admin/announcements',
   '/admin/system',
   '/admin/system/routing',
   '/admin/system/features',
   '/admin/system/branding',
+  '/admin/system/legal',
   '/admin/system/mail',
   '/admin/system/policy',
   '/admin/governance',

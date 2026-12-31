@@ -233,6 +233,14 @@ Migrations live under `alembic/versions/`. The principal tables:
 - `governance` — the one instance-wide policy row: privacy guard and masking,
   internal-material routing, outline model, intent filter,
   idle sign-out, retention
+- `announcements` — posts for everyone, with their days; `announcement_reads` has a row per
+  person once the list was opened or the bar closed. A scheduled legal document posts its
+  own (`source`), removed when that version is withdrawn
+- `legal_documents` — privacy policy, terms and notices by `(kind, version)`; version 0 is
+  the administrators' draft. The standing version is the newest whose `effective_on` has
+  come. Shipped drafts are `app/legal/*.md`. `users.agreements` holds the versions agreed
+  to; a version published with `ask_again` is due from accounts that agreed to an earlier
+  one, returned as `agreementsDue` with a new session and asked before the app opens
 
 `files` carries the scope it belongs to: `project_id` for project knowledge,
 `session_id` for a one-off attachment, `agent_id` for an agent's searchable

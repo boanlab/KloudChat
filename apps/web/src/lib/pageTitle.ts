@@ -15,6 +15,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/history/, '대화 기록'],
   [/^\/usage/, '사용량'],
   [/^\/issues/, '문의·신고'],
+  [/^\/announcements/, '공지사항'],
   [/^\/agent-setup/, 'AI 에이전트 연동'],
   [/^\/api-setup/, 'API 연동'],
   [/^\/settings\/preferences/, '환경설정'],
@@ -31,6 +32,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/admin\/system/, '시스템 설정'],
   [/^\/admin\/governance/, '감사 로그'],
   [/^\/admin\/issues/, '문의·신고 관리'],
+  [/^\/admin\/announcements/, '공지사항 관리'],
 ]
 
 /** The page's label for `pathname`, or null when the page names itself (a conversation, a project). */

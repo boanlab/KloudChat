@@ -19,9 +19,25 @@ E2E_EMAIL=${E2E_EMAIL:-e2e-personas@example.com}
 E2E_PASS=${E2E_PASS:-personas-playwright-pass}
 JSON='Content-Type: application/json'
 
-admin_token=$(curl -s -X POST "$API/auth/login" -H "$JSON" \
-  -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASS\"}" \
-  | python3 -c 'import json,sys; print(json.load(sys.stdin).get("accessToken",""))')
+sign_in() {  # sign_in <password> → "<token> <must change>"
+  curl -s -X POST "$API/auth/login" -H "$JSON" -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$1\"}" \
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("accessToken",""), d.get("user",{}).get("mustChangePassword",False))'
+}
+change() {  # change <token> <from> <to>
+  curl -s -o /dev/null -X POST "$API/auth/password" -H "Authorization: Bearer $1" -H "$JSON" \
+    -d "{\"currentPassword\":\"$2\",\"newPassword\":\"$3\"}"
+}
+
+read -r admin_token must_change <<< "$(sign_in "$ADMIN_PASS")"
+if [ "$must_change" = "True" ]; then
+  # A fresh bootstrap account: changed and changed back, so ADMIN_PASS keeps working here.
+  change "$admin_token" "$ADMIN_PASS" "$ADMIN_PASS-seed"
+  sleep 1
+  read -r admin_token _ <<< "$(sign_in "$ADMIN_PASS-seed")"
+  change "$admin_token" "$ADMIN_PASS-seed" "$ADMIN_PASS"
+  sleep 1
+  read -r admin_token _ <<< "$(sign_in "$ADMIN_PASS")"
+fi
 
 if [ -z "$admin_token" ]; then
   echo "administrator sign-in failed — check ADMIN_EMAIL / ADMIN_PASS" >&2

@@ -16,6 +16,7 @@ from app.core.db import SessionLocal
 from app.core.request_id import RequestIdMiddleware, tag_log_lines
 from app.routers import (
     admin,
+    announcements,
     auth,
     branding,
     client_errors,
@@ -23,9 +24,11 @@ from app.routers import (
     context_usage,
     docx,
     forms,
+    google_auth,
     hwp,
     issues,
     keys,
+    legal,
     llm,
     llm_audio,
     media,
@@ -248,7 +251,10 @@ app.add_middleware(perf_live.LoadMiddleware)
 app.add_middleware(RequestIdMiddleware)
 
 app.include_router(auth.router, prefix=settings.api_prefix)
+app.include_router(google_auth.router, prefix=settings.api_prefix)
 app.include_router(branding.router, prefix=settings.api_prefix)
+app.include_router(legal.router, prefix=settings.api_prefix)
+app.include_router(announcements.router, prefix=settings.api_prefix)
 # no API prefix: base URL for external tools
 app.include_router(llm_audio.router)  # ahead of the proxy's catch-all
 app.include_router(llm.router)

@@ -11,7 +11,7 @@ This page explains how to request an account, sign in, and manage your password 
 ## Requesting an account
 
 1. On the sign-in screen, select the **Sign up** tab.
-2. Enter your name, email and password, then select **Request access**. The password must be at least 10 characters long. If the screen lists the domains that can sign up, only email addresses at those domains are accepted.
+2. Enter your name, email and password, then select **Request access**. The password must be at least 10 characters long. If your institution has published terms of use, read them and select the box to agree. If the screen lists the domains that can sign up, only email addresses at those domains are accepted.
 3. What happens next depends on the sign-up mode the administrator has set.
 
 | Sign-up mode | After you sign up |
@@ -23,13 +23,13 @@ If you select **Request access** and see "Sign-ups are closed.", ask your admini
 
 ## Signing in
 
-Sign in with your email and password. **If you enter the wrong password five times in a row within 15 minutes, sign-in is locked for 15 minutes.** During that time, even the correct password doesn't work. The screen shows the time left. The lock is removed right away if an administrator resets your password or you reset it yourself.
+Sign in with your email and password. Where **Continue with Google** is shown, you can also sign up and sign in with your institution's Google account. **If you enter the wrong password five times in a row within 15 minutes, sign-in is locked for 15 minutes.** During that time, even the correct password doesn't work. The screen shows the time left. The lock is removed right away if an administrator resets your password or you reset it yourself.
 
 If your account is suspended, you see a notice instead of the home screen. Contact your administrator.
 
 ## Resetting your password
 
-If the sign-in screen has a **Forgot your password?** link, you can get a reset email. The link in the email is valid for 30 minutes and works only once. When you set a new password, you're signed in right away and **signed out on all your other devices.** If there's no link, no mail server has been set up, so ask your administrator to reset your password.
+If the sign-in screen has a **Forgot your password?** link, you can get a reset email. The link in the email is valid for 30 minutes and works only once. When you set a new password, you're signed in right away and **signed out on all your other devices.** If there's no link, no mail server has been set up, so ask your administrator to reset your password. When you sign in with a password an administrator gave you, you choose a new one first.
 
 ## Changing your password and managing devices
 

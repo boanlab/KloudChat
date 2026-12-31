@@ -201,7 +201,7 @@ test('account menu: one 사용자 지정 item, 대화 기록 beside it, 계정 u
   await page.getByRole('button', { name: /^계정 메뉴/ }).filter({ visible: true }).first().click()
   const menu = page.getByRole('menu')
   const names = (await menu.getByRole('menuitem').allTextContents()).map((n) => n.replace(/(Ctrl|⌘) \/$/, '').trim())
-  expect(names).toEqual(['사용자 지정', '대화 기록', '설정', '사용량', '문의·신고',
+  expect(names).toEqual(['사용자 지정', '대화 기록', '설정', '사용량', '공지사항', '문의·신고',
     // no keyboard on a phone
     ...(viewport(testInfo) === 'phone' ? [] : ['키보드 단축키']), 'AI 에이전트 연동', 'API 연동', '로그아웃'])
   for (const gone of ['에이전트', '스킬', '워크플로', '서비스 연결', '메모리', '디자인']) {

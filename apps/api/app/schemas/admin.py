@@ -74,6 +74,10 @@ class SystemSettingsIn(Wire):
     signup_domains: str | None = None
     #: `on`: mailed-link verification (needs SMTP)
     signup_verify_email: str | None = None
+    #: "on" or ""; needs the id, the secret, `app_base_url` and `signup_domains`
+    google_enabled: str | None = None
+    google_client_id: str | None = Field(default=None, max_length=300)
+    google_client_secret: str | None = Field(default=None, max_length=300)
 
 
 class SmtpTestRequest(Wire):
@@ -117,6 +121,23 @@ class ResetPasswordRequest(Wire):
     """Admin-set password; ends all sign-ins."""
 
     password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+
+
+class CreateUserRequest(Wire):
+    """Account made by an administrator, active at once."""
+
+    name: str = Field(min_length=1, max_length=80)
+    email: EmailStr
+    monthly_credits: int | None = Field(default=None, ge=0, le=100_000_000)
+    #: mails a link that sets the password; otherwise a temporary one is made
+    invite: bool = False
+
+
+class CreatedUser(Wire):
+    user: UserOut
+    mailed: bool
+    #: shown once; empty when the link was mailed
+    password: str | None = None
 
 
 class SetCreditsRequest(Wire):

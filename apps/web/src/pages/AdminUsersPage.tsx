@@ -13,7 +13,7 @@ import {
   ShieldOff,
   Trash2,
   UserX,
-  X,
+  X, UserPlus,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -35,6 +35,7 @@ import {
   PageHeader,
   Tabs,
 } from '@/components/ui'
+import { CreateUserDialog } from '@/components/admin/CreateUserDialog'
 import { CreditBar, UserDetail } from '@/components/admin/UserDetail'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { adminApi, ApiError, errorMessage, type AdminKeys } from '@/lib/api'
@@ -144,6 +145,7 @@ export function AdminUsersPage() {
   const [query, setQuery] = useState(q)
   const [editing, setEditing] = useState<User | null>(null)
   // 정보 수정: name, address, password reset.
+  const [creating, setCreating] = useState(false)
   const [profile, setProfile] = useState<User | null>(null)
   const [draftName, setDraftName] = useState('')
   const [draftEmail, setDraftEmail] = useState('')
@@ -521,6 +523,12 @@ export function AdminUsersPage() {
         <PageHeader
           title={t('사용자 관리')}
           description={t('가입을 승인하고 월 크레딧을 설정합니다. 크레딧은 매달 1일에 다시 채워지며 이월되지 않습니다.')}
+          action={
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              <UserPlus size={14} />
+              {t('계정 만들기')}
+            </Button>
+          }
         />
 
         {error && (
@@ -893,6 +901,8 @@ export function AdminUsersPage() {
         </label>
       </Modal>
 
+      {creating && <CreateUserDialog onClose={() => setCreating(false)} onCreated={() => void loadUsers()} />}
+
       <Modal
         open={!!profile}
         onClose={() => setProfile(null)}
@@ -934,7 +944,7 @@ export function AdminUsersPage() {
               </Button>
             </div>
             <div className="border-t border-line pt-4">
-              <Field label={t('비밀번호 재설정')} hint={t('새 비밀번호를 설정한 뒤 사용자에게 직접 전달하세요. 저장하면 이 계정은 모든 기기에서 로그아웃됩니다.')}>
+              <Field label={t('비밀번호 재설정')} hint={t('새 비밀번호를 설정한 뒤 사용자에게 직접 전달하세요. 저장하면 이 계정은 모든 기기에서 로그아웃되고, 다음에 로그인할 때 비밀번호를 바꿔야 합니다.')}>
                 <div className="flex gap-2">
                   <Input
                     value={draftPassword}

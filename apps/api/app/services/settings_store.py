@@ -119,12 +119,16 @@ APP_BASE_URL = "app.base_url"
 SIGNUP_MODE = "signup.mode"
 SIGNUP_DOMAINS = "signup.domains"
 SIGNUP_VERIFY_EMAIL = "signup.verify_email"
+GOOGLE_ENABLED = "google.enabled"
+GOOGLE_CLIENT_ID = "google.client_id"
+GOOGLE_CLIENT_SECRET = "google.client_secret"
 
 #: web push VAPID private key; public half derived (`services.push.vapid_keys`)
 PUSH_VAPID_PRIVATE = "push.vapid_private"
 
 #: encrypted at rest; API returns only set flag and last four chars
-SECRET_KEYS = {LITELLM_APP_KEY, LITELLM_STT_KEY, SMTP_PASSWORD, PUSH_VAPID_PRIVATE}
+SECRET_KEYS = {LITELLM_APP_KEY, LITELLM_STT_KEY, SMTP_PASSWORD, PUSH_VAPID_PRIVATE,
+               GOOGLE_CLIENT_SECRET}
 
 _TTL = 15.0
 _cache: dict[str, Any] = {"at": 0.0, "values": None}

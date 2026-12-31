@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 import secrets
 import time
@@ -48,6 +47,8 @@ from app.schemas.auth import (
     AccessEventPage,
     ActiveSessionOut,
     ActiveSessionPage,
+    AgreementsIn,
+    AgreementsOut,
     EmailVerify,
     EmailVerifyResponse,
     LoginRequest,
@@ -61,8 +62,17 @@ from app.schemas.auth import (
     SignupResponse,
     UserOut,
 )
-from app.services import connector_defaults, geoip, settings_store, starter
+from app.services import announcements as announcement_service
+from app.services import (
+    connector_defaults,
+    geoip,
+    google_signin,
+    mailed_links,
+    settings_store,
+    starter,
+)
 from app.services import governance as governance_service
+from app.services import legal as legal_service
 from app.services import mail as mail_service
 from app.services import transcribe as transcribe_service
 from app.services.credits import grant_initial_allowance
@@ -125,6 +135,35 @@ def _clear_refresh_cookie(response: Response) -> None:
     )
 
 
+#: what Google proved, waiting for the password of the account under the same address
+GOOGLE_LINK_COOKIE = "kchat_google_link"
+
+
+def set_google_cookie(response: Response, name: str, value: str) -> None:
+    """Empty value: removed. `lax`: the way back from Google is a cross-site page load."""
+    response.set_cookie(
+        name, value, httponly=True, secure=settings.cookie_secure, samesite="lax",
+        domain=settings.cookie_domain, path=f"{settings.api_prefix}/auth",
+        max_age=int(google_signin.TICKET_TTL.total_seconds()) if value else 0,
+    )
+
+
+async def _link_google(db: AsyncSession, request: Request, response: Response, user: User) -> None:
+    """Joins the Google account just proven, once the password is proven too. Caller commits."""
+    held = request.cookies.get(GOOGLE_LINK_COOKIE)
+    if not held:
+        return
+    set_google_cookie(response, GOOGLE_LINK_COOKIE, "")
+    proven = google_signin.unseal("google_link", held)
+    if proven is None or proven["email"] != user.email or user.google_sub:
+        return
+    if (await db.exec(select(User.id).where(User.google_sub == proven["sub"]))).first():
+        return
+    user.google_sub = proven["sub"]
+    db.add(user)
+    await _audit(db, request, "google.link", user.id, target=user.email)
+
+
 async def _issue_session(
     db: AsyncSession,
     response: Response,
@@ -149,7 +188,10 @@ async def _issue_session(
 
     _set_refresh_cookie(response, raw)
     token, expires_in = create_access_token(user.id, user.role.value)
-    return SessionOut(access_token=token, expires_in=expires_in, user=UserOut.of(user))
+    return SessionOut(
+        access_token=token, expires_in=expires_in, user=UserOut.of(user),
+        agreements_due=await legal_service.due(db, user.agreements, joined=user.created_at),
+    )
 
 
 #: audit actions on the user's own access log
@@ -158,6 +200,8 @@ _ACCOUNT_ACTIONS = (
     "signup",
     "signup.verified",
     "signup.verification_resent",
+    "terms.agree",
+    "google.link",
     "password.change",
     "password.reset",
     "password.reset_requested",
@@ -201,6 +245,10 @@ async def signup(payload: SignupRequest, request: Request, response: Response, d
             status_code=status.HTTP_403_FORBIDDEN, detail="signup_domain_not_allowed"
         )
 
+    agreements = await legal_service.agreements(db, payload.agreed)
+    if agreements is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="agreement_required")
+
     # first account: active admin; `open` activates unless verification on; else pending
     verify = policy.verification and not is_first
     if is_first:
@@ -217,6 +265,7 @@ async def signup(payload: SignupRequest, request: Request, response: Response, d
         role=role,
         status=user_status,
         email_verified_at=None if verify else utcnow(),
+        agreements=agreements,
     )
     db.add(user)
     try:
@@ -265,7 +314,7 @@ def _issue_verification(db: AsyncSession, user: User) -> str:
     db.add(
         EmailVerification(
             user_id=user.id,
-            token_hash=_hash_token(token),
+            token_hash=mailed_links.digest(token),
             expires_at=utcnow() + timedelta(minutes=VERIFY_TTL_MINUTES),
         )
     )
@@ -299,7 +348,7 @@ async def verify_email(payload: EmailVerify, request: Request, response: Respons
     row = (
         await db.exec(
             select(EmailVerification).where(
-                EmailVerification.token_hash == _hash_token(payload.token)
+                EmailVerification.token_hash == mailed_links.digest(payload.token)
             )
         )
     ).first()
@@ -410,7 +459,8 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
 
     # hash even for missing user: no registration timing leak
     # threads: argon2 would hold every stream of this process
-    stored = user.password_hash if user else await asyncio.to_thread(_no_user_hash)
+    # a Google-only account has no hash either
+    stored = (user.password_hash if user else "") or await asyncio.to_thread(_no_user_hash)
     if not await asyncio.to_thread(verify_password, payload.password, stored) or user is None:
         _check_ip(request, "login_failed")
         await _audit(db, request, "login", None, target=email, detail="failed", severity="warn")
@@ -429,6 +479,7 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
     user.last_active_at = utcnow()
     db.add(user)
     await _audit(db, request, "login", user.id, target=email)
+    await _link_google(db, request, response, user)
     await db.commit()
 
     # pending users get a session (waiting-screen polling)
@@ -512,6 +563,31 @@ async def me(user: CurrentIdentity):
     return UserOut.of(user)
 
 
+@router.post("/me/agreements", response_model=AgreementsOut)
+async def agree(payload: AgreementsIn, request: Request, user: CurrentIdentity, db: DbSession):
+    """Agreement to the documents due; one replaced meanwhile stays due."""
+    given = dict(user.agreements or {})
+    taken = [
+        row for row in await legal_service.due(db, given, joined=user.created_at)
+        if payload.agreed.get(row["kind"]) == row["version"]
+    ]
+    if taken:
+        at = utcnow().isoformat()
+        user.agreements = given | {
+            row["kind"]: {"version": row["version"], "at": at} for row in taken
+        }
+        db.add(user)
+        # the account keeps its latest agreement only; the trail keeps each one
+        await _audit(db, request, "terms.agree", user.id, target=user.email,
+                     detail=", ".join(f"{row['kind']}={row['version']}" for row in taken))
+        await db.commit()
+        await db.refresh(user)
+    return AgreementsOut(
+        user=UserOut.of(user),
+        agreements_due=await legal_service.due(db, user.agreements, joined=user.created_at),
+    )
+
+
 @router.patch("/me", response_model=UserOut)
 async def update_me(payload: ProfilePatch, user: CurrentIdentity, db: DbSession):
     """Profile fields; email not editable."""
@@ -559,8 +635,11 @@ async def change_password(
         verify_password, payload.current_password, user.password_hash
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="wrong_current_password")
+    if payload.new_password == payload.current_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="same_password")
 
     user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
     user.sessions_ended_at = utcnow()
     db.add(user)
 
@@ -582,13 +661,6 @@ async def change_password(
 
     # this session kept with fresh refresh cookie
     await _issue_session(db, response, user, request=request)
-
-
-RESET_TTL_MINUTES = 30
-
-
-def _hash_token(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
 
 
 @router.get("/me/access", response_model=AccessEventPage)
@@ -769,8 +841,13 @@ async def auth_config(db: DbSession):
             # closed still lets the first account in
             "available": signup.mode != "closed" or await user_count(db) == 0,
         },
+        "googleSignIn": (await google_signin.config()).enabled,
         "brand": await settings_store.brand(),
         "contactEmail": await settings_store.contact_email(db),
+        # published documents to link to; `agree` ones are ticked at sign-up
+        "legal": await legal_service.summary(db),
+        # shown above the sign-in form
+        "announcements": await announcement_service.on_login(db),
         "enabledKinds": await settings_store.enabled_kinds(),
         "privacy": {
             "externalDataGuard": policy.external_data_guard,
@@ -826,22 +903,14 @@ async def forgot_password(
     if recent is not None:
         return
 
-    token = secrets.token_urlsafe(32)
-    db.add(
-        PasswordResetRow(
-            user_id=user.id,
-            token_hash=_hash_token(token),
-            expires_at=utcnow() + timedelta(minutes=RESET_TTL_MINUTES),
-            requested_ip=client_ip(request),
-        )
+    link = await mailed_links.issue(
+        db, user, ttl=timedelta(minutes=mailed_links.RESET_TTL_MINUTES), ip=client_ip(request)
     )
     await _audit(db, request, "password.reset_requested", user.id, target=user.email)
     await db.commit()
 
-    config = await settings_store.smtp_config()
-    link = f"{config['baseUrl'].rstrip('/')}/reset?token={token}"
     subject, body = mail_service.reset_message(
-        name=user.name or user.email, link=link, minutes=RESET_TTL_MINUTES
+        name=user.name or user.email, link=link, minutes=mailed_links.RESET_TTL_MINUTES
     )
     tasks.add_task(_mail_reset, user.email, subject, body)
 
@@ -861,7 +930,7 @@ async def reset_password(
     row = (
         await db.exec(
             select(PasswordResetRow).where(
-                PasswordResetRow.token_hash == _hash_token(payload.token)
+                PasswordResetRow.token_hash == mailed_links.digest(payload.token)
             )
         )
     ).first()
@@ -877,6 +946,7 @@ async def reset_password(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="invalid_reset_token")
 
     user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
     user.sessions_ended_at = utcnow()
     db.add(user)
     row.used_at = utcnow()

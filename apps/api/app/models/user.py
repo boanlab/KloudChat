@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import Column, DateTime, Index, text
+from sqlalchemy import Boolean, Column, DateTime, Index, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
@@ -40,9 +40,16 @@ class User(SQLModel, table=True):
 
     id: str = Field(default_factory=_uuid, primary_key=True)
     email: str = Field(index=True, unique=True)
+    #: empty: signs in with Google only
     password_hash: str
+    #: Google's id for the account, which outlives a changed address
+    google_sub: str | None = Field(default=None, index=True, unique=True)
     #: access tokens issued before this are refused (a password changed or reset)
     sessions_ended_at: datetime | None = Field(default=None, sa_column=_ts_column(nullable=True))
+    #: set by someone else (an administrator, `.env`): only a new one opens the app
+    must_change_password: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false"))
+    )
     name: str
     role: UserRole = Field(default=UserRole.user)
     status: UserStatus = Field(default=UserStatus.pending)
@@ -66,6 +73,12 @@ class User(SQLModel, table=True):
     )
     #: defaults in `schemas.auth.Preferences`; missing key = not chosen
     preferences: dict = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    )
+
+    #: document kind → the version agreed to at sign-up and when (`services.legal`)
+    agreements: dict = Field(
         default_factory=dict,
         sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     )

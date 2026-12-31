@@ -7,13 +7,13 @@ import { ApiError, errorMessage } from '@/lib/api'
 import { checkRequired, passwordProblem } from '@/lib/formCheck'
 import { useStore } from '@/store/useStore'
 import { useT } from '@/lib/useT'
+import { cn } from '@/lib/utils'
 import { PasswordInput } from '@/components/ui/PasswordInput'
 
 type Key = 'current' | 'next' | 'confirm'
 
-/** Server rule; a refusal names the field. */
-/** `onChanged`: the other devices were signed out. */
-export function PasswordSection({ onChanged }: { onChanged?: () => void }) {
+/** `onChanged`: the other devices were signed out. `alone`: the whole of a narrow screen that has its own heading. */
+export function PasswordSection({ onChanged, alone = false }: { onChanged?: () => void; alone?: boolean }) {
   const t = useT()
   const { changePassword, lang, passwordMinLength } = useStore()
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' })
@@ -83,7 +83,7 @@ export function PasswordSection({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <section id="password" className="space-y-3" aria-labelledby="password-heading">
-      <h3 id="password-heading" className="text-base font-medium">
+      <h3 id="password-heading" className={alone ? 'sr-only' : 'text-base font-medium'}>
         {t('비밀번호 변경')}
       </h3>
       <form
@@ -95,8 +95,8 @@ export function PasswordSection({ onChanged }: { onChanged?: () => void }) {
         }}
       >
         <RequiredNote />
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label={t('현재 비밀번호')} required error={errorFor('current')}>
+        <div className={cn('grid gap-3', !alone && 'sm:grid-cols-3')}>
+          <Field label={alone ? t('지금 비밀번호') : t('현재 비밀번호')} required error={errorFor('current')}>
             <PasswordInput
               ref={refs.current}
               autoComplete="current-password"
@@ -127,7 +127,7 @@ export function PasswordSection({ onChanged }: { onChanged?: () => void }) {
           </Field>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" aria-busy={busy || undefined}>
+          <Button type="submit" variant={alone ? 'primary' : 'secondary'} size={alone ? 'lg' : 'md'} className={alone ? 'w-full' : undefined} aria-busy={busy || undefined}>
             {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
             {busy ? t('변경 중…') : t('비밀번호 변경')}
           </Button>

@@ -33,6 +33,7 @@ function settings(modelRoles: Record<string, unknown>) {
     smtp: { host: '', port: '', security: 'starttls', username: '', from: '', appBaseUrl: '', passwordSet: false,
       passwordPreview: '', hostSource: 'environment', passwordResetEnabled: false },
     status: 'ok', brand: { name: 'KloudChat', logo: '' }, contact: { email: 'admin@example.test', source: 'admin' },
+    google: { enabled: false, clientId: '', secretSet: false, redirectUri: '' },
     signup: { mode: 'approval', modeSource: 'database', domains: [], verifyEmail: false, verificationActive: false },
     enabledKinds: ['report', 'slides'],
     tools: { toolsBaseUrl: 'http://gateway:8080', features: [] },

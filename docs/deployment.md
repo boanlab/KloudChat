@@ -417,7 +417,8 @@ suspension, then deletes what it created. The policy check changes the prohibite
 settings for a few seconds and puts them back. It does not touch existing users or
 conversations. Administrator credentials come from `.env`
 (`KCHAT_ADMIN_EMAIL` / `KCHAT_ADMIN_PASSWORD`, or `ADMIN_EMAIL` / `ADMIN_PASS`
-if the account differs); exporting `ADMIN_EMAIL` and `ADMIN_PASS` overrides
+if the account differs). The first sign-in changes the bootstrap password, so set
+`ADMIN_PASS` to the new one afterwards; exporting `ADMIN_EMAIL` and `ADMIN_PASS` overrides
 them for one run.
 
 ## Scaling notes

@@ -1,5 +1,7 @@
 /** Single backend seam; the browser never reaches LiteLLM and keys stay server-side. */
 
+import type { Announcement, AnnouncementDraft, AnnouncementRow, AnnouncementText } from './announcements'
+import type { AgreementDue, LegalDocument, LegalEditor, LegalKind, LegalLink, LegalText } from './legal'
 import type {
   AgentDraft,
   AgentDraftDecided,
@@ -421,6 +423,7 @@ export interface AuthSession {
   /** Access-token lifetime in seconds; drives the silent-refresh timer. */
   expiresIn: number
   user: User
+  agreementsDue?: AgreementDue[]
 }
 
 /** Signup returns no session while the account waits for approval. */
@@ -434,8 +437,11 @@ let refreshing: Promise<AuthSession | undefined> | null = null
 export const auth = {
   login: (email: string, password: string) =>
     call<AuthSession>('/auth/login', body({ email, password })),
-  signup: (email: string, password: string, name: string) =>
-    call<SignupResult>('/auth/signup', body({ email, password, name })),
+  /** `agreed`: document kind → version ticked. */
+  signup: (email: string, password: string, name: string, agreed: Partial<Record<LegalKind, number>> = {}) =>
+    call<SignupResult>('/auth/signup', body({ email, password, name, agreed })),
+  agree: (agreed: Partial<Record<LegalKind, number>>) =>
+    call<{ user: User; agreementsDue: AgreementDue[] }>('/auth/me/agreements', body({ agreed })),
   /** `undefined` (204) when the browser holds no refresh cookie: signed out. */
   refresh: () => {
     // One at a time: presenting the rotating cookie twice reads as token reuse.
@@ -535,6 +541,13 @@ export interface SystemSettings {
     verifyEmail: boolean
     /** `verifyEmail` with a mail server behind it. */
     verificationActive: boolean
+  }
+  google: {
+    enabled: boolean
+    clientId: string
+    secretSet: boolean
+    /** To register at Google; empty until the service address is set. */
+    redirectUri: string
   }
   /** One tools gateway address (`docker-compose.tools.yml`) fans out into the features. */
   tools: {
@@ -644,6 +657,10 @@ export const authConfig = {
       brand: { name: string; logo: string }
       /** Where 관리자에게 문의 goes. Empty when nobody can be named. */
       contactEmail: string
+      legal?: LegalLink[]
+      googleSignIn?: boolean
+      /** For the sign-in screen. */
+      announcements?: AnnouncementText[]
       enabledKinds: string[]
       privacy: {
         externalDataGuard: boolean
@@ -723,7 +740,41 @@ export const meApi = {
   usage: (days = 30) => call<MyUsage>(`/me/usage?days=${days}`),
 }
 
+export const legalApi = {
+  /** Public. */
+  read: (kind: LegalKind, version?: string | null) =>
+    call<LegalDocument>(`/legal/${kind}${version ? `?version=${encodeURIComponent(version)}` : ''}`),
+  editors: () => call<{ today: string; documents: LegalEditor[] }>('/admin/legal'),
+  starter: (kind: LegalKind) => call<{ bodyKo: string; bodyEn: string }>(`/admin/legal/${kind}/starter`),
+  saveDraft: (kind: LegalKind, text: LegalText) =>
+    call<LegalEditor>(`/admin/legal/${kind}/draft`, { method: 'PUT', body: JSON.stringify(text) }),
+  publish: (kind: LegalKind, text: LegalText, more: { askAgain: boolean; announce: boolean }) =>
+    call<LegalEditor>(`/admin/legal/${kind}/publish`, body({ ...text, ...more })),
+  withdraw: (kind: LegalKind, version: number) =>
+    call<LegalEditor>(`/admin/legal/${kind}/versions/${version}/withdraw`, body({})),
+}
+
+export const announcementsApi = {
+  list: () => call<Announcement[]>('/announcements'),
+  read: (ids: string[]) => call<void>('/announcements/read', body({ ids })),
+  all: (offset: number, limit: number) =>
+    call<{ items: AnnouncementRow[]; total: number }>(`/admin/announcements?offset=${offset}&limit=${limit}`),
+  /** A null `id` posts a new one. */
+  save: (id: string | null, draft: AnnouncementDraft) =>
+    call<AnnouncementRow>(`/admin/announcements${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(draft) }),
+  remove: (id: string) => call<void>(`/admin/announcements/${id}`, { method: 'DELETE' }),
+}
+
+export interface CreatedUser {
+  user: User
+  mailed: boolean
+  /** Shown once; null when the link was mailed. */
+  password: string | null
+}
+
 export const adminApi = {
+  createUser: (draft: { name: string; email: string; monthlyCredits?: number; invite: boolean }) =>
+    call<CreatedUser>('/admin/users', body(draft)),
   modelPicks: () => call<ModelPicksReport>('/admin/model-picks'),
   resetModelPicks: (scope: 'unavailable' | 'all') =>
     call<ModelPicksReport & { changed: { users: number; conversations: number; agents: number } }>(
@@ -758,6 +809,9 @@ export const adminApi = {
     signupMode?: string
     signupDomains?: string
     signupVerifyEmail?: string
+    googleEnabled?: string
+    googleClientId?: string
+    googleClientSecret?: string
     modelChat?: string
     modelReport?: string
     modelSlides?: string

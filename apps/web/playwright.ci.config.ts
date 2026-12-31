@@ -83,7 +83,7 @@ const groups: Record<string, Group> = {
     ],
     projects: { desktop: { viewport: desktop.viewport } },
   },
-  'report-audit': { files: ['sign-in-landing.spec.ts'], projects: { default: desktop } },
+  'report-audit': { files: ['sign-in-landing.spec.ts', 'terms-and-privacy.spec.ts'], projects: { default: desktop } },
   'search-masking': { files: ['search-masking-origin.spec.ts'], projects: { default: {} } },
   // a strict-local turn's search card: allow, edit, material only, reload, phone; the badge
   'search-consent': { files: ['search-consent.spec.ts'], projects: { desktop, phone: touchPhone } },

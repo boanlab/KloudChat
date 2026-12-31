@@ -117,6 +117,7 @@ const AUDIT_ROUTES: [string, string][] = [
   ['/admin/system/routing', '관리자·라우팅'],
   ['/admin/system/features', '관리자·기능'],
   ['/admin/system/branding', '관리자·브랜딩'],
+  ['/admin/system/legal', '관리자·약관·안내'],
   ['/admin/system/mail', '관리자·메일'],
   ['/admin/system/policy', '관리자·정책'],
   ['/admin/governance', '관리자·감사 로그'],

@@ -23,7 +23,7 @@ _DDL = (
     CREATE TABLE users (
         id TEXT PRIMARY KEY,
         email TEXT,
-        password_hash TEXT, sessions_ended_at TEXT,
+        password_hash TEXT, google_sub TEXT, sessions_ended_at TEXT, must_change_password INTEGER,
         name TEXT,
         role TEXT,
         status TEXT,
@@ -36,7 +36,7 @@ _DDL = (
         litellm_key_issued_at DATETIME,
         avatar_color TEXT,
         allowed_models TEXT,
-        preferences TEXT,
+        preferences TEXT, agreements TEXT,
         created_at DATETIME,
         last_active_at DATETIME,
         email_verified_at DATETIME

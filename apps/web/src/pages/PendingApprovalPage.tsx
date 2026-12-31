@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { Button, Card } from '@/components/ui'
 import { ApiError, authConfig } from '@/lib/api'
 import { formatDate } from '@/lib/utils'
+import { LegalLinks } from '@/components/auth/LegalLinks'
+import type { LegalLink } from '@/lib/legal'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { useStore } from '@/store/useStore'
 import { useT } from '@/lib/useT'
@@ -16,10 +18,14 @@ export function PendingApprovalPage() {
   const unverified = !suspended && user?.emailVerifiedAt === null
   // Configured contact, else the first administrator.
   const [contact, setContact] = useState<string>('')
+  const [legal, setLegal] = useState<LegalLink[]>([])
   useEffect(() => {
     void authConfig
       .get()
-      .then((c) => setContact(c.contactEmail ?? ''))
+      .then((c) => {
+        setContact(c.contactEmail ?? '')
+        setLegal(c.legal ?? [])
+      })
       .catch(() => undefined)
   }, [])
   const [resent, setResent] = useState<string | null>(null)
@@ -132,6 +138,7 @@ export function PendingApprovalPage() {
               : t('이 화면은 15초마다 상태를 확인합니다. 승인되면 자동으로 다음 화면으로 이동합니다.')}
           </p>
         )}
+        <LegalLinks items={legal} className="mt-6 justify-center" />
       </div>
     </div>
   )
