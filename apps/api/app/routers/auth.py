@@ -67,7 +67,7 @@ from app.services import (
     connector_defaults,
     geoip,
     google_signin,
-    password_tickets,
+    mailed_links,
     settings_store,
     starter,
 )
@@ -314,7 +314,7 @@ def _issue_verification(db: AsyncSession, user: User) -> str:
     db.add(
         EmailVerification(
             user_id=user.id,
-            token_hash=password_tickets.digest(token),
+            token_hash=mailed_links.digest(token),
             expires_at=utcnow() + timedelta(minutes=VERIFY_TTL_MINUTES),
         )
     )
@@ -348,7 +348,7 @@ async def verify_email(payload: EmailVerify, request: Request, response: Respons
     row = (
         await db.exec(
             select(EmailVerification).where(
-                EmailVerification.token_hash == password_tickets.digest(payload.token)
+                EmailVerification.token_hash == mailed_links.digest(payload.token)
             )
         )
     ).first()
@@ -903,14 +903,14 @@ async def forgot_password(
     if recent is not None:
         return
 
-    link = await password_tickets.issue(
-        db, user, ttl=timedelta(minutes=password_tickets.RESET_TTL_MINUTES), ip=client_ip(request)
+    link = await mailed_links.issue(
+        db, user, ttl=timedelta(minutes=mailed_links.RESET_TTL_MINUTES), ip=client_ip(request)
     )
     await _audit(db, request, "password.reset_requested", user.id, target=user.email)
     await db.commit()
 
     subject, body = mail_service.reset_message(
-        name=user.name or user.email, link=link, minutes=password_tickets.RESET_TTL_MINUTES
+        name=user.name or user.email, link=link, minutes=mailed_links.RESET_TTL_MINUTES
     )
     tasks.add_task(_mail_reset, user.email, subject, body)
 
@@ -930,7 +930,7 @@ async def reset_password(
     row = (
         await db.exec(
             select(PasswordResetRow).where(
-                PasswordResetRow.token_hash == password_tickets.digest(payload.token)
+                PasswordResetRow.token_hash == mailed_links.digest(payload.token)
             )
         )
     ).first()

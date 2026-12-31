@@ -1,4 +1,4 @@
-"""Single-use mailed links that set a password: a forgotten one, or a new account's first."""
+"""Single-use links sent by mail: a new password, or an address confirmed."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ INVITE_TTL_DAYS = 7
 
 
 def digest(token: str) -> str:
+    """The link carries 256 random bits, so a fast hash is enough."""
     return hashlib.sha256(token.encode()).hexdigest()
 
 

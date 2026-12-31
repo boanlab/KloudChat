@@ -68,9 +68,9 @@ from app.services import (
     csv_export,
     digest_jobs,
     google_signin,
+    mailed_links,
     model_picks,
     ocr,
-    password_tickets,
     settings_store,
     tools_gateway,
 )
@@ -890,8 +890,8 @@ async def create_user(
     db.add(user)
     link = None
     if payload.invite and await settings_store.mail_enabled():
-        link = await password_tickets.issue(
-            db, user, ttl=timedelta(days=password_tickets.INVITE_TTL_DAYS), ip=client_ip(request)
+        link = await mailed_links.issue(
+            db, user, ttl=timedelta(days=mailed_links.INVITE_TTL_DAYS), ip=client_ip(request)
         )
     _audit(db, request, admin, "user.create", email, f"credits={allowance}")
     await db.commit()
@@ -900,7 +900,7 @@ async def create_user(
     mailed = False
     if link:
         subject, body = mail_service.invite_message(
-            name=name, link=link, days=password_tickets.INVITE_TTL_DAYS
+            name=name, link=link, days=mailed_links.INVITE_TTL_DAYS
         )
         try:
             await mail_service.send(to=email, subject=subject, body=body)
