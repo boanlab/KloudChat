@@ -10,7 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.announcement import Announcement, AnnouncementRead
 from app.models.user import User
-from app.services.legal import LABEL, today
+from app.services.legal import LABEL, local_date, today
 
 #: rows the user's list shows
 LISTED = 100
@@ -43,7 +43,7 @@ async def for_user(db: AsyncSession, user: User) -> list[dict]:
             "important": row.important,
             "startsOn": row.starts_on,
             "unread": bar or (unseen and (row.created_at >= user.created_at
-                                          or row.starts_on > user.created_at.date())),
+                                          or row.starts_on > local_date(user.created_at))),
             "bar": bar,
         })
     return out

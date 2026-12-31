@@ -33,8 +33,14 @@ _DIR = Path(__file__).resolve().parents[1] / "legal"
 _BLANK = re.compile(r"【[^【】\n]{1,60}】")
 
 
+def local_date(at: datetime) -> date:
+    """The day of a stored (UTC) moment where the service is used."""
+    return (at if at.tzinfo else at.replace(tzinfo=UTC)).astimezone(
+        ZoneInfo(settings.timezone)).date()
+
+
 def today() -> date:
-    return datetime.now(ZoneInfo(settings.timezone)).date()
+    return local_date(datetime.now(UTC))
 
 
 def blanks(text: str) -> list[str]:
