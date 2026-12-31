@@ -1153,6 +1153,25 @@ async def reset_password(
     return UserOut.of(user)
 
 
+@router.delete("/users/{user_id}/google", response_model=UserOut)
+async def unlink_google(user_id: str, request: Request, admin: AdminUser, db: DbSession):
+    """Frees the account for another Google account; all sign-ins ended."""
+    user = await _load(db, user_id)
+    if user.google_sub is None:
+        return UserOut.of(user)
+    user.google_sub = None
+    if not user.password_hash:
+        # no password to prove: the next Google sign-in with this address joins it at once
+        user.must_change_password = True
+    user.sessions_ended_at = utcnow()
+    db.add(user)
+    await db.exec(delete(RefreshToken).where(RefreshToken.user_id == user.id))
+    _audit(db, request, admin, "user.google_unlink", user.email)
+    await db.commit()
+    await db.refresh(user)
+    return UserOut.of(user)
+
+
 @router.get("/users/{user_id}/keys", response_model=AdminKeysOut)
 async def list_user_keys(user_id: str, admin: AdminUser, db: DbSession):
     """All account keys: KloudChat's (preview only) and live named keys."""

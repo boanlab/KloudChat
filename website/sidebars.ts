@@ -12,6 +12,6 @@ const sidebars: SidebarsConfig = {
     'faq',
     'glossary',
   ],
-  admin: ['admin/index', 'admin/users', 'admin/policy', 'admin/system'],
+  admin: ['admin/index', 'admin/users', 'admin/policy', 'admin/system', 'admin/google-sign-in'],
 };
 export default sidebars;

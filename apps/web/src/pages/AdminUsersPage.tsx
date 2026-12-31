@@ -987,6 +987,37 @@ export function AdminUsersPage() {
                 </div>
               </Field>
             </div>
+            {profile.googleLinked && (
+              <section aria-label={t('Google 로그인')} className="flex items-start gap-3 border-t border-line pt-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-medium">{t('Google 로그인')}</p>
+                  <p className="text-sm text-muted">{t('사용자의 Google 계정이 새로 발급되었을 때 사용하세요. 연결을 해제하면 이 계정은 모든 기기에서 로그아웃되고, 다음에 Google로 로그인할 때 새 계정이 연결됩니다.')}</p>
+                </div>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  className="shrink-0"
+                  disabled={busy.includes(profile.id)}
+                  onClick={() => {
+                    const id = profile.id
+                    setProfileNote(null)
+                    setProfileError(null)
+                    void run(id, async () => {
+                      try {
+                        const { googleLinked } = await adminApi.unlinkGoogle(id)
+                        setProfile((current) => current ? { ...current, googleLinked } : current)
+                        setProfileNote(t('Google 계정 연결을 해제했습니다. 이 계정은 모든 기기에서 로그아웃되었습니다.'))
+                        await loadUsers()
+                      } catch (err) {
+                        setProfileError(errorMessage(err, t('Google 계정 연결을 해제하지 못했습니다. 잠시 뒤 다시 시도하세요.')))
+                      }
+                    })
+                  }}
+                >
+                  {t('연결 해제')}
+                </Button>
+              </section>
+            )}
             {profileNote && <p className="text-base text-success">{profileNote}</p>}
             {profileError && <p className="text-base text-danger">{profileError}</p>}
           </div>

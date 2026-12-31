@@ -72,6 +72,8 @@ Lets people sign up and sign in with a Google account. Enter the **Allowed email
 2. In the Google Cloud console, create an OAuth client for a **Web application** and add the copied address under **Authorized redirect URIs**. If only your members will use it, set the consent screen's user type to **Internal**.
 3. Enter the client ID and secret, then save. **Continue with Google** appears on the sign-in screen.
 
+For registering the app at Google, getting the keys and fixing errors step by step, see [Set up Google sign-in](./google-sign-in.md).
+
 - Only Google accounts from the allowed domains can sign up, and the sign-up mode (approval required, immediate access or closed) applies the same way.
 - The account must be managed by an organization through Google Workspace. A personal Google account that someone registered with an institution's address can't be used. `gmail.com` works only if you list it as an allowed domain.
 - If an account with the same email already exists, the user signs in with its password once to link it. An account an administrator created is linked right away if its password hasn't been changed yet.

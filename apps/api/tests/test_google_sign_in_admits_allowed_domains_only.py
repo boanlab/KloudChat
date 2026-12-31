@@ -190,6 +190,29 @@ async def test_an_account_made_by_an_administrator_is_joined_at_once(db, monkeyp
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("password", ["", "own-password-1"])
+async def test_a_reissued_google_account_joins_once_the_old_one_is_unlinked(
+        db, monkeypatch, password):
+    user = User(email="hong@example.ac.kr", name="나", google_sub="g-old", status=UserStatus.active,
+                password_hash=password and hash_password(password))
+    boss = User(email="boss@example.ac.kr", name="관리자", password_hash="x",
+                status=UserStatus.active)
+    db.add_all([user, boss])
+    await db.commit()
+    _world(monkeypatch)
+    assert (await _round(db))[0] == "other_account"
+
+    await db.refresh(user)
+    await db.refresh(boss)
+    await admin.unlink_google(user.id, _request(), boss, db)
+    assert user.google_sub is None and user.sessions_ended_at
+    # an account with a password still asks for it
+    assert (await _round(db))[0] == ("link" if password else "ok")
+    await db.refresh(user)
+    assert user.google_sub == (None if password else "g-1") and not user.must_change_password
+
+
+@pytest.mark.anyio
 async def test_a_forged_or_cancelled_return_signs_nobody_in(db, monkeypatch):
     _world(monkeypatch)
     assert (await _round(db, state="forged"))[0] == "expired"
