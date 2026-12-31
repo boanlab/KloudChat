@@ -10,6 +10,7 @@ import json
 import httpx
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 from PIL import Image
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
@@ -182,13 +183,13 @@ async def stack(tmp_path, monkeypatch):
     async def audit(user, request, action, detail, *, metadata=None):
         audits.append(action)
 
-    monkeypatch.setattr(sessions, "_require_egress_policy", current)
-    monkeypatch.setattr(sessions, "_history", no_history)
-    monkeypatch.setattr(sessions.model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", nothing)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions.imagegen, "generate", generate)
-    monkeypatch.setattr(sessions, "_audit_policy", audit)
+    patch_package(monkeypatch, sessions, "_require_egress_policy", current)
+    patch_package(monkeypatch, sessions, "_history", no_history)
+    monkeypatch.setattr(sessions.answer.model_service, "list_models", catalogue)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", nothing)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions.drawings.imagegen, "generate", generate)
+    patch_package(monkeypatch, sessions, "_audit_policy", audit)
 
     me = User(id="me", email="me@example.test", name="나", password_hash="x",
               monthly_credits=100_000)
@@ -230,7 +231,7 @@ async def stack(tmp_path, monkeypatch):
 async def test_an_edit_is_a_new_version_linked_to_its_source(stack):
     async with stack.db() as db:
         me = await db.get(User, "me")
-        rows = await sessions.generate_images(
+        rows = await sessions.images.generate_images(
             "s1", ImageRequest(prompt="배경만 파랗게", model=EDITOR["id"],
                                source_artifact_id="a-made"), me, db, None)
     assert len(rows) == 1
@@ -250,13 +251,13 @@ async def test_an_edit_is_a_new_version_linked_to_its_source(stack):
         ledger = (await db.exec(select(CreditLedger))).all()
         assert [row.reason for row in ledger] == ["image.edit"]
         # charged like a picture: the reported upstream cost
-        assert ledger[0].delta == -sessions.charge_for_image(EDITOR, 580, 1266, 0.137)
+        assert ledger[0].delta == -sessions.drawings.charge_for_image(EDITOR, 580, 1266, 0.137)
         turns = (await db.exec(select(Message).where(Message.session_id == "s1"))).all()
         assert [m.content for m in turns if m.role.value == "user"] == ["배경만 파랗게"]
 
         # the edited picture edited again: the same line, the next number
         me = await db.get(User, "me")
-        again = await sessions.generate_images(
+        again = await sessions.images.generate_images(
             "s1", ImageRequest(prompt="원을 노랗게", model=EDITOR["id"],
                                source_artifact_id=rows[0].id), me, db, None)
     assert again[0].data["lineage"] == "a-made" and again[0].data["editVersion"] == 3
@@ -267,7 +268,7 @@ async def test_an_edit_is_a_new_version_linked_to_its_source(stack):
 async def test_a_file_box_picture_finds_the_picture_it_shows(stack):
     async with stack.db() as db:
         me = await db.get(User, "me")
-        rows = await sessions.generate_images(
+        rows = await sessions.images.generate_images(
             "s1", ImageRequest(prompt="흑백으로", model=EDITOR["id"],
                                source_file_id="f-made"), me, db, None)
     assert rows[0].data["editOf"]["artifactId"] == "a-made"
@@ -279,7 +280,7 @@ async def test_a_model_that_only_draws_is_refused(stack):
     async with stack.db() as db:
         me = await db.get(User, "me")
         with pytest.raises(HTTPException) as refused:
-            await sessions.generate_images(
+            await sessions.images.generate_images(
                 "s1", ImageRequest(prompt="배경만 파랗게", model=DRAWER["id"],
                                    source_artifact_id="a-made"), me, db, None)
     assert refused.value.status_code == 422
@@ -292,7 +293,7 @@ async def test_strict_local_keeps_the_picture_inside_and_refuses(stack):
     async with stack.db() as db:
         me = await db.get(User, "me")
         with pytest.raises(HTTPException) as refused:
-            await sessions.generate_images(
+            await sessions.images.generate_images(
                 "s-strict", ImageRequest(prompt="배경만 파랗게", model=EDITOR["id"],
                                          source_artifact_id="a-made"), me, db, None)
     assert refused.value.status_code == 409
@@ -306,7 +307,7 @@ async def test_an_uploaded_picture_is_internal_material(stack):
     async with stack.db() as db:
         me = await db.get(User, "me")
         with pytest.raises(HTTPException) as refused:
-            await sessions.generate_images(
+            await sessions.images.generate_images(
                 "s1", ImageRequest(prompt="배경만 파랗게", model=EDITOR["id"],
                                    source_file_id="f-upload"), me, db, None)
     assert refused.value.detail == "image_edit_strict_local"
@@ -317,7 +318,7 @@ async def test_an_uploaded_picture_is_internal_material(stack):
     stack.policy["policy"] = Governance(internal_data_strict_local=False)
     async with stack.db() as db:
         me = await db.get(User, "me")
-        rows = await sessions.generate_images(
+        rows = await sessions.images.generate_images(
             "s1", ImageRequest(prompt="배경만 파랗게", model=EDITOR["id"],
                                source_file_id="f-upload"), me, db, None)
     made = rows[0].data
@@ -334,7 +335,7 @@ async def test_another_accounts_picture_is_not_found(stack):
         await db.commit()
         me = await db.get(User, "me")
         with pytest.raises(HTTPException) as refused:
-            await sessions.generate_images(
+            await sessions.images.generate_images(
                 "s1", ImageRequest(prompt="x", model=EDITOR["id"],
                                    source_artifact_id="a-theirs"), me, db, None)
     assert refused.value.status_code == 404
@@ -346,7 +347,7 @@ async def test_a_picture_a_strict_local_model_drew_stays_inside(stack):
     async with stack.db() as db:
         me = await db.get(User, "me")
         with pytest.raises(HTTPException) as refused:
-            await sessions.generate_images(
+            await sessions.images.generate_images(
                 "s1", ImageRequest(prompt="배경만 파랗게", model=EDITOR["id"],
                                    source_artifact_id="a-inside"), me, db, None)
     assert refused.value.status_code == 409

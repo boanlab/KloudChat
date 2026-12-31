@@ -1434,14 +1434,14 @@ async def _edit_model(
         if artifact is not None and artifact.session_id
         else None
     )
-    boundary = await chat._edit_boundary(db, session, catalogue, text)
+    boundary = await chat.media._edit_boundary(db, session, catalogue, text)
     asked = (session.model or "") if session is not None else ""
-    model = chat._media_model(
+    model = chat.media._media_model(
         user, catalogue, kind=kind, boundary=boundary, asked=asked, defaults=defaults
     )
     if model is None:
         if boundary.strict:
-            await chat._audit_media_boundary(
+            await chat.media._audit_media_boundary(
                 user, request, session, boundary, refused=True, surface="edit"
             )
             raise HTTPException(
@@ -1451,7 +1451,7 @@ async def _edit_model(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="no_models_available"
         )
-    await chat._audit_media_boundary(user, request, session, boundary, surface="edit")
+    await chat.media._audit_media_boundary(user, request, session, boundary, surface="edit")
     return model
 
 @router.post("/artifacts/{artifact_id}/sections/diagram", response_model=ArtifactOut)
@@ -1645,7 +1645,7 @@ async def store_slide_diagram(
     diagram = target.get("diagram") or {}
     if not diagram.get("source"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="no_diagram")
-    if payload.key != report_export.diagram_key(str(diagram["source"])):
+    if payload.key != report_export.markdown.diagram_key(str(diagram["source"])):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="diagram_stale")
 
     current = dict(target.get("image") or {})
@@ -2815,14 +2815,14 @@ async def _export_deck(artifact: Artifact, format: str) -> Response:
 
     if format == "md":
         return _attachment(
-            deck_service.to_markdown(title, slides).encode(),
+            deck_service.export.to_markdown(title, slides).encode(),
             "text/markdown; charset=utf-8",
             stem,
             "md",
         )
     if format == "pdf":
         return _attachment(
-            deck_export.to_pdf(title, slides, tokens=tokens), "application/pdf", stem, "pdf"
+            deck_export.pdf.to_pdf(title, slides, tokens=tokens), "application/pdf", stem, "pdf"
         )
     if format in ("pptx", "docx"):
         # `docx` default → `.pptx` for decks
@@ -2840,7 +2840,7 @@ async def _deck_pptx(artifact: Artifact) -> bytes:
     one, else in its template's look (`deck_export`)."""
     slides = list((artifact.data or {}).get("slides") or [])
     title = artifact.title or "슬라이드"
-    await elk_layout.prepare(deck_export.figure_sources(slides))
+    await elk_layout.prepare(deck_export.layout.figure_sources(slides))
     form = await _deck_form(artifact)
     if form is not None:
         from app.services import pptx_doc
@@ -2850,7 +2850,7 @@ async def _deck_pptx(artifact: Artifact) -> bytes:
         except ValueError as exc:
             log.warning("deck %s not written on its form: %s", artifact.id, exc)
     chosen = design_templates.get((artifact.data or {}).get("templateId") or "")
-    return deck_export.to_pptx(
+    return deck_export.pptx.to_pptx(
         title, slides, tokens=(artifact.data or {}).get("design") or None,
         template=chosen.pptx_template if chosen else "")
 
@@ -2879,7 +2879,7 @@ async def _export_page(artifact: Artifact, format: str) -> Response:
         slides = page_export.to_slides(content, accent=str((tokens or {}).get("accent") or ""))
         if format == "md":
             return _attachment(
-                deck_service.to_markdown(title, slides).encode(),
+                deck_service.export.to_markdown(title, slides).encode(),
                 "text/markdown; charset=utf-8",
                 stem,
                 "md",
@@ -2887,16 +2887,16 @@ async def _export_page(artifact: Artifact, format: str) -> Response:
         if format == "pdf":
             printed = await printing.to_pdf(content)
             return _attachment(
-                printed or deck_export.to_pdf(title, slides, tokens=tokens),
+                printed or deck_export.pdf.to_pdf(title, slides, tokens=tokens),
                 "application/pdf",
                 stem,
                 "pdf",
             )
         if format in ("pptx", "docx"):
             # `docx` default → `.pptx` for decks
-            await elk_layout.prepare(deck_export.figure_sources(slides))
+            await elk_layout.prepare(deck_export.layout.figure_sources(slides))
             return _attachment(
-                deck_export.to_pptx(
+                deck_export.pptx.to_pptx(
                     title,
                     slides,
                     tokens=tokens,
@@ -2915,7 +2915,7 @@ async def _export_page(artifact: Artifact, format: str) -> Response:
     )
     if format == "md":
         body, media, suffix = (
-            report_service.to_markdown(title, sections).encode(),
+            report_service.finish.to_markdown(title, sections).encode(),
             "text/markdown; charset=utf-8",
             "md",
         )
@@ -2923,19 +2923,21 @@ async def _export_page(artifact: Artifact, format: str) -> Response:
         printed = await printing.to_pdf(content)
         body, media, suffix = (
             printed
-            or report_export.to_pdf(title, sections, tokens=tokens, page_settings=page_settings),
+            or report_export.pdf.to_pdf(
+                title, sections, tokens=tokens, page_settings=page_settings
+            ),
             "application/pdf",
             "pdf",
         )
     elif format == "hwpx":
         body, media, suffix = (
-            report_export.to_hwpx(title, sections, tokens=tokens, page_settings=page_settings),
+            report_export.hwpx.to_hwpx(title, sections, tokens=tokens, page_settings=page_settings),
             "application/hwp+zip",
             "hwpx",
         )
     elif format == "docx":
         body, media, suffix = (
-            report_export.to_docx(title, sections, tokens=tokens, page_settings=page_settings),
+            report_export.docx.to_docx(title, sections, tokens=tokens, page_settings=page_settings),
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "docx",
         )
@@ -3025,7 +3027,7 @@ async def _export_document(artifact: Artifact, format: str) -> Response:
     # exporters read Markdown; HTML sections converted first
     data = artifact.data or {}
     sections = richtext.normalise(list(data.get("sections") or []))
-    sections = report_export.with_references(
+    sections = report_export.markdown.with_references(
         sections,
         list(data.get("sources") or []),
         str(data.get("citationStyle") or "APA"),
@@ -3041,17 +3043,17 @@ async def _export_document(artifact: Artifact, format: str) -> Response:
     docx_template = chosen.docx_template if chosen else ""
 
     if format == "md":
-        body = report_service.to_markdown(title, sections).encode()
+        body = report_service.finish.to_markdown(title, sections).encode()
         media = "text/markdown; charset=utf-8"
         suffix = "md"
     elif format == "pdf":
-        body = report_export.to_pdf(
+        body = report_export.pdf.to_pdf(
             title, sections, tokens=tokens, page_settings=page_settings, title_block=title_block
         )
         media = "application/pdf"
         suffix = "pdf"
     elif format == "docx":
-        body = report_export.to_docx(
+        body = report_export.docx.to_docx(
             title,
             sections,
             tokens=tokens,
@@ -3063,7 +3065,7 @@ async def _export_document(artifact: Artifact, format: str) -> Response:
         media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         suffix = "docx"
     elif format == "hwpx":
-        body = report_export.to_hwpx(
+        body = report_export.hwpx.to_hwpx(
             title, sections, tokens=tokens, page_settings=page_settings, title_block=title_block
         )
         media = "application/hwp+zip"

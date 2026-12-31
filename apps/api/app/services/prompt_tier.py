@@ -24,7 +24,8 @@ SETUP_DETAIL = "light setup"
 #: Openings of rule bullets a strong writer does not get (how to write, not what the renderer
 #: needs); matched after an optional "**" so a person's own text is not hit.
 _LIGHT_DROPS: tuple[str, ...] = (
-    # report section and one-pass draft (`report._SECTION_PROMPT`, `report._DRAFT_PROMPT`)
+    # report section and one-pass draft (`report.prompts._SECTION_PROMPT`,
+    # `report.prompts._DRAFT_PROMPT`)
     "Prose is the default: usually",
     "Use only the figures in",
     "Write at the level a practitioner",
@@ -43,11 +44,11 @@ _LIGHT_DROPS: tuple[str, ...] = (
     "If the request has a table of measured data",
     "To state a difference, compute both numbers",
     "Numbers in a comparison table are the values computed earlier",
-    # report outline (`report._OUTLINE_PROMPT`)
+    # report outline (`report.prompts._OUTLINE_PROMPT`)
     "Sections do not overlap",
     "If the request lists three or more things to analyse",
     "A business plan or proposal puts a section near the front",
-    # deck outline and draft (`deck._OUTLINE_PROMPT`, `deck._DRAFT_PROMPT`)
+    # deck outline and draft (`deck.prompts._OUTLINE_PROMPT`, `deck.prompts._DRAFT_PROMPT`)
     "When a title promises subjects such as",
     "Do not make slides that frighten or rush",
     "Put on each slide only what that slide says",
@@ -61,7 +62,7 @@ _LIGHT_DROPS: tuple[str, ...] = (
     "Do not fill slides with topics the request lacks",
     # page outline (`page._OUTLINE_PROMPT`): the anti-fabrication line stands for it
     "요청에 없는 소재를 지어내지 마라.",
-    # single-slide prompts (`deck._BULLETS_PROMPT` and the others)
+    # single-slide prompts (`deck.prompts._BULLETS_PROMPT` and the others)
     "A slide is a screen to look at",
     "Do not write made-up figures. Without a basis, write without numbers.",
     "Item names and identifiers from the material",
@@ -77,7 +78,7 @@ _LIGHT_SWAPS: dict[str, str] = {
 }
 
 
-#: Whole lines a strong writer gets in a shorter form (`report._facts_line` with no figures).
+#: Whole lines a strong writer gets in a shorter form (`report.facts._facts_line` with no figures).
 _LIGHT_LINES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?m)^쓸 수 있는 수치: none\. .*$"),
      "쓸 수 있는 수치: none — the request and material give no figures."),

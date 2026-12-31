@@ -22,7 +22,7 @@ def test_a_ratio_in_man_units_gains_no_second_man():
     para = ("강사비 4,200만 원은 1억 2천만 원의 35.0%(4,200 ÷ 12,000 × 100 = 35.0), "
             "교재·실습 재료 1,500만 원은 12.5%(1,500 ÷ 12,000 × 100 = 12.5), "
             "운영 인건비 1,500만 원은 12.5%(1,500 ÷ 12,000 × 100 = 12.5)를 차지합니다.")
-    out = report.fix_restated_amounts(para, PLAN)
+    out = report.numbers.fix_restated_amounts(para, PLAN)
     assert "만만" not in out and out == para
 
 

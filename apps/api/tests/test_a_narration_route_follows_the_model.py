@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 
 from app.models.chat import ChatSession, SessionKind
 from app.models.governance import Governance
@@ -61,20 +62,20 @@ def _run(monkeypatch, *, models, default, routing=None, session_model=""):
         calls.append(kwargs)
         raise _Done
 
-    monkeypatch.setattr(sessions, "_owned", owned)
-    monkeypatch.setattr(sessions, "_require_egress_policy", policy)
-    monkeypatch.setattr(sessions, "_history", no_history)
-    monkeypatch.setattr(sessions.model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", nothing)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions, "_audit_media_boundary", nothing)
-    monkeypatch.setattr(sessions, "has_headroom", lambda user, model: True)
-    monkeypatch.setattr(sessions.audiogen, "generate", generate)
+    patch_package(monkeypatch, sessions, "_owned", owned)
+    patch_package(monkeypatch, sessions, "_require_egress_policy", policy)
+    patch_package(monkeypatch, sessions, "_history", no_history)
+    monkeypatch.setattr(sessions.answer.model_service, "list_models", catalogue)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", nothing)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions, "_audit_media_boundary", nothing)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda user, model: True)
+    monkeypatch.setattr(sessions.audio.audiogen, "generate", generate)
     db = SimpleNamespace(is_modified=lambda user: False)
 
     async def go(prompt="안녕하세요", **payload):
         request = AudioRequest(prompt=prompt, **payload)
-        await sessions.generate_audio("s-au", request, user, db, None)
+        await sessions.audio.generate_audio("s-au", request, user, db, None)
 
     return go, calls
 
@@ -122,8 +123,7 @@ async def test_a_strict_local_conversation_never_reaches_the_outside_model(monke
 async def test_a_strict_local_conversation_without_a_local_narrator_is_refused(monkeypatch):
     go, calls = _run(monkeypatch, models=[GPT], default=GPT["id"], session_model=QWEN["id"])
     # the session's own model is not in the catalogue: the boundary falls back to the policy
-    monkeypatch.setattr(
-        sessions, "_media_boundary",
+    patch_package(monkeypatch, sessions, "_media_boundary",
         lambda db, session, catalogue, text, **_: _strict(text),
     )
     with pytest.raises(HTTPException) as err:
@@ -132,7 +132,7 @@ async def test_a_strict_local_conversation_without_a_local_narrator_is_refused(m
 
 
 async def _strict(text):
-    return sessions._MediaBoundary(True, text, "strict_session", [])
+    return sessions.media._MediaBoundary(True, text, "strict_session", [])
 
 
 @pytest.mark.asyncio

@@ -1,7 +1,8 @@
 """Report written as an HWP or Word file (`office_doc`), the format taken from the request.
 
 Charts and mermaid figures are drawn as pictures by the printer sidecar before export
-(`report_export.to_hwpx` / `to_docx`); a figure it cannot draw keeps the exporters' fallback."""
+(`report_export.hwpx.to_hwpx` / `to_docx`); a figure it cannot draw keeps the exporters'
+fallback."""
 
 from __future__ import annotations
 
@@ -144,7 +145,7 @@ def _fences(content: str) -> list[tuple[str, str]]:
 
 async def drawn(sections: list[dict], tokens: dict | None) -> list[dict]:
     """Sections with each chart and mermaid figure drawn as a picture into `diagrams`, where
-    the exporters look for the browser's raster (`report_export._diagram_picture`)."""
+    the exporters look for the browser's raster (`report_export.layout._diagram_picture`)."""
     from app.services import diagram_render
 
     style = design.normalise_tokens(tokens)
@@ -152,12 +153,12 @@ async def drawn(sections: list[dict], tokens: dict | None) -> list[dict]:
     for section in sections:
         store = dict(section.get("diagrams") or {})
         for language, source in _fences(str(section.get("content") or "")):
-            key = report_export.diagram_key(source)
+            key = report_export.markdown.diagram_key(source)
             if store.get(key):
                 continue
             png: bytes | None = None
             if language == "chart":
-                chart = report_export._chart_block(source)
+                chart = report_export.markdown._chart_block(source)
                 deck = _chart_deck(chart, style) if chart else None
                 png = await _slide_png(deck) if deck else None
             else:
@@ -177,7 +178,7 @@ def _sections(data: dict) -> list[dict]:
         from app.services import office_finish
 
         return office_finish.without_citations(sections)
-    return report_export.with_references(
+    return report_export.markdown.with_references(
         sections, list(data.get("sources") or []), str(data.get("citationStyle") or "APA")
     )
 
@@ -211,11 +212,11 @@ def file_bytes(kind: ArtifactKind, title: str, data: dict[str, Any],
         tokens, page_settings = office_look.hwpx(office_look.Look(
             tokens=tokens, template_id=str(data.get("templateId") or ""),
             page_settings=dict(page_settings or {})))
-        return report_export.to_hwpx(
+        return report_export.hwpx.to_hwpx(
             title, sections, tokens=tokens, page_settings=page_settings, title_block=title_block
         )
     chosen = design_templates.rendering(str(data.get("templateId") or ""))
-    return report_export.to_docx(
+    return report_export.docx.to_docx(
         title,
         sections,
         tokens=tokens,

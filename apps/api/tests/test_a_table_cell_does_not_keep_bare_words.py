@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.services.deck import _facts_set, ground_cells
+from app.services.deck.facts import _facts_set, ground_cells
 
 
 def test_items_left_bare_go_with_their_amounts():

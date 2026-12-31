@@ -4,6 +4,7 @@ import json
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession, Message, Role
@@ -60,7 +61,7 @@ async def test_calculation_requirement_precedes_key_issue(
         async def stored_history(*_args):
             return history
 
-        monkeypatch.setattr(sessions, "_history", stored_history)
+        patch_package(monkeypatch, sessions, "_history", stored_history)
     captured = {}
     keys = []
 
@@ -81,20 +82,22 @@ async def test_calculation_requirement_precedes_key_issue(
 
     async def stream(**kwargs):
         captured.update(kwargs)
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     class Db(_NoWriteDb):
         def is_modified(self, _row):
             return False
 
     db = Db()
-    monkeypatch.setattr(sessions, "build_tools", tools)
-    monkeypatch.setattr(sessions.governance, "current_for_egress", policy)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions.litellm_service, "user_key", lambda _user: "synthetic-unused-key")
-    monkeypatch.setattr(sessions, "_run_turn", stream)
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
+    monkeypatch.setattr(sessions.answer.governance, "current_for_egress", policy)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(
+        sessions.send.litellm_service, "user_key", lambda _user: "synthetic-unused-key"
+    )
+    patch_package(monkeypatch, sessions, "_run_turn", stream)
 
     request = SendMessage(
         content=(
@@ -109,12 +112,12 @@ async def test_calculation_requirement_precedes_key_issue(
     )
     if tool is None:
         with pytest.raises(HTTPException) as caught:
-            await sessions.send_message(session.id, request, _request(), user, db)
+            await sessions.send.send_message(session.id, request, _request(), user, db)
         assert caught.value.status_code == 409
         assert caught.value.detail == "calculation_tool_unavailable"
         assert db.added == [] and db.commits == 0 and keys == []
         return
-    response = await sessions.send_message(session.id, request, _request(), user, db)
+    response = await sessions.send.send_message(session.id, request, _request(), user, db)
     _ = [part async for part in response.body_iterator]
     assert captured["preflight_tool"] == tool.name
     assert captured["tools"] == [tool]

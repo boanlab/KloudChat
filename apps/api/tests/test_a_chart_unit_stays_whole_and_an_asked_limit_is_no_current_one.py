@@ -31,7 +31,7 @@ def test_a_clause_split_over_many_spaces_finishes_at_once(linear_scan):
     def run(n):
         spaces = " " * n
         stated_policy.untraced(f"허용 한도{spaces},{spaces}할지{spaces}", MEMO)
-        deck._clean_chart({"unit": f"$ per{spaces}docs{spaces}", "categories": ["a", "b"],
+        deck.charts._clean_chart({"unit": f"$ per{spaces}docs{spaces}", "categories": ["a", "b"],
                            "series": [{"name": "x", "values": [1, 2]}]})
 
     # up to the 50,000 spaces this always read
@@ -41,6 +41,6 @@ def test_a_clause_split_over_many_spaces_finishes_at_once(linear_scan):
 def test_a_chart_unit_is_kept_whole_or_to_its_first_word():
     chart = {"kind": "bar", "unit": "$ per 1,000 docs", "categories": ["Local", "Cloud"],
              "series": [{"name": "Cost", "values": [4, 38]}]}
-    assert deck._clean_chart(chart)["unit"] == "$ per 1,000 docs"
+    assert deck.charts._clean_chart(chart)["unit"] == "$ per 1,000 docs"
     chart["unit"] = "$ per 1,000 generated documents in total"
-    assert deck._clean_chart(chart)["unit"] == "$"
+    assert deck.charts._clean_chart(chart)["unit"] == "$"

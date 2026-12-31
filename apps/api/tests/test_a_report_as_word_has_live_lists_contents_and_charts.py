@@ -27,7 +27,7 @@ def _data() -> dict:
     sections[1]["content"] = long + (
         "\n\n1. 첫째 항목\n2. 둘째 항목\n3. 셋째 항목\n\n중간 문단\n\n1. 다시 첫째\n2. 다시 둘째")
     sections[2]["content"] = long + f"\n\n```chart\n{CHART}\n```"
-    sections[2]["diagrams"] = {report_export.diagram_key(CHART): _png()}
+    sections[2]["diagrams"] = {report_export.markdown.diagram_key(CHART): _png()}
     return {"sections": sections}
 
 

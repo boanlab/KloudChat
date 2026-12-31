@@ -24,7 +24,7 @@ def test_the_note_goes_whole_and_the_summary_stays():
         {"id": "s1", "heading": "신청 기간 및 방법",
          "content": "신청 기간은 2027. 1. 31.부터 2027. 2. 16.까지입니다. 포털로 냅니다.\n"},
     ]
-    out = report.normalize_document(sections, request="공고문", context="")[0]["content"]
+    out = report.finish.normalize_document(sections, request="공고문", context="")[0]["content"]
     assert "[[" not in out and "]]" not in out
     for leak in ("본 섹션", "200자 내외", "압축", "확정 수치", "30일 전부터"):
         assert leak not in out, leak
@@ -34,14 +34,14 @@ def test_the_note_goes_whole_and_the_summary_stays():
 def test_a_half_scrubbed_note_tail_and_an_open_note_go_too():
     tail = ("신청 기간 계산은 30일 전부터 14일 전까지이므로 2027. 2. 1.부터. 다만 본 섹션은 "
             "\"200자 내외\"로 한두 문장으로 압축.]]\n\n" + SUMMARY + "\n")
-    assert report.drop_writer_notes(tail).strip() == SUMMARY
+    assert report.markup.drop_writer_notes(tail).strip() == SUMMARY
     opened = SUMMARY + "\n\n[[작성 메모: 이 절은 대상만 짧게 정리하고 수치는 뒤로 넘긴다\n"
-    assert report.drop_writer_notes(opened).strip() == SUMMARY
+    assert report.markup.drop_writer_notes(opened).strip() == SUMMARY
     # A figure mark, a citation and a link stay.
     kept = "흐름은 아래와 같다 [[그림: 신청 흐름도]] 근거는 규정이다[[3]]. [규정](https://a.kr)\n"
-    assert report.drop_writer_notes(kept) == kept
+    assert report.markup.drop_writer_notes(kept) == kept
 
 
 def test_a_sentence_talking_to_the_writer_is_dropped():
     body = f"{SUMMARY} 본 섹션은 200자 내외로 기간과 대상을 한두 문장으로 압축한다.\n"
-    assert report.drop_prompt_talk(body).strip() == SUMMARY
+    assert report.markup.drop_prompt_talk(body).strip() == SUMMARY

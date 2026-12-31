@@ -12,6 +12,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from fastapi import HTTPException
+from patching import patch_package
 from sqlmodel import select
 
 # The `engine`, `wired` and `writers` fixtures are shared with the pipeline tests.
@@ -208,7 +209,7 @@ async def test_an_ai_condition_asks_the_judge_and_keeps_its_reason(monkeypatch):
         return json.dumps({"branch": "mail", "reason": "실행 과제가 하나 있습니다."}), {
             "inputTokens": 30, "outputTokens": 6}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     spec = compose.normalize([{"id": "ask", "kind": "condition", "mode": "ai",
                                "question": "실행 과제가 있나?",
                                "branches": [{"key": "mail", "label": "메일 초안"},
@@ -234,7 +235,7 @@ async def test_an_ai_condition_asks_the_judge_and_keeps_its_reason(monkeypatch):
     async def vague(model, messages, api_key, max_tokens):
         return "글쎄요", {}
 
-    monkeypatch.setattr(report, "_complete", vague)
+    patch_package(monkeypatch, report, "_complete", vague)
     work = _condition_bundle()
     out = [e async for e in compose.ConditionStep(1, spec, "조건").run(work, Context())]
     assert work.wire["branches"] == {"ask": "keep"} and out[-1]["branch"]["missing"] is True
@@ -402,7 +403,7 @@ async def test_the_judge_picks_by_number_and_never_sees_the_branch_keys(monkeypa
         prompts.append(messages[-1]["content"])
         return json.dumps({"branch": 2, "reason": "「회의록만」이 맞습니다."}), {}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     spec = compose.normalize([{"id": "ask", "kind": "condition", "mode": "ai", "question": "과제?",
                                "branches": [{"key": "yes", "label": "메일 초안"},
                                             {"key": "no", "label": "회의록만"}]}])[0]

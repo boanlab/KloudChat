@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from patching import patch_package
+
 from app.services import report
 
 ERROR = ("required_context_missing / Required context is missing. Provide the "
@@ -11,26 +13,30 @@ REQUEST = "「2026 학과 행사 추진 계획(안)」 써 줘. 소요 예산 �
 
 
 def test_an_error_message_is_not_a_section():
-    assert report.error_text(ERROR, REQUEST)
-    assert report.error_text(f"## 소요 예산\n\n{ERROR}\n", REQUEST)
+    assert report.markup.error_text(ERROR, REQUEST)
+    assert report.markup.error_text(f"## 소요 예산\n\n{ERROR}\n", REQUEST)
     # Korean prose with English terms, a table, an English document: not an error
-    assert not report.error_text(
+    assert not report.markup.error_text(
         "소요 예산은 API 서버(tool server)와 GPU 대여비로 구성됩니다. 총 320만 원입니다.", REQUEST)
-    assert not report.error_text(
+    assert not report.markup.error_text(
         "| item | cost |\n|---|---|\n| GPU rental | 2,000,000 |\n\n예산 합계는 200만 원입니다.",
         REQUEST)
-    assert not report.error_text(ERROR, "Write an incident report about a missing context error.")
+    assert not report.markup.error_text(
+        ERROR, "Write an incident report about a missing context error."
+    )
 
 
 def test_prose_fenced_as_markdown_is_the_body():
     body = ("```markdown\n- 추진 배경\n  - 학과 교류 확대 필요\n\n| 구분 | 내용 |\n|---|---|\n"
             "| 일시 | 11월 |\n```\n\n다음 문단.")
-    out = report.unfence_pictures(body)
+    out = report.markup.unfence_pictures(body)
     assert "```" not in out and "- 추진 배경" in out and "| 일시 | 11월 |" in out
-    tidied = report.final_tidy([{"heading": "추진 배경 및 목적", "content": body}])[0]["content"]
+    tidied = report.finish.final_tidy([{"heading": "추진 배경 및 목적", "content": body}])[0][
+        "content"
+    ]
     assert "```" not in tidied
     code = "```python\nprint('x')\n```"
-    assert report.unfence_pictures(code) == code
+    assert report.markup.unfence_pictures(code) == code
 
 
 DRAFT = f"""## 추진 배경
@@ -53,8 +59,8 @@ async def test_a_section_written_as_an_error_is_written_again(monkeypatch):
         return "소요 예산은 다과비 30만 원, 대관료 20만 원으로 총 50만 원입니다.", {
             "inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", complete)
+    events = [e async for e in report.writing.write(
         request=REQUEST, model="m", api_key="k", web_search=False,
         approved_plan={"title": "2026 학과 행사 추진 계획(안)",
                        "sections": ["추진 배경", "소요 예산", "추진 일정"]},

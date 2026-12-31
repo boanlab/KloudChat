@@ -4,6 +4,7 @@ pages and a short document is topped up once."""
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import report_stages
 from app.pipeline.bundle import Bundle, Request
@@ -15,39 +16,39 @@ HEADINGS = ["요약", "현황과 문제", "후보 비교", "추천안과 근거"
 
 
 def test_each_section_gets_its_share_of_the_pages() -> None:
-    targets = report.section_targets(ASK, HEADINGS)
-    assert targets[0] == report.SUMMARY_CHARS
+    targets = report.length.section_targets(ASK, HEADINGS)
+    assert targets[0] == report.length.SUMMARY_CHARS
     middle = {targets[i] for i in range(1, len(HEADINGS))}
     assert len(middle) == 1
     share = middle.pop()
     # 3~5쪽: about four pages in all
-    assert 6_000 <= report.SUMMARY_CHARS + share * 5 <= 7_500
-    assert "1,3" in report.length_line(share) or "1,2" in report.length_line(share)
+    assert 6_000 <= report.length.SUMMARY_CHARS + share * 5 <= 7_500
+    assert "1,3" in report.length.length_line(share) or "1,2" in report.length.length_line(share)
 
 
 def test_a_request_with_no_pages_sets_no_length() -> None:
-    assert report.section_targets("사내 메신저 도입 검토 보고서를 써 줘.", HEADINGS) == {}
-    assert report.length_block({}, HEADINGS) == ""
+    assert report.length.section_targets("사내 메신저 도입 검토 보고서를 써 줘.", HEADINGS) == {}
+    assert report.length.length_block({}, HEADINGS) == ""
 
 
 def test_the_page_rule_holds_the_floor_as_well_as_the_ceiling() -> None:
-    rule = report.page_length_rule(ASK)
+    rule = report.length.page_length_rule(ASK)
     assert "Falling short" in rule and "middle" in rule
 
 
 def test_only_a_document_short_of_its_pages_is_lengthened() -> None:
-    targets = report.section_targets(ASK, HEADINGS)
+    targets = report.length.section_targets(ASK, HEADINGS)
     thin = [{"heading": h, "content": "가" * (200 if i == 0 else 600)}
             for i, h in enumerate(HEADINGS)]
-    short = report.short_sections(thin, targets)
+    short = report.length.short_sections(thin, targets)
     assert short and 0 not in short
     full = [{"heading": h, "content": "가" * targets[i]} for i, h in enumerate(HEADINGS)]
-    assert report.short_sections(full, targets) == []
+    assert report.length.short_sections(full, targets) == []
 
 
 def test_a_picture_does_not_count_toward_the_length() -> None:
     body = "본문입니다.\n\n![그림 1](data:image/png;base64," + "A" * 5000 + ")"
-    assert report.body_chars(body) < 20
+    assert report.length.body_chars(body) < 20
 
 
 def _bundle() -> Bundle:
@@ -72,8 +73,8 @@ async def test_a_short_section_is_added_to_and_keeps_every_sentence(monkeypatch)
         return f"{first}\n\n둘째 문단입니다.\n\n{more.strip()}", {"inputTokens": 1,
                                                                  "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", fake)
-    targets = report.section_targets(ASK, HEADINGS)
+    patch_package(monkeypatch, report, "_complete", fake)
+    targets = report.length.section_targets(ASK, HEADINGS)
     events = [e async for e in report_stages._lengthened(bundle, sections, targets, "")]
     assert asked and "Do not change or delete" in asked[0]
     assert events and all(e["type"] == "section" for e in events)
@@ -91,8 +92,8 @@ async def test_an_answer_that_rewrites_the_section_is_not_taken(monkeypatch) -> 
     async def fake(model, messages, api_key, max_tokens):
         return "완전히 다른 글입니다. " * 80, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", fake)
-    targets = report.section_targets(ASK, HEADINGS)
+    patch_package(monkeypatch, report, "_complete", fake)
+    targets = report.length.section_targets(ASK, HEADINGS)
     async for _ in report_stages._lengthened(bundle, sections, targets, ""):
         pass
     assert all(s["content"] == "원래 문장입니다. 바꾸면 안 됩니다." for s in sections)
@@ -160,7 +161,7 @@ async def test_a_section_left_empty_once_cleaned_is_written_again(monkeypatch) -
     async def fake(model, messages, api_key, max_tokens):
         return next(replies), {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", fake)
+    patch_package(monkeypatch, report, "_complete", fake)
     async for _ in report_stages.Sections().run(bundle, Context(options={})):
         pass
     assert "1,987건" in bundle.document.sections[0]["content"]
@@ -176,7 +177,7 @@ def test_an_added_sentence_the_material_does_not_back_is_cut_with_what_leans_on_
              "각 부서는 10월 24일까지 실행 계획을 제출해야 합니다. "
              "이는 경영회의 일정에 맞춘 것입니다.\n\n"
              "4분기 목표는 결제 오류 월 100건 이하로 둡니다.\n")
-    out, cut = report.grounded_addition(before, after, [MATERIAL], request=ASK)
+    out, cut = report.numbers.grounded_addition(before, after, [MATERIAL], request=ASK)
     assert before.strip() in out
     assert "8월 88건에서 9월 412건" in out
     assert "10월 24일" not in out and "이는 경영회의" not in out
@@ -187,7 +188,7 @@ def test_an_added_sentence_the_material_does_not_back_is_cut_with_what_leans_on_
 def test_an_addition_from_the_material_alone_is_kept_whole() -> None:
     before = "9월 문의는 1,987건입니다.\n"
     after = before + "\n9월 2일 결제 모듈 업데이트 뒤 9월 9일까지 287건이 몰렸습니다.\n"
-    out, cut = report.grounded_addition(before, after, [MATERIAL], request=ASK)
+    out, cut = report.numbers.grounded_addition(before, after, [MATERIAL], request=ASK)
     assert cut == [] and out == after
 
 
@@ -204,8 +205,8 @@ async def test_lengthening_keeps_no_target_the_writer_set_itself(monkeypatch) ->
         return (f"{first}\n\n{more.strip()}\n\n도입 후 보안 사고는 연 1건 이하로 줄입니다.",
                 {"inputTokens": 1, "outputTokens": 1})
 
-    monkeypatch.setattr(report, "_complete", fake)
-    targets = report.section_targets(ASK, HEADINGS)
+    patch_package(monkeypatch, report, "_complete", fake)
+    targets = report.length.section_targets(ASK, HEADINGS)
     async for _ in report_stages._lengthened(bundle, sections, targets, ""):
         pass
     grown = [s for s in sections[1:] if len(s["content"]) > 600]
@@ -224,8 +225,8 @@ async def test_the_prompt_label_read_back_mid_answer_is_not_kept(monkeypatch) ->
         more = "업무 연락이 개인 계정에 섞여 있어 퇴사자 관리가 어렵습니다. " * 20
         return f"{more.strip()}\n\n절:\n{first}", {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", fake)
-    targets = report.section_targets(ASK, HEADINGS)
+    patch_package(monkeypatch, report, "_complete", fake)
+    targets = report.length.section_targets(ASK, HEADINGS)
     async for _ in report_stages._lengthened(bundle, sections, targets, ""):
         pass
     grown = [s for s in sections[1:] if len(s["content"]) > 600]

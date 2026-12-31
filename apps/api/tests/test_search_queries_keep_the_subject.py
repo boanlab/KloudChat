@@ -167,7 +167,7 @@ def test_links_are_taken_from_the_message_in_order():
         "2. (https://aclanthology.org/2025.acl-long.9.pdf).\n"
         "3. https://aclanthology.org/2025.findings-acl.1.pdf"
     )
-    assert sessions.given_links_in(text) == [
+    assert sessions.asks.given_links_in(text) == [
         "https://aclanthology.org/2025.findings-acl.1.pdf",
         "https://aclanthology.org/2025.acl-long.9.pdf",
     ]
@@ -189,12 +189,12 @@ async def _chat_tools(*_args, **kwargs):
 @pytest.mark.asyncio
 async def test_links_in_the_message_are_read_before_answering(monkeypatch):
     user, session, _ = await _setup(monkeypatch, lambda _session: [])
-    monkeypatch.setattr(sessions, "build_tools", _chat_tools)
+    monkeypatch.setattr(sessions.send, "build_tools", _chat_tools)
     captured = _capture_normal_route(monkeypatch)
     text = ("이런 것들이 있다고 클로드는 찾아주는데? 논문 찾아줘\n"
             "- https://aclanthology.org/2025.findings-acl.1.pdf\n"
             "- https://aclanthology.org/2025.acl-long.9.pdf")
-    response = await sessions.send_message(
+    response = await sessions.send.send_message(
         session.id, SendMessage(content=text, web_search="auto"), _request(), user, _RouteDb(),
     )
     await _events(response)
@@ -208,15 +208,15 @@ async def test_links_in_the_message_are_read_before_answering(monkeypatch):
 @pytest.mark.asyncio
 async def test_a_literature_request_presets_entity_queries_and_the_name_check(monkeypatch):
     user, session, _ = await _setup(monkeypatch, lambda _session: [])
-    monkeypatch.setattr(sessions, "build_tools", _chat_tools)
+    monkeypatch.setattr(sessions.send, "build_tools", _chat_tools)
     captured = _capture_normal_route(monkeypatch)
 
     async def plan(request, _model, _key):
         assert request == REQUEST
         return research.scholar_queries(INVENTED, request)
 
-    monkeypatch.setattr(sessions.research_service, "literature_plan", plan)
-    response = await sessions.send_message(
+    monkeypatch.setattr(sessions.send.research_service, "literature_plan", plan)
+    response = await sessions.send.send_message(
         session.id, SendMessage(content=REQUEST, web_search="auto"), _request(), user, _RouteDb(),
     )
     await _events(response)

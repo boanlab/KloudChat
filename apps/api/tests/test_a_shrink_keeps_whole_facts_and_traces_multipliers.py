@@ -78,7 +78,7 @@ def test_a_shrink_names_no_lost_figure_the_old_deck_only_showed_unchecked() -> N
     old = [{"layout": "bullets", "title": "Gap",
             "bullets": ["94x (needs checking) prompt costs VRAM", "$4 vs $38 per 1k docs"]}]
     new = [{"layout": "bullets", "title": "Gap", "bullets": ["VRAM is the limit"]}]
-    assert deck.lost_across(old, new) == ["$4", "$38", "1k docs"]
+    assert deck.losses.lost_across(old, new) == ["$4", "$38", "1k docs"]
 
 
 def test_a_hedge_qualifies_its_own_stretch_not_a_name_after_the_comma() -> None:

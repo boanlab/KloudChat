@@ -180,7 +180,7 @@ async def test_editable_deck_export_keeps_the_template_face(
         seen.update(kwargs)
         return b"pptx"
 
-    monkeypatch.setattr(router.deck_export, "to_pptx", to_pptx)
+    monkeypatch.setattr(router.deck_export.pptx, "to_pptx", to_pptx)
     reply = await router._export_page(_artifact(_written(template_id), template_id), "pptx")
 
     assert reply.body == b"pptx"

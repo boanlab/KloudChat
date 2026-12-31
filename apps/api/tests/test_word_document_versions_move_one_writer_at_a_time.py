@@ -156,7 +156,8 @@ async def test_word_tools_join_the_turn_only_when_asked_for(stack):
 
 
 def test_a_request_names_word_in_its_usual_spellings():
-    from app.routers.sessions import _ASKS_DOCX, _ASKS_HWP, _STRICT_LOCAL_TOOL_NAMES
+    from app.routers.sessions.office import _ASKS_DOCX, _ASKS_HWP
+    from app.routers.sessions.tools import _STRICT_LOCAL_TOOL_NAMES
 
     for text in ("공문을 Word로 작성해 주세요", "워드 문서로 써 줘", "docx 파일로", "MS Word 파일",
                  "a Word document please", "워드로 만들어 줘"):
@@ -168,7 +169,7 @@ def test_a_request_names_word_in_its_usual_spellings():
 
 
 def test_the_newest_written_document_is_read_by_the_server_first():
-    from app.routers.sessions import _document_preset
+    from app.routers.sessions.office import _document_preset
 
     tools = {*docx_tools.NAMES, *hwp_tools.NAMES}
     written = Artifact(user_id=USER.id, kind=ArtifactKind.docx, data={"text": "제목  공문"})

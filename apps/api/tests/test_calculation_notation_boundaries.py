@@ -1,6 +1,7 @@
 """Compatibility normalization must not invent a different numeric expression."""
 
 import pytest
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession
@@ -49,18 +50,18 @@ async def test_send_message_does_not_preselect_a_reinterpreted_superscript_expre
 
     async def stream(**kwargs):
         captured.update(kwargs)
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     class Db(_NoWriteDb):
         def is_modified(self, _row):
             return False
 
-    monkeypatch.setattr(sessions, "build_tools", tools)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions, "_run_turn", stream)
-    response = await sessions.send_message(
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions, "_run_turn", stream)
+    response = await sessions.send.send_message(
         session.id, SendMessage(content="2² + 3²은 얼마야?", web_search=False),
         _request(), user, Db(),
     )

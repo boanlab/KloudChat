@@ -228,7 +228,7 @@ export const onePage = (block: Pick<ReportTitleBlock, 'format'> | null | undefin
 export const titleBlockClass = (block: ReportTitleBlock, paged: boolean) =>
   `tb tb-${block.head}${block.head === 'cover' && paged ? ' cover' : ''}${onePage(block) ? ' tb-onepage' : ''}`
 
-/** The memo head's title label: 「제목」, in an English head 「Title」 (`report_export._title_key`). */
+/** The memo head's title label: 「제목」, in an English head 「Title」 (`report_export.layout._title_key`). */
 export const titleKey = (block: ReportTitleBlock) => (block.language === 'en' ? 'Title' : '제목')
 
 export function titleBlockHtml(block: ReportTitleBlock, title: string): string {
@@ -277,7 +277,7 @@ interface DraftCell {
   rowSpan?: number
 }
 
-/** 간이기안문 head rows (`report_export._draft_grid`): register fields left, 결재란 right. */
+/** 간이기안문 head rows (`report_export.layout._draft_grid`): register fields left, 결재란 right. */
 export function draftRows(fields: [string, string][]): DraftCell[][] {
   const register = fields.map((pair, index) => ({ pair, index })).filter(({ pair }) => !APPROVERS.includes(pair[0]))
   const signer = (name: string) => fields.findIndex(([label]) => label === name)
@@ -299,7 +299,7 @@ export function draftRows(fields: [string, string][]): DraftCell[][] {
   })
 }
 
-/** 개조식 hanging markers □/○/-/ㆍ at 2타 per depth, ※ note, 붙임 lines (`report_export._docx_hanging`). */
+/** 개조식 hanging markers □/○/-/ㆍ at 2타 per depth, ※ note, 붙임 lines (`report_export.docx._docx_hanging`). */
 export const GAEJO_CSS = `
 .fmt.gaejo ul:not(.steps) { list-style: none !important; margin: 0.3em 0 !important; padding-left: 0 !important; }
 .fmt.gaejo ul:not(.steps) ul { margin: 0.15em 0 0 -0.5em !important; }
@@ -317,7 +317,7 @@ export const GAEJO_CSS = `
 .fmt.gaejo p.gaejo-attach + p.gaejo-attach { margin-top: 0 !important; text-indent: 0; }
 `
 
-/** 1쪽 보고 핵심 box (`report_export._pdf_core_box`): label column beside its lines, thin rule round both. */
+/** 1쪽 보고 핵심 box (`report_export.pdf_blocks._pdf_core_box`): label column beside its lines, thin rule round both. */
 const CORE_CSS = `
 .fmt.tb-scaled .callout { display: grid !important; grid-template-columns: 4.2em 1fr; align-items: center; padding: 0 !important; border: 0.8pt solid currentColor !important; border-radius: 0 !important; background: none !important; }
 .fmt.tb-scaled .callout > :is(h3, h4) { grid-row: 1 / span 9; align-self: stretch; display: flex; align-items: center; justify-content: center; margin: 0 !important; padding: 0 0.3em; border-right: 0.5pt solid currentColor; color: inherit !important; font-size: var(--doc-h1) !important; }
@@ -472,7 +472,7 @@ export function shapedSection<T extends Pick<ReportSection, 'content'> & { headi
   if (!block) return section
   let content = section.content
   const attachment = isAttachment(section, block.lists)
-  // Empty 붙임 not drawn (`report_export._drawn_sections`).
+  // Empty 붙임 not drawn (`report_export.layout._drawn_sections`).
   if (attachment && NO_ATTACHMENT.test(content)) content = ''
   else if (attachment) content = attachmentBody(content)
   if (block.lists === 'gaejo') content = gaejoMarkdown(content)
@@ -491,7 +491,7 @@ export function shapedSection<T extends Pick<ReportSection, 'content'> & { headi
 const ATTACH_HEADING = /^\s{0,4}붙\s{0,2}임\s{0,4}$/
 const NO_ATTACHMENT = /^[\s\-*·]*(?:없음|해당\s?없음|-|—)?[\s.]*$/
 
-/** 개조식 붙임 (`report_export._is_attachment`): closing 「붙임  1. ○○ 1부.」 lines, no heading or number. */
+/** 개조식 붙임 (`report_export.layout._is_attachment`): closing 「붙임  1. ○○ 1부.」 lines, no heading or number. */
 export const isAttachment = (section: { heading?: string }, lists: ReportTitleBlock['lists'] | undefined) =>
   lists === 'gaejo' && ATTACH_HEADING.test(section.heading ?? '')
 

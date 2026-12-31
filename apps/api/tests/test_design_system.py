@@ -24,7 +24,7 @@ from app.services.workspace_context import _load_design_system
 def test_absent_tokens_are_the_previous_defaults():
     assert design.normalise_tokens(None) == design.DEFAULT_TOKENS
     # The deck exporter's own default accent.
-    assert design.DEFAULT_TOKENS["accent"] == deck_service._ACCENT
+    assert design.DEFAULT_TOKENS["accent"] == deck_service.looks._ACCENT
 
 
 def test_a_bad_field_falls_back_without_taking_the_good_ones_with_it():
@@ -158,9 +158,9 @@ async def _run_deck(monkeypatch, tokens):
     async def litellm_config():
         return "http://mock-litellm", "unused"
 
-    monkeypatch.setattr(deck_service.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(deck_service.calls.settings_store, "litellm_config", litellm_config)
     monkeypatch.setattr(
-        deck_service.httpx, "AsyncClient", lambda **_kwargs: _OutlineClient(responses, posts)
+        deck_service.calls.httpx, "AsyncClient", lambda **_kwargs: _OutlineClient(responses, posts)
     )
     events = await both_passes(
         deck_service, request="발표 자료를 만들어줘", model="m", api_key="k", tokens=tokens
@@ -170,7 +170,7 @@ async def _run_deck(monkeypatch, tokens):
 
 @pytest.mark.asyncio
 async def test_the_design_systems_accent_replaces_the_models_choice(monkeypatch):
-    # Not one of `deck._THEMES`, so a palette colour cannot pass by accident.
+    # Not one of `deck.looks._THEMES`, so a palette colour cannot pass by accident.
     events, posts = await _run_deck(monkeypatch, {"accent": "#7a1f3d", "font": "gothic"})
 
     deck = next(event for event in events if event["type"] == "deck")
@@ -186,7 +186,7 @@ async def test_without_a_design_system_the_model_still_picks_the_colour(monkeypa
     events, posts = await _run_deck(monkeypatch, None)
 
     deck = next(event for event in events if event["type"] == "deck")
-    assert {slide["accent"] for slide in deck["slides"]} == {deck_service._THEMES["청록"]}
+    assert {slide["accent"] for slide in deck["slides"]} == {deck_service.looks._THEMES["청록"]}
     assert "theme is one colour name that suits the topic" in posts[0]["messages"][-1]["content"]
 
 
@@ -225,17 +225,17 @@ def _drawn(blob: bytes) -> bytes:
 
 def test_a_deck_without_a_design_system_exports_exactly_what_it_did_before():
     """A deck with no design system exports byte-identically to the default."""
-    assert _pptx_parts(deck_export.to_pptx("제목", _SLIDES)) == _pptx_parts(
-        deck_export.to_pptx("제목", _SLIDES, tokens=None)
+    assert _pptx_parts(deck_export.pptx.to_pptx("제목", _SLIDES)) == _pptx_parts(
+        deck_export.pptx.to_pptx("제목", _SLIDES, tokens=None)
     )
-    assert _drawn(deck_export.to_pdf("제목", _SLIDES)) == _drawn(
-        deck_export.to_pdf("제목", _SLIDES, tokens=None)
+    assert _drawn(deck_export.pdf.to_pdf("제목", _SLIDES)) == _drawn(
+        deck_export.pdf.to_pdf("제목", _SLIDES, tokens=None)
     )
 
 
 def test_the_design_systems_face_reaches_powerpoint():
-    plain = _pptx_xml(deck_export.to_pptx("제목", _SLIDES))
-    styled = _pptx_xml(deck_export.to_pptx("제목", _SLIDES, tokens=_TOKENS))
+    plain = _pptx_xml(deck_export.pptx.to_pptx("제목", _SLIDES))
+    styled = _pptx_xml(deck_export.pptx.to_pptx("제목", _SLIDES, tokens=_TOKENS))
 
     assert "맑은 고딕" in plain and "바탕" not in plain
     assert "바탕" in styled and "Georgia" in styled
@@ -244,21 +244,21 @@ def test_the_design_systems_face_reaches_powerpoint():
 
 
 def test_the_deck_pdf_changes_only_when_a_design_system_is_given():
-    assert _drawn(deck_export.to_pdf("제목", _SLIDES)) != _drawn(
-        deck_export.to_pdf("제목", _SLIDES, tokens=_TOKENS)
+    assert _drawn(deck_export.pdf.to_pdf("제목", _SLIDES)) != _drawn(
+        deck_export.pdf.to_pdf("제목", _SLIDES, tokens=_TOKENS)
     )
 
 
 def test_one_deck_can_export_in_three_distinct_visual_styles():
     base = {**_TOKENS}
     editorial = _pptx_xml(
-        deck_export.to_pptx("제목", _SLIDES, tokens={**base, "visualStyle": "editorial"})
+        deck_export.pptx.to_pptx("제목", _SLIDES, tokens={**base, "visualStyle": "editorial"})
     )
     poster = _pptx_xml(
-        deck_export.to_pptx("제목", _SLIDES, tokens={**base, "visualStyle": "poster"})
+        deck_export.pptx.to_pptx("제목", _SLIDES, tokens={**base, "visualStyle": "poster"})
     )
     minimal = _pptx_xml(
-        deck_export.to_pptx("제목", _SLIDES, tokens={**base, "visualStyle": "minimal"})
+        deck_export.pptx.to_pptx("제목", _SLIDES, tokens={**base, "visualStyle": "minimal"})
     )
 
     assert len({editorial, poster, minimal}) == 3
@@ -267,7 +267,9 @@ def test_one_deck_can_export_in_three_distinct_visual_styles():
     assert (
         len(
             {
-                _drawn(deck_export.to_pdf("제목", _SLIDES, tokens={**base, "visualStyle": style}))
+                _drawn(
+                    deck_export.pdf.to_pdf("제목", _SLIDES, tokens={**base, "visualStyle": style})
+                )
                 for style in ("editorial", "poster", "minimal")
             }
         )
@@ -277,7 +279,7 @@ def test_one_deck_can_export_in_three_distinct_visual_styles():
 
 def test_one_report_can_export_in_three_distinct_visual_styles():
     docx_files = [
-        report_export.to_docx("제목", _SECTIONS, tokens={**_TOKENS, "visualStyle": style})
+        report_export.docx.to_docx("제목", _SECTIONS, tokens={**_TOKENS, "visualStyle": style})
         for style in ("editorial", "poster", "minimal")
     ]
     document_xml = []
@@ -290,7 +292,7 @@ def test_one_report_can_export_in_three_distinct_visual_styles():
         len(
             {
                 _drawn(
-                    report_export.to_pdf(
+                    report_export.pdf.to_pdf(
                         "제목", _SECTIONS, tokens={**_TOKENS, "visualStyle": style}
                     )
                 )
@@ -301,7 +303,7 @@ def test_one_report_can_export_in_three_distinct_visual_styles():
     )
     hwpx_headers = []
     for visual_style in ("editorial", "poster", "minimal"):
-        built = report_export.to_hwpx(
+        built = report_export.hwpx.to_hwpx(
             "제목", _SECTIONS, tokens={**_TOKENS, "visualStyle": visual_style}
         )
         with zipfile.ZipFile(io.BytesIO(built)) as archive:
@@ -312,7 +314,7 @@ def test_one_report_can_export_in_three_distinct_visual_styles():
 
 def test_report_headings_take_the_accent_and_the_body_stays_black():
     with zipfile.ZipFile(
-        io.BytesIO(report_export.to_hwpx("제목", _SECTIONS, tokens=_TOKENS))
+        io.BytesIO(report_export.hwpx.to_hwpx("제목", _SECTIONS, tokens=_TOKENS))
     ) as archive:
         header = archive.read("Contents/header.xml").decode()
 
@@ -326,16 +328,16 @@ def test_report_headings_take_the_accent_and_the_body_stays_black():
 
 
 def test_a_report_without_a_design_system_stays_black():
-    with zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", _SECTIONS))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", _SECTIONS))) as archive:
         header = archive.read("Contents/header.xml").decode()
     assert "#7a1f3d" not in header
-    assert header.count('textColor="#000000"') == len(report_export._HWPX_CHAR_SHAPES)
+    assert header.count('textColor="#000000"') == len(report_export.hwpx_parts._HWPX_CHAR_SHAPES)
 
 
 def test_every_report_format_still_produces_a_file_with_a_design_system():
-    assert report_export.to_pdf("제목", _SECTIONS, tokens=_TOKENS)[:4] == b"%PDF"
-    assert report_export.to_docx("제목", _SECTIONS, tokens=_TOKENS)[:2] == b"PK"
-    assert report_export.to_hwpx("제목", _SECTIONS, tokens=_TOKENS)[:2] == b"PK"
+    assert report_export.pdf.to_pdf("제목", _SECTIONS, tokens=_TOKENS)[:4] == b"%PDF"
+    assert report_export.docx.to_docx("제목", _SECTIONS, tokens=_TOKENS)[:2] == b"PK"
+    assert report_export.hwpx.to_hwpx("제목", _SECTIONS, tokens=_TOKENS)[:2] == b"PK"
 
 
 # ── who may wear what ──────────────────────────────────────────────────
@@ -402,12 +404,12 @@ def test_the_outline_picks_a_look_when_nobody_described_one() -> None:
     from app.services import deck
 
     # The look the outline picked is used as is.
-    assert deck._theme_style('{"theme": "청록", "style": "포스터형"}') == "poster"
-    assert deck._theme_style('{"style": "미니멀"}') == "minimal"
-    assert deck._theme_style('{"style": "편집형"}') == "editorial"
+    assert deck.looks._theme_style('{"theme": "청록", "style": "포스터형"}') == "poster"
+    assert deck.looks._theme_style('{"style": "미니멀"}') == "minimal"
+    assert deck.looks._theme_style('{"style": "편집형"}') == "editorial"
     # An unknown name reads as no pick; the caller sets the default.
-    assert deck._theme_style('{"style": "무지개"}') == ""
-    assert deck._theme_style("{}") == ""
+    assert deck.looks._theme_style('{"style": "무지개"}') == ""
+    assert deck.looks._theme_style("{}") == ""
 
 
 def test_a_request_that_names_a_look_still_wins() -> None:
@@ -425,11 +427,11 @@ def test_a_document_also_picks_its_look_from_the_subject() -> None:
     """A report picks its look by the same rule as a deck."""
     from app.services import report
 
-    assert report._outline_style('{"title": "…", "style": "미니멀"}') == "minimal"
-    assert report._outline_style('{"style": "포스터형"}') == "poster"
-    assert report._outline_style('{"style": "편집형"}') == "editorial"
-    assert report._outline_style('{"style": "없는이름"}') == ""
-    assert report._outline_style("{}") == ""
+    assert report.outline._outline_style('{"title": "…", "style": "미니멀"}') == "minimal"
+    assert report.outline._outline_style('{"style": "포스터형"}') == "poster"
+    assert report.outline._outline_style('{"style": "편집형"}') == "editorial"
+    assert report.outline._outline_style('{"style": "없는이름"}') == ""
+    assert report.outline._outline_style("{}") == ""
 
 
 def test_both_surfaces_name_the_looks_the_renderers_know() -> None:
@@ -437,9 +439,9 @@ def test_both_surfaces_name_the_looks_the_renderers_know() -> None:
     from app.services import deck, design, report
 
     # A deck has seven looks; a report the three without a cover.
-    assert set(deck._STYLES.values()) == set(design.VISUAL_STYLES)
-    assert set(report._STYLES.values()) == {"editorial", "poster", "minimal"}
-    assert all(deck._STYLES[name] == value for name, value in report._STYLES.items())
+    assert set(deck.looks._STYLES.values()) == set(design.VISUAL_STYLES)
+    assert set(report.outline._STYLES.values()) == {"editorial", "poster", "minimal"}
+    assert all(deck.looks._STYLES[name] == value for name, value in report.outline._STYLES.items())
     # A value `normalise_tokens` does not recognise falls back to the default.
-    for stored in deck._STYLES.values():
+    for stored in deck.looks._STYLES.values():
         assert design.normalise_tokens({"visualStyle": stored})["visualStyle"] == stored

@@ -22,17 +22,17 @@ def test_english_days_read_as_numbers():
 
 def test_the_memo_s_first_day_is_the_meeting_s_not_the_next_meeting_s():
     # the year the memo's weekdays fix (「Oct 26 (Mon)」 is 2026's) dates the yearless day
-    assert report_checks.meeting_base("회의록으로 정리해 줘", MEMO, TODAY, nearest=True) == (
+    assert report_checks.dates.meeting_base("회의록으로 정리해 줘", MEMO, TODAY, nearest=True) == (
         dt.date(2026, 10, 19), "text")
     korean = "10/14 교육혁신팀 주간회의. 참석 김지훈. 다음 회의 10/21(수) 10시 3층 회의실."
-    assert report_checks.meeting_date("회의록", korean, TODAY) == dt.date(2026, 10, 14)
-    assert report_checks.meeting_date("회의록", korean.replace("(수)", ""), TODAY) is None
+    assert report_checks.dates.meeting_date("회의록", korean, TODAY) == dt.date(2026, 10, 14)
+    assert report_checks.dates.meeting_date("회의록", korean.replace("(수)", ""), TODAY) is None
 
 
 def test_a_deadline_the_english_memo_gives_is_known():
-    assert report_checks._day_known("2026-10-28(수)", MEMO)
-    assert report_checks._day_known("10월 30일", MEMO)
-    assert not report_checks._day_known("11월 2일", MEMO)
+    assert report_checks.minutes_head._day_known("2026-10-28(수)", MEMO)
+    assert report_checks.minutes_head._day_known("10월 30일", MEMO)
+    assert not report_checks.minutes_head._day_known("11월 2일", MEMO)
 
 
 def test_an_english_weekday_backs_a_korean_one():

@@ -47,7 +47,7 @@ def test_running_out_with_no_reasoning_at_all_still_asks_for_more() -> None:
     assert thinking.starved(payload(finish="length", content="", completion=400), 400) > 400
 
 
-@pytest.mark.parametrize("module", [deck, report, page], ids=["deck", "report", "page"])
+@pytest.mark.parametrize("module", [deck.calls, report.calls, page], ids=["deck", "report", "page"])
 def test_all_three_document_paths_check_it(module) -> None:
     """Every document `_complete` checks for starvation and counts both calls' tokens."""
     # deck and page wrap the call in a retry (`model_retry`); the call itself is checked

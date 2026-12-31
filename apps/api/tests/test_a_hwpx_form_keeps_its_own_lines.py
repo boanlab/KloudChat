@@ -45,7 +45,7 @@ def _form() -> bytes:
         'cellSpacing="0" borderFillIDRef="1" noAdjust="0"><hp:sz width="42520" '
         'widthRelTo="ABSOLUTE" height="4000" heightRelTo="ABSOLUTE" protect="0"/>'
         + "".join(f"<hp:tr>{row}</hp:tr>" for row in rows) + "</hp:tbl></hp:run></hp:p>")
-    base = report_export.to_hwpx("서식", [{"heading": "", "content": "x"}])
+    base = report_export.hwpx.to_hwpx("서식", [{"heading": "", "content": "x"}])
     source = zipfile.ZipFile(io.BytesIO(base))
     section = source.read("Contents/section0.xml").decode()
     head = section[:section.index("<hp:p ", section.index("</hp:secPr>") - 3000)]

@@ -57,7 +57,7 @@ def test_a_relation_or_structure_slide_is_not_planned_as_a_sequence_or_a_table()
         {"title": "컨트롤 플레인과 워커 노드 구분", "layout": "table"},
         {"title": "도입 단계", "layout": "process"},
     ]
-    out = deck.structure_as_drawable(plan, _K8S)
+    out = deck.layouts.structure_as_drawable(plan, _K8S)
     assert out[1]["layout"] == "bullets" and out[2]["layout"] == "bullets"
     # a sequence titled as one keeps its shape
     assert out[3]["layout"] == "process"
@@ -130,8 +130,8 @@ async def test_an_english_deck_plans_draws_and_captions_its_figures_in_english(m
         {"title": "The Critical Limitation: Long-Context Failures", "layout": "bullets",
          "bullets": ["64% vs 91% success above 20 pages on the drafting benchmark"]},
     ]
-    assert deck.deck_language(slides) == "en"
-    assert deck.deck_language(_slides()) == "ko"
+    assert deck.notes.deck_language(slides) == "en"
+    assert deck.notes.deck_language(_slides()) == "ko"
     prompts: list[str] = []
 
     async def complete(model, messages, api_key, max_tokens):
@@ -177,8 +177,8 @@ async def test_a_lecture_deck_offers_its_structure_relation_and_flow_slides_to_t
         seen.update(kwargs)
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(deck.diagrams, "plan", plan)
-    async for _ in deck._draw_figures(_slides(), request=_K8S, model="m", api_key="k",
+    monkeypatch.setattr(deck.layouts.diagrams, "plan", plan)
+    async for _ in deck.pictures._draw_figures(_slides(), request=_K8S, model="m", api_key="k",
                                       usage={"inputTokens": 0, "outputTokens": 0},
                                       wrap=lambda p: [{"role": "user", "content": p}]):
         pass
@@ -195,12 +195,17 @@ async def test_a_lecture_deck_offers_its_structure_relation_and_flow_slides_to_t
         offered.update(kwargs)
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(deck.illustrations, "plan", pictures)
+    monkeypatch.setattr(deck.pictures.illustrations, "plan", pictures)
     structure = {"id": "x", "title": "클러스터 전체 구조", "layout": "bullets", "bullets": ["a"]}
-    async for _ in deck._draw_pictures([*_slides(), structure], image_model={}, request=_K8S,
-                                       model="m", api_key="k",
-                                       usage={"inputTokens": 0, "outputTokens": 0},
-                                       wrap=None):
+    async for _ in deck.pictures._draw_pictures(
+        [*_slides(), structure],
+        image_model={},
+        request=_K8S,
+        model="m",
+        api_key="k",
+        usage={"inputTokens": 0, "outputTokens": 0},
+        wrap=None,
+    ):
         pass
     # an illustration never stands in for a structure
     assert offered["eligible"] == [1]
@@ -208,15 +213,15 @@ async def test_a_lecture_deck_offers_its_structure_relation_and_flow_slides_to_t
 
 def test_an_edit_asking_for_a_diagram_is_told_from_one_removing_it():
     ask = "4장을 컨트롤 플레인과 워커 노드의 구조도(그림)로 바꿔줘. 왼쪽에 컨트롤 플레인"
-    assert deck.asks_slide_figure(ask)
-    assert deck.asks_slide_figure("이 장을 흐름도로 그려 줘")
-    assert deck.asks_slide_figure("관계를 그림으로 보여줘")
-    assert not deck.asks_slide_figure("구조도는 빼 줘")
-    assert not deck.asks_slide_figure("2장을 더 짧게 써 줘")
+    assert deck.pictures.asks_slide_figure(ask)
+    assert deck.pictures.asks_slide_figure("이 장을 흐름도로 그려 줘")
+    assert deck.pictures.asks_slide_figure("관계를 그림으로 보여줘")
+    assert not deck.pictures.asks_slide_figure("구조도는 빼 줘")
+    assert not deck.pictures.asks_slide_figure("2장을 더 짧게 써 줘")
     slide = {"title": "핵심 오브젝트 관계도", "layout": "process"}
-    assert deck.asked_figure_kind(ask, slide) == "method"
-    assert deck.asked_figure_kind("흐름도로 바꿔 줘", slide) == "flow"
-    assert deck.asked_figure_kind("그림으로 그려 줘", slide) == "relation"
+    assert deck.pictures.asked_figure_kind(ask, slide) == "method"
+    assert deck.pictures.asked_figure_kind("흐름도로 바꿔 줘", slide) == "flow"
+    assert deck.pictures.asked_figure_kind("그림으로 그려 줘", slide) == "relation"
     # the deck edit draws it instead of rewriting the words
     from app.pipeline import revise_stages
 
@@ -239,8 +244,8 @@ async def test_a_table_slide_asked_to_be_a_structure_diagram_gets_the_figure(mon
                           "  end\n  subgraph wn[워커 노드]\n    k(kubelet)\n  end\n  a --> k",
                 "caption": planned.caption, "key": "k"}, {"inputTokens": 3}, b"\x89PNG"
 
-    monkeypatch.setattr(deck.diagrams, "make", make)
-    written, usage = await deck.figure_slide(
+    monkeypatch.setattr(deck.layouts.diagrams, "make", make)
+    written, usage = await deck.pictures.figure_slide(
         request=_K8S, slides=[table], target_id="t",
         instruction="4장을 컨트롤 플레인과 워커 노드의 구조도(그림)로 바꿔줘", model="m",
         api_key="k")
@@ -254,12 +259,12 @@ async def test_a_table_slide_asked_to_be_a_structure_diagram_gets_the_figure(mon
 
 
 def test_a_band_s_long_name_is_kept_whole_and_fitted_to_its_label():
-    pairs = deck._clean_pairs([["kube-controller-manager", "복제, 엔드포인트 등 컨트롤러"],
+    pairs = deck.fields._clean_pairs([["kube-controller-manager", "복제, 엔드포인트 등 컨트롤러"],
                                ["Container Runtime", "컨테이너 실행"]], "bands")
     assert [p[0] for p in pairs] == ["kube-controller-manager", "Container Runtime"]
     names = [p[0] for p in pairs] + ["kube-apiserver"]
     for width in (816.0, 380.0):
-        label, fitted = deck_export._band_labels(names, 16.0, width, 50.0)
+        label, fitted = deck_export.layout._band_labels(names, 16.0, width, 50.0)
         assert 96.0 <= label <= width / 3
         for name, (lines, size) in zip(names, fitted, strict=True):
             # every letter kept, each line inside the label
@@ -275,8 +280,8 @@ def test_the_exported_bands_carry_the_whole_name():
     slide = {"id": "b", "title": "컨트롤 플레인 핵심 요소", "layout": "bands",
              "bands": [["kube-apiserver", "요청 수신, 인증, 검증"],
                        ["kube-controller-manager", "복제, 엔드포인트 등 다양한 컨트롤러"]]}
-    pptx = Presentation(BytesIO(deck_export.to_pptx("덱", [slide])))
+    pptx = Presentation(BytesIO(deck_export.pptx.to_pptx("덱", [slide])))
     text = " ".join(shape.text_frame.text for page in pptx.slides for shape in page.shapes
                     if shape.has_text_frame)
     assert "kube-controller-manager" in text.replace("\n", "")
-    assert deck_export.to_pdf("덱", [slide]).startswith(b"%PDF")
+    assert deck_export.pdf.to_pdf("덱", [slide]).startswith(b"%PDF")

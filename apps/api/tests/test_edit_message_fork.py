@@ -7,6 +7,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 
 from app.models.chat import ChatSession, Message, Role, SessionKind, TurnFailure
 from app.models.governance import Governance
@@ -78,18 +79,18 @@ class _Db:
 def _isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(files.settings, "file_storage_dir", str(tmp_path))
     monkeypatch.setattr(files.settings, "jwt_secret", "synthetic-message-edit-test-secret-20260914")
-    monkeypatch.setattr(sessions, "_STOPPING", {})
+    patch_package(monkeypatch, sessions, "_STOPPING", {})
 
     async def enabled():
         return ["chat"]
 
-    monkeypatch.setattr(sessions.settings_store, "enabled_kinds", enabled)
+    monkeypatch.setattr(sessions.crud.settings_store, "enabled_kinds", enabled)
 
     async def no_model(*_args, **_kwargs):
         pytest.fail("Fork must not obtain credentials, call models or query a remote index")
 
-    monkeypatch.setattr(sessions.model_service, "list_models_for_egress", no_model)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", no_model)
+    monkeypatch.setattr(sessions.answer.model_service, "list_models_for_egress", no_model)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", no_model)
     monkeypatch.setattr(index_client, "forget_collection", no_model)
 
 
@@ -124,7 +125,7 @@ def _upload(file_id, *, session_id="source", user_id="owner"):
 
 
 async def _fork(db, target="m2", user=None):
-    return await sessions.fork_message("source", target, user or _user(), db)
+    return await sessions.fork.fork_message("source", target, user or _user(), db)
 
 
 @pytest.mark.asyncio
@@ -155,7 +156,7 @@ async def test_a_branch_stays_as_inside_as_its_source():
     assert result.session.local_only is True
     branch = next(row for row in db.committed if isinstance(row, ChatSession))
     copied = [row for row in db.committed if isinstance(row, Message)]
-    assert sessions._internal_data_present(branch, None, None, copied)
+    assert sessions.privacy._internal_data_present(branch, None, None, copied)
 
 
 @pytest.mark.asyncio
@@ -190,7 +191,7 @@ async def test_running_or_pending_source_is_refused_without_canceling_it(busy):
     source, history = _source(), _history()
     signal = asyncio.Event()
     if busy == "local":
-        sessions._STOPPING[source.id] = {signal}
+        sessions.claims._STOPPING[source.id] = {signal}
     elif busy == "pending":
         source.pending = {"request": "must not copy"}
     else:
@@ -363,20 +364,20 @@ async def test_source_privacy_consent_cannot_be_replayed_in_the_new_branch():
     model = _external_model("synthetic/model")
     policy = Governance(external_data_guard=True)
     sources = {"message": "연락처: synthetic-person@example.test"}
-    first = await sessions._resolve_privacy(
+    first = await sessions.privacy._resolve_privacy(
         user=user, session=source, policy=policy, catalogue=[model], requested=[model],
         sources=sources, explicit_action=None, decision_token=None,
     )
     assert first.status_code == 409
     old_token = json.loads(first.body)["decisionToken"]
-    retried = await sessions._resolve_privacy(
+    retried = await sessions.privacy._resolve_privacy(
         user=user, session=branch, policy=policy, catalogue=[model], requested=[model],
         sources=sources, explicit_action="mask_external", decision_token=old_token,
     )
     assert retried.status_code == 409
     new_token = json.loads(retried.body)["decisionToken"]
     assert new_token != old_token
-    accepted = await sessions._resolve_privacy(
+    accepted = await sessions.privacy._resolve_privacy(
         user=user, session=branch, policy=policy, catalogue=[model], requested=[model],
         sources=sources, explicit_action="mask_external", decision_token=new_token,
     )
@@ -413,7 +414,7 @@ async def test_actual_total_blob_size_is_bounded_before_any_write(monkeypatch, o
     artifact_size = 1024 * 1024 + 1 if oversized == "artifact" else 600 * 1024
     (files.storage_root() / uploaded.storage_key).write_bytes(b"f" * file_size)
     (files.storage_root() / artifact.storage_key).write_bytes(b"a" * artifact_size)
-    monkeypatch.setattr(sessions.settings, "max_upload_mb", 1)
+    monkeypatch.setattr(sessions.audio.settings, "max_upload_mb", 1)
     db = _Db(source, history, uploads=[uploaded], artifacts=[artifact])
     before = {str(path) for path in files.storage_root().rglob("*") if path.is_file()}
     with pytest.raises(HTTPException) as error:

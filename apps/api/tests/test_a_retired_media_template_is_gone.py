@@ -48,7 +48,7 @@ async def test_the_gallery_lists_no_media_template(surface):
 
 def test_an_agent_still_bound_to_a_media_template_brings_none():
     agent = Agent(name="포스터", owner_id="u1", render_template_id="image-poster")
-    assert sessions_router.agent_template(agent, SessionKind.image) is None
+    assert sessions_router.agent_drafts.agent_template(agent, SessionKind.image) is None
 
 
 def test_a_picture_request_that_still_names_a_retired_template_is_accepted():

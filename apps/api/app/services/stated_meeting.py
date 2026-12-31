@@ -425,7 +425,7 @@ def unowned_task(piece: str, material: str) -> bool:
     from app.services import report_checks
 
     named = people(material)
-    tasks = [_flat(c) for c in report_checks._MEMO_CLAUSE.split(material or "")
+    tasks = [_flat(c) for c in report_checks.minutes._MEMO_CLAUSE.split(material or "")
              if _ASSIGNED.search(c)]
     clauses = [c.strip() for c in _CLAUSE_SPLIT.split(piece.strip()) if c.strip()]
     for k, clause in enumerate(clauses):
@@ -469,7 +469,7 @@ def open_rows(sections: list[dict]) -> list[tuple[str, set[str]]] | None:
     minutes with no table to hold one."""
     from app.services import report_checks
 
-    found = report_checks.tables(sections)
+    found = report_checks.common.tables(sections)
     if not found:
         return None
     out = []
@@ -721,7 +721,7 @@ def findings(sections: list[dict], material: str, skip_heading: re.Pattern | Non
     from app.services import report_checks
 
     out, rows = [], open_rows(sections)
-    found = report_checks.tables(sections)
+    found = report_checks.common.tables(sections)
     heads = [table.header for table in found]
     # rows of an agenda table in the next-meeting part
     listed = {line.strip() for table in found
@@ -738,7 +738,7 @@ def findings(sections: list[dict], material: str, skip_heading: re.Pattern | Non
             # a caption names its table; a table's header row names columns, not an agenda
             if any(piece in ln for ln in captions):
                 continue
-            if piece.startswith("|") and report_checks.cells(piece) in heads:
+            if piece.startswith("|") and report_checks.common.cells(piece) in heads:
                 # a header row names columns (「합의 내용」), nothing the meeting did
                 continue
             said = untraced(piece, material, next_part=nxt, rows=rows, before=before)

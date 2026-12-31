@@ -32,11 +32,11 @@ RUN_QUOTE = (
 
 
 def _material() -> str:
-    return report._request_material(KAFI_REQUEST) + "\n\n" + KAFI_RFP
+    return report.writing._request_material(KAFI_REQUEST) + "\n\n" + KAFI_RFP
 
 
 def test_prices_with_no_stated_basis_are_vat_exclusive_whatever_the_extraction_says():
-    data, _ = report_checks.grounded_quote_input(MISREAD, _material())
+    data, _ = report_checks.quote.grounded_quote_input(MISREAD, _material())
     assert data["vat_basis"] == "excl" and data["basis_assumed"]
     result = skill_scripts.quotes().run(data)
     assert (result["supply"], result["vat"], result["total"]) == (85_000_000, 8_500_000, 93_500_000)
@@ -46,7 +46,7 @@ async def test_the_block_labels_every_amount_with_its_basis():
     async def complete(model, messages, api_key, max_tokens):
         return json.dumps(MISREAD, ensure_ascii=False), {"inputTokens": 1, "outputTokens": 1}
 
-    pre = await report_checks.prepare("client_proposal", KAFI_REQUEST, _material(),
+    pre = await report_checks.prepass.prepare("client_proposal", KAFI_REQUEST, _material(),
                                       complete=complete, model="m", api_key="k")
     block = next(b for b in pre.blocks if b.startswith("# 견적 확정 블록"))
     assert "| 공급가액(VAT 별도) |  |  |  | 85,000,000 |" in block
@@ -61,10 +61,10 @@ async def test_the_block_labels_every_amount_with_its_basis():
 
 
 async def test_a_back_computed_quote_and_a_wrong_total_are_found():
-    data, _ = report_checks.grounded_quote_input(MISREAD, _material())
+    data, _ = report_checks.quote.grounded_quote_input(MISREAD, _material())
     quote = skill_scripts.quotes().run(data)
     doc = Doc([{"heading": "견적", "content": RUN_QUOTE}], _material())
-    found, _ = await find(doc, report_checks.checks(report_checks.Prepass(
+    found, _ = await find(doc, report_checks.families.checks(report_checks.record.Prepass(
         format_id="client_proposal", quote=quote)))
     flagged = {f.sentence for f in found if f.code == "quote_total"}
     assert any("77,272,727" in s for s in flagged)  # the 공급가액 row
@@ -77,7 +77,7 @@ async def test_a_back_computed_quote_and_a_wrong_total_are_found():
 
 
 async def test_a_right_quote_is_left_alone():
-    data, _ = report_checks.grounded_quote_input(KAFI_REPLY, _material())
+    data, _ = report_checks.quote.grounded_quote_input(KAFI_REPLY, _material())
     quote = skill_scripts.quotes().run(data)
     right = (
         "| 항목 | 금액 |\n|---|---:|\n| 공급가액(VAT 별도) | 85,000,000원 |\n"
@@ -86,16 +86,16 @@ async def test_a_right_quote_is_left_alone():
         "85,000,000원(VAT 별도)이다. PM 합계 35,000,000원. 예산 대비 여유는 5,500,000원이다."
     )
     found, _ = await find(Doc([{"heading": "견적", "content": right}], _material()),
-                          report_checks.checks(report_checks.Prepass(
+                          report_checks.families.checks(report_checks.record.Prepass(
                               format_id="client_proposal", quote=quote)))
     assert [f for f in found if f.code == "quote_total"] == []
 
 
 def test_the_writer_s_arithmetic_about_the_block_never_reaches_the_document():
-    body = report.drop_prompt_talk(RUN_QUOTE)
+    body = report.markup.drop_prompt_talk(RUN_QUOTE)
     assert "확정 블록" not in body and "× 0.10" not in body
     assert "소요예산 99,000,000원" in body and "| 총액 |" in body
-    assert report.drop_prompt_talk(
+    assert report.markup.drop_prompt_talk(
         "공급가액 1,000,000원 × 0.1 = 100,000원이 위 값과 다르다. 다음 문장.") == "다음 문장."
 
 
@@ -115,18 +115,19 @@ RUN_ROWS = (
 
 
 async def _minutes(material: str, request: str = "회의록으로 정리해 줘.",
-                   today: dt.date | None = dt.date(2026, 10, 8)) -> report_checks.Prepass:
+                   today: dt.date | None = dt.date(2026, 10, 8)) -> report_checks.record.Prepass:
     async def no_model(*args, **kwargs):
         raise AssertionError("minutes take no model call here")
 
-    return await report_checks.prepare("minutes", request, material, complete=no_model,
+    return await report_checks.prepass.prepare("minutes", request, material, complete=no_model,
                                        model="m", api_key="k", today=today)
 
 
 async def test_a_recurring_deadline_goes_only_to_the_row_that_names_its_task():
     pre = await _minutes(RECORDING)
-    filled, _ = report_checks.minutes_due_fill([{"heading": "실행 항목", "content": RUN_ROWS}],
-                                               pre.dates)
+    filled, _ = report_checks.minutes.minutes_due_fill(
+        [{"heading": "실행 항목", "content": RUN_ROWS}], pre.dates
+    )
     content = filled[0]["content"]
     assert content.count("매주 월요일") == 1 + content.count("원문 표현: '다음 주부터 매주")
     assert "| 부산 학회 연구비 확인 | 한교수 | 미정 |" in content
@@ -138,7 +139,7 @@ async def test_a_recurring_deadline_on_another_row_is_found():
     pre = await _minutes(RECORDING)
     wrong = RUN_ROWS.replace("| 부산 학회 연구비 확인 | 한교수 | 미정 |",
                              "| 부산 학회 연구비 확인 | 한교수 | 매주 월요일(2026-10-19부터) |")
-    found, _ = await report_checks.minutes_rows(
+    found, _ = await report_checks.minutes.minutes_rows(
         Doc([{"heading": "실행 항목", "content": wrong}]), pre.dates)
     rows = [f.sentence for f in found if "반복 일정" in f.why]
     assert len(rows) == 1 and "연구비 확인" in rows[0]
@@ -159,15 +160,18 @@ RUN_ACTIONS = (
 
 
 def test_no_meeting_date_unless_the_text_the_file_or_the_person_gives_one():
-    assert report_checks.meeting_base(REQUEST_3, MEMO_3, dt.date(2026, 10, 8)) == (None, "")
+    assert report_checks.dates.meeting_base(REQUEST_3, MEMO_3, dt.date(2026, 10, 8)) == (None, "")
     today = dt.date(2026, 10, 8)
-    assert report_checks.meeting_base("오늘 회의 메모야. 회의록 써 줘.", MEMO_3, today) == (
+    assert report_checks.dates.meeting_base("오늘 회의 메모야. 회의록 써 줘.", MEMO_3, today) == (
         today, "said:오늘")
-    assert report_checks.meeting_base("어제 한 동아리 회의 정리해 줘.", MEMO_3, today) == (
+    assert report_checks.dates.meeting_base("어제 한 동아리 회의 정리해 줘.", MEMO_3, today) == (
         dt.date(2026, 10, 7), "said:어제")
     # A due day or the document is not the meeting's day.
-    assert report_checks.meeting_base("오늘까지 회의록 만들어 줘.", MEMO_3, today) == (None, "")
-    assert report_checks.meeting_base("오늘 회의록 만들어 줘.", MEMO_3, today) == (None, "")
+    assert report_checks.dates.meeting_base("오늘까지 회의록 만들어 줘.", MEMO_3, today) == (
+        None,
+        "",
+    )
+    assert report_checks.dates.meeting_base("오늘 회의록 만들어 줘.", MEMO_3, today) == (None, "")
 
 
 async def test_relative_deadlines_stay_words_and_the_step_says_why():
@@ -194,7 +198,9 @@ async def test_an_invented_meeting_date_and_worked_out_deadlines_become_blanks()
     pre = await _minutes(MEMO_3, REQUEST_3)
     sections = [{"heading": "회의 개요", "content": RUN_OVERVIEW},
                 {"heading": "실행 항목", "content": RUN_ACTIONS}]
-    fixed, codes = report_checks.minutes_undated(sections, pre.dates, f"{REQUEST_3}\n{MEMO_3}")
+    fixed, codes = report_checks.minutes_head.minutes_undated(
+        sections, pre.dates, f"{REQUEST_3}\n{MEMO_3}"
+    )
     assert fixed[0]["content"].startswith("[회의 일자]에 열린 축제 부스 준비 회의에서는")
     table = fixed[1]["content"]
     assert ("| 홍보 포스터 제작 | 수아 | [기한] | 회의 | 지민에서 변경, 원문 「다음 주 금요일」, "
@@ -204,7 +210,7 @@ async def test_an_invented_meeting_date_and_worked_out_deadlines_become_blanks()
     assert "| 위생교육 이수증 제출 | [담당자] | [기한] | 회의 | 학생처 제출 필요 |" in table
     assert codes.count("minutes_meeting_day") == 1 and codes.count("minutes_undated_due") == 2
     # A day the material itself writes stays.
-    kept, _ = report_checks.minutes_undated(
+    kept, _ = report_checks.minutes_head.minutes_undated(
         [{"heading": "개요", "content": "10월 21일에 열린 회의에서 정했다."}], pre.dates,
         "10월 21일 회의 메모")
     assert kept[0]["content"] == "10월 21일에 열린 회의에서 정했다."
@@ -213,11 +219,17 @@ async def test_an_invented_meeting_date_and_worked_out_deadlines_become_blanks()
 async def test_the_head_s_date_is_the_read_one_or_a_blank():
     head = {"format": "minutes", "fields": [["회의명", "축제 부스 회의"], ["일시", ""]]}
     pre = await _minutes(MEMO_3, REQUEST_3)
-    assert report_checks.minutes_head(head, pre)["fields"][1] == ["일시", "[회의 일자]"]
+    assert report_checks.minutes_head.minutes_head(head, pre)["fields"][1] == [
+        "일시",
+        "[회의 일자]",
+    ]
     filed = await _minutes(RECORDING)
-    assert report_checks.minutes_head(head, filed)["fields"][1] == ["일시", "2026-10-14(수)"]
+    assert report_checks.minutes_head.minutes_head(head, filed)["fields"][1] == [
+        "일시",
+        "2026-10-14(수)",
+    ]
     given = {**head, "fields": [["회의명", "x"], ["일시", "2026-10-21 19:00"]]}
-    assert report_checks.minutes_head(given, pre) is None
+    assert report_checks.minutes_head.minutes_head(given, pre) is None
 
 
 def test_a_memo_day_with_its_weekday_is_the_meeting_date():
@@ -228,9 +240,14 @@ def test_a_memo_day_with_its_weekday_is_the_meeting_date():
 
     memo = "[메모] 10/8(목) 14시 본관 3층 소회의실, 교육혁신팀 주간회의"
     today = _dt.date(2026, 10, 11)
-    assert _rc.meeting_date("아래 메모로 회의록 작성해 줘.", memo, today) == _dt.date(2026, 10, 8)
-    assert _rc.meeting_base("회의록 작성해 줘.", memo, today) == (_dt.date(2026, 10, 8), "text")
+    assert _rc.dates.meeting_date("아래 메모로 회의록 작성해 줘.", memo, today) == _dt.date(
+        2026, 10, 8
+    )
+    assert _rc.dates.meeting_base("회의록 작성해 줘.", memo, today) == (
+        _dt.date(2026, 10, 8),
+        "text",
+    )
     # A weekday no year near today has (10/8 is a Thursday in 2026 only): still asked.
-    assert _rc.meeting_date("", "10/8(월) 주간회의", today) is None
+    assert _rc.dates.meeting_date("", "10/8(월) 주간회의", today) is None
     # Without a weekday the year is not guessed.
-    assert _rc.meeting_date("", "10/8 14시 주간회의", today) is None
+    assert _rc.dates.meeting_date("", "10/8 14시 주간회의", today) is None

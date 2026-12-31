@@ -8,6 +8,7 @@ import re
 import zipfile
 
 import pytest
+from patching import patch_package
 from pypdf import PdfReader
 
 from app.services import design_templates, doc_formats, report, report_export
@@ -89,17 +90,19 @@ def test_a_public_document_head_carries_its_list_style_and_closing():
 
 def test_the_template_format_names_the_genre_and_drops_the_prose_rules():
     fmt = doc_formats.detect("신입생 행사 문서", "doc-event-plan")
-    genre = report._genre_rule("신입생 행사 문서", fmt)
+    genre = report.genres._genre_rule("신입생 행사 문서", fmt)
     assert genre.startswith("Genre: 추진 계획(안)") and "개조식" in genre
     assert "금113,560원(금일십일만삼천오백육십원)" in genre and "2026. 10. 7." in genre
     # Without a template the words decide.
-    assert report._genre_rule("신입생 행사 문서") == ""
-    assert report._genre_rule("행사 결과 보고서 써 줘").startswith("Genre: 결과 보고서")
-    assert report._genre_rule("장애인 지원 현황 보고") .startswith("Genre: 현황")
-    shaped = report._shaped(report._SECTION_PROMPT, genre)
+    assert report.genres._genre_rule("신입생 행사 문서") == ""
+    assert report.genres._genre_rule("행사 결과 보고서 써 줘").startswith("Genre: 결과 보고서")
+    assert report.genres._genre_rule("장애인 지원 현황 보고") .startswith("Genre: 현황")
+    shaped = report.genres._shaped(report.prompts._SECTION_PROMPT, genre)
     assert "Prose is the default" not in shaped and "One register" not in shaped
     assert "Write only what belongs under" in shaped
-    assert report._shaped(report._SECTION_PROMPT, "") == report._SECTION_PROMPT
+    assert (
+        report.genres._shaped(report.prompts._SECTION_PROMPT, "") == report.prompts._SECTION_PROMPT
+    )
 
 
 async def test_the_report_pipeline_uses_the_sessions_template(monkeypatch):
@@ -114,10 +117,10 @@ async def test_the_report_pipeline_uses_the_sessions_template(monkeypatch):
         calls.append(json.dumps(messages, ensure_ascii=False))
         return draft, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     events = [
         event
-        async for event in report.write(
+        async for event in report.writing.write(
             request="신입생 행사 문서 만들어 줘",
             model="synthetic",
             api_key="synthetic",
@@ -232,7 +235,7 @@ def _paragraphs(kind: str, data: bytes) -> list[tuple[str, int]]:
 
 @pytest.mark.parametrize("kind", ["docx", "hwpx"])
 def test_gaejo_markers_hang_deeper_each_level_in_the_office_files(kind: str):
-    writer = report_export.to_docx if kind == "docx" else report_export.to_hwpx
+    writer = report_export.docx.to_docx if kind == "docx" else report_export.hwpx.to_hwpx
     lines = _paragraphs(kind, writer("신입생 OT", SECTIONS, title_block=_block("gaejo")))
     items = [(text, left) for text, left in lines if text[:1] in MARKERS and text[1:2] in "\t "]
     # The first section runs one level deeper each line; the second opens at the top again.
@@ -246,7 +249,7 @@ def test_gaejo_markers_hang_deeper_each_level_in_the_office_files(kind: str):
 
 
 def test_gaejo_markers_hang_deeper_each_level_in_the_pdf():
-    data = report_export.to_pdf("신입생 OT", SECTIONS, title_block=_block("gaejo"))
+    data = report_export.pdf.to_pdf("신입생 OT", SECTIONS, title_block=_block("gaejo"))
     seen: list[tuple[str, float]] = []
 
     def visit(text, cm, tm, font, size):
@@ -267,9 +270,9 @@ def _text(kind: str, data: bytes) -> str:
 
 
 WRITERS = {
-    "docx": report_export.to_docx,
-    "pdf": report_export.to_pdf,
-    "hwpx": report_export.to_hwpx,
+    "docx": report_export.docx.to_docx,
+    "pdf": report_export.pdf.to_pdf,
+    "hwpx": report_export.hwpx.to_hwpx,
 }
 
 
@@ -359,7 +362,7 @@ def test_a_listed_table_is_numbered_like_any_other_once_normalized():
 
     body = ("- 만족도\n  - 표: 만족도 조사 결과\n  - | 항목 | 만족도 |\n  - |---|---|\n"
             "  - | 전반 만족 | 4.5 |\n  - | 멘토링 | 4.6 |\n")
-    out = report.normalize_document([{"heading": "성과", "content": body}])[0]["content"]
+    out = report.finish.normalize_document([{"heading": "성과", "content": body}])[0]["content"]
     assert "**표 1." in out and "\n| 항목 | 만족도 |\n|---|---|\n" in out and "- |" not in out
 
 
@@ -377,9 +380,9 @@ def test_a_default_official_letter_is_one_body_without_chapters():
     assert fmt.id == "official" and fmt.closing
     process = process_settings.resolve(template_id=None, format_id="official")
     assert process.outline == ("본문",) and process.draws == "when-asked"
-    rule = report._genre_rule(S03, fmt)
+    rule = report.genres._genre_rule(S03, fmt)
     assert rule.startswith("Genre: 공문(시행문)") and "no headings" in rule
-    sections = report.untitled_body([{"heading": "본문", "content": "x"}], process.outline)
+    sections = report.genres.untitled_body([{"heading": "본문", "content": "x"}], process.outline)
     assert sections[0]["heading"] == ""
 
 
@@ -392,7 +395,7 @@ def test_an_official_letter_s_items_stand_on_lines_of_their_own():
             "     ※ 학과장 확인 필수\n"
             "2. 문의: 기획예산팀 윤서영(내선 2214)\n"
             "붙임  실험실습 기자재 수요조사서 1부.")
-    out = report.gaejo_body([{"heading": "", "content": body}],
+    out = report.genres.gaejo_body([{"heading": "", "content": body}],
                             doc_formats.BY_ID["official"])[0]["content"]
     assert out.split("\n\n") == [
         "1. 2027학년도 수요조사를 하오니 협조하여 주시기 바랍니다.",

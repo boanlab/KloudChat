@@ -1,4 +1,4 @@
-# Genre shape rules (`services/report.py`): matched in this order on the person's instruction,
+# Genre shape rules (`services/report/genres.py`): matched in this order on the person's instruction,
 # the first that matches given to the outline and the draft.
 #
 # An entry is either a rule of its own (`match`: a pattern on the instruction, `rule`: the

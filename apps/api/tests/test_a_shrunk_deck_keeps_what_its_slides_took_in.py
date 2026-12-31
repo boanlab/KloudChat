@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 from test_grounded_document_completion import MODEL, _Store
 
 from app.routers import sessions
@@ -59,14 +60,14 @@ async def test_a_reshape_of_the_open_deck_asks_no_questions_and_may_merge_to_its
     async def plan(**_kwargs):
         return None
 
-    monkeypatch.setattr(sessions.deck_service, "write", writer)
-    monkeypatch.setattr(sessions, "SessionLocal", lambda: store)
-    monkeypatch.setattr(sessions, "_settle_plan_turn", plan)
+    monkeypatch.setattr(sessions.common.deck_service.writing, "write", writer)
+    patch_package(monkeypatch, sessions, "SessionLocal", lambda: store)
+    patch_package(monkeypatch, sessions, "_settle_plan_turn", plan)
     base = {"user_id": store.user.id, "api_key": "k", "session_id": store.session.id,
             "model": MODEL, "request": "3장으로 줄여줘", "project_id": None,
             "web_search": False}
     for carry_from in ("old-deck", None):
-        [chunk async for chunk in sessions._run_deck(**base, carry_from=carry_from)]
+        [chunk async for chunk in sessions.decks._run_deck(**base, carry_from=carry_from)]
     reshaped, fresh = given
     assert reshaped["may_ask"] is False and reshaped["reshape"] is True
     assert fresh["may_ask"] is True and fresh["reshape"] is False
@@ -118,9 +119,9 @@ async def _plan(monkeypatch, *, reshape: bool) -> list[dict]:
     async def litellm_config():
         return "http://mock-litellm", "unused"
 
-    monkeypatch.setattr(deck_service.settings_store, "litellm_config", litellm_config)
-    monkeypatch.setattr(deck_service.httpx, "AsyncClient", lambda **_kw: _SameOutline(posts))
-    return [event async for event in deck_service.write(
+    monkeypatch.setattr(deck_service.calls.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(deck_service.calls.httpx, "AsyncClient", lambda **_kw: _SameOutline(posts))
+    return [event async for event in deck_service.writing.write(
         request="Q3 실적 발표 자료를 슬라이드 3장으로 만들어줘. 설치 412건, 마진 21%.",
         model="m", api_key="k", may_ask=False, web_search=False, reshape=reshape)]
 
@@ -147,6 +148,6 @@ async def test_a_new_deck_whose_outline_misses_the_count_still_says_so(monkeypat
 def test_merging_to_a_count_keeps_the_cover_and_never_goes_below_it():
     plan = [{"title": "Cover", "layout": "title"}, {"title": "A", "layout": "bullets"},
             {"title": "Part 2", "layout": "section"}, {"title": "B", "layout": "bullets"}]
-    out = deck_service.merge_to_count(plan, 2)
+    out = deck_service.counts.merge_to_count(plan, 2)
     assert out == [{"title": "Cover", "layout": "title"}, {"title": "A · B", "layout": "bullets"}]
-    assert deck_service.merge_to_count(plan, 1) == plan
+    assert deck_service.counts.merge_to_count(plan, 1) == plan

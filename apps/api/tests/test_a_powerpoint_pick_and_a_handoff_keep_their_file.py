@@ -45,15 +45,15 @@ async def test_a_new_deck_is_a_powerpoint_file_and_an_old_web_deck_stays_one(mak
         db.add(session)
         await db.commit()
         # a new conversation: a PowerPoint file, picked or not
-        assert await sessions._deck_office_target(db, session, {"office": "pptx"})
-        assert await sessions._deck_office_target(db, session, {})
+        assert await sessions.documents._deck_office_target(db, session, {"office": "pptx"})
+        assert await sessions.documents._deck_office_target(db, session, {})
         # an existing document keeps its kind, whatever the turn says
         web = Artifact(user_id="u1", session_id=session.id, kind=ArtifactKind.deck,
                        title="d", data={"slides": []})
         db.add(web)
         await db.commit()
         session.artifact_id = web.id
-        assert not await sessions._deck_office_target(db, session, {"office": "pptx"})
+        assert not await sessions.documents._deck_office_target(db, session, {"office": "pptx"})
 
 
 async def test_the_written_deck_is_stored_as_a_powerpoint_file_and_versioned(maker):
@@ -63,14 +63,14 @@ async def test_the_written_deck_is_stored_as_a_powerpoint_file_and_versioned(mak
         session = ChatSession(user_id="u1", kind=SessionKind.slides)
         db.add(session)
         await db.commit()
-        first = await sessions._store_office_deck(
+        first = await sessions.documents._store_office_deck(
             db, session, user_id="u1", project_id=None, title="발표", summary="처음",
             slides=slides, tokens=None, template=None)
         await db.commit()
         made = await db.get(Artifact, first)
         assert made.kind is ArtifactKind.pptx and made.version == 1
         session.artifact_id = first
-        again = await sessions._store_office_deck(
+        again = await sessions.documents._store_office_deck(
             db, session, user_id="u1", project_id=None, title="발표", summary="다시",
             slides=slides, tokens=None, template=None,
             base={"artifactId": first, "version": 1})
@@ -83,7 +83,7 @@ async def test_the_written_deck_is_stored_as_a_powerpoint_file_and_versioned(mak
 def test_the_pick_is_part_of_the_contract_and_kept_for_a_retry():
     assert SendMessage(content="x", outputFormat="pptx").output_format == "pptx"
     assert HandoffIn(kind="slides", outputFormat="pptx").output_format == "pptx"
-    source = inspect.getsource(sessions._send_message)
+    source = inspect.getsource(sessions.send._send_message)
     assert '"outputFormat": payload.output_format' in source
     assert 'turn_options.get("outputFormat")' in source
     # a report made by the person's own pipeline is made as the file picked too
@@ -105,7 +105,7 @@ def test_a_new_document_cannot_be_asked_for_as_a_web_page():
         SheetRequest(format="web")
     assert SheetRequest().format == "hwp"
     # a stored retry option naming the web page falls back to the default
-    source = inspect.getsource(sessions._send_message)
+    source = inspect.getsource(sessions.send._send_message)
     assert 'in ("hwp", "docx", "pptx")' in source and '"web"' not in source
 
 
@@ -114,11 +114,14 @@ async def test_a_new_report_with_no_file_named_is_a_hangul_file_and_an_old_web_o
         session = ChatSession(user_id="u1", kind=SessionKind.report)
         db.add(session)
         await db.commit()
-        assert await sessions._office_target(db, session, {}) is ArtifactKind.hwp
-        assert await sessions._office_target(db, session, {"office": "docx"}) is ArtifactKind.docx
+        assert await sessions.documents._office_target(db, session, {}) is ArtifactKind.hwp
+        assert (
+            await sessions.documents._office_target(db, session, {"office": "docx"})
+            is ArtifactKind.docx
+        )
         web = Artifact(user_id="u1", session_id=session.id, kind=ArtifactKind.report,
                        title="r", data={"sections": []})
         db.add(web)
         await db.commit()
         session.artifact_id = web.id
-        assert await sessions._office_target(db, session, {"office": "hwp"}) is None
+        assert await sessions.documents._office_target(db, session, {"office": "hwp"}) is None

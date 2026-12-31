@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.services import diagram
 
@@ -56,7 +57,7 @@ def test_an_edit_recomputes_the_findings() -> None:
 
 def test_a_source_without_a_publisher_does_not_fail_the_rewrite() -> None:
     """A hand-typed source without `publisher` does not fail a rewrite."""
-    from app.services.report import _refs_block
+    from app.services.report.sections import _refs_block
 
     block = _refs_block([{"title": "출처 하나", "url": "https://example.org"}])
     assert "출처 하나" in block
@@ -64,7 +65,7 @@ def test_a_source_without_a_publisher_does_not_fail_the_rewrite() -> None:
 
 def test_a_draft_is_cut_along_the_headings_it_was_asked_to_write() -> None:
     """A one-pass draft is split at the outline's headings, whatever the numbering or spacing."""
-    from app.services.report import _split_draft
+    from app.services.report.writing import _split_draft
 
     draft = (
         "## 1. 요약\n권고는 교체입니다.\n\n"
@@ -81,14 +82,14 @@ def test_a_draft_is_cut_along_the_headings_it_was_asked_to_write() -> None:
 
 
 def test_the_numbers_a_report_may_use_are_read_off_the_request() -> None:
-    from app.services.report import _facts_line
+    from app.services.report.facts import _facts_line
 
     line = _facts_line("유지비(연 380만 원), 교체 견적(2,400만 원), 최근 6개월 4회", [])
     assert "380만원" in line and "2,400만원" in line and "6개월" in line and "4회" in line
 
 
 def test_sections_named_after_alternatives_fold_into_one_comparison() -> None:
-    from app.services.report import _fold_alternatives
+    from app.services.report.markup import _fold_alternatives
 
     folded = _fold_alternatives(
         [
@@ -120,7 +121,7 @@ def test_sections_named_after_alternatives_fold_into_one_comparison() -> None:
 
 def test_bullets_that_arrive_as_objects_become_lines() -> None:
     """A bullet given as a `{"left","right"}` object is joined into one line."""
-    from app.services.deck import _clean_bullets
+    from app.services.deck.bullets import _clean_bullets
 
     out = _clean_bullets(
         [{"left": "python -m venv .venv", "right": "순수 파이썬"}, ["a", "b"], "- 셋째"]
@@ -129,7 +130,7 @@ def test_bullets_that_arrive_as_objects_become_lines() -> None:
 
 
 def test_a_subject_the_request_never_named_becomes_a_question() -> None:
-    from app.services.report import _subject_missing
+    from app.services.report.writing import _subject_missing
 
     ask = "처장님 결재용 한 장 보고를 써 주세요. 결정할 것, 대안 두 개, 권고안을 담아 주세요."
     assert _subject_missing(
@@ -143,7 +144,7 @@ def test_a_subject_the_request_never_named_becomes_a_question() -> None:
 
 
 def test_a_results_report_with_nothing_to_report_is_asked_for_its_data() -> None:
-    from app.services.report import _results_without_data
+    from app.services.report.markup import _results_without_data
 
     ask = "「신규 소재 적용 타당성 검토」 보고서를 써 주세요. 시험 방법, 결과, 위험, 권고 순서로."
     assert _results_without_data(ask, [])
@@ -163,7 +164,7 @@ def test_a_results_report_with_nothing_to_report_is_asked_for_its_data() -> None
 
 
 def test_the_cost_table_advice_is_kept_for_decisions() -> None:
-    from app.services.report import _facts_line
+    from app.services.report.facts import _facts_line
 
     decision = "서버 교체와 클라우드 이전 대안을 비교해 주세요."
     assert "comparison table's rows" in _facts_line(decision, [])
@@ -172,7 +173,7 @@ def test_the_cost_table_advice_is_kept_for_decisions() -> None:
 
 
 def test_material_pasted_into_the_request_is_not_asked_for() -> None:
-    from app.services.report import _results_without_data
+    from app.services.report.markup import _results_without_data
 
     memo = (
         "아래 랩 미팅 메모를 회의록으로 바꿔 주세요.\n"
@@ -185,7 +186,7 @@ def test_material_pasted_into_the_request_is_not_asked_for() -> None:
 
 
 def test_a_slide_that_retells_earlier_figures_is_dropped_and_the_table_wins() -> None:
-    from app.services.deck import _retold
+    from app.services.deck.facts import _retold
 
     slides = [
         {"title": "개편안", "layout": "title"},
@@ -222,7 +223,7 @@ def test_a_slide_that_retells_earlier_figures_is_dropped_and_the_table_wins() ->
 
 
 def test_a_timeline_padded_with_invented_steps_becomes_bullets() -> None:
-    from app.services.deck import _split_deck_draft
+    from app.services.deck.outline import _split_deck_draft
 
     request = "복지제도 개편안. 바뀌는 점(2027년 1월 1일부터): 재택 주 2일."
     slides = [{"title": "적용 시점", "layout": "timeline"}]
@@ -246,7 +247,7 @@ def test_a_timeline_padded_with_invented_steps_becomes_bullets() -> None:
 
 
 def test_years_in_a_table_header_do_not_make_it_a_new_slide() -> None:
-    from app.services.deck import _claims
+    from app.services.deck.facts import _claims
 
     assert _claims(
         {"rows": [["혜택", "2026년", "2027년"], ["학자금", "500만 원", "700만 원"]]}
@@ -257,7 +258,7 @@ def test_years_in_a_table_header_do_not_make_it_a_new_slide() -> None:
 
 
 def test_the_requests_data_table_is_carried_into_the_results() -> None:
-    from app.services.report import _carry_table
+    from app.services.report.writing import _carry_table
 
     request = (
         "실험 보고서.\n| f (Hz) | Vout |\n|---|---|\n| 100 | 1.99 |\n| 1000 | 1.71 |\n이론 fc."
@@ -284,12 +285,12 @@ async def test_a_rewrite_may_use_the_numbers_the_document_already_has(monkeypatc
         seen.append(messages[-1]["content"])
         return "다시 쓴 절", {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     sections = [
         {"id": "a", "heading": "비용", "content": "시험 기간 운영은 연 1,200만 원이다."},
         {"id": "b", "heading": "권고안", "content": "대안 1을 권고한다. 연간 120만 원 절감."},
     ]
-    await report.rewrite_section(
+    await report.sections.rewrite_section(
         request="열람실 야간 운영",
         heading="권고안",
         sections=sections,
@@ -312,7 +313,7 @@ def test_a_subject_read_off_the_attachment_is_not_invented() -> None:
 
 
 def test_a_kpi_block_of_placeholders_is_dropped_and_a_real_one_kept() -> None:
-    from app.services.report import _grounded_figures
+    from app.services.report.writing import _grounded_figures
 
     empty = "본문.\n\n```kpi\n(미정) | 산학 프로젝트 확보 건수\n(미정) | 겸임 교원\n```\n\n끝."
     assert _grounded_figures(empty, True) == "본문.\n\n끝."
@@ -321,7 +322,7 @@ def test_a_kpi_block_of_placeholders_is_dropped_and_a_real_one_kept() -> None:
 
 
 def test_a_slide_that_says_the_same_thing_in_other_words_is_dropped() -> None:
-    from app.services.deck import _retold
+    from app.services.deck.facts import _retold
 
     slides = [
         {"title": "표지", "layout": "title"},
@@ -396,7 +397,8 @@ def test_an_english_question_puts_the_english_rule_in_the_chat_system_turn() -> 
 
 
 def test_a_bullet_with_a_quantity_the_request_never_gave_is_dropped() -> None:
-    from app.services.deck import _split_deck_draft, _unrequested_quantity
+    from app.services.deck.facts import _unrequested_quantity
+    from app.services.deck.outline import _split_deck_draft
 
     request = "캡스톤 중간발표 10분 슬라이드. 센서 3종 연동 완료, 대시보드 70%, 11월 말 시연."
     assert _unrequested_quantity("교내 강의실 11개소를 선정하여 설치합니다", request)
@@ -413,7 +415,7 @@ def test_a_bullet_with_a_quantity_the_request_never_gave_is_dropped() -> None:
 
 
 def test_a_rewrite_does_not_borrow_another_sections_table() -> None:
-    from app.services.report import _without_borrowed_tables
+    from app.services.report.sections import _without_borrowed_tables
 
     table = "| 기준 | 교체 | 클라우드 |\n|---|---|---|\n| 첫해 | 2,780만 원 | 744만 원 |"
     body = f"현황입니다.\n\n{table}\n\n그래서 셋을 견줍니다."
@@ -428,7 +430,7 @@ def test_a_rewrite_does_not_borrow_another_sections_table() -> None:
 
 
 def test_a_request_for_many_pages_is_long_form() -> None:
-    from app.services.report import _long_form
+    from app.services.report.length import _long_form
 
     assert _long_form("「교육과정 개편 백서」 초안을 15장 이상 분량으로 써 주세요.")
     assert _long_form("20쪽 내외 보고서")
@@ -437,7 +439,7 @@ def test_a_request_for_many_pages_is_long_form() -> None:
 
 
 def test_a_section_that_repeats_its_own_heading_loses_the_repeat() -> None:
-    from app.services.report import _without_own_heading
+    from app.services.report.markup import _without_own_heading
 
     assert _without_own_heading("## 현행 진단\n\n본문.", "현행 진단") == "본문."
     assert _without_own_heading("**현행 진단**\n본문.", "현행 진단") == "본문."
@@ -446,7 +448,7 @@ def test_a_section_that_repeats_its_own_heading_loses_the_repeat() -> None:
 
 
 def test_a_slide_left_with_nothing_after_its_chart_is_dropped_is_written_again() -> None:
-    from app.services.deck import _split_deck_draft
+    from app.services.deck.outline import _split_deck_draft
 
     slides = [{"title": "상태 전이", "layout": "chart"}, {"title": "비용", "layout": "metrics"}]
     draft = (
@@ -461,7 +463,7 @@ def test_a_slide_left_with_nothing_after_its_chart_is_dropped_is_written_again()
 
 
 def test_money_in_a_document_with_no_figures_is_marked_for_checking() -> None:
-    from app.services.report import _without_invented_money
+    from app.services.report.numbers import _without_invented_money
 
     text = (
         "| 저랭크 어댑터 | 380만 원 | 380만 원 × 3 = 1,140만 원 |\n"
@@ -474,7 +476,7 @@ def test_money_in_a_document_with_no_figures_is_marked_for_checking() -> None:
 
 
 def test_a_proposal_with_nothing_behind_it_is_asked_about() -> None:
-    from app.services.report import _results_without_data
+    from app.services.report.markup import _results_without_data
 
     assert _results_without_data("캡스톤 팀에 낼 한 장짜리 설계 변경 제안서를 써 주세요.", [])
     assert not _results_without_data(
@@ -555,7 +557,7 @@ async def test_a_suggestion_names_its_figure_kind_and_a_figure_takes_the_diagram
 
 
 def test_a_genre_gets_its_own_shape_and_a_decision_report_gets_none() -> None:
-    from app.services.report import _genre_rule
+    from app.services.report.genres import _genre_rule
 
     assert "주간 보고" in _genre_rule("사내 문서검색 시스템 구축 주간 업무보고서를 써 주세요.")
     assert "회의록" in _genre_rule("녹취를 회의록으로 정리해 주세요.")

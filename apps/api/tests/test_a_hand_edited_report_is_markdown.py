@@ -98,29 +98,29 @@ def test_an_html_section_is_stored_as_markdown_with_its_styling_dropped():
 def test_markdown_emphasis_reaches_docx_pdf_and_hwpx():
     sections = [{"heading": "서식", "content": "**굵게** *기울임* ~~취소~~ 그리고 \\*별표\\*"}]
 
-    archive = zipfile.ZipFile(io.BytesIO(report_export.to_docx("제목", sections)))
+    archive = zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("제목", sections)))
     document = archive.read("word/document.xml").decode()
     for expected in ("<w:b/>", "<w:i/>", "<w:strike/>"):
         assert expected in document
     # escapes the editor writes are not printed
     assert "*별표*" in document and "\\*" not in document
 
-    pdf = PdfReader(io.BytesIO(report_export.to_pdf("제목", sections)))
+    pdf = PdfReader(io.BytesIO(report_export.pdf.to_pdf("제목", sections)))
     text = pdf.pages[0].extract_text() or ""
     assert "굵게" in text and "~~" not in text and "**" not in text
 
-    hwpx = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("제목", sections)))
+    hwpx = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("제목", sections)))
     header = hwpx.read("Contents/header.xml").decode()
     assert "<hh:bold/>" in header and "<hh:italic/>" in header
 
 
 def test_quotes_rules_and_task_boxes_are_written_as_text():
-    lines = report_export._markdown_to_lines("> 인용\n\n---\n\n- [ ] 할 일\n- [x] 한 일")
+    lines = report_export.markdown._markdown_to_lines("> 인용\n\n---\n\n- [ ] 할 일\n- [x] 한 일")
     assert [(kind, text) for kind, text, *_ in lines] == [
         ("body", "인용"), ("bullet", "☐ 할 일"), ("bullet", "☑ 한 일"),
     ]
 
 
 def test_a_nested_list_under_numbers_keeps_its_level():
-    lines = report_export._markdown_to_lines("1. 하나\n   - 안쪽\n      - 더 안쪽\n2. 둘")
+    lines = report_export.markdown._markdown_to_lines("1. 하나\n   - 안쪽\n      - 더 안쪽\n2. 둘")
     assert [depth for *_, depth in lines] == [0, 1, 2, 0]

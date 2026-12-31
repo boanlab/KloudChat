@@ -135,9 +135,9 @@ def _reading(discount_when: str | None = "30대 이상 구매 시") -> dict:
 
 
 def _costs(reading: dict) -> dict:
-    numbers = report_checks._material_numbers(LAPTOP_QUOTES_REQUEST)
-    counted = report_checks.counted_as_written(reading, LAPTOP_QUOTES_REQUEST)
-    return report_checks.option_costs(counted, numbers, material=LAPTOP_QUOTES_REQUEST)
+    numbers = report_checks.quote._material_numbers(LAPTOP_QUOTES_REQUEST)
+    counted = report_checks.costs.counted_as_written(reading, LAPTOP_QUOTES_REQUEST)
+    return report_checks.costs.option_costs(counted, numbers, material=LAPTOP_QUOTES_REQUEST)
 
 
 def test_a_quantity_discount_the_order_meets_is_in_the_total_not_a_scenario():
@@ -148,15 +148,15 @@ def test_a_quantity_discount_the_order_meets_is_in_the_total_not_a_scenario():
     assert costs["budget"]["room"]["누리컴"] == 1_437_000
     # a reading that wrote the discount without its condition settles the same total
     assert _costs(_reading(None))["options"]["누리컴"]["total"] == 46_563_000
-    assert "충족되어 위 합계에 넣은 것" in report_checks._cost_block(costs)
+    assert "충족되어 위 합계에 넣은 것" in report_checks.compare_cost._cost_block(costs)
 
 
 def test_a_buyer_s_choice_stays_a_scenario():
     # 「연 단위 계약 시 15% 할인」 is the buyer's to choose; code does not apply it
-    assert not report_checks.condition_met("연 단위 계약 시", [{"raw": {"count": 40}}], 1)
-    assert report_checks.condition_met("30대 이상 구매 시", [{"raw": {"count": 30}}], 3)
-    assert not report_checks.condition_met("50대 이상 구매 시", [{"raw": {"count": 30}}], 3)
-    assert report_checks.condition_met("3년 이상 계약 시", [], 3)
+    assert not report_checks.costs.condition_met("연 단위 계약 시", [{"raw": {"count": 40}}], 1)
+    assert report_checks.costs.condition_met("30대 이상 구매 시", [{"raw": {"count": 30}}], 3)
+    assert not report_checks.costs.condition_met("50대 이상 구매 시", [{"raw": {"count": 30}}], 3)
+    assert report_checks.costs.condition_met("3년 이상 계약 시", [], 3)
 
 
 def _scenario(name: str, totals: dict[str, int]) -> dict:
@@ -169,10 +169,10 @@ def test_a_discount_scenario_the_readings_price_differently_is_never_dropped_sil
         "options": {"A안": {"total": 100}, "B안": {"total": 120}}}
     other = {**base, "scenarios": [_scenario("연 계약 시", {"A안": 100, "B안": 90})]}
     # small writer: the option the discount lowers is not settled
-    kept, unsettled = report_checks._split_scenarios(base, [other], strong=False)
+    kept, unsettled = report_checks.compare_cost._split_scenarios(base, [other], strong=False)
     assert unsettled == ["B안"]
     # strong writer: both readings handed over, marked
-    kept, unsettled = report_checks._split_scenarios(base, [other], strong=True)
+    kept, unsettled = report_checks.compare_cost._split_scenarios(base, [other], strong=True)
     assert unsettled == []
     names = [sc["name"] for sc in kept["scenarios"]]
     assert names == ["연 계약 시 — 읽을 때마다 값이 다름",
@@ -184,7 +184,10 @@ def test_over_the_budget_only_without_a_stated_condition_is_open_not_out():
                         "compared": {"누리컴": 49_005_000},
                         "scenarios": {"30대 이상 구매 시": {"누리컴": 46_563_000}}}}
     must = {"name": "예산", "kind": "max", "limit": 48_000_000, "unit": "원"}
-    assert report_checks._within_under("누리컴", must, costs) == ("30대 이상 구매 시", 46_563_000)
+    assert report_checks.compare._within_under("누리컴", must, costs) == (
+        "30대 이상 구매 시",
+        46_563_000,
+    )
 
 
 # ── 3. reasoning-starved stream ───────────────────────────────────────────
@@ -216,14 +219,14 @@ SAAS_POLICY_RESEARCH_REQUEST = (
 @pytest.mark.parametrize("request_text",
                          [AI_GUIDELINE_RESEARCH_REQUEST, SAAS_POLICY_RESEARCH_REQUEST])
 def test_a_report_about_guidelines_or_policy_is_not_a_notice(request_text):
-    assert "안내·정책 문서" not in report._genre_rule(request_text)
+    assert "안내·정책 문서" not in report.genres._genre_rule(request_text)
 
 
 @pytest.mark.parametrize("request_text", [
     "신입생 대상 도서관 이용 안내문 써 줘", "학과 생성형 AI 사용 가이드라인 초안 써 줘",
     "연구실 보안 규정을 작성해 줘", "다음 주 휴강 공지 써 줘"])
 def test_a_notice_asked_for_keeps_its_genre(request_text):
-    assert report._genre_rule(request_text).startswith("Genre: 안내·정책 문서")
+    assert report.genres._genre_rule(request_text).startswith("Genre: 안내·정책 문서")
 
 
 # ── 5. the light prompt keeps the calculation-tool line ───────────────────
@@ -276,7 +279,7 @@ def test_a_lead_that_answers_stays():
 def test_the_results_report_does_not_force_a_dated_progress_section():
     from app.services import design_templates
 
-    rule = report._genre_rule("행사 결과보고서 써 줘")
+    rule = report.genres._genre_rule("행사 결과보고서 써 줘")
     assert "추진 경과 holds only the steps and dates the material gives" in rule
     template = design_templates.get("doc-result-report")
     assert "never fill it with 접수·심사·확정 dates" in template.instructions

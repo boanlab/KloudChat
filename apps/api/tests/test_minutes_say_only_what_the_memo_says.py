@@ -47,7 +47,7 @@ def test_a_table_written_behind_a_quote_comes_out_as_a_table():
             "| 견적 양식 개편 | 초안 공유 | 진행 중 |") in out
     assert "표: 안건별 추진 현황\n\n| 사업" in out
     # the same through the document mends and the structural export
-    tidied = report.final_tidy([{"heading": "안건별 논의", "content": body}])[0]["content"]
+    tidied = report.finish.final_tidy([{"heading": "안건별 논의", "content": body}])[0]["content"]
     assert "> |" not in tidied
     kinds = [k for k, *_ in report_export_lines(body)]
     assert "table" in kinds
@@ -56,7 +56,7 @@ def test_a_table_written_behind_a_quote_comes_out_as_a_table():
 def report_export_lines(text: str) -> list[tuple]:
     from app.services import report_export
 
-    return report_export._markdown_to_lines(text)
+    return report_export.markdown._markdown_to_lines(text)
 
 
 def test_a_quote_of_prose_stays_a_quote():
@@ -97,7 +97,7 @@ def test_the_meeting_checks_finish_on_a_long_run_of_spaces(linear_scan):
         stated_meeting.untraced(text, SALES)
         placeholders.drop_beside_values("2026-10-14(수)" + " " * n + "[회의 일자]")
         richtext.unquote_tables(">" + " " * n + "|")
-        report_checks.minutes_head_place(
+        report_checks.minutes_head.minutes_head_place(
             [{"heading": "개요", "content": "- 장소:" + " " * n}], {"fields": [["장소", ""]]})
 
     # up to the 50,000 spaces this always read
@@ -113,11 +113,13 @@ ACTIONS = ("**표 3. 액션 아이템**\n\n| 할 일 | 담당 | 기한 | 비고 
 
 
 def test_an_action_row_nobody_was_given_is_found_and_given_ones_are_not():
-    rows = report_checks.unassigned_rows([{"heading": "액션 아이템", "content": ACTIONS}], TUTOR)
+    rows = report_checks.minutes.unassigned_rows(
+        [{"heading": "액션 아이템", "content": ACTIONS}], TUTOR
+    )
     assert [r[2] for r in rows] == [["2학기 튜터링 모집 시행"]]
     # a task the memo leaves open (「검토」) is an action with no owner yet
     open_task = ACTIONS.replace("2학기 튜터링 모집 시행", "설문 도구 검토")
-    assert not report_checks.unassigned_rows([{"heading": "", "content": open_task}],
+    assert not report_checks.minutes.unassigned_rows([{"heading": "", "content": open_task}],
                                              TUTOR + " 설문 도구는 추후 검토.")
 
 
@@ -130,20 +132,20 @@ async def test_the_minutes_check_sends_them_back_and_what_stands_is_marked_or_go
         {"heading": "미결 사항", "content": f"설문 도구는 미결입니다. {question}\n\n"
                                          "새 도구는 10월 말까지 시범 운영합니다."},
     ]
-    found = report_checks.minutes_unsourced(Doc(sections, material=TUTOR))
+    found = report_checks.minutes.minutes_unsourced(Doc(sections, material=TUTOR))
     assert {f.code for f in found} == {"minutes_unsourced"}
     assert len(found) == 4
     assert all(f.still(f.sentence) for f in found)
     # self-hosted or small writer: the meeting's length, the question and the row go (with
     # the 「※」 line naming it); a value elsewhere is marked where it stands
-    dropped = report_checks.settle_unsourced(sections, TUTOR, strong=False)
+    dropped = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=False)
     assert dropped[0]["content"] == "참석자는 4명입니다."
     assert "튜터링 모집 시행" not in dropped[1]["content"]
     assert "이수연" in dropped[1]["content"]
     assert dropped[2]["content"] == ("설문 도구는 미결입니다.\n\n"
                                      "새 도구는 10월 말(확인 필요)까지 시범 운영합니다.")
     # strong writer: marked where it stands
-    marked = report_checks.settle_unsourced(sections, TUTOR, strong=True)
+    marked = report_checks.minutes.settle_unsourced(sections, TUTOR, strong=True)
     assert "회의는 약 20분(확인 필요) 만에 끝났습니다." in marked[0]["content"]
     assert "2학기 튜터링 모집 시행 (확인 필요)" in marked[1]["content"]
     assert "논의되지 않았습니다 (확인 필요)." in marked[2]["content"]
@@ -152,13 +154,17 @@ async def test_the_minutes_check_sends_them_back_and_what_stands_is_marked_or_go
 def test_a_column_the_memo_never_names_and_no_cell_fills_goes():
     body = ("**표 2. 이슈**\n\n| 안 | 금액 | 납기 | 비고 |\n|---|---|---|---|\n"
             "| 박민호 초안 | 80만원 | 미정 | 미합의 |\n| 팀장 제안(합의) | 50만원 | 미정 | 확정 |")
-    out, dropped = report_checks.minutes_blank_columns([{"heading": "", "content": body}], TUTOR)
+    out, dropped = report_checks.minutes.minutes_blank_columns(
+        [{"heading": "", "content": body}], TUTOR
+    )
     assert dropped == 1
     assert "| 안 | 금액 | 비고 |" in out[0]["content"]
     assert "납기" not in out[0]["content"]
     # an owner column of 「미정」 is the minutes' own
     owners = ("| 할 일 | 담당 | 기한 |\n|---|---|---|\n| 비교표 | 미정 | 미정 |")
-    kept, none = report_checks.minutes_blank_columns([{"heading": "", "content": owners}], TUTOR)
+    kept, none = report_checks.minutes.minutes_blank_columns(
+        [{"heading": "", "content": owners}], TUTOR
+    )
     assert none == 0 and kept[0]["content"] == owners
 
 
@@ -178,7 +184,7 @@ def test_a_blank_beside_the_value_it_stands_for_goes():
         "일시: 2026년 10월 14일"
     for alone in ("- 일시: [회의 일자]", "| 비교표 | 최다은 | [기한] |", "[연도] 10월 14일"):
         assert placeholders.drop_beside_values(alone) == alone
-    tidied = report.final_tidy([{"heading": "회의 개요",
+    tidied = report.finish.final_tidy([{"heading": "회의 개요",
                                  "content": "- 일시: 2026-10-14(수) [회의 일자]"}])
     assert tidied[0]["content"] == "- 일시: 2026-10-14(수)"
 
@@ -187,21 +193,23 @@ def test_the_overview_place_agrees_with_the_head():
     overview = {"heading": "회의 개요",
                 "content": "- 일시: 2026-10-14(수)\n- 장소: 미정\n- 참석자: 4명"}
     nxt = {"heading": "다음 회의 계획", "content": "- 장소: 미정"}
-    blank = report_checks.minutes_head_place([overview, nxt], {"fields": [["장소", ""]]})
+    blank = report_checks.minutes_head.minutes_head_place(
+        [overview, nxt], {"fields": [["장소", ""]]}
+    )
     assert blank[0]["content"] == "- 일시: 2026-10-14(수)\n- 참석자: 4명"
     assert blank[1] == nxt
-    given = report_checks.minutes_head_place([overview],
+    given = report_checks.minutes_head.minutes_head_place([overview],
                                              {"fields": [["장소", "본사 5층 대회의실"]]})
     assert "- 장소: 본사 5층 대회의실" in given[0]["content"]
 
 
 def test_minutes_of_a_weekly_meeting_take_the_minutes_genre():
-    rule = report._genre_rule(SALES, doc_formats.BY_ID["minutes"])
+    rule = report.genres._genre_rule(SALES, doc_formats.BY_ID["minutes"])
     assert rule.startswith("Genre: 회의록")
     assert "사업 | 추진 내용 | 상태" not in rule
     # with no 서식, a 「주간회의」 memo is no weekly report either
-    assert not report._genre_rule(SALES).startswith("Genre: 현황·주간 보고")
-    assert report._genre_rule("주간 업무 보고를 써 줘").startswith("Genre: 현황·주간 보고")
+    assert not report.genres._genre_rule(SALES).startswith("Genre: 현황·주간 보고")
+    assert report.genres._genre_rule("주간 업무 보고를 써 줘").startswith("Genre: 현황·주간 보고")
 
 
 def test_a_question_naming_the_memos_tools_is_the_memos_and_never_goes():
@@ -212,7 +220,7 @@ def test_a_question_naming_the_memos_tools_is_the_memos_and_never_goes():
     figured = ("50만원 안에서 매달 얼마씩 사용할지, 카드 결제 후 현금 정산할지 등 운영 "
                "메커니즘은 논의되지 않았습니다.")
     section = [{"heading": "미결 사항", "content": f"설문 도구는 미결입니다. {figured}"}]
-    out = report_checks.settle_unsourced(section, TUTOR, strong=False)
+    out = report_checks.minutes.settle_unsourced(section, TUTOR, strong=False)
     assert "논의되지 않았습니다 (확인 필요)." in out[0]["content"]
     assert "50만원 안에서" in out[0]["content"]
 
@@ -227,9 +235,9 @@ def test_a_division_written_the_wrong_way_round_keeps_its_result():
 
 
 def test_a_head_day_given_with_its_year_reads_in_one_form():
-    pre = report_checks.Prepass(format_id="minutes")
-    assert report_checks._head_year("2026년 10/14", pre, None) == "2026-10-14(수)"
-    assert report_checks._head_year("2026년 10월 21일 화 10시", pre, None) == \
+    pre = report_checks.record.Prepass(format_id="minutes")
+    assert report_checks.minutes_head._head_year("2026년 10/14", pre, None) == "2026-10-14(수)"
+    assert report_checks.minutes_head._head_year("2026년 10월 21일 화 10시", pre, None) == \
         "2026-10-21(화, 확인 필요: 달력상 수요일) 10시"
 
 

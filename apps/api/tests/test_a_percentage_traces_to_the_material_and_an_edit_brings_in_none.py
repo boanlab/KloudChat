@@ -4,6 +4,7 @@ worked from unrelated numbers is marked."""
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import check_stages, revise_stages
 from app.pipeline.stage import Context
@@ -102,7 +103,7 @@ async def test_a_slide_rewrite_that_brings_in_an_unstated_percentage_is_marked(m
                 "rows": [["Metric", "Local", "Cloud"], ["Accuracy", "82%", "100%"],
                          ["Long context", "64%", "91%"]]}, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     typed = "Make slide 3 a table comparing local and cloud"
     bundle = revise_stages.bundle_for(
         request=ED1, instruction=typed, model={"id": "m"}, planner=None, api_key="k",
@@ -121,10 +122,10 @@ def test_a_report_marks_an_unstated_percentage_and_keeps_worked_ones():
     text = ("수도권 매출은 71억 원으로 전체의 55.5%다. 영업이익률은 7.5%로 0.7%p 올랐다. "
             "시장 점유율은 12%다.\n\n| 구분 | 비중 |\n|---|---|\n| 수도권 | 55.5% |\n"
             "| 합계 | 100% |")
-    marked = report._without_invented_percents(text, [SALES])
+    marked = report.numbers._without_invented_percents(text, [SALES])
     assert "시장 점유율은 12%(확인 필요)다." in marked
     assert marked.count(value_guard.MARK) == 1
-    assert report._without_invented_percents("값이 없다.", [SALES]) == "값이 없다."
+    assert report.numbers._without_invented_percents("값이 없다.", [SALES]) == "값이 없다."
 
 
 def test_a_report_with_figures_marks_an_unstated_percentage_and_leaves_its_money_to_the_trace():

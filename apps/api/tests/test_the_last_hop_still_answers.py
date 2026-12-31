@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 
 from app.core.config import settings
 from app.services import agent
@@ -808,13 +809,13 @@ async def test_the_stored_answer_is_the_post_tool_answer_only(monkeypatch) -> No
         return None
 
     monkeypatch.setattr(agent, "_stream_once", stream)
-    monkeypatch.setattr(sessions_router, "_store_artifacts", nothing)
-    monkeypatch.setattr(sessions_router, "_enrich_memory", nothing)
-    monkeypatch.setattr(sessions_router, "record_searches", lambda *_a, **_k: None)
-    monkeypatch.setattr(sessions_router, "settle", lambda *_a, **_k: None)
+    patch_package(monkeypatch, sessions_router, "_store_artifacts", nothing)
+    patch_package(monkeypatch, sessions_router, "_enrich_memory", nothing)
+    patch_package(monkeypatch, sessions_router, "record_searches", lambda *_a, **_k: None)
+    patch_package(monkeypatch, sessions_router, "settle", lambda *_a, **_k: None)
     tool = Tool(name="lookup", description="찾는다", parameters={"type": "object"},
                 run=lookup, label="찾기", source="builtin", read_only=True)
-    chunks = [chunk async for chunk in sessions_router._run_turn(
+    chunks = [chunk async for chunk in sessions_router.answer._run_turn(
         user_id=user.id, api_key="k", auto_memory=False, session_id=session.id,
         model={**_external_model("synthetic/paid"), "inputCreditCost": 1, "creditCost": 1},
         messages=[{"role": "user", "content": "튜터링 참여 학생 평점 비교해 줘"}],

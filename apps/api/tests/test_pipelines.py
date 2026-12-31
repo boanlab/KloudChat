@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import registry
 from app.pipeline.bundle import Bundle, Request
@@ -86,7 +87,7 @@ _OLD_ADOPT = {
         "「전제·제외 범위·위험」 or the question list."
     ),
 }
-#: What `report_checks.amendments` added by format.
+#: What `report_checks.amend.amendments` added by format.
 _OLD_AMEND = {"client_proposal": ["requirement-ids", "quote-validity"],
               "comparison": ["option-status", "conflict-values", "unverified-options"]}
 #: Formats whose 서식 turns web search off: written from the person's own material.
@@ -143,9 +144,9 @@ def test_every_named_stage_step_and_check_exists():
         # A pipeline that writes also plans and asks first.
         if pipe.flow("write"):
             assert pipe.flow("plan") and pipe.flow("pre")
-    assert set(process_settings.PREPASS) == set(report_checks.PREPASS_STEPS)
-    assert set(process_settings.CHECKS) == set(report_checks.CHECK_FAMILIES)
-    assert set(process_settings.JUDGED) == set(report_checks.JUDGED_CHECKS)
+    assert set(process_settings.PREPASS) == set(report_checks.prepass.PREPASS_STEPS)
+    assert set(process_settings.CHECKS) == set(report_checks.families.CHECK_FAMILIES)
+    assert set(process_settings.JUDGED) == set(report_checks.structure.JUDGED_CHECKS)
     assert set(process_settings.STAGES) <= names
 
 
@@ -266,10 +267,18 @@ async def test_report_write_records_every_stage_of_its_flow(monkeypatch):
         return ('{"title": "주간 보고", "sections": ["개요", "진행", "다음 주"]}',
                 {"inputTokens": 1, "outputTokens": 1})
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     trace: list[dict] = []
-    events = [e async for e in report.write(request="이번 주 업무 보고서를 써 줘", model="m",
-                                            api_key="k", web_search=False, trace=trace)]
+    events = [
+        e
+        async for e in report.writing.write(
+            request="이번 주 업무 보고서를 써 줘",
+            model="m",
+            api_key="k",
+            web_search=False,
+            trace=trace,
+        )
+    ]
     assert any(e["type"] == "proposal" for e in events)
     plan = registry.for_report("").flow("plan")
     assert [r["stage"] for r in trace] == list(plan)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 
 from app.models.chat import ChatSession, SessionKind
 from app.models.user import User
@@ -41,7 +42,7 @@ def _user(allowed: list[str] | None = None) -> User:
 
 
 def _usable(user: User, kind: str) -> list[dict]:
-    return sessions._allowed_models(user, MODELS, kind=kind)
+    return sessions.model_choice._allowed_models(user, MODELS, kind=kind)
 
 
 def test_a_conversation_with_no_model_runs_on_the_admins_chat_default_not_the_coder() -> None:
@@ -61,7 +62,7 @@ def test_a_chat_default_the_account_may_not_use_gives_way_in_catalogue_order() -
     pricey = _row("vendor/pricey", DOCS, cost=50)
     cheap = _row("vendor/cheap", DOCS, cost=1)
     narrow = _user([pricey["id"], cheap["id"]])
-    usable = sessions._allowed_models(narrow, [pricey, cheap, *MODELS], kind="chat")
+    usable = sessions.model_choice._allowed_models(narrow, [pricey, cheap, *MODELS], kind="chat")
     assert model_service.pick_default(usable, CATALOGUE, "chat") is pricey
 
 
@@ -77,17 +78,19 @@ def test_a_picture_without_a_configured_default_is_not_drawn_on_the_cheapest() -
 @pytest.mark.asyncio
 async def test_media_calls_follow_the_defaults_and_a_strict_turn_takes_the_defaults_twin() -> None:
     user = _user()
-    outside = sessions._MediaBoundary(False, "x", "", [])
+    outside = sessions.media._MediaBoundary(False, "x", "", [])
     defaults = model_service.configured_defaults(CATALOGUE, "chat")
-    assert sessions._media_model(
+    assert sessions.media._media_model(
         user, MODELS, kind="chat", boundary=outside, defaults=defaults
     ) is FLASH
     # a strict turn: the same default, used strictly (no twin)
-    inside = sessions._MediaBoundary(True, "x", "internal_data", [])
-    strict = sessions._media_model(user, MODELS, kind="chat", boundary=inside, defaults=defaults)
+    inside = sessions.media._MediaBoundary(True, "x", "internal_data", [])
+    strict = sessions.media._media_model(
+        user, MODELS, kind="chat", boundary=inside, defaults=defaults
+    )
     assert strict is not None and strict["id"] == FLASH["id"] and strict["strictLocal"] is True
     # No picture default: nothing drawn rather than the cheapest model.
-    assert sessions._media_model(
+    assert sessions.media._media_model(
         user, MODELS, kind="image", boundary=outside,
         defaults=model_service.configured_defaults(CATALOGUE, "image"),
     ) is None
@@ -111,9 +114,9 @@ async def test_audio_without_a_default_says_so_instead_of_choosing(monkeypatch) 
         return ChatSession(id="s1", user_id="u1", kind=SessionKind.av)
 
     monkeypatch.setattr(model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions, "_owned", owned)
+    patch_package(monkeypatch, sessions, "_owned", owned)
     with pytest.raises(HTTPException) as refused:
-        await sessions.generate_audio(
+        await sessions.audio.generate_audio(
             "s1", AudioRequest(prompt="안내 방송", audio_kind="narration"), _user(), None, None
         )
     assert refused.value.status_code == 409

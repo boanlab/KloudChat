@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 
 from app.models.chat import ChatSession, Message, Role, SessionKind
 from app.models.governance import Governance
@@ -33,14 +34,14 @@ def history(monkeypatch):
     async def no_files(db, session):
         return []
 
-    monkeypatch.setattr(sessions, "_require_egress_policy", policy)
-    monkeypatch.setattr(sessions, "_history", read)
-    monkeypatch.setattr(sessions, "_opened_files", no_files)
+    patch_package(monkeypatch, sessions, "_require_egress_policy", policy)
+    patch_package(monkeypatch, sessions, "_history", read)
+    patch_package(monkeypatch, sessions, "_opened_files", no_files)
     return rows
 
 
 async def _boundary(session: ChatSession, text: str = "여우 그림", *, prompt_only: bool = True):
-    return await sessions._media_boundary(
+    return await sessions.media._media_boundary(
         None, session, [STRICT_CHAT], text, prompt_only=prompt_only)
 
 
@@ -71,10 +72,10 @@ async def test_a_chat_refuses_what_the_admin_turned_off(monkeypatch):
     async def enabled():
         return ["chat", "image"]
 
-    monkeypatch.setattr(sessions.settings_store, "enabled_kinds", enabled)
-    await sessions._refuse_media_off(_chat(), SessionKind.image)
+    monkeypatch.setattr(sessions.crud.settings_store, "enabled_kinds", enabled)
+    await sessions.media._refuse_media_off(_chat(), SessionKind.image)
     with pytest.raises(HTTPException) as refused:
-        await sessions._refuse_media_off(_chat(), SessionKind.av)
+        await sessions.media._refuse_media_off(_chat(), SessionKind.av)
     assert refused.value.status_code == 403
 
 

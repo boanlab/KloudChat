@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from patching import patch_package
 from test_a_thinking_model_still_answers import payload
 from test_documents_are_researched import _Client as _Canned
 
@@ -44,14 +45,16 @@ async def test_a_second_starved_answer_is_asked_with_more_room(monkeypatch):
     async def litellm_config():
         return "http://mock-litellm", "unused"
 
-    monkeypatch.setattr(report.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", litellm_config)
     asked: list[int] = []
     replies = [payload(finish="length", content="", reasoning=1200),
                payload(finish="length", content="", reasoning=3100),
                payload(finish="stop", content="비용 계산의 전제는 다음과 같습니다.",
                        completion=900)]
-    monkeypatch.setattr(report.httpx, "AsyncClient", lambda **kw: _Client(replies, asked, **kw))
-    text, _ = await report._complete("z-ai/glm-5.3", [{"role": "user", "content": "q"}], "k",
+    monkeypatch.setattr(
+        report.calls.httpx, "AsyncClient", lambda **kw: _Client(replies, asked, **kw)
+    )
+    text, _ = await report.calls._complete("z-ai/glm-5.3", [{"role": "user", "content": "q"}], "k",
                                      1200)
     assert text == "비용 계산의 전제는 다음과 같습니다."
     assert asked[0] == 1200 and asked[1] > 1200 + 1200 and asked[2] > asked[1]
@@ -89,11 +92,11 @@ async def test_a_section_no_call_could_write_says_so(monkeypatch):
             return "", {"inputTokens": 1, "outputTokens": 1}
         return "세 업체 모두 예산 4,800만원 안에 듭니다.", {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report.settings_store, "litellm_config", litellm_config)
-    monkeypatch.setattr(report.research, "available", unavailable)
-    monkeypatch.setattr(report, "_complete", complete)
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(report.additions.research, "available", unavailable)
+    patch_package(monkeypatch, report, "_complete", complete)
     approved = {"title": "노트북 구매 비교", "sections": ["요약", "비용 계산의 전제", "권고안"]}
-    events = [e async for e in report.write(request="노트북 세 업체 비교 보고서", model="m",
+    events = [e async for e in report.writing.write(request="노트북 세 업체 비교 보고서", model="m",
                                             api_key="k", approved_plan=approved,
                                             web_search=False)]
     shown = {e["heading"]: e["content"] for e in events if e["type"] == "section" and e["done"]}
@@ -128,13 +131,13 @@ async def test_a_document_with_no_section_written_is_not_saved(monkeypatch):
     async def unavailable():
         return False
 
-    monkeypatch.setattr(report.settings_store, "litellm_config", litellm_config)
-    monkeypatch.setattr(report.research, "available", unavailable)
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(report.additions.research, "available", unavailable)
     posts: list[dict] = []
-    monkeypatch.setattr(report.httpx, "AsyncClient",
+    monkeypatch.setattr(report.calls.httpx, "AsyncClient",
                         lambda **kw: _Canned([""] * 40, posts, **kw))
     approved = {"title": "노트북 구매 비교", "sections": ["요약", "비용 계산의 전제", "권고안"]}
-    events = [e async for e in report.write(request="노트북 세 업체 비교 보고서", model="m",
+    events = [e async for e in report.writing.write(request="노트북 세 업체 비교 보고서", model="m",
                                             api_key="k", approved_plan=approved,
                                             web_search=False)]
     assert not any(e["type"] == "report" for e in events)

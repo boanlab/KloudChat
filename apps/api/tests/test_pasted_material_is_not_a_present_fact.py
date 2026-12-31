@@ -1,6 +1,6 @@
 """Pasted material as no question about now: no current-fact note on it."""
 
-from app.routers.sessions import _reads_pasted_material
+from app.routers.sessions.asks import _reads_pasted_material
 from app.services import freshness
 
 LOG = ("아래 커밋 로그로 고객용 릴리스 노트 써 줘. 버전은 2.8.0, 배포일 2026-10-20.\n\n"

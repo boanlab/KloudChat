@@ -55,11 +55,11 @@ function instructionPart(text: string): string {
 }
 
 /** 「한글 문서로」, 「hwp 파일」: written in the HWP editor beside the chat, not handed to the
- *  report surface. Mirrors the server's `_ASKS_HWP` (routers/sessions.py). */
+ *  report surface. Mirrors the server's `_ASKS_HWP` (routers/sessions/office.py). */
 export const NAMES_HWP = /(?<![A-Za-z])hwpx?(?![A-Za-z])|한글\s{0,2}(?:파일|문서)|아래아\s{0,2}한글/i
 
 /** 「Word로」, 「docx 파일」, 「워드 문서」 (not 「키워드로」): written in the Word editor beside the
- *  chat. Mirrors the server's `_ASKS_DOCX` (routers/sessions.py). */
+ *  chat. Mirrors the server's `_ASKS_DOCX` (routers/sessions/office.py). */
 export const NAMES_DOCX = new RegExp([
   '(?<![A-Za-z])docx(?![A-Za-z])',
   '(?<![A-Za-z])(?:ms\\s?)?word\\s{0,2}(?:로|으로|문서|파일|documents?|files?|format)',
@@ -68,7 +68,7 @@ export const NAMES_DOCX = new RegExp([
 
 /** 「PowerPoint로」, 「pptx 파일」, 「파워포인트」, 「PPT 파일로」: written in the PowerPoint editor
  *  beside the chat. A bare 「PPT 만들어 줘」 or 「발표 자료」 is any deck and goes to the slides
- *  screen. Mirrors the server's `_ASKS_PPTX` (routers/sessions.py). */
+ *  screen. Mirrors the server's `_ASKS_PPTX` (routers/sessions/office.py). */
 export const NAMES_PPTX = new RegExp([
   '(?<![A-Za-z])pptx(?![A-Za-z])',
   '(?<![A-Za-z])(?:ms\\s?)?power\\s?point(?![A-Za-z])',

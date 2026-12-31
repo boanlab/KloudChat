@@ -12,7 +12,7 @@ def plan(*layouts: str) -> list[dict[str, str]]:
     return [{"title": f"{i}", "layout": layout} for i, layout in enumerate(layouts)]
 
 
-_DECK = deck._BODY_LAYOUTS
+_DECK = deck.layouts._BODY_LAYOUTS
 
 
 def test_a_plan_that_uses_one_layout_all_the_way_down_is_flat():

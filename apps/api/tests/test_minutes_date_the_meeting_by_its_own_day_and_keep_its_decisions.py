@@ -19,16 +19,16 @@ TODAY = dt.date(2026, 10, 23)
 
 
 def test_the_meeting_day_is_not_a_deadline_on_the_memo_line():
-    assert report_checks.meeting_date(MEMO, "", TODAY) == dt.date(2026, 10, 20)
-    assert report_checks.meeting_base(MEMO, "", TODAY) == (dt.date(2026, 10, 20), "text")
+    assert report_checks.dates.meeting_date(MEMO, "", TODAY) == dt.date(2026, 10, 20)
+    assert report_checks.dates.meeting_base(MEMO, "", TODAY) == (dt.date(2026, 10, 20), "text")
     # a deadline in the meeting's own clause is still no meeting day
     said = "주간회의에서 재견적은 10/23(금)까지 받기로 함."
-    assert report_checks.meeting_date(said, "", TODAY) is None
+    assert report_checks.dates.meeting_date(said, "", TODAY) is None
 
 
 def test_a_meeting_day_with_its_weekday_still_comes_first():
     memo = "10/20(화) 주간회의. 재견적은 10/23(금)까지."
-    assert report_checks.meeting_date(memo, "", TODAY) == dt.date(2026, 10, 20)
+    assert report_checks.dates.meeting_date(memo, "", TODAY) == dt.date(2026, 10, 20)
 
 
 def test_a_decision_the_memo_states_is_no_unowned_task():
@@ -43,7 +43,7 @@ def test_a_decision_the_memo_states_is_no_unowned_task():
 def test_fifty_thousand_spaces_finish_quickly(linear_scan):
     def run(n):
         gap = " " * n
-        report_checks.meeting_date(f"10/20{gap}주간회의{gap}10/23(금){gap}까지", "", TODAY)
+        report_checks.dates.meeting_date(f"10/20{gap}주간회의{gap}10/23(금){gap}까지", "", TODAY)
         stated_meeting.unowned_task(f"축소하기로{gap}정했습니다.", MEMO)
 
     # up to the 50,000 spaces this always read

@@ -18,14 +18,14 @@ def test_a_slide_written_in_english_for_a_korean_request_is_found():
               "비교합니다. CrowdStrike와 SentinelOne은 국내 공급사를 통해 들어옵니다.",
               "bullets": ["LLM 게이트웨이와 DLP 연동", "SOC 자동화"]}
     request = "중학교 2학년 원소와 화합물 수업 슬라이드를 만들어 줘."
-    assert deck.foreign_slides([korean, english], request) == [1]
-    assert deck.foreign_slides([english], "Make a lesson deck about elements.") == []
+    assert deck.cleanup.foreign_slides([korean, english], request) == [1]
+    assert deck.cleanup.foreign_slides([english], "Make a lesson deck about elements.") == []
 
 
 def test_the_deck_pasted_after_a_note_is_cut_off():
     slides = [{"title": "정리", "notes": "최종 판단은 사람 몫입니다. # AI 에이전트 보안 ## 1장. "
                "표지 *발표 노트** 오늘은 … ```mermaid flowchart LR A --> B```"}]
-    assert deck.strip_json_residue(slides) == [0]
+    assert deck.cleanup.strip_json_residue(slides) == [0]
     assert slides[0]["notes"] == "최종 판단은 사람 몫입니다."
 
 
@@ -62,7 +62,7 @@ QUIZ = ("**4.** (2차시) 이산화 탄소(CO₂) 분자를 옳게 설명한 것
 
 def test_the_restatement_trimming_leaves_a_test_alone():
     """Trimming spares a test item's choices that repeat the body (「원자 2개」)."""
-    from app.services.report import trim_restatements
+    from app.services.report.echo import trim_restatements
 
     earlier = ["이산화 탄소는 탄소 원자 1개와 산소 원자 2개로 이루어져 있다. "
                "물은 산소 원자 1개와 수소 원자 2개로 이루어진다."]
@@ -72,7 +72,7 @@ def test_the_restatement_trimming_leaves_a_test_alone():
 
 
 def test_choices_the_document_lost_are_found_and_put_back():
-    from app.services.report import restore_choices
+    from app.services.report.review import restore_choices
 
     lost = QUIZ.replace(QUIZ.split("\n")[1], "② 탄소와 산소가 아무 비율로 섞인 혼합물이다.")
     assert quality_gate.lost_question_parts(QUIZ, lost) == [
@@ -90,7 +90,7 @@ def test_choices_the_document_lost_are_found_and_put_back():
 def test_every_shape_of_a_json_answer_reads_as_its_prose():
     """Sections answered as ```json blocks, as an unclosed {"section": {"number": 7, "body": …,
     or as {"sections": [{"body": …}]} all read as their prose."""
-    from app.services.report import final_tidy
+    from app.services.report.finish import final_tidy
 
     block = '```json\n{{\n  "section": "지도상 유의점",\n  "content": "{}"\n}}\n```'
     fenced = block.format("오개념을 짚습니다.") + "\n\n" + block.format("실험은 교사 시범입니다.")
@@ -117,7 +117,7 @@ def test_a_named_metric_a_thousandfold_off_is_found():
 
 
 def test_a_column_in_thousands_holding_won_is_relabelled():
-    from app.services.report import relabel_unit_columns
+    from app.services.report.numbers import relabel_unit_columns
 
     body = ("파일럿 첫 달 CAC 60,000원 이하를 목표로 합니다.\n\n"
             "| 월 | CAC(천 원) |\n|---|---|\n| 1 | 60,000 이하 |\n| 2 | 55,000 이하 |")

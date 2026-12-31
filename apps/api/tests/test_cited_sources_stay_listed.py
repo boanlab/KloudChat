@@ -75,10 +75,10 @@ def test_a_skill_that_searches_deep_does_so_on_a_chat_turn():
     mine = skill_specs.of_row(Skill(id="r1", owner_id="me", name="내 조사",
                                     server_fields={"process": {"deep_search": True}}))
     assert mine.process.get("deep_search") is True
-    assert sessions._deep_search((mine.key,), {mine.key: mine})
-    assert not sessions._deep_search(("copy-editing",), {})
+    assert sessions.asks._deep_search((mine.key,), {mine.key: mine})
+    assert not sessions.asks._deep_search(("copy-editing",), {})
     # without its spec the key means nothing
-    assert not sessions._deep_search((mine.key,), {})
+    assert not sessions.asks._deep_search((mine.key,), {})
 
 
 # ── searched what the request lists, a cell's own source, opportunities on unknowns ──

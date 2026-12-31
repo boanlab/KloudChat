@@ -177,15 +177,17 @@ def test_an_edit_that_moves_the_meeting_into_this_week_is_marked():
 
 def test_a_count_of_whole_things_with_a_fraction_no_source_states_is_marked():
     second = T1[0]["content"]
-    marked = report._without_fractional_counts(second, [MEMO])
+    marked = report.numbers._without_fractional_counts(second, [MEMO])
     assert "잔여 14.8건(확인 필요)(총 37건 × (1 - 60%))" in marked
-    assert report._without_fractional_counts(
+    assert report.numbers._without_fractional_counts(
         "| 수요일 | CRM 중복 거래처 37건 병합 완료(잔여 14.8건 처리) |", [MEMO]) == (
         "| 수요일 | CRM 중복 거래처 37건 병합 완료(잔여 14.8건(확인 필요) 처리) |")
     # averages and rates, months, and a count the material states stay
     kept = "일평균 2.5건, 1인당 3.5개를 처리했고 3.5개월이 걸렸다. 41.2억 원."
-    assert report._without_fractional_counts(kept, [MEMO]) == kept
-    assert report._without_fractional_counts("잔여 2.5곳", ["남은 곳 2.5곳"]) == "잔여 2.5곳"
+    assert report.numbers._without_fractional_counts(kept, [MEMO]) == kept
+    assert (
+        report.numbers._without_fractional_counts("잔여 2.5곳", ["남은 곳 2.5곳"]) == "잔여 2.5곳"
+    )
     assert "14.8건(확인 필요)" in revise_stages._figures_marked(
         "잔여 14.8건을 처리한다.", MEMO, [], {}, [])
 
@@ -197,7 +199,7 @@ def test_the_week_and_fraction_checks_finish_on_a_long_run_of_spaces(linear_scan
         stated_days.week_of(f"10월{spaces}3주차{spaces}", MEMO)
         stated_days.findings(
             [{"heading": spaces, "content": f"| 화요일 |{spaces}|"}], MEMO + spaces)
-        report._without_fractional_counts(f"1.5{spaces}건{spaces}당", [spaces])
+        report.numbers._without_fractional_counts(f"1.5{spaces}건{spaces}당", [spaces])
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)

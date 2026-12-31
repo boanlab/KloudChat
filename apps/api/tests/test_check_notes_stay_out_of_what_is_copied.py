@@ -112,9 +112,9 @@ def test_slide_notes_say_nothing_of_how_they_were_written():
         {"layout": "statement", "title": "예산 1.5억", "body": "승인을 요청드립니다.",
          "notes": "영남 물류 안정화 예산 1.5억 원의 승인을 요청드립니다."},
     ]
-    deck.strip_internal_text(slides)
+    deck.cleanup.strip_internal_text(slides)
     assert slides[3]["notes"] == "이를 위해 다음 장의 예산이 필요합니다."
     # notes on most slides, none asked: the opening slides are not left silent
-    assert deck.fill_missing_notes(slides, "임원회의에 보고할 슬라이드 만들어줘") == [0, 1]
+    assert deck.notes.fill_missing_notes(slides, "임원회의에 보고할 슬라이드 만들어줘") == [0, 1]
     assert slides[0]["notes"].startswith("안녕하세요.")
     assert "순서로 진행하겠습니다" in slides[1]["notes"]

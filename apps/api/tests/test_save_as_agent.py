@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -71,10 +72,10 @@ def calls(monkeypatch):
         return "u", "k"
 
     monkeypatch.setattr(agent_draft, "distill", distill)
-    monkeypatch.setattr(sessions.model_service, "list_models_for_egress", catalogue)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_a: True)
-    monkeypatch.setattr(sessions, "settle", lambda *_a, **_k: None)
+    monkeypatch.setattr(sessions.answer.model_service, "list_models_for_egress", catalogue)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_a: True)
+    patch_package(monkeypatch, sessions, "settle", lambda *_a, **_k: None)
     return seen
 
 
@@ -104,7 +105,7 @@ async def _talk(db, me, *, models=("cloud/big",), agent=None, kind=SessionKind.c
 async def test_the_draft_reads_only_the_persons_words_and_saves_nothing(db, calls):
     me, other = await _people(db)
     session = await _talk(db, me)
-    draft = await sessions.agent_draft(session.id, me, db)
+    draft = await sessions.agent_drafts.agent_draft(session.id, me, db)
     assert calls[0]["messages"] == ["요청 0: 팀장님께 1쪽"]
     # A cloud model reads the words masked.
     assert calls[0] == {**calls[0], "model": "cloud/big", "strict": False, "masked": True}
@@ -113,13 +114,13 @@ async def test_the_draft_reads_only_the_persons_words_and_saves_nothing(db, call
     assert (draft["name"], draft["mode"], draft["base"]) == ("주간 보고 에이전트", "direct", None)
     assert (await db.exec(select(Agent))).all() == []
     with pytest.raises(HTTPException):
-        await sessions.agent_draft(session.id, other, db)
+        await sessions.agent_drafts.agent_draft(session.id, other, db)
 
 
 async def test_a_strict_local_conversation_is_distilled_on_its_strict_model(db, calls):
     me, _ = await _people(db)
     session = await _talk(db, me, models=("local/strict", "cloud/big"))
-    draft = await sessions.agent_draft(session.id, me, db)
+    draft = await sessions.agent_drafts.agent_draft(session.id, me, db)
     assert calls[0]["model"] == "local/strict" and calls[0]["strict"] is True
     assert calls[0]["masked"] is False and draft["strictLocal"] is True
 
@@ -134,12 +135,12 @@ async def test_a_sealed_prompt_is_never_copied_and_the_base_comes_along(db, call
                  bundles=[{"bundle": "review", "items": {}}])
     db.add_all([sealed, mine])
     await db.commit()
-    from_sealed = await sessions.agent_draft(
+    from_sealed = await sessions.agent_drafts.agent_draft(
         (await _talk(db, me, agent=sealed, kind=SessionKind.report)).id, me, db)
     assert "비밀 지침" not in from_sealed["systemPrompt"]
     assert from_sealed["base"] == "minutes"
     assert [b["bundle"] for b in from_sealed["bundles"]] == ["prepare", "review", "finish"]
-    from_mine = await sessions.agent_draft(
+    from_mine = await sessions.agent_drafts.agent_draft(
         (await _talk(db, me, agent=mine, kind=SessionKind.report)).id, me, db)
     assert from_mine["systemPrompt"].startswith("내 지침\n\n이 대화에서 정한 것:")
     assert from_mine["base"] == "gaejo-report" and from_mine["bundles"] == mine.bundles
@@ -170,7 +171,7 @@ async def test_a_conversation_with_an_official_agent_saves_as_a_draft_post_agent
     session.title, session.render_template_id = "10/8 학사운영팀 주간회의록", "doc-minutes"
     db.add(session)
     await db.commit()
-    draft = await sessions.agent_draft(session.id, me, db)
+    draft = await sessions.agent_drafts.agent_draft(session.id, me, db)
     # The draft carries the format and the agent's 디자인 지침, no theme.
     assert draft["designSystemId"] is None and draft["renderTemplateId"] is None
     assert draft["docFormat"] == "minutes" and draft["designBrief"] == ""
@@ -201,7 +202,7 @@ async def test_a_report_conversation_infers_its_base_from_its_template(db, calls
     session.render_template_id = "doc-minutes"
     db.add(session)
     await db.commit()
-    draft = await sessions.agent_draft(session.id, me, db)
+    draft = await sessions.agent_drafts.agent_draft(session.id, me, db)
     assert (draft["base"], draft["docFormat"]) == ("minutes", "minutes")
     assert draft["kinds"] == ["report"]
 
@@ -218,7 +219,7 @@ async def test_the_files_go_onto_the_shelf_as_copies_of_the_callers_own(db, call
         row.storage_key = file_service.write_blob(owner.id, row.id, row.name, b"text")
     db.add_all([mine, theirs])
     await db.commit()
-    draft = await sessions.agent_draft(session.id, me, db)
+    draft = await sessions.agent_drafts.agent_draft(session.id, me, db)
     assert draft["files"] == [{"id": mine.id, "name": "자료.txt", "size": 6}]
 
     agent = Agent(owner_id=me.id, name="새", slug="n")
@@ -261,7 +262,7 @@ async def test_a_draft_with_nothing_settled_has_no_empty_header(db, monkeypatch,
     monkeypatch.setattr(agent_draft, "distill", nothing)
     me, _ = await _people(db)
     session = await _talk(db, me)
-    draft = await sessions.agent_draft(session.id, me, db)
+    draft = await sessions.agent_drafts.agent_draft(session.id, me, db)
     assert draft["systemPrompt"] == "" and draft["decided"] == []
     assert "정한 것" not in agent_draft.prompt_from(["없음", "  ", "N/A"])
     assert agent_draft.keep("없음 표시는 빈칸으로 둔다.")
@@ -273,14 +274,14 @@ async def test_a_distillation_that_fails_says_so_instead_of_an_empty_field(
     「filled in」; nothing settled is 「empty」; the form can ask for the rest first."""
     me, _ = await _people(db)
     session = await _talk(db, me)
-    draft = await sessions.agent_draft(session.id, me, db)
+    draft = await sessions.agent_drafts.agent_draft(session.id, me, db)
     assert draft["distilled"] == "ok"
 
-    quick = await sessions.agent_draft(session.id, me, db, distill=False)
+    quick = await sessions.agent_drafts.agent_draft(session.id, me, db, distill=False)
     assert quick["distilled"] == "pending" and quick["systemPrompt"] == ""
     assert len(calls) == 1  # the quick draft never calls the model
 
-    decided = await sessions.agent_draft_decided(session.id, me, db)
+    decided = await sessions.agent_drafts.agent_draft_decided(session.id, me, db)
     assert decided == {
         "decided": ["보고 대상은 팀장. 결론을 맨 앞에 둔다.", "한 쪽을 넘기지 않는다."],
         "prompt": "이 대화에서 정한 것:\n- 보고 대상은 팀장. 결론을 맨 앞에 둔다.\n"
@@ -291,15 +292,17 @@ async def test_a_distillation_that_fails_says_so_instead_of_an_empty_field(
         raise agent_draft.DistillFailed("ReadTimeout")
 
     monkeypatch.setattr(agent_draft, "distill", timed_out)
-    draft = await sessions.agent_draft(session.id, me, db)
+    draft = await sessions.agent_drafts.agent_draft(session.id, me, db)
     assert draft["distilled"] == "failed" and draft["systemPrompt"] == ""
-    assert (await sessions.agent_draft_decided(session.id, me, db))["distilled"] == "failed"
+    assert (await sessions.agent_drafts.agent_draft_decided(session.id, me, db))[
+        "distilled"
+    ] == "failed"
 
     async def nothing(model, messages, api_key, *, strict_local, masker=None):
         return [], {"inputTokens": 1, "outputTokens": 0}
 
     monkeypatch.setattr(agent_draft, "distill", nothing)
-    assert (await sessions.agent_draft(session.id, me, db))["distilled"] == "empty"
+    assert (await sessions.agent_drafts.agent_draft(session.id, me, db))["distilled"] == "empty"
 
 
 async def test_the_distillation_has_its_own_timeout_and_one_retry(monkeypatch):

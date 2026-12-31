@@ -6,7 +6,7 @@ import dataclasses
 from dataclasses import dataclass, field
 from typing import Any
 
-#: 쓰기 전에 계산 steps (`report_checks.PREPASS_STEPS`)
+#: 쓰기 전에 계산 steps (`report_checks.prepass.PREPASS_STEPS`)
 PREPASS = {
     "date-calc": "날짜 계산(상대 날짜·납기)",
     "proposal-rfp": "제안요청서 조건 추출(고객사·기간·페이지 수)",
@@ -23,7 +23,7 @@ STAGES = {
     "career-periods-tidy": "경력 기간 표기 통일",
     "page-limit": "페이지 수 제한 맞추기",
 }
-#: 계산 확인 code checks (`report_checks.CHECK_FAMILIES`)
+#: 계산 확인 code checks (`report_checks.families.CHECK_FAMILIES`)
 CHECKS = {
     "quote-totals": "견적 합계 확인",
     "proposal-schedule": "제안 일정 확인",
@@ -36,7 +36,7 @@ CHECKS = {
     "material-blanks": "자료로 채울 빈칸 찾기",
     "count-labels": "지적 건수와 대상 확인",
 }
-#: 판정 검사 (`report_checks.JUDGED_CHECKS`)
+#: 판정 검사 (`report_checks.structure.JUDGED_CHECKS`)
 JUDGED = {
     "judge-owners": "담당자 확인",
     "judge-bindings": "수치와 대상 연결 확인",

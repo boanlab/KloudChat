@@ -83,7 +83,7 @@ def test_a_report_stating_one_value_gets_both_with_their_files_and_a_named_blank
     sections = [{"heading": "사업", "content": "별빛 서치의 총사업비는 3.2억 원으로 확인되며, "
                                               "이 금액을 기준으로 진행합니다."},
                 {"heading": "참고문헌", "content": "총사업비 3.5억 원"}]
-    marked, hit = source_conflicts.mark(sections, found, report._REFERENCE_HEADING)
+    marked, hit = source_conflicts.mark(sections, found, report.genres._REFERENCE_HEADING)
     text = marked[0]["content"]
     assert len(hit) == 1
     assert "3.2억 원" in text and "3.5억 원" in text
@@ -94,14 +94,14 @@ def test_a_report_stating_one_value_gets_both_with_their_files_and_a_named_blank
 def test_a_report_giving_both_values_is_left_as_written():
     found = source_conflicts.conflicts(source_conflicts.source_files(BLOCKS))
     sections = [{"heading": "사업", "content": "회의록은 총사업비 3.2억 원, 제안서는 총사업비 3.5억 원이다."}]
-    marked, hit = source_conflicts.mark(sections, found, report._REFERENCE_HEADING)
+    marked, hit = source_conflicts.mark(sections, found, report.genres._REFERENCE_HEADING)
     assert marked == sections and not hit
 
 
 def test_a_table_cell_stating_one_value_gets_the_note_under_the_table():
     found = source_conflicts.conflicts(source_conflicts.source_files(BLOCKS))
     sections = [{"heading": "사업", "content": "| 항목 | 값 |\n|---|---|\n| 총사업비 | 3.2억 원 |\n\n끝."}]
-    marked, hit = source_conflicts.mark(sections, found, report._REFERENCE_HEADING)
+    marked, hit = source_conflicts.mark(sections, found, report.genres._REFERENCE_HEADING)
     lines = marked[0]["content"].split("\n")
     assert hit and lines[3] == "" and lines[4].startswith("※ 확인 필요: 총사업비")
 

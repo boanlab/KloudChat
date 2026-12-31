@@ -1516,7 +1516,7 @@ def _own_list_dates(listed: str, sources: list[str]) -> dict[str, str]:
 
 
 def _checked_on() -> dt.date:
-    """Today in `settings.timezone`, as `report.local_today` reads it."""
+    """Today in `settings.timezone`, as `report.dates.local_today` reads it."""
     try:
         zone = ZoneInfo(settings.timezone)
     except Exception:  # noqa: BLE001 — a misconfigured zone must not break the list

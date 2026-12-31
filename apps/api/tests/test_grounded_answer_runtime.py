@@ -6,6 +6,7 @@ import json
 from copy import deepcopy
 
 import pytest
+from patching import patch_package
 from test_privacy import _external_model
 
 from app.models.chat import ChatSession, Message, Role, TurnFailure
@@ -96,11 +97,11 @@ def _persistence(monkeypatch):
     def settle(*_args, **kwargs):
         settled.append(kwargs)
 
-    monkeypatch.setattr(sessions, "SessionLocal", Db)
-    monkeypatch.setattr(sessions, "_store_artifacts", store)
-    monkeypatch.setattr(sessions, "_enrich_memory", no_memory)
-    monkeypatch.setattr(sessions, "settle", settle)
-    monkeypatch.setattr(sessions, "record_searches", lambda *_args, **_kwargs: None)
+    patch_package(monkeypatch, sessions, "SessionLocal", Db)
+    patch_package(monkeypatch, sessions, "_store_artifacts", store)
+    patch_package(monkeypatch, sessions, "_enrich_memory", no_memory)
+    patch_package(monkeypatch, sessions, "settle", settle)
+    patch_package(monkeypatch, sessions, "record_searches", lambda *_args, **_kwargs: None)
     return user, session, question, added, settled, artifacts
 
 
@@ -117,17 +118,17 @@ async def _turn(monkeypatch, *, request, model, events, routing=None):
         calls.append({"model": model_id, "messages": messages, "tools": tools, **kwargs})
         for event in events:
             if event == "error":
-                raise sessions.chat_service.ChatStreamError("synthetic_failure")
+                raise sessions.answer.chat_service.ChatStreamError("synthetic_failure")
             if event == "stop":
-                for stop in sessions._STOPPING[ctx.session_id]:
+                for stop in sessions.claims._STOPPING[ctx.session_id]:
                     stop.set()
                 return
             yield event
 
-    monkeypatch.setattr(sessions.agent_service, "run_turn", run)
+    monkeypatch.setattr(sessions.answer.agent_service, "run_turn", run)
     chunks = [
         json.loads(chunk.removeprefix("data: ").strip())
-        async for chunk in sessions._run_turn(
+        async for chunk in sessions.answer._run_turn(
             user_id=user.id,
             api_key="synthetic-noncredential",
             auto_memory=False,
@@ -144,7 +145,7 @@ async def _turn(monkeypatch, *, request, model, events, routing=None):
     assert original == untouched
     assert calls and "Grounded best-effort answers" in calls[0]["messages"][0]["content"]
     assert calls[0]["tools"] == []
-    assert session.id not in sessions._STOPPING
+    assert session.id not in sessions.claims._STOPPING
     return chunks, added, settled, artifacts, question
 
 

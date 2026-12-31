@@ -32,7 +32,7 @@ def _session(kind=SessionKind.report) -> ChatSession:
 async def test_a_document_with_an_attachment_is_written_strict_local():
     blocks = [ContextBlock(source="attachment", text="사내 매출표", trusted=False)]
     for kind in (SessionKind.report, SessionKind.slides):
-        model, strict, note = await sessions._document_route(
+        model, strict, note = await sessions.privacy._document_route(
             db=None, user=USER, session=_session(kind),
             policy=Governance(internal_data_strict_local=True),
             catalogue=[HYBRID, STRICT, EXTERNAL], model=HYBRID, blocks=blocks,
@@ -45,7 +45,7 @@ async def test_a_document_with_an_attachment_is_written_strict_local():
 
 @pytest.mark.asyncio
 async def test_internal_material_with_no_strict_model_is_refused():
-    out = await sessions._document_route(
+    out = await sessions.privacy._document_route(
         db=None, user=USER, session=_session(), policy=Governance(internal_data_strict_local=True),
         catalogue=[EXTERNAL], model=EXTERNAL, blocks=[], attachments=["f1"], history=[],
         request="첨부로 써 줘",
@@ -57,7 +57,7 @@ async def test_internal_material_with_no_strict_model_is_refused():
 async def test_a_document_over_personal_data_stays_on_its_writers_strict_view():
     """Guard on, personal data found: never the twin; the same local model, used strictly."""
     for kind in (SessionKind.report, SessionKind.slides):
-        model, strict, note = await sessions._document_route(
+        model, strict, note = await sessions.privacy._document_route(
             db=None, user=USER, session=_session(kind),
             policy=Governance(external_data_guard=True, internal_data_strict_local=False),
             catalogue=[HYBRID, STRICT, EXTERNAL], model=HYBRID, blocks=[], attachments=None,
@@ -66,7 +66,7 @@ async def test_a_document_over_personal_data_stays_on_its_writers_strict_view():
         assert model["id"] == HYBRID["id"] and model["strictLocal"] and strict
         assert note["action"] == "route_strict_local"
     # an outside writer has no strict view: left as picked, for the caller to mask
-    model, strict, note = await sessions._document_route(
+    model, strict, note = await sessions.privacy._document_route(
         db=None, user=USER, session=_session(), policy=Governance(external_data_guard=True),
         catalogue=[HYBRID, STRICT, EXTERNAL], model=EXTERNAL, blocks=[], attachments=None,
         history=[], request="보고서", personal_data=True,

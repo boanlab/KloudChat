@@ -12,6 +12,7 @@ from docx.enum.text import WD_BREAK
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import RGBColor
+from patching import patch_package
 
 from app.models.workspace import ArtifactKind
 from app.pipeline import report_stages
@@ -157,7 +158,7 @@ async def test_the_planner_keeps_the_forms_chapters(monkeypatch):
                 '"sections": ["요약", "배경", "결론"], "alternatives": []}'), {
             "inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = report_stages.bundle_for(
         request="설비 점검 서비스 사업계획서를 써 줘.", model="m", api_key="k",
         untrusted_context=["설비 점검 기록을 모은다."], web_search=False,

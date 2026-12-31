@@ -11,9 +11,9 @@ from app.pipeline.stage import Base, Context
 
 def _host():
     # late import: router imports the pipeline
-    from app.routers import sessions
+    from app.routers.sessions import decks
 
-    return sessions
+    return decks
 
 
 class Hosted(Base):

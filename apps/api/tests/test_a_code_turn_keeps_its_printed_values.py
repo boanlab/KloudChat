@@ -252,15 +252,15 @@ def test_a_chart_row_of_zeros_is_dropped_and_categories_keep_their_brackets():
     # 「SRTF | 0.0 | 0.0 | …」 over the gantt times
     zeros = {"kind": "bar", "unit": "", "categories": ["0", "2", "4", "5", "7", "11", "16"],
              "series": [{"name": "SRTF", "values": [0, 0, 0, 0, 0, 0, 0]}]}
-    assert deck._clean_chart(zeros) is None
+    assert deck.charts._clean_chart(zeros) is None
     mixed = {"kind": "bar", "categories": ["FCFS", "SRTF"],
              "series": [{"name": "평균", "values": [4.75, 3]}, {"name": "빈", "values": [0, 0]}]}
-    assert [s["name"] for s in deck._clean_chart(mixed)["series"]] == ["평균"]
+    assert [s["name"] for s in deck.charts._clean_chart(mixed)["series"]] == ["평균"]
     # category names kept whole (no 「라운드 로빈 (q=」); the renderers wrap them at spaces
     named = {"kind": "bar", "categories": ["라운드 로빈 (q=2)", "라운드 로빈 (q=4)",
                                            "라운드 로빈(타임 퀀텀 2)", "SJF (비선점)"],
              "series": [{"name": "평균 대기시간", "values": [5, 4.5, 5, 4]}]}
-    assert deck._clean_chart(named)["categories"] == [
+    assert deck.charts._clean_chart(named)["categories"] == [
         "라운드 로빈 (q=2)", "라운드 로빈 (q=4)", "라운드 로빈(타임 퀀텀 2)", "SJF (비선점)"]
 
 

@@ -53,13 +53,13 @@ def test_code_links_and_footnotes_are_not_citations():
 def test_exports_number_the_list_as_the_body_does():
     sections = [{"id": "a", "heading": "동향", "content": "사실성 [4]. 요약 [2]."}]
     out, kept = citations.cite_order(sections, _SOURCES)
-    with_refs = report_export.with_references(out, kept, "IEEE")
+    with_refs = report_export.markdown.with_references(out, kept, "IEEE")
     listing = with_refs[-1]["content"].split("\n\n")
     # IEEE entries numbered once, by their own 「[n]」
     assert listing[0].startswith("[1] ") and "Work 4" in listing[0]
     assert listing[1].startswith("[2] ") and "Work 2" in listing[1]
     assert len(listing) == 2
-    docx = zipfile.ZipFile(io.BytesIO(report_export.to_docx("문서", with_refs)))
+    docx = zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("문서", with_refs)))
     body = docx.read("word/document.xml").decode()
     assert "Work 6" not in body and "Work 4" in body
 

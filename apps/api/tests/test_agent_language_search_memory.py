@@ -160,10 +160,10 @@ async def _toggle_sent(monkeypatch, agent: Agent | None, payload: SendMessage):
         seen.append(toggle)
         raise _Stop
 
-    monkeypatch.setattr(sessions_router, "search_plan", recorder)
+    monkeypatch.setattr(sessions_router.send, "search_plan", recorder)
     db = _AgentRouteDb(agent) if agent else _NoWriteDb()
     with pytest.raises(_Stop):
-        await sessions_router.send_message(session.id, payload, _request(), user, db)
+        await sessions_router.send.send_message(session.id, payload, _request(), user, db)
     return seen[0]
 
 

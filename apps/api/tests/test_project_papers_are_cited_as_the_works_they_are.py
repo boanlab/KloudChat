@@ -76,7 +76,7 @@ def test_a_paper_s_first_page_gives_its_entry():
     injection = paper_meta.read(INJECTION, "2302.12173.pdf")
     assert injection["author"] == "Kai Greshake, Sahar Abdelnabi, Shailesh Mishra et al."
     assert injection["year"] == "2023"
-    entry = report_export.citation_text({**vllm, "ordinal": 1}, "APA")
+    entry = report_export.common.citation_text({**vllm, "ordinal": 1}, "APA")
     assert entry.startswith("Woosuk Kwon, Zhuohan Li, Siyuan Zhuang et al. (2023). Efficient")
     assert ".pdf" not in entry and "프로젝트 파일" not in entry
     # nothing read: no fields, the file name stands
@@ -84,11 +84,11 @@ def test_a_paper_s_first_page_gives_its_entry():
 
 
 def test_project_papers_turn_the_web_search_off():
-    assert report.uses_project_material(B4)
-    assert report.uses_project_material("업로드한 논문만 인용해서 서베이 써 줘")
-    assert not report.uses_project_material(B4 + " 최신 논문도 웹에서 더 찾아 줘.")
-    assert not report.uses_project_material("프로젝트 결과 보고서 써 줘")
-    assert not report.uses_project_material("LLM 서빙 관련 연구 절을 써 줘")
+    assert report.genres.uses_project_material(B4)
+    assert report.genres.uses_project_material("업로드한 논문만 인용해서 서베이 써 줘")
+    assert not report.genres.uses_project_material(B4 + " 최신 논문도 웹에서 더 찾아 줘.")
+    assert not report.genres.uses_project_material("프로젝트 결과 보고서 써 줘")
+    assert not report.genres.uses_project_material("LLM 서빙 관련 연구 절을 써 줘")
 
 
 def test_one_reference_list_numbered_as_the_text_cites():
@@ -114,14 +114,14 @@ def test_one_reference_list_numbered_as_the_text_cites():
     assert out[0]["content"] == ("vLLM은 페이지 단위로 KV 캐시를 관리한다[1]. "
                                  "DistServe는 단계를 나눈다[2].")
     assert [s["fileName"] for s in kept] == ["2309.06180.pdf", "2401.09670.pdf"]
-    listing = report_export.with_references(out, kept, "APA")
+    listing = report_export.markdown.with_references(out, kept, "APA")
     assert [s["heading"] for s in listing].count("참고문헌") == 1
 
 
 def test_the_pages_asked_set_the_length():
-    assert report.requested_pages(B4) == (2, 3)
-    assert report.requested_pages("학위논문 3장 써 줘") is None
-    assert report.requested_pages("A4 5장 분량으로") == (5, 5)
-    rule = report.page_length_rule(B4)
+    assert report.length.requested_pages(B4) == (2, 3)
+    assert report.length.requested_pages("학위논문 3장 써 줘") is None
+    assert report.length.requested_pages("A4 5장 분량으로") == (5, 5)
+    rule = report.length.page_length_rule(B4)
     assert "2–3 A4 pages" in rule and "2,800–5,100" in rule
-    assert report.page_length_rule("보고서 써 줘") == ""
+    assert report.length.page_length_rule("보고서 써 줘") == ""

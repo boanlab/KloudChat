@@ -10,6 +10,7 @@ import zipfile
 import pytest
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from patching import patch_package
 
 from app.services import design_templates
 from app.services import report_export as rx
@@ -37,12 +38,12 @@ SECTIONS = [
 
 
 def _docx(template: str = "", **kwargs) -> tuple[bytes, str]:
-    data = rx.to_docx("표 시험", SECTIONS, template=template, **kwargs)
+    data = rx.docx.to_docx("표 시험", SECTIONS, template=template, **kwargs)
     return data, zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode()
 
 
 def _hwpx(**kwargs) -> tuple[str, str]:
-    archive = zipfile.ZipFile(io.BytesIO(rx.to_hwpx("표 시험", SECTIONS, **kwargs)))
+    archive = zipfile.ZipFile(io.BytesIO(rx.hwpx.to_hwpx("표 시험", SECTIONS, **kwargs)))
     return (
         archive.read("Contents/header.xml").decode(),
         archive.read("Contents/section0.xml").decode(),
@@ -55,7 +56,7 @@ def _hwpx(**kwargs) -> tuple[str, str]:
 def test_money_and_count_columns_are_figures_and_labels_are_not():
     grid = [line.strip("|").split("|") for line in QUOTE.splitlines() if "---" not in line]
     grid = [[cell.strip() for cell in row] for row in grid]
-    assert rx._numeric_columns(grid) == {1, 3, 4}
+    assert rx.layout._numeric_columns(grid) == {1, 3, 4}
 
 
 def test_a_column_of_figures_is_found_without_a_money_header():
@@ -65,12 +66,12 @@ def test_a_column_of_figures_is_found_without_a_money_header():
         ["가중 합계", "탈락", "90.25", "조건 미확인"],
     ]
     # 모아챗: one figure and a placeholder (조건 미확인) is still a column of figures.
-    assert rx._numeric_columns(rows) == {2, 3}
+    assert rx.layout._numeric_columns(rows) == {2, 3}
 
 
 def test_dates_and_year_months_stay_left():
     rows = [["이름", "기관", "취득 연월"], ["정보처리기사", "한국산업인력공단", "2018.11"]]
-    assert rx._numeric_columns(rows) == set()
+    assert rx.layout._numeric_columns(rows) == set()
 
 
 # ── .docx ──────────────────────────────────────────────────────────────
@@ -159,7 +160,7 @@ def test_the_plain_docx_headings_name_their_faces():
 def test_hwpx_tables_fit_the_text_column_the_page_settings_leave(left_right):
     settings = {"margins": {"left": left_right, "right": left_right}} if left_right else None
     _, body = _hwpx(page_settings=settings)
-    column = rx._hwpx_text_width(settings)
+    column = rx.hwpx_parts._hwpx_text_width(settings)
     sizes = [int(w) for w in re.findall(r'<hp:sz width="(\d+)" widthRelTo="ABSOLUTE"', body)]
     assert sizes and all(size <= column for size in sizes)
     for table in re.findall(r"<hp:tbl .*?</hp:tbl>", body, re.S):
@@ -233,15 +234,15 @@ def test_hwpx_body_starts_where_the_page_settings_say():
 
 def test_pdf_tables_fit_the_frame_repeat_their_head_and_set_figures_right(monkeypatch):
     drawn = []
-    real = rx._pdf_table
+    real = rx.pdf_blocks._pdf_table
 
     def keep(*args, **kwargs):
         table = real(*args, **kwargs)
         drawn.append((table, args[3] if len(args) > 3 else kwargs.get("text_width")))
         return table
 
-    monkeypatch.setattr(rx, "_pdf_table", keep)
-    rx.to_pdf("표 시험", SECTIONS, page_settings={"margins": {"left": 30, "right": 30}})
+    patch_package(monkeypatch, rx, "_pdf_table", keep)
+    rx.pdf.to_pdf("표 시험", SECTIONS, page_settings={"margins": {"left": 30, "right": 30}})
     assert len(drawn) == 2
     for table, width in drawn:
         assert table.repeatRows == 1
@@ -263,11 +264,11 @@ def test_a_serif_pdf_draws_hanja_in_the_gothic_face():
     serif = fonts.korean("serif")
     if not fonts.embedded("serif") or serif == fonts.korean("gothic"):
         pytest.skip("Nanum faces not installed")
-    markup = rx._with_fallback("<b>漢字</b> 병기", serif)
+    markup = rx.common._with_fallback("<b>漢字</b> 병기", serif)
     assert f'<font name="{fonts.korean("gothic")}">漢字</font>' in markup
     assert "병기" in markup.split("</font>")[-1]
     # Markup is left alone, and a face that has the glyphs is not touched.
-    assert rx._with_fallback("漢字", fonts.korean("gothic")) == "漢字"
+    assert rx.common._with_fallback("漢字", fonts.korean("gothic")) == "漢字"
 
 
 # ── page estimate ──────────────────────────────────────────────────────
@@ -279,11 +280,11 @@ def test_the_hwpx_page_estimate_counts_the_body_to_the_attachment_line():
         {"heading": "현황", "content": long_body},
         {"heading": "붙임", "content": "붙임  1. 장비 현황표 1부.\n\n" + long_body},
     ]
-    total, body = rx.hwpx_pages("쪽 수", sections)
+    total, body = rx.pages.hwpx_pages("쪽 수", sections)
     assert 1 <= body < total
-    pdf_total, pdf_body = rx.pdf_pages(rx.to_pdf("쪽 수", sections))
+    pdf_total, pdf_body = rx.pages.pdf_pages(rx.pdf.to_pdf("쪽 수", sections))
     assert pdf_body <= pdf_total
-    assert rx.hwpx_pages("한 쪽", [{"heading": "현황", "content": "짧다."}]) == (1, 1)
+    assert rx.pages.hwpx_pages("한 쪽", [{"heading": "현황", "content": "짧다."}]) == (1, 1)
 
 
 # ── HTML print faces ───────────────────────────────────────────────────
@@ -291,7 +292,7 @@ def test_the_hwpx_page_estimate_counts_the_body_to_the_attachment_line():
 
 def test_every_serif_stack_names_the_linux_face_too():
     """fontconfig calls it `NanumMyeongjo`; `'Nanum Myeongjo'` alone fell back in print."""
-    root = pathlib.Path(rx.__file__).resolve().parent.parent / "design_templates"
+    root = pathlib.Path(rx.__file__).resolve().parents[2] / "design_templates"
     for css in root.glob("*/design.css"):
         text = css.read_text()
         if "'Nanum Myeongjo'" in text:
@@ -307,14 +308,14 @@ def test_a_tall_hwpx_table_is_anchored_so_it_can_split_and_rows_fit_their_text()
     rows = [["요구 ID", "요구 내용"]] + [
         [f"REQ-{i:02d}", "민원 유형별 응답 시나리오와 상담원 인계 기능 " * 3] for i in range(40)
     ]
-    tall = rx._hwpx_table(rows)
+    tall = rx.hwpx_parts._hwpx_table(rows)
     assert 'treatAsChar="0"' in tall and 'pageBreak="CELL"' in tall
     heights = [int(h) for h in re.findall(r'<hp:cellSz width="\d+" height="(\d+)"', tall)]
-    assert max(heights) > rx._HWPX_ROW_HEIGHT  # three sentences need more than one line
-    short = rx._hwpx_table([["가", "나"], ["다", "라"]])
+    assert max(heights) > rx.hwpx_parts._HWPX_ROW_HEIGHT  # three sentences need more than one line
+    short = rx.hwpx_parts._hwpx_table([["가", "나"], ["다", "라"]])
     assert 'treatAsChar="1"' in short
     assert set(re.findall(r'<hp:cellSz width="\d+" height="(\d+)"', short)) == {
-        str(rx._HWPX_ROW_HEIGHT)
+        str(rx.hwpx_parts._HWPX_ROW_HEIGHT)
     }
 
 

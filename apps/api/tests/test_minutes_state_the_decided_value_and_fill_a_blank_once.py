@@ -51,11 +51,11 @@ def test_a_decision_given_the_value_the_meeting_changed_takes_the_new_one():
 def test_a_paragraph_fenced_bare_prints_as_the_documents_own_text():
     body = ("회의 개요입니다.\n\n```\n김지훈(팀장), 이수연이 참석했습니다. "
             "안건은 세 가지였습니다.\n```\n\n참석 인원은 4명입니다.")
-    assert report.unfence_pictures(body) == ("회의 개요입니다.\n\n김지훈(팀장), 이수연이 "
+    assert report.markup.unfence_pictures(body) == ("회의 개요입니다.\n\n김지훈(팀장), 이수연이 "
                                              "참석했습니다. 안건은 세 가지였습니다.\n\n참석 "
                                              "인원은 4명입니다.")
     code = "```\nresult = run(config)\nprint('완료되었습니다')\n```"
-    assert report.unfence_pictures(code) == code
+    assert report.markup.unfence_pictures(code) == code
 
 
 def _repair(sentence: str, reply: str, content: str) -> tuple[str, list]:
@@ -103,7 +103,7 @@ def test_the_new_checks_finish_on_a_long_run_of_spaces(linear_scan):
         key_figures.changes(f"80만원{spaces}50만원{spaces}으로 줄이자고")
         meeting_memo.decided_values(
             [_sec("결정", f"간식비를{spaces}80만원으로{spaces}합의")], TUTOR)
-        report.unfence_pictures(f"```\n{spaces}다.\n```")
+        report.markup.unfence_pictures(f"```\n{spaces}다.\n```")
         verify.filled_twin(f"회의를{spaces}열었습니다", f"[회의 일자]에{spaces}회의를 열었습니다.")
         stated_meeting.bare_clocks([_sec("다음", f"오전{spaces}10시")], TUTOR)
 

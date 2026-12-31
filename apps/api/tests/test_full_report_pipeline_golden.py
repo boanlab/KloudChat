@@ -6,6 +6,7 @@ import json
 
 import pytest
 from conftest import both_passes
+from patching import patch_package
 
 from app.services import diagrams, quality_gate, report
 
@@ -122,8 +123,8 @@ def model(monkeypatch):
                  "caption": planned.caption, "key": "k"}, {"inputTokens": 0, "outputTokens": 0},
                 b"\x89PNG\r\n\x1a\n")
 
-    monkeypatch.setattr(report.settings_store, "litellm_config", litellm_config)
-    monkeypatch.setattr(report, "_complete", complete)
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", litellm_config)
+    patch_package(monkeypatch, report, "_complete", complete)
     monkeypatch.setattr(diagrams, "make", make)
     return gateway
 
@@ -171,9 +172,9 @@ async def test_the_assumptions_are_written_first_and_given_to_every_other_sectio
             return body, {"inputTokens": 1, "outputTokens": 1}
         return "[]" if "도식의 종류" in prompt else "{}", {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report.settings_store, "litellm_config", litellm_config)
-    monkeypatch.setattr(report, "_complete", complete)
-    monkeypatch.setattr(report, "_long_form", lambda request: True)
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", litellm_config)
+    patch_package(monkeypatch, report, "_complete", complete)
+    monkeypatch.setattr(report.length, "_long_form", lambda request: True)
     await both_passes(report, request="신사업 기획안을 써 줘", model="m", api_key="k")
     assert order[0] == "핵심 가정"
     for heading in ("사업 개요", "수익 모델", "실행 로드맵", "리스크"):
@@ -199,7 +200,7 @@ def test_the_rewriting_passes_cannot_leave_what_the_final_tidy_mends():
     found = {f["code"] for f in quality_gate.report_findings(sections)}
     assert {"prompt_talk", "fence_language_apart", "cut_table_row"} <= found
 
-    tidy = report.final_tidy(sections)[0]["content"]
+    tidy = report.finish.final_tidy(sections)[0]["content"]
     assert "48조 원" in tidy and "4,800,000억" not in tidy
     assert "수치 목록" not in tidy and "월 고정비는 3,000만 원입니다." in tidy
     assert "```callout\n3월 말에" in tidy
@@ -214,10 +215,10 @@ def test_a_cut_last_row_goes_and_the_whole_rows_stay():
     from app.services import report
 
     head = "| 항목 | 값 | 근거 |\n| --- | --- | --- |\n| 고정비 | 3,000만 원 | 임대 |"
-    assert report.drop_cut_rows(head + "\n| 변동비 | 8,0") == head
+    assert report.markup.drop_cut_rows(head + "\n| 변동비 | 8,0") == head
     # A row the writer simply did not close is still whole.
     whole = "| 항목 | 값 | 근거 |\n| --- | --- | --- |\n| 고정비 | 3,000만 원 | 임대"
-    assert report.drop_cut_rows(whole) == whole
+    assert report.markup.drop_cut_rows(whole) == whole
 
 
 def test_a_range_written_as_two_amounts_does_not_fail_the_number_checks():
@@ -227,9 +228,9 @@ def test_a_range_written_as_two_amounts_does_not_fail_the_number_checks():
     sections = [{"heading": "시장", "content": (
         "시장은 2024년 3만 4만 원 수준에서 2028년 1조 원으로 연평균 25% 성장합니다."
     )}]
-    report.numeric_issues(sections)
-    assert report._amount_or_none("3만 4만") is None
-    assert report._amount_or_none("1,200천만") == 1.2e10
+    report.numbers.numeric_issues(sections)
+    assert report.numbers._amount_or_none("3만 4만") is None
+    assert report.numbers._amount_or_none("1,200천만") == 1.2e10
 
 
 def test_a_check_that_fails_keeps_the_sections_and_the_others_run():
@@ -260,7 +261,7 @@ def test_an_open_comparison_cell_is_searched_for_and_filled_with_its_source(monk
         "| AI SOC(지니언스) | 보안운영센터 [4] | (자료에 배포 방식 명시 없음) |"
     )
     sections = [{"heading": "비교", "content": body}]
-    assert report.table_gaps(sections) == [(0, 5, 2, "AI SOC(지니언스)", "배포 방법")]
+    assert report.gaps.table_gaps(sections) == [(0, 5, 2, "AI SOC(지니언스)", "배포 방법")]
 
     async def run(query, *, model, api_key, max_sources):
         assert query == "AI SOC(지니언스) 배포 방법"
@@ -277,10 +278,10 @@ def test_an_open_comparison_cell_is_searched_for_and_filled_with_its_source(monk
             "inputTokens": 10, "outputTokens": 5}
 
     monkeypatch.setattr(research, "run", run)
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     sources = [{"ordinal": n, "url": f"https://a/{n}"} for n in range(1, 5)]
     out, spent = asyncio.run(
-        report.fill_gaps_from_search(sections, sources, model="m", api_key="k")
+        report.gaps.fill_gaps_from_search(sections, sources, model="m", api_key="k")
     )
     filled = "| AI SOC(지니언스) | 보안운영센터 [4] | 온프레미스·클라우드 SaaS [5] |"
     assert filled in out[0]["content"]
@@ -303,9 +304,9 @@ def test_a_cell_the_pages_do_not_settle_stays_open(monkeypatch):
         return "없음", {}
 
     monkeypatch.setattr(research, "run", run)
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     sources: list[dict] = []
-    out, _ = asyncio.run(report.fill_gaps_from_search(
+    out, _ = asyncio.run(report.gaps.fill_gaps_from_search(
         [{"heading": "a", "content": body}], sources, model="m", api_key="k"))
     assert out[0]["content"] == body and sources == []
 
@@ -372,15 +373,15 @@ def test_a_summarised_question_set_is_carried_as_written():
         {"heading": "평가 계획", "content": "객관식 6문항으로 개념 이해를 확인한다."},
         {"heading": "참고문헌", "content": ""},
     ]
-    out = report.carry_question_set(sections, material, request)
+    out = report.questions.carry_question_set(sections, material, request)
     carried = out[0]["content"]
     assert "**1. 다음 중 원소에 해당하는 것은?**" in carried and "**해설**: 풀이 6" in carried
     assert "학부모님께" not in carried and "---" not in carried
     # Written in already: left alone.
-    assert report.carry_question_set(out, material, request) == out
+    assert report.questions.carry_question_set(out, material, request) == out
     # Not asked for questions: left alone.
     plain = "요약해 줘\n\n---\n" + material
-    assert report.carry_question_set(sections, material, plain) == sections
+    assert report.questions.carry_question_set(sections, material, plain) == sections
 
 
 def test_the_report_gate_reads_an_amount_changed_from_the_material():
@@ -395,7 +396,7 @@ def test_a_doubled_or_empty_citation_is_tidied_and_a_link_is_not():
     from app.services import report
 
     body = "시장은 커진다 [[5]]. 근거는 없다 []. 링크 [[6]](https://x.org)는 둔다."
-    tidy = report.final_tidy([{"heading": "a", "content": body}])[0]["content"]
+    tidy = report.finish.final_tidy([{"heading": "a", "content": body}])[0]["content"]
     assert tidy == "시장은 커진다 [5]. 근거는 없다. 링크 [[6]](https://x.org)는 둔다."
 
 
@@ -439,8 +440,8 @@ def test_a_unit_slip_in_an_operand_is_not_pushed_further_and_captions_settle():
     assert any(f["code"] == "formula_unit_slip" for f in found)
 
     body = "월별로 쌓아 보면 다음과 같습니다.\n\n| 월 | 판매량 |\n| --- | --- |\n| 1월 | 600 |"
-    once = report.caption_figures_and_tables([{"heading": "a", "content": body}])
-    assert report.caption_figures_and_tables(once) == once
+    once = report.captions.caption_figures_and_tables([{"heading": "a", "content": body}])
+    assert report.captions.caption_figures_and_tables(once) == once
 
 
 def test_a_reference_follows_its_table_when_an_earlier_one_is_dropped():
@@ -452,7 +453,9 @@ def test_a_reference_follows_its_table_when_an_earlier_one_is_dropped():
         f"**표 4. 손익**\n\n{table}\n\n"
         f"**표 6. 리스크**\n\n{table}"
     )
-    out = report.caption_figures_and_tables([{"heading": "a", "content": body}])[0]["content"]
+    out = report.captions.caption_figures_and_tables([{"heading": "a", "content": body}])[0][
+        "content"
+    ]
     assert "손익은 표 1, 리스크는 표 2에 정리합니다." in out and "**표 2. 리스크**" in out
     assert "표 6" not in out and "(표 2" not in out
 
@@ -471,8 +474,8 @@ def test_the_question_set_ends_where_the_questions_do():
     notice = ("**과학 실험 수업 안내문**\n\n학부모님께\n\n1. 보안경을 꼭 착용해 주십시오.\n"
               "2. 앞치마를 챙겨 주십시오.\n3. 실험실에서는 뛰지 마십시오.")
     tail = "## 출제 포인트 요약\n\n고르게 나눴다."
-    block = report.question_set(f"{split}\n\n{answers}\n\n{tail}\n\n{notice}")
-    assert len(report._question_lines(block)) == 5
+    block = report.questions.question_set(f"{split}\n\n{answers}\n\n{tail}\n\n{notice}")
+    assert len(report.questions._question_lines(block)) == 5
     assert "| 1 | ② |" in block and "출제 포인트" not in block and "학부모" not in block
 
 
@@ -501,7 +504,7 @@ def test_a_picture_inside_a_plain_code_block_is_drawn_not_printed():
             "```mermaid\nflowchart LR\n a --> b\n```")
     sections = [{"heading": "안전 지도", "content": body}]
     assert any(f["code"] == "picture_in_code" for f in quality_gate.report_findings(sections))
-    tidy = report.final_tidy(sections)[0]["content"]
+    tidy = report.finish.final_tidy(sections)[0]["content"]
     assert "```text" not in tidy and "점검 → 착용 → 실험" in tidy
     assert "\n![그림 4. 실험 안전 점검 흐름](data:image/png;base64,iVBORw0KGgo)\n" in tidy
     assert "```mermaid\nflowchart LR" in tidy
@@ -515,7 +518,7 @@ def test_the_export_draws_a_picture_left_in_a_code_block():
                  "AAAABJRU5ErkJggg==")
     picture = f"![그림 1. 흐름](data:image/png;base64,{one_pixel})"
     for text in (f"```text\n점검\n{picture}\n```", f"```\n점검\n{picture}"):
-        lines = report_export._markdown_to_lines(text)
+        lines = report_export.markdown._markdown_to_lines(text)
         assert ("body", "점검", "", 0) in lines
         assert any(kind == "image" for kind, *_ in lines)
         assert not any(kind == "body" and "base64" in str(body) for kind, body, *_ in lines)
@@ -529,8 +532,8 @@ def test_a_drawn_block_before_a_picture_keeps_its_closing_fence():
     body = ("문단입니다.\n\n```callout\n제목\n본문 한 줄\n```\n\n"
             "![그림 4. 흐름](data:image/png;base64,iVBORw0KGgo)\n\n끝 문단입니다.\n\n"
             "```kpi\n2,500박스 | 손익분기\n```")
-    assert report.unfence_pictures(body) == body
-    tidy = report.final_tidy([{"heading": "a", "content": body}])
+    assert report.markup.unfence_pictures(body) == body
+    tidy = report.finish.final_tidy([{"heading": "a", "content": body}])
     assert not any(f["code"] == "unbalanced_fence" for f in quality_gate.report_findings(tidy))
 
 
@@ -566,7 +569,7 @@ def test_a_scraped_page_loses_its_frame_and_keeps_its_text_and_tables():
     assert "원소는 한 종류의 원자로" in text and "| 원소 | 은 |" in text
     # A question set never runs on into a search block.
     material = "\n\n".join(f"{n}. 다음 중 원소는 무엇인가?\n① 물 ② 산소" for n in range(1, 6))
-    block = report.question_set(material + "\n\n검색어: 원소\n본문 발췌:\n로그인")
+    block = report.questions.question_set(material + "\n\n검색어: 원소\n본문 발췌:\n로그인")
     assert "검색어" not in block and "본문 발췌" not in block
 
 
@@ -587,8 +590,8 @@ def test_the_format_mends_run_twice_change_nothing():
     settled = [key_figures.Figure("박스당 판매가", "20,000원", ["판매가"])]
     sections = [{"heading": "수익", "content": body},
                 {"heading": "참고문헌", "content": "[3] 자료"}]
-    once = report.normalize_document(sections, settled=settled, sources=[{"ordinal": 3}])
-    twice = report.normalize_document(once, settled=settled, sources=[{"ordinal": 3}])
+    once = report.finish.normalize_document(sections, settled=settled, sources=[{"ordinal": 3}])
+    twice = report.finish.normalize_document(once, settled=settled, sources=[{"ordinal": 3}])
     assert once == twice
     text = once[0]["content"]
     assert "영업이익 1,800만 원" in text and "```callout" in text and "```text" not in text
@@ -616,8 +619,8 @@ def test_a_cell_is_filled_only_with_the_same_thing_measured_the_same_way(monkeyp
 
     plan = ("| 항목 | 값 | 근거 |\n| --- | --- | --- |\n| 월 해지율 | (미정) | 파일럿 |\n"
             "| 박스 원가 | (미정) | 견적 |")
-    assert [g for g in report.table_gaps([{"heading": "a", "content": plan}])
-            if not report._OWN_ASSUMPTION.search(f"{g[3]} {g[4]}")] == []
+    assert [g for g in report.gaps.table_gaps([{"heading": "a", "content": plan}])
+            if not report.gaps._OWN_ASSUMPTION.search(f"{g[3]} {g[4]}")] == []
 
     body = "| 제품 | 배포 방법 |\n| --- | --- |\n| X 보안 | (미정) |"
     asked = []
@@ -634,9 +637,9 @@ def test_a_cell_is_filled_only_with_the_same_thing_measured_the_same_way(monkeyp
                           ensure_ascii=False), {}
 
     monkeypatch.setattr(research, "run", run)
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     sources: list[dict] = []
-    out, _ = asyncio.run(report.fill_gaps_from_search(
+    out, _ = asyncio.run(report.gaps.fill_gaps_from_search(
         [{"heading": "a", "content": body}], sources, model="m", api_key="k"))
     assert asked and out[0]["content"] == body and sources == []
 
@@ -644,7 +647,7 @@ def test_a_cell_is_filled_only_with_the_same_thing_measured_the_same_way(monkeyp
 def test_a_body_wrapped_as_json_and_cut_off_is_the_body():
     """A section wrapped as JSON and cut off before closing (`{"content": "...`) is unwrapped
     to its body."""
-    from app.services.report import final_tidy, unwrap_json_prose
+    from app.services.report.finish import final_tidy, unwrap_json_prose
 
     cut = ('{\n"content": "각 차시는 45분으로 운영합니다.\\n\\n'
            '1차시는 원자의 종류를 구별합니다.\n2차시는')
@@ -679,9 +682,9 @@ def test_an_answer_cut_at_the_ceiling_is_asked_again_with_room(monkeypatch):
 
     real = httpx.AsyncClient
     monkeypatch.setattr(settings_store, "litellm_config", config)
-    monkeypatch.setattr(report.httpx, "AsyncClient",
+    monkeypatch.setattr(report.calls.httpx, "AsyncClient",
                         lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
-    text, used = asyncio.run(report._complete("local/m", [{"role": "user", "content": "x"}],
+    text, used = asyncio.run(report.calls._complete("local/m", [{"role": "user", "content": "x"}],
                                               "k", 1200))
     assert asked == [1200, 2400] and text.endswith("3차시")
     assert used == {"inputTokens": 20, "outputTokens": 360}

@@ -54,7 +54,7 @@ async def heard(monkeypatch):
 
 
 async def test_an_office_document_written_for_a_while_is_news(heard):
-    await sessions._push_answer("s1", force_tool=None, office_made=["p1"], office_target=True,
+    await sessions.after._push_answer("s1", force_tool=None, office_made=["p1"], office_target=True,
                                 failed=None, elapsed=45)
     [(user_id, notice)] = heard
     assert user_id == "me" and notice.event == "job_done"
@@ -62,19 +62,19 @@ async def test_an_office_document_written_for_a_while_is_news(heard):
 
 
 async def test_a_quick_fix_or_a_stopped_turn_is_not(heard):
-    await sessions._push_answer("s1", force_tool=None, office_made=["p1"], office_target=True,
+    await sessions.after._push_answer("s1", force_tool=None, office_made=["p1"], office_target=True,
                                 failed=None, elapsed=3)
-    await sessions._push_answer("s1", force_tool="kloud__detailed_research", office_made=[],
+    await sessions.after._push_answer("s1", force_tool="kloud__detailed_research", office_made=[],
                                 office_target=False, failed="stopped", elapsed=300)
-    await sessions._push_answer("s1", force_tool=None, office_made=[], office_target=False,
+    await sessions.after._push_answer("s1", force_tool=None, office_made=[], office_target=False,
                                 failed=None, elapsed=300)
     assert heard == []
 
 
 async def test_deep_research_finishing_or_failing_is_news(heard):
-    await sessions._push_answer("s1", force_tool="kloud__detailed_research", office_made=[],
+    await sessions.after._push_answer("s1", force_tool="kloud__detailed_research", office_made=[],
                                 office_target=False, failed=None, elapsed=2)
-    await sessions._push_answer("s1", force_tool="kloud__quick_research", office_made=[],
+    await sessions.after._push_answer("s1", force_tool="kloud__quick_research", office_made=[],
                                 office_target=False, failed="upstream_500", elapsed=90)
     assert [(n.event, n.title) for _, n in heard] == [
         ("job_done", "심층 조사가 끝났습니다"), ("job_failed", "심층 조사를 완료하지 못했습니다")]

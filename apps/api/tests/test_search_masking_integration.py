@@ -8,6 +8,7 @@ from copy import deepcopy
 
 import httpx
 import pytest
+from patching import patch_package
 
 from app.models.chat import ChatSession, Message, Role
 from app.models.user import AuditEvent, User
@@ -99,9 +100,9 @@ async def _search_turn(monkeypatch, *, sensitive=False, protected_reply=False):
     async def no_memory(**_kwargs):
         return None
 
-    monkeypatch.setattr(sessions, "SessionLocal", TurnDb)
-    monkeypatch.setattr(sessions, "_store_artifacts", store_artifacts)
-    monkeypatch.setattr(sessions, "_enrich_memory", no_memory)
+    patch_package(monkeypatch, sessions, "SessionLocal", TurnDb)
+    patch_package(monkeypatch, sessions, "_store_artifacts", store_artifacts)
+    patch_package(monkeypatch, sessions, "_enrich_memory", no_memory)
     monkeypatch.setattr(agent, "_stream_once", model_stream)
     tool = Tool(
         name="web_search", description="Read synthetic search facts", label="Web search",
@@ -124,7 +125,7 @@ async def _search_turn(monkeypatch, *, sensitive=False, protected_reply=False):
         routing["action"] = "mask_external"
         routing["findingCounts"] = [{"category": "email", "source": "current_input", "count": 1}]
     wire = [
-        event async for event in sessions._run_turn(
+        event async for event in sessions.answer._run_turn(
             user_id=user.id, api_key="unused-fixture-key", auto_memory=False,
             session_id=session.id, model=model,
             messages=[{"role": "user", "content": "Summarize the synthetic exchange-rate source."}],

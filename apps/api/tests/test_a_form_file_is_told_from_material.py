@@ -72,7 +72,7 @@ def _essay_docx() -> bytes:
 
 def _form_hwpx() -> bytes:
     table = "| 사업명 | |\n|---|---|\n| 기관명 | |\n| 대표자 | |\n| 연락처 | |"
-    return report_export.to_hwpx("지원 신청서", [{"heading": "신청 기관", "content": table}])
+    return report_export.hwpx.to_hwpx("지원 신청서", [{"heading": "신청 기관", "content": table}])
 
 
 def _as_template(data: bytes, kind: str) -> bytes:

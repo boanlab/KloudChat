@@ -8,6 +8,7 @@ from catalog_text_skills import use_text_skills
 from conftest import both_passes
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.testclient import TestClient
+from patching import patch_package
 from pydantic import ValidationError
 from sqlalchemy.sql.dml import Update
 from test_shared_catalog import _matches
@@ -199,7 +200,7 @@ class _RouteDb:
 
     async def exec(self, query):
         if isinstance(query, Update):
-            # the turn claim (`sessions._claim_turn`): this fake session is free
+            # the turn claim (`sessions.claims._claim_turn`): this fake session is free
             return SimpleNamespace(rowcount=1)
         table = _query_table(query)
         if table == "skills":
@@ -739,10 +740,10 @@ def _patch_route_services(monkeypatch, upstream: dict[str, int]) -> None:
         upstream["calls"] += 1
         return "http://unused", "unused"
 
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", policy)
-    monkeypatch.setattr(sessions_router.model_service, "list_models_for_egress", models)
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", ensure_key)
-    monkeypatch.setattr(sessions_router.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", policy)
+    monkeypatch.setattr(sessions_router.answer.model_service, "list_models_for_egress", models)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "credentials_for", credentials)
 
 
 async def _call_turn_route(
@@ -750,7 +751,7 @@ async def _call_turn_route(
     user: User,
     activated_skill_ids: list[str],
 ):
-    return await sessions_router.send_message(
+    return await sessions_router.send.send_message(
         db.session.id,
         SendMessage(content="hello", activated_skill_ids=activated_skill_ids),
         _request(f"/sessions/{db.session.id}/messages"),
@@ -964,8 +965,8 @@ async def test_document_routes_propagate_separate_context_after_prewrite_validat
         captured.update(kwargs)
         yield 'data: {"type":"done"}\n\n'
 
-    monkeypatch.setattr(sessions_router, "assemble", assemble_context)
-    monkeypatch.setattr(sessions_router, runner_name, run_document)
+    monkeypatch.setattr(sessions_router.send, "assemble", assemble_context)
+    patch_package(monkeypatch, sessions_router, runner_name, run_document)
 
     response = await _call_turn_route(db, user, [])
     async for _chunk in response.body_iterator:
@@ -1042,12 +1043,12 @@ async def test_document_pii_masking_covers_workspace_context_and_attachment_meta
         captured.update(kwargs)
         yield 'data: {"type":"done"}\n\n'
 
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", legacy_policy)
-    monkeypatch.setattr(sessions_router, "assemble", assemble_context)
-    monkeypatch.setattr(sessions_router, "_owned_attachments", owned_attachments)
-    monkeypatch.setattr(sessions_router, runner_name, run_document)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", legacy_policy)
+    monkeypatch.setattr(sessions_router.send, "assemble", assemble_context)
+    patch_package(monkeypatch, sessions_router, "_owned_attachments", owned_attachments)
+    patch_package(monkeypatch, sessions_router, runner_name, run_document)
 
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         db.session.id,
         SendMessage(content="clean request", attachments=["attachment-1"]),
         _request(f"/sessions/{db.session.id}/messages"),
@@ -1147,12 +1148,12 @@ async def test_report_upstream_payloads_keep_workspace_context_role_separated(mo
         return "http://mock-litellm", "unused"
 
     async def no_research(_request: str, **_kwargs):
-        return report_service.research.Findings()
+        return report_service.additions.research.Findings()
 
-    monkeypatch.setattr(report_service.settings_store, "litellm_config", litellm_config)
-    monkeypatch.setattr(report_service.research, "run", no_research)
+    monkeypatch.setattr(report_service.calls.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(report_service.additions.research, "run", no_research)
     monkeypatch.setattr(
-        report_service.httpx,
+        report_service.calls.httpx,
         "AsyncClient",
         lambda **_kwargs: _DocumentHttpClient(responses, posts),
     )
@@ -1196,9 +1197,9 @@ async def test_deck_upstream_payloads_keep_workspace_context_role_separated(monk
     async def litellm_config():
         return "http://mock-litellm", "unused"
 
-    monkeypatch.setattr(deck_service.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(deck_service.calls.settings_store, "litellm_config", litellm_config)
     monkeypatch.setattr(
-        deck_service.httpx,
+        deck_service.calls.httpx,
         "AsyncClient",
         lambda **_kwargs: _DocumentHttpClient(responses, posts),
     )

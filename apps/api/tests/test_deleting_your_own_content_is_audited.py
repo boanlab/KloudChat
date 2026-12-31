@@ -119,7 +119,7 @@ async def test_a_bulk_delete_writes_one_event_with_its_counts(db):
     ]
     theirs = await _conversation(db, other, messages=4, artifacts=1, files=0)
 
-    out = await sessions_router.delete_sessions(
+    out = await sessions_router.crud.delete_sessions(
         SessionBulkDelete(ids=[*ids, theirs]), me, db, _Request()
     )
     assert out == {"deleted": 3, "artifactsDeleted": 3, "filesDeleted": 0}
@@ -147,9 +147,11 @@ async def test_a_delete_asked_to_take_the_files_takes_them_and_says_so(db, tmp_p
     kept = await _conversation(db, me, messages=1, artifacts=0, files=2)
     gone = await _conversation(db, me, messages=1, artifacts=0, files=2)
 
-    out = await sessions_router.delete_sessions(SessionBulkDelete(ids=[kept]), me, db, _Request())
+    out = await sessions_router.crud.delete_sessions(
+        SessionBulkDelete(ids=[kept]), me, db, _Request()
+    )
     assert out["filesDeleted"] == 0
-    out = await sessions_router.delete_sessions(
+    out = await sessions_router.crud.delete_sessions(
         SessionBulkDelete(ids=[gone], files=True), me, db, _Request())
     assert out["filesDeleted"] == 2
     left = (await db.exec(select(StoredFile))).all()
@@ -164,7 +166,7 @@ async def test_deleting_everything_says_so_and_is_flagged(db):
     for _ in range(3):
         await _conversation(db, me, messages=1, artifacts=0, files=0)
 
-    await sessions_router.delete_sessions(SessionBulkDelete(all=True), me, db, _Request())
+    await sessions_router.crud.delete_sessions(SessionBulkDelete(all=True), me, db, _Request())
 
     (event,) = await _events(db)
     assert event.event_metadata["all"] is True and event.event_metadata["sessions"] == 3
@@ -175,7 +177,7 @@ async def test_deleting_everything_says_so_and_is_flagged(db):
 @pytest.mark.asyncio
 async def test_a_bulk_delete_that_finds_nothing_records_nothing(db):
     me = await _person(db)
-    assert await sessions_router.delete_sessions(SessionBulkDelete(ids=["nope"]), me, db) == {
+    assert await sessions_router.crud.delete_sessions(SessionBulkDelete(ids=["nope"]), me, db) == {
         "deleted": 0
     }
     assert await _events(db) == []
@@ -186,7 +188,7 @@ async def test_a_single_delete_writes_one_event(db):
     me = await _person(db)
     sid = await _conversation(db, me, messages=2, artifacts=1, files=0)
 
-    await sessions_router.delete_session(sid, me, db, _Request())
+    await sessions_router.crud.delete_session(sid, me, db, _Request())
 
     (event,) = await _events(db)
     assert event.action == "conversation.delete" and event.target == "kim@example.com"

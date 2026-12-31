@@ -19,7 +19,7 @@ export function StepList({ source }: { source: string }) {
   )
 }
 
-/** `[left, right]` split on the first `|` (mirrors `report_export._kpi_rows`); lines without one dropped. */
+/** `[left, right]` split on the first `|` (mirrors `report_export.markdown._kpi_rows`); lines without one dropped. */
 export function parse(source: string, limit = 4): [string, string][] {
   return source
     .split('\n')

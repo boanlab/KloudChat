@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 
+from patching import patch_package
+
 from app.services import key_figures as kf
 
 MATERIAL = (
@@ -125,8 +127,8 @@ def test_the_judge_reads_only_the_figure_sentences_the_code_let_through(monkeypa
         asked.append(sentence)
         return ("예" if "3,000 원" in sentence else "아니오"), {"inputTokens": 2, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    found, spent = asyncio.run(report.judge_figure_sentences(
+    patch_package(monkeypatch, report, "_complete", complete)
+    found, spent = asyncio.run(report.review.judge_figure_sentences(
         sections, FIGURES, judge="local/qwen3.5-122b", api_key="k"))
     assert not any("300만원" in s for s in asked)
     assert [f[1] for f in found] == ["4,000박스 기준 고정비 3,000 원을 씁니다."]

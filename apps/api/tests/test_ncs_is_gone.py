@@ -18,9 +18,9 @@ def test_no_ncs_tool_or_skill_is_shipped():
     assert not hasattr(builtin, "CHECK_NCS_ANSWER")
     assert not hasattr(registry, "CHECK_NCS_ANSWER")
     assert not any("ncs" in spec["key"] for spec in starter._SKILLS)
-    assert "check_ncs_answer" not in sessions._STRICT_LOCAL_TOOL_NAMES
+    assert "check_ncs_answer" not in sessions.tools._STRICT_LOCAL_TOOL_NAMES
     assert not hasattr(sessions, "_ncs_preflight_tool")
-    assert "check_ncs_answer" not in sessions._CALCULATION_INSTRUCTION
+    assert "check_ncs_answer" not in sessions.calculations._CALCULATION_INSTRUCTION
 
 
 async def test_no_builtin_offers_the_ncs_checker(monkeypatch):

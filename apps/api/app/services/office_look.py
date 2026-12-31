@@ -2,7 +2,8 @@
 template, the same for 한글 and Word.
 
 Word takes the template's `template.docx` as base (styles, page, fonts) and the theme accent on
-headings (`report_export.to_docx`). 한글 has no template file, so the template's Word base is read
+headings (`report_export.docx.to_docx`). 한글 has no template file, so the template's Word base is
+read
 for page margins, body face (serif or gothic) and heading colour where the theme gives none.
 """
 
@@ -79,7 +80,7 @@ def _from_word(path: str) -> tuple[tuple[tuple[str, float], ...], str, str]:
 
 
 def hwpx(look: Look | None) -> tuple[dict[str, str] | None, dict[str, Any] | None]:
-    """`(tokens, page_settings)` for `report_export.to_hwpx`: the theme over the template's
+    """`(tokens, page_settings)` for `report_export.hwpx.to_hwpx`: the theme over the template's
     face and colour, the template's margins under the document's own page settings."""
     if look is None:
         return None, None
@@ -99,7 +100,7 @@ def hwpx(look: Look | None) -> tuple[dict[str, str] | None, dict[str, Any] | Non
 
 
 def docx(look: Look | None) -> dict[str, Any]:
-    """Keyword arguments for `report_export.to_docx`: the theme, the template's Word base."""
+    """Keyword arguments for `report_export.docx.to_docx`: the theme, the template's Word base."""
     if look is None:
         return {}
     chosen = look.template

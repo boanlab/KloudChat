@@ -81,7 +81,7 @@ async def test_a_fallback_answer_is_marked_and_audited(world, monkeypatch):  # n
         return {"models": list(world.catalogue)}
 
     monkeypatch.setattr(agent_service, "run_turn", failed_over)
-    monkeypatch.setattr(sessions.model_service, "list_models", listed)
+    monkeypatch.setattr(sessions.answer.model_service, "list_models", listed)
     sid, _stream = await ask(world, "휴학은 언제까지 신청해요?")
     async with world.local() as db:
         answer = (await db.exec(select(Message).where(

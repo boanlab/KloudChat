@@ -178,7 +178,7 @@ class TextFit(Base):
         try:
             fitted = await cover_letter.post_process(
                 doc.answer, request=req.text, material=bundle.material.given,
-                complete=report._complete, model=req.model, api_key=req.api_key,
+                complete=report.calls._complete, model=req.model, api_key=req.api_key,
                 usage=bundle.usage, judge=req.outline_model,
             )
         except Exception:  # noqa: BLE001 — the answer stands unmeasured; the step says so
@@ -223,7 +223,7 @@ class StrayHan(Base):
         req = bundle.request
         bundle.document.answer, changed = await stray_han.mend(
             bundle.document.answer, given=f"{req.text}\n{bundle.material.given}",
-            complete=report._complete, model=req.model, api_key=req.api_key,
+            complete=report.calls._complete, model=req.model, api_key=req.api_key,
             usage=bundle.usage)
         if changed:
             log.info("stray Chinese rephrased in session %s: %s", req.session_id, changed[:6])

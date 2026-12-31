@@ -31,7 +31,7 @@ ACTIONS = (
 
 def test_an_owner_the_minutes_material_never_names_becomes_a_blank():
     sections = [{"heading": "실행 항목", "content": ACTIONS}]
-    fixed, codes = report_checks.minutes_grounding(sections, MEMO)
+    fixed, codes = report_checks.minutes.minutes_grounding(sections, MEMO)
     content = fixed[0]["content"]
     assert "| 포스터 접수 현황 확인 | [담당자] |" in content
     assert "| 배너 시안 | 수아 |" in content
@@ -39,23 +39,27 @@ def test_an_owner_the_minutes_material_never_names_becomes_a_blank():
 
 
 def test_an_unsourced_due_date_becomes_a_blank_named_by_its_column():
-    rows = report._unsourced_owner_dates(ACTIONS, MEMO).splitlines()
+    rows = report.dates._unsourced_owner_dates(ACTIONS, MEMO).splitlines()
     assert rows[2] == "| 포스터 접수 현황 확인 | [담당자] | [기한] |"
     assert rows[3] == "| 배너 시안 | 수아 | 10/23 |"
 
 
 def test_an_undecided_item_the_material_states_keeps_its_words():
-    rows = report._unsourced_owner_dates(ACTIONS, MEMO).splitlines()
+    rows = report.dates._unsourced_owner_dates(ACTIONS, MEMO).splitlines()
     assert rows[4] == "| 다과 업체 선정 | 미정(다음 회의에서 재논의) | 미정(다음 회의에서 재논의) |"
-    fixed, _ = report_checks.minutes_grounding([{"heading": "실행 항목", "content": ACTIONS}], MEMO)
+    fixed, _ = report_checks.minutes.minutes_grounding(
+        [{"heading": "실행 항목", "content": ACTIONS}], MEMO
+    )
     assert "미정(다음 회의에서 재논의) | 미정(다음 회의에서 재논의)" in fixed[0]["content"]
 
 
 def test_money_in_a_document_with_no_material_is_marked_not_blanked():
-    out = report._without_invented_money("행사 예산은 500만 원이고 다과비는 1인당 8,000원입니다.")
+    out = report.numbers._without_invented_money(
+        "행사 예산은 500만 원이고 다과비는 1인당 8,000원입니다."
+    )
     assert out == "행사 예산은 500만 원(확인 필요)이고 다과비는 1인당 8,000원(확인 필요)입니다."
     # a sum the sources state stays as written
-    assert report._without_invented_money(
+    assert report.numbers._without_invented_money(
         "예산은 500만 원입니다.", ["행사 예산 500만 원 확정"]) == "예산은 500만 원입니다."
 
 
@@ -66,7 +70,7 @@ def test_a_head_field_not_given_is_printed_as_its_name_in_brackets():
     assert dict(block["fields"])["작성자"] == ""
     assert doc_formats.blank("작성자") == "[작성자]"
     assert doc_formats.blank("보고자(부서)") == "[보고자·부서]"
-    data = report_export.to_docx("학과 회의", [{"heading": "논의", "content": "본문."}],
+    data = report_export.docx.to_docx("학과 회의", [{"heading": "논의", "content": "본문."}],
                                  title_block=block)
     xml = zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode()
     assert "[작성자]" in xml and "[일시]" in xml and "(기입)" not in xml
@@ -79,8 +83,10 @@ def test_a_blank_passes_the_checks_and_is_counted():
         "| 포스터 접수 현황 확인 | [담당자] | [기한] | 자료에 없음 |\n")}]
     found = quality_gate.report_findings(sections)
     assert not [f for f in found if f["code"] in ("placeholder", "broken_glyph_or_cite")]
-    assert not report.flagged_sentences(sections, MEMO, [])
-    rows, _ = asyncio.run(report_checks.minutes_rows(Doc(sections, MEMO, "회의록", [], [], []), []))
+    assert not report.review.flagged_sentences(sections, MEMO, [])
+    rows, _ = asyncio.run(
+        report_checks.minutes.minutes_rows(Doc(sections, MEMO, "회의록", [], [], []), [])
+    )
     assert rows == []
     total, named = placeholders.summary(
         [s["content"] for s in sections], {"fields": [["작성자", ""], ["회의명", "학과 회의"]]})

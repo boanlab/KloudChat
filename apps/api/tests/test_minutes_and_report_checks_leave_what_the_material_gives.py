@@ -57,10 +57,10 @@ def test_a_copied_line_holding_a_thing_said_nowhere_else_stays():
 def test_a_decision_told_with_an_agreement_verb_keeps_its_facts():
     told = ("연말 성수기 임시 인력은 단기 아르바이트 8명으로 정하고, 부족한 물량은 기존 인원 야간 "
             "연장근무로 충당하기로 합의했습니다.")
-    out = report_checks.settle_unsourced([_sec("결정 사항", told)], H1, strong=False)
+    out = report_checks.minutes.settle_unsourced([_sec("결정 사항", told)], H1, strong=False)
     assert out[0]["content"] == told.replace("합의했습니다", "정했습니다")
     header = "| 항목 | 합의 내용 |\n| --- | --- |\n| 인력 | 8명 |"
-    assert report_checks.settle_unsourced([_sec("결정 사항", header)], H1,
+    assert report_checks.minutes.settle_unsourced([_sec("결정 사항", header)], H1,
                                           strong=False)[0]["content"] == header
 
 
@@ -68,10 +68,10 @@ def test_a_row_whose_task_a_memo_person_was_given_stays():
     table = ("| 할 일 | 담당 | 기한 |\n| --- | --- | --- |\n"
              "| 임시 인력 8명 기준 재견적 수령 | 미정 | 2026-10-23(금) |\n"
              "| 연말 회식 장소 예약 | 미정 | 미정 |")
-    rows = report_checks.unassigned_rows([_sec("실행 항목", table)], H1)
+    rows = report_checks.minutes.unassigned_rows([_sec("실행 항목", table)], H1)
     assert [task for _, _, task in rows] == [["연말 회식 장소 예약"]]
     decided = "| 결정 | 담당 | 기한 |\n| --- | --- | --- |\n| 회식 장소 확정 | 미정 | 미정 |"
-    assert report_checks.unassigned_rows([_sec("결정 사항", decided)], H1) == []
+    assert report_checks.minutes.unassigned_rows([_sec("결정 사항", decided)], H1) == []
 
 
 def test_the_narrowed_checks_finish_on_a_long_run_of_spaces(linear_scan):

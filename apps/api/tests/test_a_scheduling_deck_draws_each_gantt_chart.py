@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 
 from app.services import calc_check, deck, scheduling
 
@@ -54,7 +55,7 @@ def _27b_deck() -> list[dict]:
 
 def test_each_algorithm_s_result_slide_becomes_its_gantt_chart():
     slides = _27b_deck()
-    assert deck.place_gantt_charts(slides, LECTURE) == 3
+    assert deck.code_built.place_gantt_charts(slides, LECTURE) == 3
     titles = [s["title"] for s in slides]
     fcfs = slides[titles.index("FCFS 평균 대기시간")]
     assert fcfs["layout"] == "table" and "metrics" not in fcfs
@@ -98,7 +99,7 @@ def test_flash_s_wait_tables_and_a_two_algorithm_slide_get_their_charts():
         {"layout": "bullets", "title": "RR 타임 퀀텀과 문맥 전환 오버헤드",
          "bullets": ["**작은 퀀텀의 단점** 문맥 전환 빈번 · 유휴 시간 낭비 가능"]},
     ]
-    deck.place_gantt_charts(slides, LECTURE)
+    deck.code_built.place_gantt_charts(slides, LECTURE)
     titles = [s["title"] for s in slides]
     assert titles == ["FCFS 스케줄링과 간트 차트", "SRTF와 RR 스케줄링", "SRTF 간트 차트",
                       "RR 타임 퀀텀과 문맥 전환 오버헤드", "라운드 로빈(q=2) 간트 차트"]
@@ -119,29 +120,29 @@ def test_a_chart_already_on_a_table_stands_and_an_exact_count_adds_no_slide():
     request = LECTURE.replace("12장 안팎", "12장").replace(
         "SRTF, 라운드 로빈(타임 퀀텀 2), 우선순위 스케줄링", "SJF")
     slides = [dict(shown), dict(lone)]
-    assert deck.place_gantt_charts(slides, request, may_add=False) == 1
+    assert deck.code_built.place_gantt_charts(slides, request, may_add=False) == 1
     assert slides[0] == shown
     assert len(slides) == 2 and slides[1]["layout"] == "table"
     assert slides[1]["notes"] == ("도착한 프로세스 중 실행 시간이 가장 짧은 것 선택. "
                                   "선점은 없습니다.")
     # no Gantt asked, nothing drawn
     plain = [dict(lone)]
-    assert deck.place_gantt_charts(plain, request.replace("간트 차트와 ", "")) == 0
+    assert deck.code_built.place_gantt_charts(plain, request.replace("간트 차트와 ", "")) == 0
 
 
 def test_the_agenda_follows_the_slides_that_ship():
     slides = _27b_deck()
     before = list(slides)
-    deck.place_gantt_charts(slides, LECTURE)
+    deck.code_built.place_gantt_charts(slides, LECTURE)
     # 「확인 퀴즈」 still empty after its rewrite: dropped
     slides[:] = [s for s in slides if s["title"] != "확인 퀴즈"]
-    deck.refresh_agenda(slides, before)
+    deck.cleanup.refresh_agenda(slides, before)
     agenda = slides[1]["bullets"]
     assert "확인 퀴즈" not in agenda and "우선순위 스케줄링 간트 차트" in agenda
     # a written agenda (the time split) only loses the dropped line
     timed = [{"layout": "agenda", "title": "목차", "bullets": ["도입 5분", "확인 퀴즈"]},
              {"layout": "bullets", "title": "확인 퀴즈", "bullets": ["Q1"]}]
-    deck.refresh_agenda(timed[:1], timed)
+    deck.cleanup.refresh_agenda(timed[:1], timed)
     assert timed[0]["bullets"] == ["도입 5분"]
 
 
@@ -193,11 +194,11 @@ async def test_the_written_deck_ships_the_charts(monkeypatch):
     async def no_figures(**kwargs):
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(deck, "_complete", complete)
-    monkeypatch.setattr(deck.diagrams, "plan", no_figures)
+    patch_package(monkeypatch, deck, "_complete", complete)
+    monkeypatch.setattr(deck.layouts.diagrams, "plan", no_figures)
     request = LECTURE.replace(
         "FCFS, SJF(비선점), SRTF, 라운드 로빈(타임 퀀텀 2), 우선순위 스케줄링", "FCFS")
-    events = [e async for e in deck._write_slides(
+    events = [e async for e in deck.slides._write_slides(
         plan=[{"title": s["title"], "layout": s["layout"]} for s in draft["slides"]],
         title="CPU 스케줄링", subtitle="", accent="", request=request, model="m", api_key="k",
         trusted_context=[], untrusted_context=[], computed=scheduling.computed_block(request),

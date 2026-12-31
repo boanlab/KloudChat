@@ -24,7 +24,9 @@ MEMO = (
 
 
 def _fix(content: str) -> tuple[str, list[str]]:
-    fixed, codes = report_checks.minutes_grounding([{"heading": "h", "content": content}], MEMO)
+    fixed, codes = report_checks.minutes.minutes_grounding(
+        [{"heading": "h", "content": content}], MEMO
+    )
     return fixed[0]["content"], codes
 
 

@@ -97,7 +97,7 @@ def test_a_written_deck_has_real_hanging_bullets_in_the_accent():
 
 
 def test_a_web_deck_exports_real_bullets_in_each_column_and_on_the_closing_slide():
-    data = deck_export.to_pptx("덱", [
+    data = deck_export.pptx.to_pptx("덱", [
         {"layout": "two-column", "title": "둘", "accent": "#3B5BDB",
          "bullets": [LONG, "둘째", "셋째", "넷째", "다섯째"]},
         {"layout": "closing", "title": "마무리", "accent": "#3B5BDB",
@@ -171,7 +171,7 @@ def test_a_pattern_slide_writes_its_overflowing_text_whole_and_shrunk():
         words = [w for pair in slide.get("items") or [] for w in pair if isinstance(w, str)]
         words += [w for c in slide.get("columns") or [] for w in c.get("items") or []]
         wanted.append((pattern.name, [w for w in words if LONG in w]))
-    data = deck_export.to_pptx("패턴", slides)
+    data = deck_export.pptx.to_pptx("패턴", slides)
     shrunk = 0
     for (name, words), slide in zip(wanted, _prs(data).slides, strict=True):
         text = "\n".join(
@@ -184,7 +184,7 @@ def test_a_pattern_slide_writes_its_overflowing_text_whole_and_shrunk():
     # the text that did not fit asks PowerPoint to fit it
     assert shrunk
     # the .pdf still draws what fits
-    assert deck_export.to_pdf("패턴", slides).startswith(b"%PDF")
+    assert deck_export.pdf.to_pdf("패턴", slides).startswith(b"%PDF")
 
 
 def test_healing_is_the_deck_itself_when_there_is_nothing_to_heal():
@@ -205,7 +205,7 @@ def test_a_column_of_more_points_than_fit_writes_every_point_with_its_bullet():
     columns = [{**column, "items": points} for column in example["columns"]]
     slide = {**example, "title": "비교", "layout": "compare-2", "accent": "#3b5bdb",
              "columns": columns}
-    data = deck_export.to_pptx("비교", [slide])
+    data = deck_export.pptx.to_pptx("비교", [slide])
     for point in points:
         written = _paragraphs_with(data, point)
         # each column's list, every point whole on a real bullet (the .pdf drew what fit)
@@ -213,7 +213,7 @@ def test_a_column_of_more_points_than_fit_writes_every_point_with_its_bullet():
         for paragraph in written:
             props = paragraph._p.find(qn("a:pPr"))
             assert props.find(qn("a:buChar")) is not None and int(props.get("indent")) < 0
-    assert deck_export.to_pdf("비교", [slide]).startswith(b"%PDF")
+    assert deck_export.pdf.to_pdf("비교", [slide]).startswith(b"%PDF")
 
 
 def _raw_breaks(data: bytes) -> list[str]:
@@ -400,7 +400,7 @@ def test_overflowing_text_stays_at_the_floor_and_its_slides_are_reported():
     from app.services import deck_type
 
     slides = _long_patterns()
-    data = deck_export.to_pptx("패턴", slides)
+    data = deck_export.pptx.to_pptx("패턴", slides)
     floor = deck_type.FLOOR_PT * 100
     for slide in _prs(data).slides:
         for props in slide._element.iter(qn("a:rPr")):
@@ -409,7 +409,7 @@ def test_overflowing_text_stays_at_the_floor_and_its_slides_are_reported():
         for fit in slide._element.iter(qn("a:normAutofit")):
             assert fit.get("fontScale") is None
     over: list[dict] = []
-    deck_export.to_pptx("패턴", slides, overflow=over)
+    deck_export.pptx.to_pptx("패턴", slides, overflow=over)
     named = {entry["slideId"] for entry in over}
     assert {"swot", "checklist", "cards-3"} <= named
     for entry in over:
@@ -422,12 +422,12 @@ def test_overflowing_text_stays_at_the_floor_and_its_slides_are_reported():
         for p in slide_patterns.PATTERNS if p.shape != "chart"
     ]
     left: list[dict] = []
-    deck_export.to_pptx("패턴", examples, overflow=left)
+    deck_export.pptx.to_pptx("패턴", examples, overflow=left)
     assert left == []
 
 
 def test_a_list_rule_keeps_clear_of_the_rows_text():
-    data = deck_export.to_pptx("목록", [
+    data = deck_export.pptx.to_pptx("목록", [
         slide for slide in _long_patterns() if slide["layout"] == "checklist"
     ])
     shapes = list(_prs(data).slides[0].shapes)
@@ -450,7 +450,7 @@ def test_a_web_deck_on_a_template_has_no_master_bullet_under_a_plain_line():
     master = Presentation(template).slide_masters[0]._element
     # the template's body style is bulleted
     assert master.find(".//" + qn("p:bodyStyle")).find(".//" + qn("a:buChar")) is not None
-    data = deck_export.to_pptx("덱", [
+    data = deck_export.pptx.to_pptx("덱", [
         {"layout": "bullets", "title": "글", "body": "그냥 한 문단"},
         {"layout": "bullets", "title": "목록", "bullets": ["하나", "둘"]},
     ], template=template)

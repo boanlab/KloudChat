@@ -21,7 +21,7 @@ from app.models.chat import ChatSession, SessionKind
 from app.models.user import CreditLedger, User, UserStatus, utcnow
 from app.models.workspace import Project, StoredFile
 from app.pipeline import chat_stages
-from app.routers.sessions import _project_source
+from app.routers.sessions.documents import _project_source
 from app.services import (
     coverage,
     digest_jobs,
@@ -499,11 +499,11 @@ async def _report(monkeypatch, most: int | None = None) -> tuple[list[dict], lis
     async def litellm_config():
         return "http://litellm.test", "unused"
 
-    monkeypatch.setattr(report.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", litellm_config)
     posts: list[dict] = []
-    monkeypatch.setattr(report.httpx, "AsyncClient", _Writer(posts, most))
+    monkeypatch.setattr(report.calls.httpx, "AsyncClient", _Writer(posts, most))
     context, _ = await _context(REQUEST)
-    events = [e async for e in report.write(
+    events = [e async for e in report.writing.write(
         request=REQUEST, model="local/qwen3.8-flash", api_key="k", web_search=False,
         approved_plan={"title": "분산 시스템 강의계획서",
                        "sections": ["교과목 개요", "주차별 강의 계획", "평가 방법"]},
@@ -578,7 +578,7 @@ def test_a_course_plan_is_a_syllabus_not_a_research_plan(ask, fmt):
 
 
 def test_the_syllabus_genre_wants_one_row_per_lecture():
-    rule = report._genre_rule(REQUEST, doc_formats.BY_ID["syllabus"])
+    rule = report.genres._genre_rule(REQUEST, doc_formats.BY_ID["syllabus"])
     assert "강의계획서" in rule and "one row per lecture" in rule
 
 
@@ -592,9 +592,9 @@ async def test_an_outline_titled_with_the_request_is_named_again(monkeypatch):
         def _answer(self, body):
             return replies.pop(0) if replies else "{}"
 
-    monkeypatch.setattr(report.settings_store, "litellm_config", litellm_config)
-    monkeypatch.setattr(report.httpx, "AsyncClient", Planner([]))
-    events = [e async for e in report.write(request=REQUEST, model="m", api_key="k",
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(report.calls.httpx, "AsyncClient", Planner([]))
+    events = [e async for e in report.writing.write(request=REQUEST, model="m", api_key="k",
                                             web_search=False, may_ask=False)]
     plan = next(e["plan"] for e in events if e["type"] == "proposal")
     assert plan["title"] == "분산 시스템 강의계획서"
@@ -609,9 +609,9 @@ async def test_an_outline_still_titled_with_the_request_falls_back_to_the_docume
         def _answer(self, body):
             return json.dumps({"title": REQUEST, "sections": PLAN})
 
-    monkeypatch.setattr(report.settings_store, "litellm_config", litellm_config)
-    monkeypatch.setattr(report.httpx, "AsyncClient", Echo([]))
-    events = [e async for e in report.write(request=REQUEST, model="m", api_key="k",
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(report.calls.httpx, "AsyncClient", Echo([]))
+    events = [e async for e in report.writing.write(request=REQUEST, model="m", api_key="k",
                                             web_search=False, may_ask=False)]
     plan = next(e["plan"] for e in events if e["type"] == "proposal")
     assert plan["title"] == "강의계획서"

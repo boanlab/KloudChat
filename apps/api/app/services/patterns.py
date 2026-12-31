@@ -6,7 +6,7 @@ pre-writing questions, process settings and check skills (`design_templates.for_
 A deck's pattern is its purpose (`app/patterns/deck/*.toml`): rules and usual flow reach the
 planner as trusted context, questions are asked before writing, checks review the deck. When
 two purposes match, the lower `order` wins and the deck records both. Slide shapes
-(`slide_patterns`, `deck._LAYOUTS`) stay the planner's per-slide choice.
+(`slide_patterns`, `deck.layouts._LAYOUTS`) stay the planner's per-slide choice.
 """
 
 from __future__ import annotations

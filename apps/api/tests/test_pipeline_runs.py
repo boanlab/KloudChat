@@ -12,6 +12,7 @@ import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -312,14 +313,14 @@ def wired(monkeypatch, engine):
                                external_data_guard=False, blocked_categories=[],
                                internal_data_strict_local=False)
 
-    monkeypatch.setattr(sessions, "SessionLocal", local)
-    monkeypatch.setattr(sessions, "settle", lambda *_a, **k: settled.append(k))
-    monkeypatch.setattr(sessions, "record_searches", lambda *_a, **_k: None)
+    patch_package(monkeypatch, sessions, "SessionLocal", local)
+    patch_package(monkeypatch, sessions, "settle", lambda *_a, **k: settled.append(k))
+    patch_package(monkeypatch, sessions, "record_searches", lambda *_a, **_k: None)
     monkeypatch.setattr(runs_router.model_service, "list_models_for_egress", catalogue)
     monkeypatch.setattr(runs_router.litellm_service, "ensure_key", nothing)
     monkeypatch.setattr(runs_router.litellm_service, "credentials_for", credentials)
     monkeypatch.setattr(runs_router, "has_headroom", lambda *_a: True)
-    monkeypatch.setattr(sessions, "_require_egress_policy", policy)
+    patch_package(monkeypatch, sessions, "_require_egress_policy", policy)
     monkeypatch.setenv("KLOUDCHAT_PIPELINE_STEPS", "1")
     return SimpleNamespace(local=local, settled=settled)
 
@@ -349,7 +350,7 @@ async def test_a_run_is_rerun_from_a_stage_as_a_new_version(monkeypatch, wired):
         # an HTML report the conversation keeps: its versions are the stored sections
         return None
 
-    monkeypatch.setattr(sessions, "_office_target", kept_web)
+    monkeypatch.setattr(sessions.documents, "_office_target", kept_web)
     a, b = _Count("t-a", "A"), _Count("t-b", "B")
     for stage in (a, b, _Answers()):
         monkeypatch.setitem(registry._STAGES, stage.name, stage)
@@ -365,7 +366,7 @@ async def test_a_run_is_rerun_from_a_stage_as_a_new_version(monkeypatch, wired):
         db.add(session)
         await db.commit()
 
-    turn = sessions._report_turn(user_id=user.id, model=_MODEL, outline_model=None,
+    turn = sessions.reports._report_turn(user_id=user.id, model=_MODEL, outline_model=None,
                                  project_id=None, routing=None, skills_event=None,
                                  context_steps=None, carry_from=None, carry_note="")
     work = Bundle(request=Request(text="보고서", model=_MODEL["id"], api_key="k",
@@ -457,7 +458,7 @@ async def test_a_rerun_of_a_turn_kept_inside_stays_on_the_strict_view(monkeypatc
         db.add(session)
         await db.commit()
     strict_view = model_service.local_only_view(hybrid)
-    turn = sessions._report_turn(
+    turn = sessions.reports._report_turn(
         user_id=user.id, model=strict_view, outline_model=None, project_id=None,
         routing={"action": "internal_strict_local"}, skills_event=None, context_steps=None,
         carry_from=None, carry_note="")
@@ -542,7 +543,7 @@ async def test_the_card_keeps_a_waiting_run_closed_by_the_answer(wired):
                       pipeline="minutes")
         pre.findings.gaps = [_GAP]
         await _drain(Runner([GapCard()], emit_records=False), pre)
-        response = await sessions._ask_before_writing(
+        response = await sessions.plans._ask_before_writing(
             db, session, request="회의록", typed="회의록 써 줘", attachments=[],
             questions=pre.findings.questions, pre=pre)
     body = json.loads(response.body)
@@ -554,7 +555,7 @@ async def test_the_card_keeps_a_waiting_run_closed_by_the_answer(wired):
         assert (run.status, run.flow, run.pipeline) == ("waiting", "pre", "minutes")
         said = (await db.exec(select(Message).where(Message.role == Role.assistant))).one()
         assert said.routing["run"]["stages"][0]["status"] == "waiting"
-    await sessions._close_waiting_run(run_id, answers={}, as_is=True, blanks=1)
+    await sessions.plans._close_waiting_run(run_id, answers={}, as_is=True, blanks=1)
     async with wired.local() as db:
         run = await db.get(PipelineRun, run_id)
         assert run.status == "done"

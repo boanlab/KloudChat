@@ -27,17 +27,17 @@ def test_a_title_cut_short_on_a_search_page_is_the_same_work_as_the_whole_one():
 def test_a_block_named_under_a_bare_fence_becomes_that_block():
     body = ("측정한다.\n\n```\nsteps: 자료 전처리 | 인덱스 구축\n폐쇄형 실행 | 지연 기록\n```\n\n"
             "```\nSteps\n수집 | 모은다\n```")
-    assert report.unglue_blocks(body) == (
+    assert report.markup.unglue_blocks(body) == (
         "측정한다.\n\n```steps\n자료 전처리 | 인덱스 구축\n폐쇄형 실행 | 지연 기록\n```\n\n"
         "```steps\n수집 | 모은다\n```")
     # a plain code fence stays a code fence
     code = "```\nx = steps(1)\n```"
-    assert report.unglue_blocks(code) == code
+    assert report.markup.unglue_blocks(code) == code
 
 
 def test_long_runs_of_spaces_finish_quickly(linear_scan):
     def run(n):
-        report.unglue_blocks("```" + " " * n + "\n" + " " * n + "steps")
+        report.markup.unglue_blocks("```" + " " * n + "\n" + " " * n + "steps")
         citations.same_works([{**PAGE, "title": "a" * 40 + " " * n + "...."}, DOI])
 
     # up to the 50,000 spaces this always read

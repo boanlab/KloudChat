@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 
 from app.models.chat import ChatSession, SessionKind
 from app.models.governance import Governance
@@ -179,14 +180,14 @@ def endpoint(monkeypatch):
     async def no_history(db, session_id):
         return []
 
-    monkeypatch.setattr(sessions_router, "_owned", owned)
-    monkeypatch.setattr(sessions_router, "_require_egress_policy", policy)
-    monkeypatch.setattr(sessions_router, "_history", no_history)
-    monkeypatch.setattr(sessions_router.model_service, "list_models", models)
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_a: True)
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", nothing)
-    monkeypatch.setattr(sessions_router.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions_router.file_service, "write_blob", lambda *_a: "key")
+    patch_package(monkeypatch, sessions_router, "_owned", owned)
+    patch_package(monkeypatch, sessions_router, "_require_egress_policy", policy)
+    patch_package(monkeypatch, sessions_router, "_history", no_history)
+    monkeypatch.setattr(sessions_router.answer.model_service, "list_models", models)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_a: True)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", nothing)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions_router.answer.file_service, "write_blob", lambda *_a: "key")
     return session
 
 
@@ -195,7 +196,7 @@ async def test_the_insert_returns_the_figure_drawn_as_shapes(monkeypatch, endpoi
     _writer(monkeypatch, [_FLOW])
     _renderer(monkeypatch, _PNG)
     db = _Db()
-    out = await sessions_router.write_diagram(
+    out = await sessions_router.drawings.write_diagram(
         "s1", DiagramRequest(description="수집해 분석하고 집행한다", figure="flow"), _User(), db,
         None,
     )
@@ -221,7 +222,7 @@ async def test_an_insert_that_cannot_be_drawn_is_refused_without_a_picture(
     _renderer(monkeypatch, png)
     db = _Db()
     with pytest.raises(HTTPException) as raised:
-        await sessions_router.write_diagram(
+        await sessions_router.drawings.write_diagram(
             "s1", DiagramRequest(description="…", figure="flow"), _User(), db, None
         )
     assert raised.value.status_code == 422 and raised.value.detail == detail

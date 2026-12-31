@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import revise_stages, save_stages
 from app.pipeline.stage import Context
@@ -37,34 +38,34 @@ GAP = {"id": "g", "layout": "bullets", "title": "The Long-Context Quality Gap",
     ("3장을 표로 바꾸고 비용 항목을 추가해줘", False), ("Make the table smaller", False),
 ])
 def test_only_an_ask_for_another_shape_is_a_change_of_form(words, only):
-    assert deck.form_only(words) is only
+    assert deck.asks.form_only(words) is only
 
 
 def test_a_chart_asked_as_a_numbered_list_lists_its_own_points_under_its_title():
-    shaped = deck.reshaped(TREND, "numbered")
+    shaped = deck.asks.reshaped(TREND, "numbered")
     assert shaped["layout"] == "numbered" and shaped["title"] == "분기별 성장 추이 분석"
     assert shaped["items"] == [["전년 3분기", "114억 원"], ["올해 3분기", "128억 원"],
                                ["4분기 목표", "140억 원"]]
     assert "chart" not in shaped and "차트" not in shaped["notes"]
-    assert deck.lost_figures(TREND, shaped) == []
+    assert deck.losses.lost_figures(TREND, shaped) == []
 
 
 def test_a_chart_asked_as_a_table_sets_its_values_in_rows():
-    shaped = deck.reshaped(TREND, "table")
+    shaped = deck.asks.reshaped(TREND, "table")
     assert shaped["rows"] == [["항목", "매출 (억 원)"], ["전년 3분기", "114"],
                               ["올해 3분기", "128"], ["4분기 목표", "140"]]
 
 
 def test_bullets_whose_fields_line_up_become_a_table_with_their_own_header():
-    shaped = deck.reshaped(LINED, "table")
+    shaped = deck.asks.reshaped(LINED, "table")
     assert shaped["layout"] == "table" and "bullets" not in shaped
     assert shaped["rows"] == [["Metric", "$ / 1,000 docs", "Latency"],
                               ["Local 27B", "$4", "9s"], ["Frontier Cloud", "$38", "14s"]]
 
 
 def test_side_by_side_values_no_line_names_wait_for_the_writer_then_go_in_by_code():
-    assert deck.reshaped(COSTS, "table") is None
-    shaped = deck.reshaped(COSTS, "table", unnamed=True)
+    assert deck.asks.reshaped(COSTS, "table") is None
+    shaped = deck.asks.reshaped(COSTS, "table", unnamed=True)
     assert shaped["rows"] == [["Item", "", ""], ["Cost", "$4", "$38"],
                               ["Latency", "9s", "14s"]]
     # the point outside the columns is said, not lost
@@ -72,19 +73,20 @@ def test_side_by_side_values_no_line_names_wait_for_the_writer_then_go_in_by_cod
 
 
 def test_points_that_share_no_fields_are_not_forced_into_a_table():
-    assert deck.reshaped(GAP, "table", unnamed=True) is None
+    assert deck.asks.reshaped(GAP, "table", unnamed=True) is None
 
 
 def test_figures_are_read_whole_on_both_sides(linear_scan):
-    assert deck.lost_figures(TREND, DRIFTED, "4장을 번호 목록으로 바꿔줘") == [
+    assert deck.losses.lost_figures(TREND, DRIFTED, "4장을 번호 목록으로 바꿔줘") == [
         "3분기", "4분기", "114억", "140억"]
-    assert [said for *_, said in deck.figures_in("4분기에는 128억원, 10/16(목), 3개월간")] == [
-        "4분기", "128억", "10/16", "3개월"]
+    assert [
+        said for *_, said in deck.losses.figures_in("4분기에는 128억원, 10/16(목), 3개월간")
+    ] == ["4분기", "128억", "10/16", "3개월"]
     numbered = {"layout": "numbered", "items": [
         ["27B local model", "82% of frontier"], ["Above 20 pages", "64% vs 91%"]]}
-    assert deck.lost_figures(GAP, numbered, "") == ["27 point"]
+    assert deck.losses.lost_figures(GAP, numbered, "") == ["27 point"]
     def run(n):
-        deck.figures_in("1" + " " * n + "가")
+        deck.losses.figures_in("1" + " " * n + "가")
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)
@@ -106,7 +108,7 @@ async def test_a_numbered_list_asked_of_a_chart_is_made_without_the_writer(monke
     async def rewrite_slide(**_kwargs):
         raise AssertionError("a change of form is not rewritten")
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     bundle = _bundle("2장을 번호 목록으로 바꿔줘", SLIDES)
     bundle.plan.order = [1]
     _ = [e async for e in revise_stages.Rewrite().run(bundle, Context())]
@@ -122,7 +124,7 @@ async def test_a_table_written_out_as_lines_is_put_into_a_table(monkeypatch):
         assert "make up no item" in kwargs["note"]
         return dict(LINED), {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     bundle = _bundle("Can you make slide 2 a table?", [SLIDES[0], COSTS])
     bundle.plan.order = [1]
     _ = [e async for e in revise_stages.Rewrite().run(bundle, Context())]
@@ -138,7 +140,7 @@ async def test_a_shape_that_does_not_come_leaves_the_slide_and_says_so(monkeypat
         return {**GAP, "bullets": ["Long context – fails"]}, {"inputTokens": 1,
                                                               "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     bundle = _bundle("Make slide 2 a table", [SLIDES[0], GAP])
     bundle.plan.order = [1]
     events = []
@@ -152,8 +154,10 @@ async def test_a_shape_that_does_not_come_leaves_the_slide_and_says_so(monkeypat
 
 def test_long_input_is_read_in_linear_time(linear_scan):
     def run(n):
-        deck.form_only("3장을 표로" + " " * n + "바꿔줘")
-        deck.reshaped({"layout": "bullets", "bullets": ["a" + " " * n + ": 1 vs 2"] * 2}, "table")
+        deck.asks.form_only("3장을 표로" + " " * n + "바꿔줘")
+        deck.asks.reshaped(
+            {"layout": "bullets", "bullets": ["a" + " " * n + ": 1 vs 2"] * 2}, "table"
+        )
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)
@@ -174,17 +178,17 @@ DELAY = {"id": "y", "layout": "bullets", "title": "출고 지연 원인",
     ("Cut slide 6 to two bullets", 2), ("6장을 줄여줘", 0),
 ])
 def test_the_item_count_an_ask_names_is_read(words, count):
-    assert deck.items_asked(words) == count
+    assert deck.asks.items_asked(words) == count
 
 
 def test_items_merged_into_one_keep_their_facts(linear_scan):
     emptied = {**CLOSING, "body": "감사합니다"}
     emptied.pop("bullets")
-    joined = deck.merged_points(CLOSING, emptied, 1)
-    assert len(joined["bullets"]) == 1 and deck.lost_figures(CLOSING, joined) == []
-    assert deck.merged_points(CLOSING, CLOSING, 1) is None
+    joined = deck.asks.merged_points(CLOSING, emptied, 1)
+    assert len(joined["bullets"]) == 1 and deck.losses.lost_figures(CLOSING, joined) == []
+    assert deck.asks.merged_points(CLOSING, CLOSING, 1) is None
     def run(n):
-        deck.items_asked("두" + " " * n + "개로 줄여")
+        deck.asks.items_asked("두" + " " * n + "개로 줄여")
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)
@@ -196,7 +200,7 @@ async def test_a_slide_cut_to_fewer_items_says_the_figures_it_dropped(monkeypatc
         return {**DELAY, "bullets": ["영남 물류센터 이전", "출고 지연 발생"]}, {
             "inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     bundle = _bundle("2장 항목을 두 개로 줄여줘", [SLIDES[0], DELAY])
     bundle.plan.order = [1]
     _ = [e async for e in revise_stages.Rewrite().run(bundle, Context())]
@@ -211,7 +215,7 @@ async def test_items_asked_into_one_and_answered_with_none_are_joined(monkeypatc
         return {k: v for k, v in CLOSING.items() if k != "bullets"} | {"body": "감사합니다"}, {
             "inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     bundle = _bundle("2장 항목을 하나로 줄여줘", [SLIDES[0], CLOSING])
     bundle.plan.order = [1]
     _ = [e async for e in revise_stages.Rewrite().run(bundle, Context())]
@@ -224,12 +228,12 @@ def test_a_deck_cut_to_fewer_slides_says_the_figures_it_no_longer_shows():
     from app.routers import sessions
 
     # a count with what it counts (「신규 거래처 3곳」), not a bare 「3곳」
-    assert deck.lost_across([TREND, DELAY], [TREND]) == ["4일", "신규 거래처 3곳"]
-    assert sessions._restructured_said([TREND, DELAY], [TREND], english=False) == (
+    assert deck.losses.lost_across([TREND, DELAY], [TREND]) == ["4일", "신규 거래처 3곳"]
+    assert sessions.decks._restructured_said([TREND, DELAY], [TREND], english=False) == (
         "1장짜리 슬라이드를 만들었습니다. 수정하면서 4일, 신규 거래처 3곳이 슬라이드에서 "
         "빠졌습니다. "
         "필요하면 다시 추가하도록 요청하세요.")
-    assert sessions._restructured_said([], [TREND], english=False) == (
+    assert sessions.decks._restructured_said([], [TREND], english=False) == (
         "1장짜리 슬라이드를 만들었습니다.")
 
 
@@ -249,13 +253,13 @@ def test_a_shrink_names_the_charts_it_took_off_and_counts_no_figure_kept_only_in
     from app.routers import sessions
 
     kept = {"id": "k", "layout": "bullets", "title": "요약", "bullets": ["3분기 매출 128억 원"]}
-    assert deck.lost_blocks([PIE, MARGIN], [NOTED]) == [
+    assert deck.losses.lost_blocks([PIE, MARGIN], [NOTED]) == [
         "「지역별 매출 구성 현황」 원형 차트", "「이익률 추이와 수익성 변화」 선 차트"]
-    assert deck.lost_blocks([PIE], [{**NOTED, "chart": PIE["chart"]}]) == []
+    assert deck.losses.lost_blocks([PIE], [{**NOTED, "chart": PIE["chart"]}]) == []
     # values only the gone chart plotted are said with it, not one by one
-    plotted = deck.charted_only([PIE, MARGIN], [NOTED])
+    plotted = deck.losses.charted_only([PIE, MARGIN], [NOTED])
     assert {"55.5%", "25.8%", "10.9%"} <= plotted and "7.5%" not in plotted
-    assert sessions._restructured_said([kept, PIE, MARGIN], [NOTED], english=False) == (
+    assert sessions.decks._restructured_said([kept, PIE, MARGIN], [NOTED], english=False) == (
         "1장짜리 슬라이드를 만들었습니다. 수정하면서 128억, 7.5%와 「지역별 매출 구성 현황」 원형 "
         "차트, 「이익률 추이와 수익성 변화」 선 차트가 슬라이드에서 빠졌습니다. 필요하면 다시 "
         "추가하도록 요청하세요.")
@@ -272,12 +276,12 @@ EN_LEFT = {"id": "l", "layout": "bullets", "title": "Benchmark",
 def test_an_english_shrink_is_said_in_english_with_whole_values_and_the_table_named(linear_scan):
     from app.routers import sessions
 
-    assert deck.lost_across([EN_TABLE], [EN_LEFT]) == ["1k docs", "$4", "$38", "9s", "14s"]
-    assert sessions._restructured_said([EN_TABLE], [EN_LEFT], english=True) == (
+    assert deck.losses.lost_across([EN_TABLE], [EN_LEFT]) == ["1k docs", "$4", "$38", "9s", "14s"]
+    assert sessions.decks._restructured_said([EN_TABLE], [EN_LEFT], english=True) == (
         "Created a 1-slide deck. These no longer appear on any slide: 1k docs, $4, $38, 9s, 14s; "
         "the table on 'Performance and Cost Comparison'. If you need them, ask to add them back.")
     def run(n):
-        deck._whole_figure(("1", "k", "1k"), ["1k" + " " * n + "docs"], True)
+        deck.losses._whole_figure(("1", "k", "1k"), ["1k" + " " * n + "docs"], True)
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)
@@ -314,20 +318,24 @@ EN_RESULTS = {"id": "r", "layout": "table", "title": "Benchmark Results",
 def test_an_english_shrink_names_each_lost_value_with_what_it_counts(linear_scan):
     from app.routers import sessions
 
-    assert deck.lost_across([EN_AGENDA, EN_METHOD, EN_GAP], [EN_RESULTS]) == [
+    assert deck.losses.lost_across([EN_AGENDA, EN_METHOD, EN_GAP], [EN_RESULTS]) == [
         "40 tasks", "3 reviewers", "20+ page threshold"]
-    assert sessions._restructured_said([EN_METHOD, EN_GAP], [EN_RESULTS], english=True) == (
+    assert sessions.decks._restructured_said([EN_METHOD, EN_GAP], [EN_RESULTS], english=True) == (
         "Created a 1-slide deck. These no longer appear on any slide: 40 tasks, 3 reviewers, "
         "20+ page threshold. If you need them, ask to add them back.")
     # a lone count the new deck still shows is not lost; a slide number is no count
     kept = {**EN_RESULTS, "bullets": ["Rated by 3 reviewers"]}
-    assert "3 reviewers" not in deck.lost_across([EN_METHOD], [kept])
-    assert deck.lost_across([{"layout": "bullets", "title": "Plan", "bullets": ["See slide 3"]}],
-                            [EN_RESULTS]) == []
+    assert "3 reviewers" not in deck.losses.lost_across([EN_METHOD], [kept])
+    assert (
+        deck.losses.lost_across(
+            [{"layout": "bullets", "title": "Plan", "bullets": ["See slide 3"]}], [EN_RESULTS]
+        )
+        == []
+    )
     def run(n):
-        deck.lost_across([{"layout": "bullets", "title": "Plan",
+        deck.losses.lost_across([{"layout": "bullets", "title": "Plan",
                            "bullets": ["3" + " " * n + "x", "3 a" + " " * n]}], [EN_RESULTS])
-        deck._counted_noun("3" + " a" * (n // 2), 1)
+        deck.losses._counted_noun("3" + " a" * (n // 2), 1)
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)
@@ -341,12 +349,12 @@ def test_an_amount_written_in_two_parts_is_one_figure_lost_or_kept_whole(linear_
            {"layout": "bullets", "title": "예산", "bullets": ["확대 설치 예산 1억 2천만원"]}]
     new = [{"layout": "bullets", "title": "성과", "bullets": ["전체 증명서 발급의 31% 차지",
                                                           "예산 120,000,000원"]}]
-    assert deck.lost_across(old, new) == ["발급 4만 8천 건"]
-    assert deck.lost_across(old, [*new, {"layout": "bullets", "title": "발급",
+    assert deck.losses.lost_across(old, new) == ["발급 4만 8천 건"]
+    assert deck.losses.lost_across(old, [*new, {"layout": "bullets", "title": "발급",
                                          "bullets": ["48,000건 발급"]}]) == []
-    assert deck.figures_in("38억 5천만 원") == [("3850000000", "원", "38억 5천만 원")]
+    assert deck.losses.figures_in("38억 5천만 원") == [("3850000000", "원", "38억 5천만 원")]
     def run(n):
-        deck.figures_in("4만" + " " * n + "8천")
+        deck.losses.figures_in("4만" + " " * n + "8천")
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)
@@ -365,7 +373,7 @@ def test_a_restated_figure_goes_beside_the_figure_it_belongs_to_not_onto_an_unre
         {"layout": "bullets", "title": "영남 물류 지연 원인 및 현황",
          "bullets": ["물류센터 이전으로 출고 지연 4일"]},
     ]
-    assert deck.restate_missing_facts(slides, request) == [1]
+    assert deck.facts.restate_missing_facts(slides, request) == [1]
     assert slides[1]["metrics"][3] == ["9.6억", "영업이익 (이익률 7.5%, 전분기 6.8%)"]
     assert slides[2]["bullets"] == ["물류센터 이전으로 출고 지연 4일"]
 
@@ -383,13 +391,13 @@ def test_a_restated_figure_from_a_parenthesis_keeps_the_term_it_qualifies():
               "bullets": ["Two counties added 11 days on average",
                           "Permit delay hit the 10.5 install target"]}
     slides = [{"layout": "title", "title": "Q3 2026"}, kpis, delays]
-    assert deck.restate_missing_facts(slides, request) == [1]
+    assert deck.facts.restate_missing_facts(slides, request) == [1]
     assert kpis["metrics"][1] == ["9.8", "revenue ($M, target $10.5M, 93% of target)"]
     assert len(delays["bullets"]) == 2
     slides = [{"layout": "title", "title": "Q3 2026"},
               {"layout": "bullets", "title": "Revenue",
                "bullets": ["Revenue landed at $9.8M", "Gross margin 21%"]}]
-    deck.restate_missing_facts(slides, request)
+    deck.facts.restate_missing_facts(slides, request)
     assert slides[1]["bullets"][-1] == "revenue $9.8M (target $10.5M, 93% of target)"
 
 
@@ -515,12 +523,12 @@ def test_a_shrink_keeps_the_old_deck_s_marks_and_its_wording_of_a_figure_pair(li
 def test_a_dangling_unit_is_cut_and_a_guard_blank_stays_in_sight(linear_scan):
     slide = {"id": "b", "layout": "bullets", "title": "분기별 매출 및 이익률 추이",
              "bullets": ["매출 실적: 128억원/%", "이익률 실적: [수치]", "이익률 7.5%"]}
-    assert deck.settle_blanks([slide]) == 1
+    assert deck.losses.settle_blanks([slide]) == 1
     assert slide["bullets"] == ["매출 실적: 128억원", "이익률 실적: [수치]", "이익률 7.5%"]
     kept = {"id": "k", "layout": "bullets", "title": "x", "bullets": ["3%/년 성장"]}
-    assert deck.settle_blanks([kept]) == 0
+    assert deck.losses.settle_blanks([kept]) == 0
     def run(n):
-        deck._DANGLING_UNIT.sub("", "1" + " " * n + "/")
+        deck.losses._DANGLING_UNIT.sub("", "1" + " " * n + "/")
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -102,10 +103,10 @@ async def setup(
         }
         for model in [ORIGINAL, AGENT] + ([OVERRIDE] if catalogue_override else [])
     ]
-    real_owned, real_history = sessions._owned, sessions._history
+    real_owned, real_history = sessions.common._owned, sessions.common._history
     await _patch_guard_dependencies(monkeypatch, session=session, models=models, blocks=[])
-    monkeypatch.setattr(sessions, "_owned", real_owned)
-    monkeypatch.setattr(sessions, "_history", real_history)
+    patch_package(monkeypatch, sessions, "_owned", real_owned)
+    patch_package(monkeypatch, sessions, "_history", real_history)
 
     async def agent_settings(*args, **kwargs):
         return (AGENT if state == "agent" else None), [], None
@@ -123,19 +124,19 @@ async def setup(
 
     async def run(**kwargs):
         executed.append(kwargs["model"]["id"])
-        yield sessions.chat_service.sse({"type": "delta", "text": "Synthetic answer"})
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "delta", "text": "Synthetic answer"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
-    monkeypatch.setattr(sessions, "agent_settings", agent_settings)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", ensure_key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions, "build_tools", build_tools)
+    monkeypatch.setattr(sessions.send, "agent_settings", agent_settings)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions.send, "build_tools", build_tools)
     # the turn's claim is given back to this database
-    monkeypatch.setattr(sessions, "SessionLocal",
+    patch_package(monkeypatch, sessions, "SessionLocal",
                         lambda: AsyncSession(engine, expire_on_commit=False))
     for name in ("_run_turn", "_run_report", "_run_deck"):
-        monkeypatch.setattr(sessions, name, run)
+        patch_package(monkeypatch, sessions, name, run)
 
     async def db_session():
         async with AsyncSession(engine, expire_on_commit=False) as db:
@@ -257,7 +258,7 @@ async def test_explicit_model_on_session_creation_is_still_saved(monkeypatch, en
     async def enabled_kinds():
         return ["chat", "report", "slides"]
 
-    monkeypatch.setattr(sessions.settings_store, "enabled_kinds", enabled_kinds)
+    monkeypatch.setattr(sessions.crud.settings_store, "enabled_kinds", enabled_kinds)
     async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
         response = await client.post("/sessions", json={"kind": kind.value, "model": OVERRIDE})
         assert response.status_code == 201, response.text

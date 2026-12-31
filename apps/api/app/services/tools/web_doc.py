@@ -33,7 +33,7 @@ def _derive(data: dict, deck: bool) -> dict:
                                             slides=True))
         return data
     sections = list(data.get("sections") or [])
-    data["wordCount"] = report_service.word_count(sections)
+    data["wordCount"] = report_service.finish.word_count(sections)
     data["lint"] = lint.wire(lint.check(lint.from_sections(sections)))
     if marks := doc_marks.relocate(data.get("marks"), sections):
         data["marks"] = marks

@@ -13,7 +13,8 @@ import {
 } from '@/lib/contextGauge'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/useT'
-import { effectiveModelId, useStore } from '@/store/useStore'
+import { effectiveModelId } from '@/store/models'
+import { useStore } from '@/store/useStore'
 import type { SessionKind } from '@/types'
 
 /** Wait after the conversation, model or attachments change before asking the server again. */

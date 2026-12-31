@@ -84,7 +84,7 @@ def report_findings(
     for index, sec in enumerate(sections):
         heading = str(sec.get("heading") or f"{index + 1}절")
         body = _IMAGE.sub("![…](…)", str(sec.get("content") or ""))
-        if report._REFERENCE_HEADING.search(heading):
+        if report.genres._REFERENCE_HEADING.search(heading):
             continue
         if not body.strip():
             add("empty_section", heading)
@@ -93,17 +93,17 @@ def report_findings(
         if sum(1 for line in lines if line.strip().startswith("```")) % 2:
             add("unbalanced_fence", heading)
         raw = str(sec.get("content") or "")
-        if report.unfence_pictures(raw) != raw:
+        if report.markup.unfence_pictures(raw) != raw:
             add("picture_in_code" if "![" in raw else "table_in_code", heading)
         rule = re.compile(r"^\s{0,16}\|?\s{0,16}:?-{2}")
         table_starts = [i for i, line in enumerate(lines[:-1])
                         if line.strip().startswith("|") and rule.match(lines[i + 1])]
         for start in table_starts:
-            width = len(report._cells(lines[start]))
+            width = len(report.markup._cells(lines[start]))
             for row in lines[start + 2:]:
                 if not row.lstrip().startswith("|"):
                     break
-                if not row.rstrip().endswith("|") and len(report._cells(row)) < width:
+                if not row.rstrip().endswith("|") and len(report.markup._cells(row)) < width:
                     add("cut_table_row", heading, row)
             above = [line for line in lines[max(0, start - 3):start] if line.strip()]
             if not above or not above[-1].strip().startswith(("**표 ", "**Table ")):
@@ -113,8 +113,8 @@ def report_findings(
                               ("mixed_script", _MIXED), ("literal_br", _BR),
                               ("placeholder", _PLACEHOLDER), ("source_innards", _INNARDS),
                               ("broken_glyph_or_cite", _BROKEN),
-                              ("prompt_talk", report._PROMPT_TALK),
-                              ("fence_language_apart", report._LONE_LANGUAGE)):
+                              ("prompt_talk", report.markup._PROMPT_TALK),
+                              ("fence_language_apart", report.markup._LONE_LANGUAGE)):
             fenced = body
             if code == "pipe_rows_not_a_table":  # ```kpi rows are 「value | label」
                 fenced = re.sub(r"(?ms)^```.*?^```", "", body)
@@ -131,16 +131,16 @@ def report_findings(
                  if b.strip() and "\n" not in b.strip() and not b.strip().startswith(heads)]
         for block in prose:
             sentences = units.SENTENCE_BREAK.split(block)
-            cites = [report._cited(s) for s in sentences]
+            cites = [report.references._cited(s) for s in sentences]
             for i in range(len(sentences) - 1):
-                bare = report._TRAILING_CITE.sub("", sentences[i])
+                bare = report.references._TRAILING_CITE.sub("", sentences[i])
                 if cites[i] and cites[i] == cites[i + 1] and not re.search(r"\d", bare):
                     add("repeated_citation", heading, sentences[i])
     # same row label, two figures: one is wrong
     seen: dict[str, tuple[str, str]] = {}
     for sec in sections:
-        for label, value, _, _ in report._table_rows(str(sec.get("content") or "")):
-            if not re.search(r"\d", value) or report._UNDECIDED.match(value):
+        for label, value, _, _ in report.markup._table_rows(str(sec.get("content") or "")):
+            if not re.search(r"\d", value) or report.gaps._UNDECIDED.match(value):
                 continue
             if _WHEN.search(value):
                 # a date or time names its own event: this meeting's 일시 and the next one's
@@ -157,7 +157,7 @@ def report_findings(
     from app.services import key_figures
 
     for sec in sections:
-        if report._REFERENCE_HEADING.search(str(sec.get("heading") or "")):
+        if report.genres._REFERENCE_HEADING.search(str(sec.get("heading") or "")):
             continue
         for piece, figure, _ in key_figures.conflicts(str(sec.get("content") or ""), settled or []):
             add("settled_figure_changed", str(sec.get("heading") or ""),
@@ -169,10 +169,10 @@ def report_findings(
     for sec in sections:
         for formula in units.slipped_formulas(_IMAGE.sub("", str(sec.get("content") or ""))):
             add("formula_unit_slip", str(sec.get("heading") or ""), formula)
-    for index, sentence, why in report.numeric_issues(sections):
+    for index, sentence, why in report.numbers.numeric_issues(sections):
         heading = str(sections[index].get("heading") or "")
         add("numeric_inconsistency", heading, f"{why}: {sentence}")
-    for group in report.metric_conflicts(sections):
+    for group in report.review.metric_conflicts(sections):
         add("metric_conflict", "document", " / ".join(s[:60] for _, s in group))
     return out
 
@@ -235,12 +235,12 @@ def deck_findings(slides: list[dict[str, Any]]) -> list[dict[str, str]]:
     for index, slide in enumerate(slides):
         where = f"{index + 1}장 {str(slide.get('title') or '')[:30]}"
         layout = str(slide.get("layout") or "")
-        if str(slide.get("body") or "").strip() == deck_service.UNWRITTEN:
+        if str(slide.get("body") or "").strip() == deck_service.facts.UNWRITTEN:
             add("unwritten_slide", where)
         # space-joined: placeholders split across cells still match
         words = {k: v for k, v in slide.items() if k not in ("image", "diagram")}
         text = " ".join(_strings(words))
-        if layout == "table" and not deck_service.table_values(slide):
+        if layout == "table" and not deck_service.fields.table_values(slide):
             # a header and no values compares nothing
             add("empty_table", where)
         if layout == "section" and _NUMBERED.match(str(slide.get("title") or "")):
@@ -261,7 +261,7 @@ def deck_findings(slides: list[dict[str, Any]]) -> list[dict[str, str]]:
 
 def _says_it_all(diagram: object) -> bool:
     """A fixed-shape figure carries its own words (names and notes): alone on a slide by design
-    (`deck._words_under_figure`)."""
+    (`deck.fit._words_under_figure`)."""
     from app.services import figure_kinds
 
     source = str((diagram or {}).get("source") or "") if isinstance(diagram, dict) else ""

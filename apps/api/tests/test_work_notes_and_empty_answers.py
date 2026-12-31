@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import chat_stages
 from app.pipeline.stage import Context
@@ -170,8 +171,8 @@ async def test_a_section_left_as_check_is_written_once_more(monkeypatch) -> None
         return "와이파이 AP를 두 대 더 두고, 휴식 공간을 1층 라운지에 마련한다.", {
             "inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", complete)
+    events = [e async for e in report.writing.write(
         request=_REPORT_REQUEST, model="m", api_key="k", web_search=False,
         approved_plan={"title": "해커톤 결과보고서", "sections": ["개요", "향후 계획"]},
     )]

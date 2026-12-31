@@ -183,7 +183,7 @@ async def review_models(user: User) -> list[dict]:
     catalogue = (await model_service.list_models_for_egress())["models"]
     seen: dict[str, dict] = {}
     for kind in ("chat", "report"):
-        for model in sessions._allowed_models(user, catalogue, kind=kind):
+        for model in sessions.model_choice._allowed_models(user, catalogue, kind=kind):
             seen.setdefault(model["id"], model)
     return list(seen.values())
 
@@ -1017,7 +1017,7 @@ def _stream(events) -> StreamingResponse:
     from app.routers import sessions
 
     return StreamingResponse(
-        sessions._survive_disconnect(events), media_type="text/event-stream",
+        sessions.stream._survive_disconnect(events), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive",
                  "X-Accel-Buffering": "no"})
 
@@ -1065,7 +1065,7 @@ async def turn_response(
             inside = model_service.find(
                 catalogue, str((stored.get("model") or {}).get("id") or ""))
             view = model_service.local_only_view(inside) if inside else None
-            if view is None or not sessions._strict_model(view):
+            if view is None or not sessions.model_choice._strict_model(view):
                 return _stream(_refused(
                     "앞 단계를 내부 모델이 처리해 외부 모델로 이어서 진행할 수 없습니다. "
                     "내부 모델을 선택한 뒤 다시 요청하세요.",
@@ -1092,7 +1092,7 @@ async def turn_response(
     review_ids = {str((s.get("settings") or {}).get("model") or "")
                   for s in steps if s["kind"] == "review"} - {""}
     turn = {
-        **sessions._report_turn(user_id=user.id, model=model, outline_model=outline_model,
+        **sessions.reports._report_turn(user_id=user.id, model=model, outline_model=outline_model,
                                 project_id=session.project_id, routing=routing,
                                 skills_event=skills_event, context_steps=context_steps,
                                 carry_from=None, carry_note="", office=office),
@@ -1134,11 +1134,11 @@ async def turn_response(
             text=request, model=model["id"], api_key=api_key,
             outline_model=(outline_model or {}).get("id", ""), trusted=list(trusted),
             untrusted=list(untrusted), design_tokens=design_tokens, session_id=session.id,
-            today=sessions._today(), web_search=web_search, user_id=user.id,
+            today=sessions.plans._today(), web_search=web_search, user_id=user.id,
             turn={**turn, "run_id": recorder.run_id}))
         work.material.given = "\n".join([request, *untrusted])
     stopping = asyncio.Event()
-    return _stream(sessions._stoppable(session.id, stopping, compose_pass(
+    return _stream(sessions.stream._stoppable(session.id, stopping, compose_pass(
         work, steps, agents, recorder, edges=edges, session_id=session.id, user_id=user.id,
         pipeline=f"{compose.PREFIX}{row.id}", chat=chat, start=start, carried=carried,
         attempts=attempts, parent=parent, opening=None if parent is not None else {
@@ -1165,9 +1165,9 @@ async def _close_wait(run_id: str, *, approved: bool) -> None:
     from app.routers import sessions
 
     if not approved:
-        return  # a card is closed by `sessions._close_waiting_run`; a note re-plans
+        return  # a card is closed by `sessions.plans._close_waiting_run`; a note re-plans
     try:
-        async with sessions.SessionLocal() as db:
+        async with sessions.answer.SessionLocal() as db:
             run = await db.get(PipelineRun, run_id)
             if run is None or run.status != "waiting":
                 return
@@ -1198,7 +1198,7 @@ async def compose_pass(work: Bundle, steps: list[dict], agents: dict[str, compos
         runner.attempts = {n: attempts.get(n, 1) + (n in again) for n in names}
     recorder.pipeline, recorder.flow = pipeline, compose.FLOW
     recorder.begin(work, carried=carried)
-    if event := sessions._run_event(recorder.run_id, pipeline, compose.FLOW,
+    if event := sessions.runs._run_event(recorder.run_id, pipeline, compose.FLOW,
                                     parent_id=parent.id if parent else None,
                                     from_stage=start):
         yield _sse(event)
@@ -1208,10 +1208,10 @@ async def compose_pass(work: Bundle, steps: list[dict], agents: dict[str, compos
         if opening.get("skills_event"):
             yield _sse(opening["skills_event"])
         for step in opening.get("context_steps") or ():
-            yield _sse(sessions._step_event(step))
+            yield _sse(sessions.steps._step_event(step))
     events = runner.run(work, Context(run_id=recorder.run_id), start=start)
     if stopping is not None:
-        events = sessions._until_stopped(events, stopping)
+        events = sessions.stream._until_stopped(events, stopping)
     try:
         async for event in events:
             if event.get("type") in ("usage", "report"):
@@ -1219,11 +1219,11 @@ async def compose_pass(work: Bundle, steps: list[dict], agents: dict[str, compos
             yield _sse(event)
     except Exception as exc:  # noqa: BLE001 — turn must still settle
         log.exception("pipeline %s crashed for session %s", pipeline, session_id)
-        yield _sse(sessions._error_event(
+        yield _sse(sessions.stream._error_event(
             "진행 과정을 끝까지 실행하지 못했습니다. 잠시 뒤 다시 시도하세요.", exc))
     finally:
         if parent is not None:
-            sessions._carry_records(work, parent, start)
+            sessions.revisions._carry_records(work, parent, start)
     waiting = next((r for r in work.steps if r.status == "waiting"), None)
     if waiting is not None:
         async for chunk in _settle_wait(work, recorder, waiting, session_id=session_id,
@@ -1234,21 +1234,21 @@ async def compose_pass(work: Bundle, steps: list[dict], agents: dict[str, compos
     if stopping is not None and stopping.is_set() and not (
             saved.get("artifactId") or saved.get("messageId")):
         await compose._bill_other_models(work, {})
-        async for chunk in sessions._settle_stopped_document(
+        async for chunk in sessions.stream._settle_stopped_document(
                 session_id=session_id, user_id=user_id, model=work.request.turn["model"],
                 outline_model=work.request.turn.get("outline_model"), usage=work.usage,
                 reason="chat.completion" if chat else "report.generate"):
             yield chunk
         return
-    await sessions._persist_run(work, recorder, session_id=session_id, user_id=user_id,
+    await sessions.runs._persist_run(work, recorder, session_id=session_id, user_id=user_id,
                                 saved=saved, parent=parent, from_stage=start)
     if saved.get("artifactId"):
         yield _sse({"type": "artifact", "artifactId": saved["artifactId"]})
     elif not saved.get("messageId"):
-        yield _sse(sessions._error_event("진행 과정이 끝났지만 "
+        yield _sse(sessions.stream._error_event("진행 과정이 끝났지만 "
                                          "문서나 답변이 만들어지지 않았습니다.",
                                          code="empty_pipeline"))
-    if sessions._run_status(work.steps) not in ("stopped", "cancelled"):
+    if sessions.runs._run_status(work.steps) not in ("stopped", "cancelled"):
         await push_service.notify_session_job(
             session_id, "chain",
             ok=bool(saved.get("artifactId") or saved.get("messageId")),
@@ -1269,17 +1269,18 @@ async def _settle_wait(work: Bundle, recorder: pipeline_runs.Recorder, waiting, 
     turn = work.request.turn
     model, outline = turn["model"], turn.get("outline_model")
     usage = work.usage
-    credits = sessions.charge_for_tokens(model, usage.get("inputTokens", 0),
+    credits = sessions.answer.charge_for_tokens(model, usage.get("inputTokens", 0),
                                          usage.get("outputTokens", 0))
-    credits += sessions.charge_for_tokens(outline or model, usage.get("outlineInputTokens", 0),
-                                          usage.get("outlineOutputTokens", 0))
+    credits += sessions.answer.charge_for_tokens(
+        outline or model, usage.get("outlineInputTokens", 0), usage.get("outlineOutputTokens", 0)
+    )
     questions = list(waiting.evidence.get("questions") or [])
     plan = waiting.evidence.get("plan")
     kind = "outline" if plan else "clarify"
     said = ("다음과 같이 구성하려고 합니다. 확인하세요." if kind == "outline"
             else "시작하기 전에 확인할 내용이 있습니다.")
     saved: dict[str, Any] = {"messageId": None, "credits": credits}
-    async with sessions.SessionLocal() as db:
+    async with sessions.answer.SessionLocal() as db:
         session = await db.get(ChatSession, session_id)
         user = await db.get(User, user_id)
         if session is not None and user is not None:
@@ -1301,12 +1302,19 @@ async def _settle_wait(work: Bundle, recorder: pipeline_runs.Recorder, waiting, 
                               if kind == "clarify" else None)
             db.add(message)
             if credits:
-                sessions.settle(db, user, credits, reason="document.plan", session_id=session_id,
-                                model=model["id"], surface=session.kind.value)
+                sessions.answer.settle(
+                    db,
+                    user,
+                    credits,
+                    reason="document.plan",
+                    session_id=session_id,
+                    model=model["id"],
+                    surface=session.kind.value,
+                )
             await db.commit()
             saved["messageId"] = message.id
     await compose._bill_other_models(work, saved)
-    await sessions._persist_run(work, recorder, session_id=session_id, user_id=user_id,
+    await sessions.runs._persist_run(work, recorder, session_id=session_id, user_id=user_id,
                                 saved=saved, parent=parent, from_stage=start)
     if kind == "outline":
         yield _sse({"type": "proposal", "plan": report_stages.public_plan(plan or {})})

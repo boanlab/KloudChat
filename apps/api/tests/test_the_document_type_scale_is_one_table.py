@@ -67,7 +67,7 @@ def test_the_docx_styles_carry_the_scale_and_cells_have_room() -> None:
     from docx import Document
     from docx.oxml.ns import qn
 
-    built = Document(io.BytesIO(report_export.to_docx("제목", _SECTIONS)))
+    built = Document(io.BytesIO(report_export.docx.to_docx("제목", _SECTIONS)))
     assert built.styles["Title"].font.size.pt == doc_type.TYPE["title"]
     assert built.styles["Heading 1"].font.size.pt == doc_type.TYPE["h1"]
     assert built.styles["Normal"].font.size.pt == doc_type.TYPE["body"]
@@ -90,9 +90,9 @@ def test_the_pdf_is_gothic_at_the_scale_unless_the_design_says_serif() -> None:
     choice is checked even where the face cannot be read from the bytes)."""
     from app.services import fonts
 
-    plain = report_export.to_pdf("제목", _SECTIONS)
+    plain = report_export.pdf.to_pdf("제목", _SECTIONS)
     assert plain.startswith(b"%PDF")
-    serif = report_export.to_pdf("제목", _SECTIONS, tokens={"font": "serif"})
+    serif = report_export.pdf.to_pdf("제목", _SECTIONS, tokens={"font": "serif"})
     assert serif.startswith(b"%PDF")
     if fonts.embedded("gothic") and fonts.embedded("serif"):
         # reportlab writes the face's own name, subset-prefixed, as the BaseFont.

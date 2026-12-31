@@ -5,6 +5,7 @@ in the reply."""
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import revise_stages, save_stages
 from app.pipeline.stage import Context
@@ -72,7 +73,7 @@ async def _rewrite(monkeypatch, answers, ask: str = ASK):
         notes.append(kwargs["note"])
         return next(given), {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages._report(), "rewrite_section", rewrite_section)
+    patch_package(monkeypatch, revise_stages._report(), "rewrite_section", rewrite_section)
     bundle = _bundle(ask)
     bundle.plan.order = [1]
     _ = [e async for e in revise_stages.Rewrite().run(bundle, Context())]
@@ -192,14 +193,16 @@ def test_a_section_written_as_a_list_only_counts_its_top_level_rows():
 
 
 def test_figures_are_real_figures_and_money_is_compared_as_money(linear_scan):
-    said = [s for *_, s in deck.figures_in("표 1의 항목, 2.7억원입니다, 3곳에서, 목표 40억 대비")]
+    said = [
+        s for *_, s in deck.losses.figures_in("표 1의 항목, 2.7억원입니다, 3곳에서, 목표 40억 대비")
+    ]
     assert said == ["2.7억", "3곳", "40억"]
     assert revise.lost_facts("전분기 38.5억 원", "전분기 38억 5천만 원보다 늘었다") == []
     assert revise.lost_facts("전분기 38.5억 원", "전분기 3,850,000,000원") == []
     assert revise.lost_facts("전분기 38.5억원보다", "38.5 억 원") == []
     assert revise.lost_facts("전분기 38.5억 원", "전분기 38억 원") == ["38.5억"]
     def run(n):
-        deck.amounts_in("1억" + " " * n + "5")
+        deck.losses.amounts_in("1억" + " " * n + "5")
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)
@@ -224,12 +227,12 @@ def test_a_sentence_saying_more_than_its_tables_figures_is_no_echo(linear_scan):
     from app.services import report
 
     body = f"{ISSUES_TWO}\n\n{OPTIONS}"
-    assert report.trim_table_echo(body) == body
+    assert report.echo.trim_table_echo(body) == body
     # a sentence that only reads the rows back still goes
     echo = f"첫 문장입니다. 5% 인하와 4% 인하 두 안이 있습니다.\n\n{OPTIONS}"
-    assert "두 안이" not in report.trim_table_echo(echo)
+    assert "두 안이" not in report.echo.trim_table_echo(echo)
     def run(n):
-        report._says_more("5%, " * n)
+        report.echo._says_more("5%, " * n)
 
     linear_scan(run, 5_000)
 
@@ -256,7 +259,7 @@ async def test_a_section_with_a_table_and_a_picture_shortens_to_the_count_asked(
         notes.append(kwargs["note"])
         return f"{ISSUES_TWO}\n\n{OPTIONS}", {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages._report(), "rewrite_section", rewrite_section)
+    patch_package(monkeypatch, revise_stages._report(), "rewrite_section", rewrite_section)
     bundle = _bundle()
     bundle.document.sections = [dict(p) for p in parts]
     bundle.plan.order = [1]
@@ -280,7 +283,7 @@ async def test_two_sentences_whose_figures_are_the_tables_are_not_cut_below_the_
     async def rewrite_section(**_kwargs):
         return f"{asked}\n\n{OPTIONS}", {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages._report(), "rewrite_section", rewrite_section)
+    patch_package(monkeypatch, revise_stages._report(), "rewrite_section", rewrite_section)
     bundle = _bundle()
     bundle.document.sections = [dict(p) for p in parts]
     bundle.plan.order = [1]
@@ -302,7 +305,7 @@ def test_vs_ends_no_sentence_and_a_picture_is_no_pointer_sentence():
     one = ("단가 인하 폭(5% 요구 vs. 최대 허용 4%)의 결재와 물류팀 SLA 협의 자리 마련이 "
            "요청 사항이며, CRM 병합은 60% 진행되었습니다.")
     assert revise.sentence_count(one) == 1
-    assert report.trim_restatements(one, ["대성유통은 5% 인하를 요구했습니다."])[0] == one
+    assert report.echo.trim_restatements(one, ["대성유통은 5% 인하를 요구했습니다."])[0] == one
     three = f"첫 문장입니다. 둘째 문장입니다. 셋째 문장입니다.\n\n{OPTIONS}\n\n{PICTURE}"
     assert revise.fold_table_pointers(three, 2).endswith(PICTURE)
 

@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import report_stages
 from app.services import calc, deck, freshness, page, prompt_tier, report
@@ -80,7 +81,7 @@ def test_agenda_numbers_follow_the_slides_added_between_them() -> None:
     for at in (8, 7, 6, 5, 4):
         slides.insert(at, _slide(f"간트 차트 {at}", "table"))
     assert len(before) == 12 and len(slides) == 17
-    deck.refresh_agenda(slides, before)
+    deck.cleanup.refresh_agenda(slides, before)
     assert agenda["bullets"] == [
         "개요·예제 프로세스 설정 8분 (1~3번)", "다섯 알고리즘 간트 차트 도출 25분 (4~13번)",
         "비교 표와 퀀텀 이야기 9분 (14~15번)", "확인 퀴즈 5분 (16번)", "정리 3분 (17번)"]
@@ -97,7 +98,7 @@ def test_agenda_slide_ranges_follow_the_slides_and_times_are_kept() -> None:
     slides = list(before)
     slides.insert(7, _slide("SJF 간트 차트", "table"))
     slides.insert(6, _slide("FCFS 간트 차트", "table"))
-    deck.refresh_agenda(slides, before)
+    deck.cleanup.refresh_agenda(slides, before)
     assert agenda["bullets"] == [
         "도입: 개념과 예제 (슬라이드 1~4) — 7분", "비선점형: FCFS·SJF (슬라이드 5~9) — 10분",
         "퀴즈와 정리 (슬라이드 10~11) — 8분"]
@@ -105,27 +106,31 @@ def test_agenda_slide_ranges_follow_the_slides_and_times_are_kept() -> None:
 
 def test_chart_categories_keep_their_words() -> None:
     # 「2단계구조제거시」 and 「교차인코더」
-    chart = deck._clean_chart({"kind": "bar", "categories": [
+    chart = deck.charts._clean_chart({"kind": "bar", "categories": [
         "LiteRerank(제안)", "조기 종료 제거 시", "2단계 구조 제거 시",
         "교차 인코더(bge-reranker-large)"],
         "series": [{"name": "지연(ms)", "values": [38, 71, 154, 412]}]})
     assert chart["categories"] == ["LiteRerank(제안)", "조기 종료 제거 시", "2단계 구조 제거 시",
                                    "교차 인코더(bge-reranker-large)"]
     # past two lines' room: the aside goes first, then whole trailing words — never a cut word
-    assert deck._short_category("교차 인코더 기반 재순위화 (bge-reranker-large, 560M 파라미터)") \
+    assert (
+        deck.charts._short_category("교차 인코더 기반 재순위화 (bge-reranker-large, 560M 파라미터)")
         == "교차 인코더 기반 재순위화"
-    long = deck._short_category("아주 긴 범주 이름이 여러 단어로 이어져서 두 줄을 넘는 경우의 처리")
-    assert len(long) <= deck._CATEGORY_CHARS and long.split(" ")[-1] == "넘는"
+    )
+    long = deck.charts._short_category(
+        "아주 긴 범주 이름이 여러 단어로 이어져서 두 줄을 넘는 경우의 처리"
+    )
+    assert len(long) <= deck.charts._CATEGORY_CHARS and long.split(" ")[-1] == "넘는"
 
 
 def test_the_pdf_wraps_a_category_at_its_spaces() -> None:
     from app.services import deck_export
 
     font = "Helvetica"
-    lines = deck_export._category_lines("2단계 구조 제거 시", font, 12, 40)
+    lines = deck_export.pdf_shapes._category_lines("2단계 구조 제거 시", font, 12, 40)
     assert " ".join(lines) == "2단계 구조 제거 시" and len(lines) == 2
     assert all(w in "2단계 구조 제거 시".split() or " " in w for w in lines)
-    assert deck_export._category_lines("FCFS", font, 12, 200) == ["FCFS"]
+    assert deck_export.pdf_shapes._category_lines("FCFS", font, 12, 200) == ["FCFS"]
 
 
 #: the task's results table and its notes
@@ -141,20 +146,20 @@ RERANKING_RESULTS = """실험 결과 (생성 모델: 3B sLM, 검색 상위 100�
 
 
 def test_note_numbers_are_compared_with_their_units() -> None:
-    facts = deck._facts_set(RERANKING_RESULTS)
+    facts = deck.facts._facts_set(RERANKING_RESULTS)
     # 「96%의 정확도」 passed on MiniLM's 96 ms
     invented = "오늘 기억하실 것은 96%의 정확도를 지키면서 지연을 38밀리초로 줄였다는 점입니다."
-    assert deck.notes_grounded(invented, facts, RERANKING_RESULTS) == ""
+    assert deck.notes.notes_grounded(invented, facts, RERANKING_RESULTS) == ""
     # 「25만」 in 「BM25만」 is no figure
-    assert deck.notes_grounded("하루 질의가 25만 건이라면 문제입니다.", facts,
+    assert deck.notes.notes_grounded("하루 질의가 25만 건이라면 문제입니다.", facts,
                                RERANKING_RESULTS) == ""
     right = ("긴 문서에서는 EM이 3.1%p 떨어집니다. 사내 QA 정확도는 68.3%입니다. "
              "재순위화 지연은 96ms입니다. EM은 72.1입니다.")
-    assert deck.notes_grounded(right, facts, RERANKING_RESULTS) == right
+    assert deck.notes.notes_grounded(right, facts, RERANKING_RESULTS) == right
     # the same amount in another scale is the given one
-    assert deck.notes_grounded("예산은 5만 원이고 인원은 40명입니다.", set(),
+    assert deck.notes.notes_grounded("예산은 5만 원이고 인원은 40명입니다.", set(),
                                "예산 50,000원, 40명") == "예산은 5만 원이고 인원은 40명입니다."
-    assert deck.notes_grounded("인원은 40건입니다.", set(), "예산 50,000원, 40명") == ""
+    assert deck.notes.notes_grounded("인원은 40건입니다.", set(), "예산 50,000원, 40명") == ""
 
 
 # ── 3. skills ───────────────────────────────────────────────────────────
@@ -268,11 +273,11 @@ async def test_report_repair_calls_follow_the_writers_tier(monkeypatch, model, l
                     "| 저항 | [측정값] |"), {"inputTokens": 1, "outputTokens": 1}
         return "", {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report.settings_store, "litellm_config", litellm_config)
-    monkeypatch.setattr(report.research, "available", unavailable)
-    monkeypatch.setattr(report, "_complete", complete)
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", litellm_config)
+    monkeypatch.setattr(report.additions.research, "available", unavailable)
+    patch_package(monkeypatch, report, "_complete", complete)
     approved = {"title": "실험 보고서", "sections": ["측정 결과"]}
-    _ = [e async for e in report.write(
+    _ = [e async for e in report.writing.write(
         request="실험 보고서 써 줘", model=model, api_key="k", approved_plan=approved,
         untrusted_context=["전압 3.2 V, 전류 0.5 A, 저항 6.4 Ω"], web_search=False)]
     assert "fill" in asked

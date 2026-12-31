@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.models.chat import ChatSession
 from app.models.user import CreditLedger, User
@@ -241,15 +242,15 @@ async def test_a_generated_title_gets_its_own_ledger_line(monkeypatch) -> None:
         # The step is not looked at here.
         return None
 
-    monkeypatch.setattr(sessions_router, "SessionLocal", lambda: db)
-    monkeypatch.setattr(sessions_router.agent_service, "run_turn", run_turn)
+    patch_package(monkeypatch, sessions_router, "SessionLocal", lambda: db)
+    monkeypatch.setattr(sessions_router.answer.agent_service, "run_turn", run_turn)
     _helper_is(monkeypatch, [cheap["id"]])
-    monkeypatch.setattr(sessions_router.model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions_router.chat_service, "generate_title", title)
-    monkeypatch.setattr(sessions_router, "_store_artifacts", store_artifacts)
-    monkeypatch.setattr(sessions_router, "_enrich_memory", enrich_memory)
+    monkeypatch.setattr(sessions_router.answer.model_service, "list_models", catalogue)
+    monkeypatch.setattr(sessions_router.answer.chat_service, "generate_title", title)
+    patch_package(monkeypatch, sessions_router, "_store_artifacts", store_artifacts)
+    patch_package(monkeypatch, sessions_router, "_enrich_memory", enrich_memory)
 
-    async for _ in sessions_router._run_turn(
+    async for _ in sessions_router.answer._run_turn(
         user_id=user.id,
         api_key="key",
         auto_memory=False,
@@ -299,13 +300,13 @@ async def test_a_memory_extraction_is_billed_at_the_model_that_read_the_turn(
     async def nothing(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(sessions_router, "SessionLocal", lambda: db)
-    monkeypatch.setattr(sessions_router.artifact_extract, "store_requested", nothing)
+    patch_package(monkeypatch, sessions_router, "SessionLocal", lambda: db)
+    monkeypatch.setattr(sessions_router.after.artifact_extract, "store_requested", nothing)
     _helper_is(monkeypatch, [cheap["id"]])
-    monkeypatch.setattr(sessions_router.model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions_router.auto_memory_service, "extract", extract)
+    monkeypatch.setattr(sessions_router.answer.model_service, "list_models", catalogue)
+    monkeypatch.setattr(sessions_router.after.auto_memory_service, "extract", extract)
 
-    await sessions_router._enrich_memory(
+    await sessions_router.after._enrich_memory(
         user_id=user.id,
         session_id=session.id,
         content="답변",
@@ -353,4 +354,4 @@ async def test_an_extraction_that_never_reached_the_model_costs_nothing(
 
 def _helper_is(monkeypatch, models):
     """The helper models, fixed for the test."""
-    monkeypatch.setattr(sessions_router.helper_models, "ranked", lambda *_args: models)
+    monkeypatch.setattr(sessions_router.model_choice.helper_models, "ranked", lambda *_args: models)

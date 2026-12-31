@@ -75,8 +75,8 @@ TRAINER_PLAN = (
 
 
 def test_a_pasted_client_profile_is_not_material_to_trace():
-    assert not sessions._memo_pasted(TRAINER_REQUEST)
-    assert not sessions._pasted_in([{"role": "user", "content": TRAINER_REQUEST}])
+    assert not sessions.asks._memo_pasted(TRAINER_REQUEST)
+    assert not sessions.asks._pasted_in([{"role": "user", "content": TRAINER_REQUEST}])
 
 
 def _ground(answer: str, request: str, *, writer: str, traced: bool, advice: str = "") -> str:
@@ -259,8 +259,8 @@ COLLAB_DSP = {"period": "1년", "years": 1, "options": [
 
 
 def _collab():
-    numbers = report_checks._material_numbers(COLLAB) + report_checks._calendar(COLLAB)
-    return report_checks.option_costs(COLLAB_DSP, numbers)
+    numbers = report_checks.quote._material_numbers(COLLAB) + report_checks.costs._calendar(COLLAB)
+    return report_checks.costs.option_costs(COLLAB_DSP, numbers)
 
 
 def test_next_year_s_monthly_fees_are_not_zero():
@@ -274,8 +274,8 @@ def test_next_year_s_monthly_fees_are_not_zero():
 
 def test_a_strong_writer_gets_the_totals_as_data_not_a_verdict():
     costs = _collab()
-    settled = report_checks._cost_block(costs)
-    data = report_checks._cost_block(costs, data=True)
+    settled = report_checks.compare_cost._cost_block(costs)
+    data = report_checks.compare_cost._cost_block(costs, data=True)
     assert "가장 적은 대안" in settled and "2년 연속" in settled
     assert "가장 적은 대안" not in data and "settled" not in data and "2년 연속" not in data
     assert "is your judgment" in data
@@ -302,8 +302,9 @@ def test_a_warranty_extension_is_added_never_swapped_for_the_laptops():
              "vat": "incl", "when": "3년 연장 시"},
             {"name": "기존 기기 수거", "unit_price": 10000, "count": 30, "per": "once",
              "vat": "incl"}]}]}
-    costs = report_checks.option_costs(reading, report_checks._material_numbers(LAPTOP_QUOTES),
-                                       material=LAPTOP_QUOTES)
+    costs = report_checks.costs.option_costs(
+        reading, report_checks.quote._material_numbers(LAPTOP_QUOTES), material=LAPTOP_QUOTES
+    )
     # 42,000,000원 in a block: the extension left out of the base
     assert costs["options"]["다솜시스템"]["total"] == 43_350_000
 
@@ -323,7 +324,7 @@ RECOMMENDATION_MUSTS = {"musts": ["예산"], "options": {
 def test_settling_the_verdict_never_deletes_a_later_sentence():
     second = verify.Finding(1, "누리컴보다 약 3,003,000원 저렴하고 납기도 11월 2일(월)로 약 2주 "
                                "빠릅니다.", "recommend_mismatch", "x", auto=True)
-    sections, still = report_checks.settle_verdict(RECOMMENDATION_SECTIONS,
+    sections, still = report_checks.compare.settle_verdict(RECOMMENDATION_SECTIONS,
                                                    [RECOMMENDATION_FINDING, second],
                                                    RECOMMENDATION_MUSTS)
     assert "누리컴보다 약 3,003,000원 저렴하고" in sections[1]["content"]
@@ -340,7 +341,7 @@ def test_the_verdict_overrides_only_a_small_writer(writer, monkeypatch):
     bundle = Bundle(request=Request(text="노트북 견적 비교 보고서", model=writer, api_key="k",
                                     outline_model="flash"))
     bundle.document.sections = [dict(s) for s in RECOMMENDATION_SECTIONS]
-    bundle.computed.prepass = report_checks.Prepass(musts=RECOMMENDATION_MUSTS)
+    bundle.computed.prepass = report_checks.record.Prepass(musts=RECOMMENDATION_MUSTS)
     asyncio.run(report_stages.Verify().apply(bundle, Context()))
     body = bundle.document.sections[1]["content"]
     if model_tier.strong(writer):
@@ -611,12 +612,12 @@ def test_a_pasted_press_release_makes_no_medical_question():
     # 「재정 진단」 in the pasted release forced a medical search and reading
     from app.services import exact_facts
 
-    ask = sessions._ask_of(PRESS_BRIEF_REQUEST)
+    ask = sessions.asks._ask_of(PRESS_BRIEF_REQUEST)
     assert exact_facts.advice_domain(ask) is None and exact_facts.search_reason(ask) is None
     # pasted results under 「봐 줘」 are still read whole
     lab = ("이 검사 결과 괜찮은 건지 봐 줘.\n\n---\n공복혈당 130 mg/dL, 당화혈색소 6.8%, "
            "총콜레스테롤 240, 중성지방 180, 혈압 145/92, 체중 82kg, 복용 중인 약 없음\n")
-    assert sessions._ask_of(lab) == lab
+    assert sessions.asks._ask_of(lab) == lab
 
 
 def test_a_second_call_written_after_a_comma_is_taken_too():

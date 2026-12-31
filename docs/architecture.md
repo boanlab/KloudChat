@@ -249,7 +249,7 @@ shelf. `source_url` marks text read from a page rather than uploaded, and
 
 A conversation and its artifacts are one record: deleting a conversation,
 singly or in bulk, deletes the artifacts it produced with their versions and
-shares (`sessions._delete_artifacts_of`).
+shares (`sessions.crud._delete_artifacts_of`).
 
 **Where an artifact is listed** (`artifacts.section`, `services/artifact_section.py`, kept by
 the model's insert and update listeners):
@@ -373,7 +373,7 @@ request, the material and the instructions set once (account, agent, project:
 `WorkspaceContext.standing`), so an agent whose instructions say 「시설과장님께 올리는
 주간보고」 ("weekly report to the facilities manager") is not asked whom it reports to; the
 report writer also takes the head fields (「작성자는 「…」로 적는다」, "the author is written as …")
-and a section order (「금주 실적, 이슈, 차주 계획 순서」, `report.instructed_sections`) from
+and a section order (「금주 실적, 이슈, 차주 계획 순서」, `report.outline.instructed_sections`) from
 those instructions. A template's document format (`doc_format`) and genre rule (`genre.md`)
 are carried by the template too.
 
@@ -491,7 +491,7 @@ nothing.
 run of three identical layouts, and at least three of the offered layouts (or as many as
 exist). A plan that fails it is asked for once more, naming the layouts it skipped; the
 second answer is kept only if it is less flat. Nothing is coerced: a layout assigned to a
-heading it does not suit would be a worse slide than a repeated one. `deck.sane_outline`
+heading it does not suit would be a worse slide than a repeated one. `deck.outline.sane_outline`
 also refuses an outline that is really the planner's notes to itself (「Slides: 5 to 12.
 (6 is fine)」, repeated section names, an English plan for a Korean request), and the
 outline is asked for once more.
@@ -507,7 +507,7 @@ through the same search backend (`services/korean_papers.py`; there is no
 separate KCI API or key) and reads each landing page's bibliographic meta tags,
 so a reference carries its authors, year, venue and DOI.
 
-**Slide layouts** are listed in `services/deck.py` (`title`, `agenda`, `section`,
+**Slide layouts** are listed in `services/deck/layouts.py` (`title`, `agenda`, `section`,
 `bullets`, `quote`, `two-column`, `table`, `metrics`, `chart`, …), each implemented in
 all three renderers (preview, `.pptx`, `.pdf`). A table body row whose value columns (two
 or more) all hold the same text of at least `deck_type.SHARED_MIN` characters is drawn as
@@ -519,12 +519,12 @@ honoured up to 50 (「N장」, "a 6-slide deck"); a larger number counts only wh
 deck itself (「슬라이드 60장」, 「총 60장」), so a quantity in the material (「컬러 월 300장」) is
 never a size. A stated range is a floor and a ceiling: an outline outside it is asked
 back once, and one still over the top loses its dividers and agenda first
-(`deck.fit_count`), never content slides; a plan still over or under goes to the honest error.
+(`deck.counts.fit_count`), never content slides; a plan still over or under goes to the honest error.
 
 ### Revising a finished report or deck
 
 A revision is planned by a model, then carried out by the narrowest edit that does what was
-asked. The rules are code in `services/revise.py` and `services/deck.py`, so a model's retyping
+asked. The rules are code in `services/revise.py` and `services/deck/`, so a model's retyping
 cannot move what the person did not name.
 
 **Which part is the target.** A part the words name exactly (「다음 단계 장을 연표로」) is the
@@ -533,30 +533,30 @@ count against a different current count (「전체를 6장으로 줄여 줘」) 
 (`revise.count_change`). When every ask names its part, only those parts are rewritten, each told
 its own asks (`revise.section_asks`). 「위험 장을 하나 추가해 줘」 is an `insert`: a blank part is
 slotted in (`place_insert`) and only it is written. A question typed while a question card is
-open is not the card's answer (`sessions._sets_card_aside`).
+open is not the card's answer (`sessions.plans._sets_card_aside`).
 
 **Done by code, not by the model.** A term swap is an exact replacement across every text field
 (`revise.term_swap`); an ask for another shape only (「4장을 번호 목록으로 바꿔줘」,
-`deck.form_only`) is done from the slide's own content (`deck.reshaped`); joining or splitting
-one slide's items is that slide's edit (`deck.joined_items`); a requested summary, a quoted
+`deck.asks.form_only`) is done from the slide's own content (`deck.asks.reshaped`); joining or splitting
+one slide's items is that slide's edit (`deck.asks.joined_items`); a requested summary, a quoted
 rename and a notes-only rewrite are handled by `revise.summary_block`, `revise.requested_title`
-and `revise.notes_only`; a wrong product the model wrote is recomputed (`report.fix_products`);
-a section returned as a one-key JSON object is unwrapped (`report.unwrap_json_prose`).
+and `revise.notes_only`; a wrong product the model wrote is recomputed (`report.numbers.fix_products`);
+a section returned as a one-key JSON object is unwrapped (`report.finish.unwrap_json_prose`).
 
 **A restructure keeps what it did not change.** When the skeleton is re-planned, the source
 artifact rides in the pending proposal (`carryFrom`), and every new part whose name survived and
 which the instruction never named gets its words back (`revise.carry_parts`). An outline still
 over the count is fitted by code: dividers and agenda go first, then adjacent content slides
-merge (`deck.fit_count`, `deck.merge_to_count`).
+merge (`deck.counts.fit_count`, `deck.counts.merge_to_count`).
 
 **A shortened part is checked against what it had.** A section cut to a sentence count is
 checked for that count and for its figures and names (`revise.shortening_faults`), sent back to
 the writer once, and what still misses is said in the reply. Figures are compared as numbers with
-their unit (`deck.figures_in`, `deck.amounts_in`); a figure or date neither the section nor the
+their unit (`deck.losses.figures_in`, `deck.losses.amounts_in`); a figure or date neither the section nor the
 material states is a fault (`revise.added_facts`); facts and caveats a cut dropped are named and
 restored once (`revise.lost_facts`, `revise._with_caveats`); after a cut to fewer slides, the
-figures, charts and tables shown nowhere any more are said (`deck.lost_across`,
-`deck.lost_blocks`). A result that drifts into another section is sent back once, then kept as it
+figures, charts and tables shown nowhere any more are said (`deck.losses.lost_across`,
+`deck.losses.lost_blocks`). A result that drifts into another section is sent back once, then kept as it
 was (`revise.drift_faults`).
 
 **A figure plan on request.** When the request asked for a structure or flow diagram and the
@@ -645,7 +645,7 @@ cost is the writer's tokens.
 
 Image-model pictures are proposed on the outline card only for illustration or real
 objects, never for structure or numbers, and a deck's structure slide is moved off
-layouts the figure planner cannot draw on (`deck.structure_as_drawable`). When an
+layouts the figure planner cannot draw on (`deck.layouts.structure_as_drawable`). When an
 image model inside the data boundary is open to the account (`dataBoundary:
 self_hosted`, such as `local/z-image-turbo`), the outline card proposes no
 pictures. Instead, when the request asks for pictures (「삽화를 곁들여」, 「사진도 넣어」;
@@ -770,7 +770,7 @@ variable cost, break-even, targets, budget) once from the material, tells the wr
 and mends table rows and slides that drift from them. `calc` has the code sandbox
 compute derived values before the prose is written, only when the request's data
 holds figures (the document's own size and setting, such as 「12장」, are not data).
-`report.fix_ledger_magnitudes` repairs a power-of-ten slip but never touches an amount
+`report.numbers.fix_ledger_magnitudes` repairs a power-of-ten slip but never touches an amount
 the request itself writes. `units` corrects a money table's unit label.
 `quality_gate.report_findings` / `deck_findings` read the finished document for form
 defects (a broken block, a table with no caption, a figure nobody mentions, a number
@@ -843,13 +843,13 @@ writer. "Same" means the same as the column to its left.
 | Where marks stand in a chat answer (`copy-marks`, `check_stages._advice_note`) | inline; an advice answer with more than three marks gets one 「확인 필요: …」 line | always one 「확인 필요: …」 line at the end | inline |
 | Report quality follow-through (`report_stages.Verify`, `Quality`) | a web-contradicted sentence is marked; a judged figure code finds at odds with a settled one, and a number a judge tied to another item whose value is in none of the evidence (`bound_token`), are repaired once by the planner and marked if they stand; the step shows what a judge found, never its reasoning | as self-hosted | the same three go back to the writer once; what stands is marked |
 | Table and figure shape after the last read (`report_stages.mend_shapes`, `table_mend`) | broken pipe tables rebuilt under one header, uncaptioned tables captioned, a table or figure the text never names pointed at, a header with no rows marked; read again once and kept only when no finding is added; no model call | same | same |
-| Report length from the pages asked (`report.section_targets`, `report_stages.Sections`, `_lengthened`) | a request that sets A4 pages gives each section its share in the draft and section prompts; a document still under 90% of it has sections under 80% of their share added to once, kept only when every existing line stands (`report.only_added`) | same | same |
+| Report length from the pages asked (`report.length.section_targets`, `report_stages.Sections`, `_lengthened`) | a request that sets A4 pages gives each section its share in the draft and section prompts; a document still under 90% of it has sections under 80% of their share added to once, kept only when every existing line stands (`report.additions.only_added`) | same | same |
 | Computed table over a writer's table (`calc.replace_tables`) | a table of the computed columns only is replaced; one with more columns keeps them and only its cells under the computed columns take a differing computed value | same | same |
 | One item given another's attribute (`item_claims`, `checks.item_attributes`) | a comparison cell or clause whose words the material says only of other listed items goes back to the repair stage once; a cell still standing says 「자료 없음」 | same | same |
 | Owner and deadline blanks (`checks.owner_cells`) | a 「[담당자]」 blank is named by the department or role the work belongs to, never a person; a 「[기한]」 blank is placed on the material's schedule, never a made-up date; minutes keep 「미정」 owners | same | same |
-| Deck quiz count and broken notes (`deck.requested_contents`, `deck.finished_notes`) | a quiz slide with fewer questions than requested is rewritten once; a broken note is cut back to its last whole sentence or emptied and written again (`fill_missing_notes`); content-slide notes under three sentences are asked for more once, four slides at most | same | same |
-| Deck comparison table without values (`deck._write_slides`, `table_values`) | a slide planned as a table that came out as names only is rewritten once; kept only with value rows | same | same |
-| Recommendation override (`report_checks.settle_verdict`) | on | on | off: the finding is reported |
+| Deck quiz count and broken notes (`deck.requested.requested_contents`, `deck.cleanup.finished_notes`) | a quiz slide with fewer questions than requested is rewritten once; a broken note is cut back to its last whole sentence or emptied and written again (`fill_missing_notes`); content-slide notes under three sentences are asked for more once, four slides at most | same | same |
+| Deck comparison table without values (`deck.slides._write_slides`, `table_values`) | a slide planned as a table that came out as names only is rewritten once; kept only with value rows | same | same |
+| Recommendation override (`report_checks.compare.settle_verdict`) | on | on | off: the finding is reported |
 | Sweeping-claim narrowing (`superlatives`) | on | on | off |
 | Crisis lines (`hotlines.fix`) | a wrong number where a crisis line is meant becomes the official one (109, 1577-0199, 1366, 1388); numbers the person or a source gives stay | same | same |
 | Work notes and check reports (`internal_words.strip_work_notes`) | stripped, including untagged English plan paragraphs and check-report sentences | same | same |
@@ -868,27 +868,27 @@ writer. "Same" means the same as the column to its left.
 | Repair replies (`verify.repair`) | only a sentence string (or `{sentence: …}`) is written into the text; a prose reply that only restates the section repairs nothing (`verify.restates`); a reply that restates another sentence of the section with its blank filled (`verify.filled_twin`) fills that sentence and leaves the asked one unrepaired | same | same |
 | Limits, approvals and rules the material only asks about (`stated_policy`, `checks.stated_rules`, `report_stages.mark_policy`; revisions `revise_stages._policy_marked`) | a sentence or row stating a limit (「허용 한도」), an approval given (「결재 완료」), an approval precondition, a rule (「규정상」) or an in-team review that the person's material never states goes to one repair; what stands is marked 「(확인 필요)」; a sentence asking about it or setting it as a condition is left alone, and so is everything when the material is not Korean | as self-hosted | as self-hosted (the writer repairs its own sentence) |
 | Weekdays the material never gives an item (`stated_days`, `checks.stated_dates`, `report_stages.mark_policy`) | a plan-table row under a weekday cell, or a clause with 「X요일」, whose item shares no word with the material's stretch on that weekday (or sits in the wrong week) goes to one repair (drop the day, 「미정」); what stands is marked 「(확인 필요)」 | same | same |
-| English dates in a memo (`weekdays.english_days`; `report_checks.meeting_base`, `_day_known`) | 「Oct 19」, 「4 Nov」, 「(Mon)」 read as 10/19, 11/4, (월) wherever the minutes' meeting day, deadlines and weekdays are read from the memo; a yearless day takes the one year the memo's weekday-marked days agree on | same | same |
-| What minutes say about the meeting that the memo never says (`stated_meeting`, `report_checks.minutes_unsourced`, `settle_unsourced`) | in a 회의록, claims the memo does not support (a meeting length or end time, a part of the day, an open question, a guess, a next-meeting agenda, a promise to tell more later, the writer's advice, a mail line when none was asked for, a note on what was kept out, a task for a memo person or an action row with no basis, an agreement the memo states none of) go to one repair; what stands is dropped or marked 「(확인 필요)」 by kind, an 오전·오후 before the memo's bare clock is dropped by code, and a decision told with an agreement verb takes a plain verb (「합의했습니다」 → 「정했습니다」). The checks read the memo alone, never the skill's or agent's instructions | as self-hosted | all marked 「(확인 필요)」 after the writer repairs its own sentence; only mail lines are taken out |
+| English dates in a memo (`weekdays.english_days`; `report_checks.dates.meeting_base`, `_day_known`) | 「Oct 19」, 「4 Nov」, 「(Mon)」 read as 10/19, 11/4, (월) wherever the minutes' meeting day, deadlines and weekdays are read from the memo; a yearless day takes the one year the memo's weekday-marked days agree on | same | same |
+| What minutes say about the meeting that the memo never says (`stated_meeting`, `report_checks.minutes.minutes_unsourced`, `settle_unsourced`) | in a 회의록, claims the memo does not support (a meeting length or end time, a part of the day, an open question, a guess, a next-meeting agenda, a promise to tell more later, the writer's advice, a mail line when none was asked for, a note on what was kept out, a task for a memo person or an action row with no basis, an agreement the memo states none of) go to one repair; what stands is dropped or marked 「(확인 필요)」 by kind, an 오전·오후 before the memo's bare clock is dropped by code, and a decision told with an agreement verb takes a plain verb (「합의했습니다」 → 「정했습니다」). The checks read the memo alone, never the skill's or agent's instructions | as self-hosted | all marked 「(확인 필요)」 after the writer repairs its own sentence; only mail lines are taken out |
 | The meeting as the memo gives it (`meeting_memo`; `fill_head` in `title-block`, the rest in `minutes-reground`) | in a 회의록, the head (name, day, clock, place, attendees, next meeting) is filled from the memo's own head stretches, and empty fields take that value or a bracket (「[장소]」); a value called missing that the memo gives is filled; a value a memo decision changed takes the new one (`decided_values`); a task tied to the next meeting or a week fills a blank 기한 cell; a duplicated table row or sentence goes; a count before a table or list takes the number of items it holds; a weekday flag stands at its first mention only (`weekdays.flag_once`, also run on every report). The memo is the request's text before its 「덧붙인 조건」 block plus the block's answer lines, never its rule lines | as self-hosted | as self-hosted |
 | The language a new document is written in (`output_language.asked`, `asked_condition`; in `send_message`) | with no output language set on the agent, a new report, deck or page is written in the language the person asked in, added to the request as a condition (the first and last sentence of what they typed that is no memo item; the shorter when they differ), so a Korean request over an English memo is Korean; revisions keep their document's language; the finish line is in the written document's language | same | same |
 | An English document's head (`doc_formats.in_english`, `EN_LABELS`, `head_key`; in `title-block`) | when the body reads English (`output_language.reads_english`), a head whose fields all have English labels (minutes, agenda) is set in English, the block marked `language: en`, with blanks named in English (「[Location]」; `placeholders.is_blank`, the web's `isBlank`); steps that find a head field by name read it through `head_key`; a Korean body keeps the Korean head | same | same |
-| An English document's captions and references (`captions`; `report.caption_figures_and_tables`, `table_mend.cite`, `meeting_memo.drop`) | when the body reads English, tables are captioned 「**Table 1. Title**」 and figures 「*Figure 1. Title*」, an unreferenced block is cited 「(Table 1)」 or led into with 「See Table 1 for Title.」, a dangling 「(see 〔그림〕)」 goes, and Korean references code wrote earlier are rewritten in English on renumbering; every reader of captions takes both languages' words | same | same |
-| Minutes told as the meeting was (`meeting_tense.held`, `report_checks.minutes_open_due`, in `minutes-reground`) | in a 회의록, a sentence ending in one of the meeting's own acts outside the next-meeting and follow-up parts, tables and forward-looking sentences is put in the past by code; prose calling a deadline open while its one action row gives a date takes that date | as self-hosted | as self-hosted |
-| Empty columns in minutes (`report_checks.minutes_blank_columns`) | a table column no memo word names and no cell fills goes; 할 일·담당·기한·비고·출처 columns stay | same | same |
+| An English document's captions and references (`captions`; `report.captions.caption_figures_and_tables`, `table_mend.cite`, `meeting_memo.drop`) | when the body reads English, tables are captioned 「**Table 1. Title**」 and figures 「*Figure 1. Title*」, an unreferenced block is cited 「(Table 1)」 or led into with 「See Table 1 for Title.」, a dangling 「(see 〔그림〕)」 goes, and Korean references code wrote earlier are rewritten in English on renumbering; every reader of captions takes both languages' words | same | same |
+| Minutes told as the meeting was (`meeting_tense.held`, `report_checks.minutes.minutes_open_due`, in `minutes-reground`) | in a 회의록, a sentence ending in one of the meeting's own acts outside the next-meeting and follow-up parts, tables and forward-looking sentences is put in the past by code; prose calling a deadline open while its one action row gives a date takes that date | as self-hosted | as self-hosted |
+| Empty columns in minutes (`report_checks.minutes.minutes_blank_columns`) | a table column no memo word names and no cell fills goes; 할 일·담당·기한·비고·출처 columns stay | same | same |
 | Report reference list (`citations.cite_order`, `same_works`, `credit_attachments`) | a citation number no listed source has is dropped; one work found twice is listed once and its numbers merged; a sentence citing a web page for figures or technical terms only the attached file holds cites the file, and a page cited alone for most of the file's own terms stands in for it; a sentence naming a work by its own name or giving a decimal figure only one other page has cites that page; markers like [7, 11], [7–9], [7; 11], and those in the app's prose blocks, are renumbered with the list | same | same |
 | Deck values (`check_stages.DeckGrounding`, `ground_slides`) | runs on the person's material, a request writing four or more figures with a measure, or a request or agent instruction forbidding unsupported figures; tables and charts are traced row by row; up to four slides holding untraced values go back to the writer once, kept only with fewer; what stays untraced is marked; a chart category holding one is left out (under two points left: the values as bullets, an untraced one marked, never blanked); a figure given only in brackets after another named item and read under a different one is handed back and marked if it stays (`misbound_values`); a slide title or subtitle never holds a mark (`titles_unmarked`) | as self-hosted | the hand-back as self-hosted; then a chart category is marked, not cut, and the title stands |
-| Fractional counts (`report._without_fractional_counts`; `report_stages._unbacked_marked`, `revise_stages._figures_marked`) | a count of whole things with a decimal part (「잔여 14.8건」; not 「3.5개월」) that the material or sources do not state is marked 「(확인 필요)」 even when worked from given figures; averages and rates stand | same | same |
-| Percentages (`value_guard.percent_basis`, `check_stages.mark_unbacked_percents`, `check_stages.edited_percents`, `report._without_invented_percents`) | a percentage (or %p) stands only when the material, sources or code results give it, or it is a share, gap, ratio or change of given figures of one measure, a share of a data table's group sums (`table_pivots`), or the result of a formula the document itself writes from given terms (`worked_results`, `_sentence_share`); 「약」 allows a place off, a total or baseline row 100%; else marked 「(확인 필요)」 where it stands, in deck grounding, in a report's cleanup, and on a deck or report edit for a percentage the document did not show before | same | same (a chart category marked, not cut) |
-| Deck revisions (`revise.slide_clause`, `deck.shown_layout`, `deck.unmet_asks`) | a slide or section named by number (「4장」, 「slide 4」) is the target whatever the planner picked (`revise.numbered_target`) and, with no structure change asked, is edited without the planner; words that ask no new structure or whole rewrite edit every part in place when they carry an edit verb (`revise.asks_restructure`) and otherwise change nothing and ask what to change; a question or explicit no-change wording changes nothing; a picture asked away is removed by code; a layout change drops the old shape's fields; the reply names an asked layout or removal the new slide does not show; figures the slide showed and its rewrite dropped (`deck.lost_figures`) are asked for once more, then named in the reply; an ask typed in English gets an English reply | same | same |
+| Fractional counts (`report.numbers._without_fractional_counts`; `report_stages._unbacked_marked`, `revise_stages._figures_marked`) | a count of whole things with a decimal part (「잔여 14.8건」; not 「3.5개월」) that the material or sources do not state is marked 「(확인 필요)」 even when worked from given figures; averages and rates stand | same | same |
+| Percentages (`value_guard.percent_basis`, `check_stages.mark_unbacked_percents`, `check_stages.edited_percents`, `report.numbers._without_invented_percents`) | a percentage (or %p) stands only when the material, sources or code results give it, or it is a share, gap, ratio or change of given figures of one measure, a share of a data table's group sums (`table_pivots`), or the result of a formula the document itself writes from given terms (`worked_results`, `_sentence_share`); 「약」 allows a place off, a total or baseline row 100%; else marked 「(확인 필요)」 where it stands, in deck grounding, in a report's cleanup, and on a deck or report edit for a percentage the document did not show before | same | same (a chart category marked, not cut) |
+| Deck revisions (`revise.slide_clause`, `deck.asks.shown_layout`, `deck.asks.unmet_asks`) | a slide or section named by number (「4장」, 「slide 4」) is the target whatever the planner picked (`revise.numbered_target`) and, with no structure change asked, is edited without the planner; words that ask no new structure or whole rewrite edit every part in place when they carry an edit verb (`revise.asks_restructure`) and otherwise change nothing and ask what to change; a question or explicit no-change wording changes nothing; a picture asked away is removed by code; a layout change drops the old shape's fields; the reply names an asked layout or removal the new slide does not show; figures the slide showed and its rewrite dropped (`deck.losses.lost_figures`) are asked for once more, then named in the reply; an ask typed in English gets an English reply | same | same |
 | Report revisions' numbered removals (`revise.drop_numbered`, `revise.drop_added`) | 「표 2」 or 「그림 1」 asked away is cut by code with the prose citing it, and with the rest asked of the parts it names the planner is not asked (`revise.settled_by_code`); the one-copy-per-table tidy (`revised_tables.drop_superseded`) never removes one of two look-alike tables the document already had; a table or figure the rewrite adds beyond what the part kept is dropped unless the ask wants one | same | same |
-| Deck table width (`deck._clean_rows`) | a wide, short table is transposed; else the five-column cap | same | same |
-| Skill frames and genre rules (`asked_form`, `skill_turn`, `report._genre_rule`, `skills/*/SKILL.md`) | the request's own parts, order, counts, columns and tone are the structure; a skill's frame, default count and extra tables fill only what the request leaves open | same | same |
-| Automatic web search (`report.given_material_suffices`, `routers/sessions.py`) | off on an 「자동」 turn whose given material does the job and that asks for no research or current facts; forced searches (current facts, contacts, advice) and the empty-result retry stay | same | same |
+| Deck table width (`deck.fields._clean_rows`) | a wide, short table is transposed; else the five-column cap | same | same |
+| Skill frames and genre rules (`asked_form`, `skill_turn`, `report.genres._genre_rule`, `skills/*/SKILL.md`) | the request's own parts, order, counts, columns and tone are the structure; a skill's frame, default count and extra tables fill only what the request leaves open | same | same |
+| Automatic web search (`report.genres.given_material_suffices`, `routers/sessions/asks.py`) | off on an 「자동」 turn whose given material does the job and that asks for no research or current facts; forced searches (current facts, contacts, advice) and the empty-result retry stay | same | same |
 | Answer plan (`answer_plan`) | a mail or notice written for the person carries only the facts they gave; a short answer gets no plan | same | same |
-| Duration must-haves (`report_checks.must_status`, `duration_limit`, `option_duration`) | a lead time or period is judged in days from the material's own words; the limit is the one written with its unit or a deadline counted from a written contract day, else the must is not judged and said so; a range across the limit is open; an extension the option sells meets a minimum, said with its cost | same | same; the block is data to weigh (`_must_block(data=True)`) |
-| A 「있음」 the material never writes (`report_checks._mentions`) | a yes/no must for an option whose lines say nothing of it is open (조건 미확인), not 충족 | same | same |
-| Cost readings settled from the price lines (`report_checks.price_lines_reading`, `_compare_cost`) | when the two readings differ, code reads the plainly written price lines (unit price × count, per month/year/once, discounts, VAT basis) as a third reading; a reading agreeing with it takes its scenarios; a line it cannot read leaves the vote as it was | same | same |
+| Duration must-haves (`report_checks.compare.must_status`, `duration_limit`, `option_duration`) | a lead time or period is judged in days from the material's own words; the limit is the one written with its unit or a deadline counted from a written contract day, else the must is not judged and said so; a range across the limit is open; an extension the option sells meets a minimum, said with its cost | same | same; the block is data to weigh (`_must_block(data=True)`) |
+| A 「있음」 the material never writes (`report_checks.compare._mentions`) | a yes/no must for an option whose lines say nothing of it is open (조건 미확인), not 충족 | same | same |
+| Cost readings settled from the price lines (`report_checks.quote.price_lines_reading`, `_compare_cost`) | when the two readings differ, code reads the plainly written price lines (unit price × count, per month/year/once, discounts, VAT basis) as a third reading; a reading agreeing with it takes its scenarios; a line it cannot read leaves the vote as it was | same | same |
 | System prompt order (`context.system_prompt(cache_order=…)`, `model_tier.cache_ordered`) | date and session blocks before the tool rules and contracts, unless `self_hosted_prompt_cache_order` is on (default off) | fixed blocks first, then the search toggle, the date, the session's blocks and one line keeping the contracts above them | as small external, on the light prompt |
 | Large connectors by name (`tools/deferred`, `connector_tools_eager_max`) | every schema sent, unless `self_hosted_defer_connector_tools` is on (default off) | tools of a connector over the limit (default 6) sent by name; `load_tools` brings their schemas | as small external |
 
@@ -915,13 +915,13 @@ lines for the drawn chain:
 
 | flow | what it lists | who runs it |
 |---|---|---|
-| `pre` | stages before the first draft (`check:gaps`, `gap-card`) | `sessions._gaps` |
-| `plan` | the planning pass, ending with the offered outline | `report.write` without an approved plan |
-| `write` | the writing pass on the approved outline | `report.write` |
-| `prepass`, `checks`, `judged` | the process-settings groups a format names (pre-pass calculations, code checks, judged checks) | `report.write` |
-| `finish` | a chat answer after the agent loop | `sessions._run_turn` |
-| `revise` | a follow-up applied to the document on screen, `revise-load` … `revise-save` | `sessions._revise_document` |
-| `make` | a one-pass writer: deck, page | `sessions._make_pass` |
+| `pre` | stages before the first draft (`check:gaps`, `gap-card`) | `sessions.plans._gaps` |
+| `plan` | the planning pass, ending with the offered outline | `report.writing.write` without an approved plan |
+| `write` | the writing pass on the approved outline | `report.writing.write` |
+| `prepass`, `checks`, `judged` | the process-settings groups a format names (pre-pass calculations, code checks, judged checks) | `report.writing.write` |
+| `finish` | a chat answer after the agent loop | `sessions.answer._run_turn` |
+| `revise` | a follow-up applied to the document on screen, `revise-load` … `revise-save` | `sessions.revisions._revise_document` |
+| `make` | a one-pass writer: deck, page | `sessions.decks._make_pass` |
 
 What a document does besides writing is not in the file. The template's and the
 agent's **process settings** (`services/process_settings.py`; `[process]` in a shipped
@@ -955,7 +955,7 @@ after yielding its own closing events.
 reason, `stopped`, `failed` (the exception goes on to the caller) or `cancelled` (the
 turn was closed under it); the stages after a stop are recorded as skipped. The
 records go to the log (`pipeline minutes.write: research:done, calc:skipped(…), …`),
-onto the bundle, and to `report.write(trace=[…])`. `run(start="verify")` resumes from
+onto the bundle, and to `report.writing.write(trace=[…])`. `run(start="verify")` resumes from
 a stage on a bundle the earlier ones filled. `StepRecord.wire()` is the record as a
 surface `step` (category `pipeline`, the whole record under `stage`: Korean label,
 summary, evidence, times, attempt). `KLOUDCHAT_PIPELINE_STEPS` sends them, on unless
@@ -1001,7 +1001,7 @@ stage: `pre` checks run as `check:gaps` (one question card before the first draf
 
 **Adding a stage.** Write a class on `stage.Base` in the flow's stage module (or a new
 one imported by `registry._load_stages`): name, kind, `reads`/`writes`, `skip`, `run`.
-Call helpers through their module (`report._complete`, `report.fix_products`) so a test
+Call helpers through their module (`report.calls._complete`, `report.numbers.fix_products`) so a test
 that replaces one reaches the stage. Register it, list it in the pipelines that run it,
 and add its own test. A format-specific behaviour is a stage listed only in that
 format's file, or an `[options]` switch, not a format comparison inside a stage.
@@ -1123,7 +1123,7 @@ work**, one checkbox per **bundle**.
 - A **base** is any offered agent file (`starter.offered_agents`; drafts for
   administrators only). With none offered the form hides the choice (an agent already on
   a withdrawn base keeps it). Its plain steps are its pipeline's `[summary]` lines (at
-  most five); `sessions._agent_catalog_key` resolves `catalog_key`, then `base_key`,
+  most five); `sessions.skills._agent_catalog_key` resolves `catalog_key`, then `base_key`,
   then the original's, so a person's agent with a base runs that base's question card,
   format, template and pipeline. Picking a base sets `surface`, `doc_format` and (when
   the agent has none that fits) `render_template_id`.
@@ -1282,7 +1282,7 @@ filled everywhere or `at` one paragraph or cell, and a particle after it is made
 to agree: 「[연수명]을」 → 「교원연수를」); a replaced
 paragraph keeps its `paraPrIDRef`, its first text run's `charPrIDRef`, and any
 controls, and loses its stored line layout so the viewer lays it out again.
-`hwp_write` builds a new document through `report_export.to_hwpx` with a
+`hwp_write` builds a new document through `report_export.hwpx.to_hwpx` with a
 `doc_formats` head (공문 by default). Each tool step carries the artifact id,
 so the open editor loads the new version mid-turn; before a turn is sent, the
 panel asks to save or drop unsaved hand edits (`lib/officeGuard.ts`).
@@ -1299,7 +1299,7 @@ outline), `routers/office_docs.py` (create, fetch a version, save; mounted by
 read, edit and write tools for one kind; `tools/hwp.py` and `tools/docx.py`
 each make a set; `tools/pptx.py` too). `services/hwp_doc.py`, `services/docx_doc.py`
 and `services/pptx_doc.py` only say what their files are and how a new one is written
-(`report_export.to_hwpx`, `report_export.to_docx`, `deck_export.to_pptx`). In a chat, `routers/sessions.py` looks up each kind's
+(`report_export.hwpx.to_hwpx`, `report_export.docx.to_docx`, `deck_export.pptx.to_pptx`). In a chat, `routers/sessions/` looks up each kind's
 document (`_OFFICE`): its tools join the turn when the chat has one or the
 request names it (「한글 문서로」, 「Word로」, 「docx 파일」, not 「키워드로」), and
 the newest document with text is read by the server before the first hop.
@@ -1368,9 +1368,9 @@ editor, in the chrome every document panel shares (`components/document/Document
 ### Reports written as HWP or Word files
 
 Documents are files: a report is an HWP file unless Word is picked or named, and a deck is
-a PowerPoint file (`sessions._report_output`; `web` by name gives the
+a PowerPoint file (`sessions.documents._report_output`; `web` by name gives the
 web document, § Web reports and web slides). A deck is written by the deck pipeline and stored at save
-as a `.pptx` (`sessions._store_office_deck`: `deck_export.to_pptx` on the slides template, or
+as a `.pptx` (`sessions.documents._store_office_deck`: `deck_export.pptx.to_pptx` on the slides template, or
 `pptx_doc.on_form` on the conversation's PowerPoint form); its later turns run as the office
 chat with the PowerPoint tools, as a report's do with the HWP and Word tools.
 
@@ -1394,14 +1394,14 @@ Picking the file. With 보고서 chosen, a 형식 chip in the prompt box offers 
 and Word; with 슬라이드 it shows PowerPoint (`Composer` `OutputOptions`). The chip shows the
 file the typed request names (`reportFileKind`) until one is picked, and a pick wins: the
 request carries it as `outputFormat` (`SendMessage.output_format`), which
-`sessions._report_output` prefers to the request's words. The decided file is kept on the
+`sessions.documents._report_output` prefers to the request's words. The decided file is kept on the
 waiting card (`pending.output`), so the approval that writes the outline writes that file. A
 「빈 문서로 시작」 chip beside it opens a blank file in its editor beside a chat without a
 prompt (`createDocument`).
 
 Nothing new is stored on the session row: `_send_message` passes the format
 (`office`) into `_run_report` and the pass's `Request.turn`, and `report-save`
-(`ReportSave` → `sessions._office_target`, `_store_office_report`) builds the file and
+(`ReportSave` → `sessions.documents._office_target`, `_store_office_report`) builds the file and
 creates the `hwp`/`docx` artifact through `office_doc.create` (a rerun of the run writes the
 same file's next version with `office_doc.save`). A conversation that already has an HTML
 report keeps it; 「한글 파일로 줘」 there is still the file hand-over. While the pass runs no
@@ -1414,7 +1414,7 @@ The file. `report_office.write` gives the exporters the sections as `GET
 template), after drawing what the browser draws for the HTML report: each `chart` fence
 as a one-slide python-pptx chart rendered by the printer (`/pptx/png`) and each `mermaid`
 figure through `diagram_render.render_png`, stored under the section's `diagrams` key that
-`report_export._diagram_picture` reads. OWPML has no chart element, so the HWPX places a chart as a picture; the Word file does the same here (`charts_as_pictures`)
+`report_export.layout._diagram_picture` reads. OWPML has no chart element, so the HWPX places a chart as a picture; the Word file does the same here (`charts_as_pictures`)
 because the web editor draws no DrawingML chart, and its 목차 is the headings as text
 (`static_toc`) since no field runs there. Without the printer a chart keeps its numbers'
 table and a mermaid figure its 「[다이어그램]」 line. Both exporters keep a line's
@@ -1423,14 +1423,14 @@ spread the words before it) and table cells left-aligned; in the HWPX a card's o
 note box's title is bold and its lines are not, and a step table's head row is body
 size.
 
-Follow-ups. `sessions._office_report` finds a report conversation whose document is an
+Follow-ups. `sessions.office._office_report` finds a report conversation whose document is an
 `hwp` or `docx` artifact; `_send_message` then runs the turn as a chat turn (`kind`, passed
 to `assemble` too): the office tools join, the server reads the file first
 (`_document_preset`), and the model edits it with `hwp_edit` / `docx_edit` against the
 version it read. Hand saves in the editor and the agent's edits share the version history,
 as for any office document. 「표 추가」 is the `insert_table` op of both editors
 (`{after, rows}`, the first row the head): the table is drawn as the exporters draw one
-(`report_export._hwpx_table` / `_docx_table`), so it matches the report's own tables; an HWPX
+(`report_export.hwpx_parts._hwpx_table` / `_docx_table`), so it matches the report's own tables; an HWPX
 made elsewhere whose header lacks the house border, paragraph and character shapes those
 tables point to gets a refusal that names `insert_table_row` instead of a broken file, and
 a Word file without the table style gets plain bordered cells. 「3장」 is counted on the
@@ -1440,7 +1440,7 @@ largest line as `(title)`, the next sizes as `(heading 1)`, `(heading 2)`, a cov
 above the title left out — so a report's chapters can be counted in either file; figure
 captions are set in the small note shape, and the Word file's listed 목차 head is bold body
 text, so neither counts as a chapter. The server also counts for the model: when the ask
-names a chapter by number, `sessions._named_parts` adds where it stands (「3장: p13~p18
+names a chapter by number, `sessions.office._named_parts` adds where it stands (「3장: p13~p18
 「핵심 가정」」, by `revise.numbered_parts` over the `(heading 1)` lines) to the turn's
 context, as a report revision resolves 「3장」 in code. The web sends those turns
 through the chat stream
@@ -1481,14 +1481,14 @@ shapes, background, transition and notes, relates the same images and copies
 each chart part (with its workbook) so the two charts stay apart; delete and
 move edit `sldIdLst`. All ops resolve against the version read, so a bad op
 changes nothing. `pptx_write` writes a new deck in the house look through
-`deck_export.to_pptx` (cover, a slide per entry as bullets or a table, an
+`deck_export.pptx.to_pptx` (cover, a slide per entry as bullets or a table, an
 optional closing line) with bracket blanks for what was not given; the context
 note tells the model to fill an upload or template with `pptx_edit` instead,
 whose `add_slide` keeps its look. A blank deck (`pptx_edit.blank_deck`) is
 python-pptx's default template stretched from 4:3 to 16:9 (masters and layouts
 too) with 맑은 고딕 as the theme's East Asian font. A legacy `.ppt` is refused.
 
-Written decks (`deck_export.to_pptx`: decks stored as files, `pptx_write`, a web deck's download)
+Written decks (`deck_export.pptx.to_pptx`: decks stored as files, `pptx_write`, a web deck's download)
 use real bullets: `a:buChar` in the accent (`a:buClr`) with a hanging indent
 (`marL` and a negative `indent`, `pptx_edit.set_bullet`), the item's own run in
 the body colour; a line break inside an item is `a:br`, never a raw newline in a
@@ -1544,7 +1544,7 @@ material that is read. It decides the look of PowerPoint, Word and HWPX output.
   form` copies through `routers/forms.py`, kept out of the file box). `savedFormsOff` takes a
   saved one off for a conversation. The question's attachment list records the forms followed.
 - **Writing on a PowerPoint form.** `services/pptx_form.py` draws the deck with the house
-  renderer in its bare mode (`deck_export.render_on`: no ornaments, no foot, the form's theme
+  renderer in its bare mode (`deck_export.pptx.render_on`: no ornaments, no foot, the form's theme
   accent and ink as tokens) into the form's own package, then puts each slide on the form
   layout its kind maps to (a layout named for its use, `closing`, `agenda`, `numbers` or
   `table` in the profile's `role`, is taken before the generic class, and a slide is kept inside
@@ -1555,7 +1555,7 @@ material that is read. It decides the look of PowerPoint, Word and HWPX output.
   (`pptx_write`), by a deck stored as a PowerPoint file, and by a web deck's `.pptx`
   download.
 - **Writing on a Word form.** `services/docx_form.py` sets the form's body aside and writes the
-  report into the emptied form with `report_export.to_docx(form_mode=True)` (the form's styles,
+  report into the emptied form with `report_export.docx.to_docx(form_mode=True)` (the form's styles,
   page and type; a house style the form lacks is added on the form's look, and the house
   headings take the form's heading styles). The form's body comes back: the cover before the
   first chapter is kept with its label cells filled from the report head, and under each form
@@ -1568,7 +1568,7 @@ material that is read. It decides the look of PowerPoint, Word and HWPX output.
   is told the form is not a source (`form_files.writer_note`). `report_office.file_bytes` uses it
   for a report stored as a Word file.
 - **Filling a 한글 form.** HWPX cannot be regenerated without losing its tables, so the form
-  itself becomes the conversation's HWP document (`sessions._hwpx_form_surface`, when a report is
+  itself becomes the conversation's HWP document (`sessions.office._hwpx_form_surface`, when a report is
   asked as an HWP file and the conversation follows a 한글 form; `hwpx_form.start` marks it with
   the form's value cells). The turn runs as the office chat, told to fill it in place with the
   HWP tools and never to replace it (`hwpx_form.rule`). The form's own lines (labels, headings,
@@ -1885,7 +1885,7 @@ whose content equals the owner row's previous content follow along; an edited ow
 A copy without `origin_id` is linked to the owner row by key. Check skills run by key
 from the packages (`skill_specs.resolve`), so an agent's or template's checks work for
 someone who added nothing; a template's text skills come from the owner's shared row only
-(`sessions._template_skills`), never from someone's shared copy.
+(`sessions.agent_drafts._template_skills`), never from someone's shared copy.
 
 **Sharing means copyable, not usable in place.** A skill is only ever resolved
 out of its owner's account (`workspace_context._resolve_skills`), so a shared
@@ -1926,7 +1926,7 @@ what an agent would — the same ones a person sets in the skill form (**Automat
 `services/skill_turn.py` merges what the turn's skills bring — the picked or standing skills,
 then the agent's always-on ones: the first skill's template and settings win, checks and
 questions add up, and the agent's own fields sit on top. Skills stay on for a report or deck
-conversation as they do for chat (`sessions._STANDING_KINDS`), so the plan's approval, which
+conversation as they do for chat (`sessions.model_choice._STANDING_KINDS`), so the plan's approval, which
 carries no picks, writes with them; a document asked for in chat takes the skills that are on
 along to the new report or deck (those that need no tool, the rest named in a notice). The
 composer lists the official (administrator-shared)
@@ -2285,7 +2285,7 @@ per-family tokens-per-picture figure (`models._IMAGE_TOKENS`).
 
 **Pictures follow the conversation's boundary.** Pictures, charts, figure
 proposals and diagrams use the chat turn's egress rules without its dialog
-(`sessions._media_boundary`): in a strict-local conversation, or one carrying
+(`sessions.media._media_boundary`): in a strict-local conversation, or one carrying
 internal material while that policy is on, only strict-local models are used —
 for a picture, the person's **strict-local picture model** preference, else the
 first strict-local picture model — and with none the call is refused
@@ -2449,7 +2449,7 @@ turn (`409 local_only_locked`).
 **Internal material is remembered.** `sessions.internal_data` turns on with the first turn
 that handled some (a project, an attachment, a memory) and stays on after the conversation
 leaves the project or the project is deleted, so a later turn is still judged as carrying it
-(`sessions._internal_data_present`). A document whose stored text holds personal data is
+(`sessions.privacy._internal_data_present`). A document whose stored text holds personal data is
 edited by an internal model only (`409 document_personal_requires_internal` without one):
 placeholders cannot be saved into it.
 
@@ -2619,7 +2619,7 @@ it gets no source number and adds no number sources.
 The one picked for the conversation (`sessions.model`), else its agent's, else the surface's
 default from 설정 › 시스템 › 모델 (`models.pick_default`). A new conversation the caller sends
 without a model takes the person's own pick for the surface (`preferences.model_by_kind`,
-`sessions._personal_pick`). A report or deck is planned, written and repaired by that one
+`sessions.model_choice._personal_pick`). A report or deck is planned, written and repaired by that one
 model; helper work around a turn runs on `helper_models.ranked`: the self-hosted models among
 the chat, report and slides defaults, then the built-in ones, never an outside model.
 
@@ -2627,7 +2627,7 @@ A picked model that may leave (`hybrid` or `external`) is moved or kept by the p
 only: internal material and an internal-only conversation run on its strict-local view.
 
 An answer the writer left empty or only announced is written once more by a rescuer
-(`sessions._rescue_model`): the other self-hosted model, or the chat default for an outside
+(`sessions.model_choice._rescue_model`): the other self-hosted model, or the chat default for an outside
 writer. A rescuer gets `_FALLBACK_PATIENCE` (240 s) to show text and is left out for a while
 after a failure (`model_health`: 60 s after a busy refusal, 300 s otherwise, per process).
 
@@ -2768,7 +2768,7 @@ neither the stream nor the stored message shows it twice.
   left through the stop signal with the label *interrupted* (a partial answer
   is kept, as on **Stop**), cancels anything still there after ten seconds,
   and frees every claim this process holds, marking a question left without an
-  answer `failure = interrupted` (`sessions.drain_turns`). The container's
+  answer `failure = interrupted` (`sessions.claims.drain_turns`). The container's
   `stop_grace_period` (150 s) sits above that. A claim token names its
   replica and boot (`<host>:<boot>:<random>`); the host name survives a restart
   of the same container, so a replica that crashed frees what its earlier boot
@@ -2914,7 +2914,7 @@ the `search_knowledge` shelf. User-facing names live in `apps/web/src/lib/shelfN
 **Per-conversation selection.** `source_selections` keeps, per conversation, the source ids
 switched *off* (no row = all on; a source added later starts on). `source_selection.keep`
 drops them in both places a turn reads project material: `workspace_context._project_knowledge`
-(injection) and `sessions._knowledge_shelf` (the lexical shelf, and through `_living_hits`
+(injection) and `sessions.skills._knowledge_shelf` (the lexical shelf, and through `_living_hits`
 the vector hits too, which are kept only for documents still on the shelf).
 
 **Guides and citations.** `source_guides` (one row per source, plus `subject = "project"`)
@@ -2993,7 +2993,8 @@ apps/web/src/
                 office · files · shelf · projects · media · agents · chain ·
                 customize · issues · memory · share · auth ·
                 layout · ui · …
-  store/        useStore.ts — a single zustand store
+  store/        useStore.ts — a single zustand store, assembled from slices/ (one per
+                area); beside it the turn streams, sign-in and row conversion
   lib/          api.ts (the backend seam) · kinds.ts · i18n.ts · mermaid.ts ·
                 shelfNames.ts · …
 ```

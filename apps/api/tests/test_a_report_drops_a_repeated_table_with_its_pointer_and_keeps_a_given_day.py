@@ -20,13 +20,13 @@ def test_a_repeated_table_goes_with_the_sentence_pointing_at_it():
             "미달분은 480건입니다. 〔표〕는 이번 주 지표를 값과 산출 근거로 정리한 것입니다.\n\n"
             f"표: 주간 상담 운영 결과 값\n\n{AGAIN}\n\n다음 주에는 이월분을 처리합니다.")},
     ]
-    out = report.drop_repeated_tables(sections)
+    out = report.markup.drop_repeated_tables(sections)
     body = out[1]["content"]
     assert "산출 근거" not in body and "정리한 것입니다" not in body
     assert body.startswith("미달분은 480건입니다.") and "이월분을 처리합니다" in body
     # a pointer line alone goes whole
     alone = [sections[0], {"heading": "결과", "content": f"아래 표는 지표입니다.\n\n{AGAIN}"}]
-    assert report.drop_repeated_tables(alone)[1]["content"].strip() == ""
+    assert report.markup.drop_repeated_tables(alone)[1]["content"].strip() == ""
 
 
 MEMO = ("[이번 주 메모 - 고객지원팀, 10/19~10/23]\n"
@@ -46,7 +46,7 @@ def test_a_row_on_the_day_the_memo_gives_stands():
 def test_fifty_thousand_spaces_finish_quickly(linear_scan):
     def run(n):
         gap = " " * n
-        report.drop_repeated_tables([
+        report.markup.drop_repeated_tables([
             {"heading": "a", "content": FIRST},
             {"heading": "b", "content": f"아래{gap}표는{gap}.\n\n{AGAIN}"}])
 

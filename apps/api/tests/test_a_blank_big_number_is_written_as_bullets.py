@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 
 from app.services import deck
 
@@ -17,13 +18,16 @@ BULLETS = {"bullets": ["직원 다수가 대화하기 좋은 자리를 원함", 
 
 
 def test_only_blank_values_count():
-    assert deck.blank_numbers(BLANK)
-    assert not deck.blank_numbers({**BLANK, "metrics": [["3억 원", "총 예산"]]})
-    assert not deck.blank_numbers({**BLANK, "metrics": [["[금액]", "예산"], ["120석", "좌석"]],
-                                   "layout": "metrics"})
-    assert not deck.blank_numbers({**BLANK, "layout": "bullets"})
-    assert deck.blank_numbers({"layout": "statement", "title": "[금액] 소요", "body": "승인 요청"})
-    assert not deck.blank_numbers({"layout": "statement", "title": "120석을 세 구역으로"})
+    assert deck.fields.blank_numbers(BLANK)
+    assert not deck.fields.blank_numbers({**BLANK, "metrics": [["3억 원", "총 예산"]]})
+    assert not deck.fields.blank_numbers(
+        {**BLANK, "metrics": [["[금액]", "예산"], ["120석", "좌석"]], "layout": "metrics"}
+    )
+    assert not deck.fields.blank_numbers({**BLANK, "layout": "bullets"})
+    assert deck.fields.blank_numbers(
+        {"layout": "statement", "title": "[금액] 소요", "body": "승인 요청"}
+    )
+    assert not deck.fields.blank_numbers({"layout": "statement", "title": "120석을 세 구역으로"})
 
 
 @pytest.mark.asyncio
@@ -42,9 +46,9 @@ async def test_a_blank_big_number_becomes_bullets(monkeypatch):
     async def no_figures(**kwargs):
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(deck, "_complete", complete)
-    monkeypatch.setattr(deck.diagrams, "plan", no_figures)
-    events = [e async for e in deck._write_slides(
+    patch_package(monkeypatch, deck, "_complete", complete)
+    monkeypatch.setattr(deck.layouts.diagrams, "plan", no_figures)
+    events = [e async for e in deck.slides._write_slides(
         plan=[{"title": s["title"], "layout": s["layout"]} for s in draft["slides"]],
         title="카페테리아 리뉴얼", subtitle="", accent="", request=REQUEST, model="m", api_key="k",
         trusted_context=[], untrusted_context=[], usage={"inputTokens": 0, "outputTokens": 0})]

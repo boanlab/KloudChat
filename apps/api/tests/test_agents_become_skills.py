@@ -211,7 +211,7 @@ async def test_a_report_keeps_its_skills_for_the_approval_turn(db):
     """A skill picked on a report's first turn stays on: the plan's approval carries no picks."""
     from app.routers import sessions as sessions_router
 
-    assert {SessionKind.report, SessionKind.slides} <= sessions_router._STANDING_KINDS
+    assert {SessionKind.report, SessionKind.slides} <= sessions_router.model_choice._STANDING_KINDS
     _, member, _ = await _people(db)
     minutes = Skill(owner_id=member.id, name="회의록 작성", body="x", kinds=["report"],
                     server_fields={"template": "doc-minutes", "checks": ["gap-check"]})
@@ -222,7 +222,7 @@ async def test_a_report_keeps_its_skills_for_the_approval_turn(db):
                           skill_ids=[minutes.id, chat_only.id])
     db.add(session)
     await db.commit()
-    kept = await sessions_router._standing_skill_ids(db, member, session, None)
+    kept = await sessions_router.skills._standing_skill_ids(db, member, session, None)
     assert kept == [minutes.id] and session.skill_ids == [minutes.id]
     found = await skill_turn.brought(db, member, session, None, kept)
     assert await skill_turn.template_for(db, member, session, found) == "doc-minutes"

@@ -15,10 +15,10 @@ MEMO = ("10/14 교육혁신팀 주간회의. 참석 김지훈(팀장), 이수연
 TODAY = dt.date(2026, 10, 20)
 
 
-async def _dated(request: str, material: str) -> report_checks.Prepass:
-    pre = report_checks.Prepass(format_id="minutes")
-    job = report_checks.PrepassJob("minutes", request, material, None, "", "", TODAY, "", {})
-    await report_checks._date_calc(pre, job)
+async def _dated(request: str, material: str) -> report_checks.record.Prepass:
+    pre = report_checks.record.Prepass(format_id="minutes")
+    job = report_checks.record.PrepassJob("minutes", request, material, None, "", "", TODAY, "", {})
+    await report_checks.prepass._date_calc(pre, job)
     return pre
 
 
@@ -30,12 +30,15 @@ async def test_a_skipped_year_question_dates_the_meeting_in_the_nearest_year():
     days = {r.get("kind"): r.get("date") for r in pre.dates}
     assert days["week_day"] == "2026-10-23"  # 다음 주 금요일 from Wednesday 10/14, never 10/17
     head = {"format": "minutes", "fields": [["회의명", "교육혁신팀 주간회의"], ["일시", ""]]}
-    assert report_checks.minutes_head(head, pre, TODAY)["fields"][1] == ["일시", "2026-10-14(수)"]
+    assert report_checks.minutes_head.minutes_head(head, pre, TODAY)["fields"][1] == [
+        "일시",
+        "2026-10-14(수)",
+    ]
     # the question itself still asks: the gap check reads no guessed year
-    assert report_checks.meeting_base(MEMO, "", TODAY) == (None, "")
+    assert report_checks.dates.meeting_base(MEMO, "", TODAY) == (None, "")
     # the next meeting's day is never the meeting's own
     later = "다음 회의 10/21 화 10시 회의실."
-    assert report_checks.meeting_base(later, "", TODAY, nearest=True) == (None, "")
+    assert report_checks.dates.meeting_base(later, "", TODAY, nearest=True) == (None, "")
 
 
 async def test_a_memo_typed_as_the_request_is_read_for_dates():
@@ -74,10 +77,12 @@ def test_the_overview_tables_blank_day_follows_the_head_the_code_dated():
     sections = [{"heading": "회의 개요", "content": "| 구분 | 내용 |\n|---|---|\n"
                  "| 일시 | [회의 일자] |\n| 장소 | 미정 |"}]
     head = {"format": "minutes", "fields": [["회의명", "주간회의"], ["일시", "2026-10-14(수)"]]}
-    pre = report_checks.Prepass(format_id="minutes", base_date="2026-10-14", base_source="near")
-    out = report_checks.minutes_head_day(sections, head, pre)
+    pre = report_checks.record.Prepass(
+        format_id="minutes", base_date="2026-10-14", base_source="near"
+    )
+    out = report_checks.minutes_head.minutes_head_day(sections, head, pre)
     assert "| 일시 | 2026-10-14(수) |" in out[0]["content"]
     assert "| 장소 | 미정 |" in out[0]["content"]
     # a head the code did not date leaves the blank
-    unread = report_checks.Prepass(format_id="minutes")
-    assert report_checks.minutes_head_day(sections, head, unread) == sections
+    unread = report_checks.record.Prepass(format_id="minutes")
+    assert report_checks.minutes_head.minutes_head_day(sections, head, unread) == sections

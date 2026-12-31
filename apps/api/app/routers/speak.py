@@ -13,7 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.core.config import settings
 from app.core.deps import CurrentUser, DbSession
 from app.models.user import User
-from app.routers.sessions import _allowed_models, _strict_model
+from app.routers.sessions.model_choice import _allowed_models, _strict_model
 from app.schemas.chat import SpeakRequest
 from app.services import audiogen, spoken_rewrite
 from app.services import litellm as litellm_service

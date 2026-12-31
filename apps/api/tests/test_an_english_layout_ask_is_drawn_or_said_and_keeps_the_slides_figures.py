@@ -4,6 +4,7 @@ rewrite dropped are asked back once, then said; an English ask gets an English r
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import revise_stages, save_stages
 from app.pipeline.bundle import Document
@@ -41,23 +42,23 @@ NUMBERED = {"id": "d", "layout": "numbered", "title": "Critical Performance Limi
     ("Put the list into slide 3", None),
 ])
 def test_a_layout_is_read_from_english_and_korean_asks(words, layout):
-    assert deck.requested_layout(words) == layout
+    assert deck.layouts.requested_layout(words) == layout
 
 
 def test_a_slide_still_drawn_as_a_table_is_said_as_not_a_numbered_list():
-    assert deck.unmet_asks(STILL_TABLE, ASK) == ["번호 목록으로 바꾸기"]
-    assert deck.unmet_asks(NUMBERED, ASK) == []
+    assert deck.asks.unmet_asks(STILL_TABLE, ASK) == ["번호 목록으로 바꾸기"]
+    assert deck.asks.unmet_asks(NUMBERED, ASK) == []
     # a numbered list is a list
-    assert deck.unmet_asks(NUMBERED, "4장을 목록으로 바꿔줘") == []
+    assert deck.asks.unmet_asks(NUMBERED, "4장을 목록으로 바꿔줘") == []
 
 
 def test_the_figures_a_rewrite_left_out_are_found(linear_scan):
-    assert deck.lost_figures(SLIDES[3], STILL_TABLE, ASK) == ["64%", "91%"]
-    assert deck.lost_figures(SLIDES[3], NUMBERED, ASK) == []
+    assert deck.losses.lost_figures(SLIDES[3], STILL_TABLE, ASK) == ["64%", "91%"]
+    assert deck.losses.lost_figures(SLIDES[3], NUMBERED, ASK) == []
     # an ask that may take figures away
-    assert deck.lost_figures(SLIDES[3], STILL_TABLE, "Shorten slide 4") == []
+    assert deck.losses.lost_figures(SLIDES[3], STILL_TABLE, "Shorten slide 4") == []
     def run(n):
-        deck.lost_figures({"bullets": ["1" * 3 + " " * n + "x"]}, {}, "")
+        deck.losses.lost_figures({"bullets": ["1" * 3 + " " * n + "x"]}, {}, "")
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)
@@ -87,7 +88,7 @@ async def test_figures_left_out_are_asked_for_once_more_and_the_slide_keeps_them
         notes.append(kwargs["note"])
         return dict(next(answers)), {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     doc = await _rewrite(_bundle(ASK))
     assert "Keep every figure the slide shows now: 64%, 91%." in notes[1]
     assert doc.sections[3]["layout"] == "numbered" and doc.dropped == [] and doc.unmet == []
@@ -100,7 +101,7 @@ async def test_a_rewrite_that_still_drops_figures_and_the_asked_list_says_both(m
     async def rewrite_slide(**_kwargs):
         return dict(STILL_TABLE), {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     doc = await _rewrite(_bundle(ASK))
     # the table the writer kept is listed by code, row by row
     assert doc.sections[3]["layout"] == "numbered" and doc.unmet == []
@@ -144,13 +145,13 @@ GAP_LISTED = {"id": "d", "layout": "numbered", "title": "The Long-Context Qualit
 
 def test_only_figures_really_gone_are_lost_however_they_are_written():
     # 「64 percent」 is 「64%」 in a list item; 「27 point」 is not 「27B」
-    assert deck.lost_figures(GAP, GAP_LISTED, ASK) == ["27 point"]
-    assert deck.lost_figures({"bullets": ["매출 420만원, 3.5%p 상승"]},
+    assert deck.losses.lost_figures(GAP, GAP_LISTED, ASK) == ["27 point"]
+    assert deck.losses.lost_figures({"bullets": ["매출 420만원, 3.5%p 상승"]},
                              {"bullets": ["매출 420만 원", "3.5 포인트 올랐다"]}) == []
-    assert deck.lost_figures({"bullets": ["$4 per 1k docs, 9s"]},
+    assert deck.losses.lost_figures({"bullets": ["$4 per 1k docs, 9s"]},
                              {"bullets": ["4 docs"]}) == ["$4", "1k", "9s"]
     # 「64 vs 91」: 「vs」 is no unit
-    assert deck.lost_figures({"bullets": ["64 vs 91"]}, {"rows": [["64%", "91%"]]}) == []
+    assert deck.losses.lost_figures({"bullets": ["64 vs 91"]}, {"rows": [["64%", "91%"]]}) == []
 
 
 T1_PARTS = ["1. 이번 주 업무 요약 및 성과", "2. 주간 주요 업무 추진 현황",
@@ -187,7 +188,7 @@ async def test_a_removal_and_a_summary_go_to_the_edit_not_to_a_new_outline(monke
         return revise.Plan(scope="outline", note="요약 절을 맨 앞에 추가")
 
     monkeypatch.setattr(revise, "plan", planner)
-    plan, _ = await sessions_router._revision_plan(
+    plan, _ = await sessions_router.revisions._revision_plan(
         Db(), SimpleNamespace(artifact_id="a1"),
         instruction=T1_ASK, model={"id": "m"}, api_key="k")
     assert plan is not None and not plan.restructures and plan.targets == []
@@ -201,13 +202,13 @@ async def test_a_removal_and_a_summary_go_to_the_edit_not_to_a_new_outline(monke
     ("Make slide 3 shorter and keep the table", None), ("Make the table smaller", None),
 ])
 def test_an_english_make_or_turn_ask_names_its_layout(words, layout):
-    assert deck.requested_layout(words) == layout
+    assert deck.layouts.requested_layout(words) == layout
 
 
 def test_a_slide_asked_as_a_table_in_english_and_still_bullets_is_said_as_not_done():
     bullets = {"id": "c", "layout": "bullets", "title": "Costs",
                "bullets": ["Local 27B – $4 – 9s", "Cloud – $38 – 14s"]}
-    assert deck.unmet_asks(bullets, "Make slide 3 a table") == ["표로 바꾸기"]
+    assert deck.asks.unmet_asks(bullets, "Make slide 3 a table") == ["표로 바꾸기"]
     doc = Document(touched=[2], changed=1, unmet=["3장 표로 바꾸기"])
     assert save_stages.revision_reply(doc, None, is_deck=True, english=True) == (
         "Some of your request wasn't applied: slide 3 as a table. Ask again.")

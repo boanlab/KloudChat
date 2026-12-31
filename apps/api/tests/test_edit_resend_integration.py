@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -49,7 +50,7 @@ async def scenario(monkeypatch, tmp_path):
             ],
         )
     monkeypatch.setattr(files.settings, "file_storage_dir", str(tmp_path))
-    monkeypatch.setattr(sessions, "_STOPPING", {})
+    patch_package(monkeypatch, sessions, "_STOPPING", {})
     user = User(id="owner", email="owner@example.test", name="Fixture", password_hash="unused")
     other = User(id="other", email="other@example.test", name="Other", password_hash="unused")
     source = ChatSession(id="source", user_id=user.id, title="Source", model="fixture/model")
@@ -87,15 +88,15 @@ async def scenario(monkeypatch, tmp_path):
     async with AsyncSession(engine, expire_on_commit=False) as db:
         db.add_all([user, other, source, *messages, upload])
         await db.commit()
-    real_owned, real_history = sessions._owned, sessions._history
+    real_owned, real_history = sessions.common._owned, sessions.common._history
     await _patch_guard_dependencies(
         monkeypatch,
         session=source,
         models=[_external_model("fixture/model")],
         blocks=[],
     )
-    monkeypatch.setattr(sessions, "_owned", real_owned)
-    monkeypatch.setattr(sessions, "_history", real_history)
+    patch_package(monkeypatch, sessions, "_owned", real_owned)
+    patch_package(monkeypatch, sessions, "_history", real_history)
 
     async def enabled():
         return ["chat"]
@@ -113,16 +114,16 @@ async def scenario(monkeypatch, tmp_path):
 
     async def run(**kwargs):
         calls.append(kwargs)
-        yield sessions.chat_service.sse({"type": "delta", "text": "Synthetic answer"})
-        yield sessions.chat_service.sse({"type": "usage", "credits": 0})
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "delta", "text": "Synthetic answer"})
+        yield sessions.answer.chat_service.sse({"type": "usage", "credits": 0})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
-    monkeypatch.setattr(sessions.settings_store, "enabled_kinds", enabled)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions, "build_tools", no_tools)
-    monkeypatch.setattr(sessions, "_run_turn", run)
+    monkeypatch.setattr(sessions.crud.settings_store, "enabled_kinds", enabled)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions.send, "build_tools", no_tools)
+    patch_package(monkeypatch, sessions, "_run_turn", run)
 
     async def db_session():
         async with AsyncSession(engine, expire_on_commit=False) as db:

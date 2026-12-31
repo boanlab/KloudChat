@@ -58,14 +58,14 @@ def dependents(
     """Extra parts a content follow-up must revise (summaries, mentions); body first."""
     if not changes_content(instruction):
         return []
-    keys = report_checks._words(instruction) - _FILLER
+    keys = report_checks.common._words(instruction) - _FILLER
     body, restating = [], []
     for index, (name, text) in enumerate(zip(names, texts, strict=False)):
         if index in targets:
             continue
         if _DEPENDS.search(name or ""):
             restating.append(index)
-        elif keys & report_checks._words(f"{name}\n{text}"):
+        elif keys & report_checks.common._words(f"{name}\n{text}"):
             body.append(index)
     # top summary rewritten last
     restating.sort(key=lambda i: bool(_SUMMARY.search(names[i] or "")))
@@ -130,7 +130,7 @@ def stated(sections: list[dict], labels: list[str], options: list[str]) -> list[
     out: list[Stated] = []
     for index, sec in enumerate(sections):
         content = str(sec.get("content") or "")
-        for table in report_checks.tables([{"content": content}]):
+        for table in report_checks.common.tables([{"content": content}]):
             header = table.header
             for line, row in table.rows:
                 name = row[0] if row else ""
@@ -171,9 +171,9 @@ def recommended(sections: list[dict], options: list[str]) -> list[tuple[int, str
     for index, sec in enumerate(sections):
         for line in str(sec.get("content") or "").split("\n"):
             for sentence in units.SENTENCE_BREAK.split(line):
-                if report_checks._CONDITIONAL.search(sentence):
+                if report_checks.compare._CONDITIONAL.search(sentence):
                     continue
-                pick = report_checks.recommended_option(sentence, options)
+                pick = report_checks.compare.recommended_option(sentence, options)
                 if pick:
                     out.append((index, sentence.strip(), pick))
     return out
@@ -273,7 +273,7 @@ def check(*, changed: set[int], instruction: str = "", settled: list | None = No
 
 
 async def settle_again(format_id: str, request: str, instruction: str, material: str, *,
-                       model: str, api_key: str) -> report_checks.Prepass | None:
+                       model: str, api_key: str) -> report_checks.record.Prepass | None:
     """Format pre-pass rerun with the follow-up, so changed values arrive settled."""
     # late import: report is heavy and imports this tree
     from app.services import process_settings, report
@@ -285,26 +285,26 @@ async def settle_again(format_id: str, request: str, instruction: str, material:
     # request-listed options are material
     material = material if (material or "").strip() else request
     try:
-        return await report_checks.prepare(
+        return await report_checks.prepass.prepare(
             format_id, f"{request}\n\n추가 요청: {instruction}", material,
-            complete=report._complete, model=model, api_key=api_key,
+            complete=report.calls._complete, model=model, api_key=api_key,
             today=dt.datetime.now(ZoneInfo(settings.timezone)).date(),
-            tiebreak_model=report._tiebreak_model(model), process=process,
-            deliberate=report._complete_thinking,
+            tiebreak_model=report.calls._tiebreak_model(model), process=process,
+            deliberate=report.calls._complete_thinking,
         )
     except Exception:  # noqa: BLE001 — the rewrite goes ahead without settled values
         log.exception("revision pre-pass failed")
         return None
 
 
-def blocks_for_rewrite(pre: report_checks.Prepass | None) -> list[str]:
+def blocks_for_rewrite(pre: report_checks.record.Prepass | None) -> list[str]:
     """Settled blocks plus internal-use note for the rewrite."""
     if pre is None or not pre.blocks:
         return []
     return [*pre.blocks, internal_words.WRITER_NOTE]
 
 
-def _options(pre: report_checks.Prepass | None) -> list[str]:
+def _options(pre: report_checks.record.Prepass | None) -> list[str]:
     if pre is None:
         return []
     names: list[str] = []
@@ -313,7 +313,7 @@ def _options(pre: report_checks.Prepass | None) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def _leader(pre: report_checks.Prepass | None) -> str | None:
+def _leader(pre: report_checks.record.Prepass | None) -> str | None:
     """Top-scored option meeting every must-have."""
     if pre is None or not pre.scores:
         return None
@@ -328,14 +328,14 @@ def _leader(pre: report_checks.Prepass | None) -> str | None:
 
 
 async def align(parts: list[dict], *, changed: set[int], instruction: str, request: str,
-                material: str, pre: report_checks.Prepass | None, model: str,
+                material: str, pre: report_checks.record.Prepass | None, model: str,
                 api_key: str) -> tuple[list[dict], dict, dict]:
     """Revised document checks, repaired once and rechecked: (parts, step, usage)."""
     from app.services import report
 
     run = [check(changed=changed, instruction=instruction, settled=(pre.figures if pre else None),
                  options=_options(pre), leader=_leader(pre)),
-           report_checks.material_blanks, *report_checks.checks(pre)]
+           report_checks.blanks.material_blanks, *report_checks.families.checks(pre)]
     known = "\n\n".join(x for x in (f"추가 요청: {instruction}", *blocks_for_rewrite(pre),
                                        material) if x)
     doc = Doc(parts, known, request, [], list(pre.figures) if pre else [])
@@ -345,7 +345,7 @@ async def align(parts: list[dict], *, changed: set[int], instruction: str, reque
         return parts, {"type": "step", "id": "consistency", "status": "done",
                        "label": "일관성 점검: 문제 없음"}, usage
     fixed, left, spent = await verify.verify_and_repair(
-        doc, run, complete=report._complete, model=model, api_key=api_key,
+        doc, run, complete=report.calls._complete, model=model, api_key=api_key,
         normalize=lambda secs: [
             {**sec, "content": internal_words.scrub(str(sec.get("content") or ""))}
             for sec in secs])
@@ -353,7 +353,7 @@ async def align(parts: list[dict], *, changed: set[int], instruction: str, reque
         usage[key] = usage.get(key, 0) + int(spent.get(key, 0))
     before = [f.code for f in first]
     after = [f.code for f in left]
-    labels = {**report_checks.LABELS, "cross_section": "절마다 다른 값·권고"}
+    labels = {**report_checks.record.LABELS, "cross_section": "절마다 다른 값·권고"}
     detail = ", ".join(f"{labels.get(k, k)} {before.count(k)} → {after.count(k)}"
                        for k in dict.fromkeys(before + after))
     step = {"type": "step", "id": "consistency", "status": "error" if left else "done",

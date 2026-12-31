@@ -320,7 +320,7 @@ class ArtifactPatch(Wire):
 
 
 class DiagramPicture(Wire):
-    """Browser-rendered mermaid PNG; `key` = `report_export.diagram_key`."""
+    """Browser-rendered mermaid PNG; `key` = `report_export.markdown.diagram_key`."""
 
     section_id: str
     key: str = Field(min_length=8, max_length=64)

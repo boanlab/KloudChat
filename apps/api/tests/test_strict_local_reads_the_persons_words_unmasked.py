@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 from test_privacy import (
     _block,
     _external_model,
@@ -61,14 +62,14 @@ async def _send(monkeypatch, *, session, models, policy, content, blocks=()):
         captured.update(kwargs)
         return no_events()
 
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", current)
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", current)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_args: True)
     monkeypatch.setattr(litellm_service, "ensure_key", ensure_key)
     monkeypatch.setattr(litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions_router, "build_tools", build_tools)
-    monkeypatch.setattr(sessions_router, "_run_turn", run_turn)
+    monkeypatch.setattr(sessions_router.send, "build_tools", build_tools)
+    patch_package(monkeypatch, sessions_router, "_run_turn", run_turn)
     db = _AcceptedDb()
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         session.id,
         SendMessage(content=content),
         _request(),
@@ -85,8 +86,8 @@ def _sent(captured: dict) -> str:
 
 
 def _stored_question(db) -> str:
-    rows = [row for row in db.added if isinstance(row, sessions_router.Message)
-            and row.role is sessions_router.Role.user]
+    rows = [row for row in db.added if isinstance(row, sessions_router.answer.Message)
+            and row.role is sessions_router.answer.Role.user]
     return rows[-1].content
 
 
@@ -154,18 +155,18 @@ async def test_a_local_only_conversation_is_not_masked():
     session = ChatSession(id="s4", user_id=user.id, local_only=True)
     policy = Governance(pii_masking=True, external_data_guard=True)
     strict = _strict()
-    resolved = await sessions_router._resolve_privacy(
+    resolved = await sessions_router.privacy._resolve_privacy(
         user=user, session=session, policy=policy, catalogue=[strict], requested=[strict],
         sources={"current_input": f"{EMAIL} 확인"}, explicit_action=None,
         decision_token=None,
     )
     assert resolved.action == "strict_local" and resolved.mask_outbound is False
     assert resolved.findings  # still counted, never hidden
-    assert sessions_router._document_stays_inside(
+    assert sessions_router.privacy._document_stays_inside(
         session, _external_model("external/model"), policy, [], None, [])
     manual = ChatSession(id="s6", user_id=user.id, model=strict["id"])
-    assert sessions_router._document_stays_inside(manual, strict, policy, [], None, [])
-    assert not sessions_router._document_stays_inside(
+    assert sessions_router.privacy._document_stays_inside(manual, strict, policy, [], None, [])
+    assert not sessions_router.privacy._document_stays_inside(
         manual, _external_model("external/model"), policy, [], None, [])
 
 

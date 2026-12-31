@@ -67,7 +67,7 @@ JSON 하나만 답하라: {{"ok": true}} 또는
 def _complete():
     from app.services import report
 
-    return report._complete
+    return report.calls._complete
 
 
 def _json(text: str, opening: str) -> object:
@@ -86,12 +86,12 @@ def _prose(doc: Doc) -> list[tuple[int, str]]:
 
     out = []
     for index, sec in enumerate(doc.sections):
-        if report._REFERENCE_HEADING.search(str(sec.get("heading") or "")):
+        if report.genres._REFERENCE_HEADING.search(str(sec.get("heading") or "")):
             continue
         for line in str(sec.get("content") or "").split("\n"):
             if line.lstrip().startswith(("|", "!", "```", "#")):
                 continue
-            for m in report._SENTENCE.finditer(line + " "):
+            for m in report.markup._SENTENCE.finditer(line + " "):
                 sentence = m.group(0).strip()
                 if 15 <= len(sentence) <= 400:
                     out.append((index, sentence))
@@ -208,11 +208,13 @@ def _items(doc: Doc) -> list[tuple[int, str]]:
     for index, sec in enumerate(doc.sections):
         content = str(sec.get("content") or "")
         lines = content.split("\n")
-        starts = report._question_lines(content)
+        starts = report.questions._question_lines(content)
         for k, start in enumerate(starts):
             # an item: its question and what follows, capped at `_ITEM_LINES`
             end = min(starts[k + 1] if k + 1 < len(starts) else len(lines), start + _ITEM_LINES)
-            end = next((i for i in range(start + 1, end) if report.opens_piece(lines[i])), end)
+            end = next(
+                (i for i in range(start + 1, end) if report.questions.opens_piece(lines[i])), end
+            )
             block = "\n".join(lines[start:end]).strip()
             if block:
                 out.append((index, block))

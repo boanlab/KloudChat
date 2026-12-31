@@ -15,7 +15,7 @@ export function Diagram({
   /** Absent while streaming. */
   artifactId?: string
   sectionId?: string
-  /** `report_export.diagram_key`. */
+  /** `report_export.markdown.diagram_key`. */
   diagramKey?: string
   /** Already stored on the section. */
   stored?: string

@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 
+from patching import patch_package
+
 from app.pipeline import registry
 from app.pipeline.bundle import Bundle, Document, Material, Request
 from app.pipeline.runner import Runner
@@ -247,7 +249,7 @@ def test_the_stage_runs_in_the_chat_finish_with_a_post_checked_skill_only(monkey
     assert stage.skip(_bundle("x"))
     assert stage.skip(_bundle("x", skill_keys=("translation",)))
     assert not stage.skip(_bundle("x", skill_keys=("internal-comms",)))
-    monkeypatch.setattr(report, "_complete", _Model([], "11월 2일(월)부터 씁니다."))
+    patch_package(monkeypatch, report, "_complete", _Model([], "11월 2일(월)부터 씁니다."))
     bundle = _bundle("11월 3일(화)부터 씁니다.", skill_keys=("internal-comms",),
                      today="2026-10-08")
 

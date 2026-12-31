@@ -155,18 +155,18 @@ async def test_a_document_opened_from_a_file_counts_as_internal_material():
             return SimpleNamespace(all=lambda: rows)
 
     session = ChatSession(id="s", user_id="u1")
-    opened = await sessions._opened_files(_Db(), session)
+    opened = await sessions.privacy._opened_files(_Db(), session)
     assert opened == ["f1"]
-    assert sessions._internal_data_present(session, None, opened, [])
-    assert not sessions._internal_data_present(session, None, [], [])
+    assert sessions.privacy._internal_data_present(session, None, opened, [])
+    assert not sessions.privacy._internal_data_present(session, None, [], [])
 
 
 def test_a_twin_the_person_cannot_pay_for_is_no_twin():
     model = {"id": "local/q", "dataBoundary": "hybrid", "openrouterTwin": "or/q"}
     catalogue = [model, {"id": "or/q", "kinds": ["chat"], "creditCost": 8}]
     rich, poor = _user(monthly_credits=100), _user(monthly_credits=100, credits_used=100)
-    assert sessions._twin_writer(rich, model, catalogue)["id"] == "or/q"
-    assert sessions._twin_writer(poor, model, catalogue) is None
+    assert sessions.privacy._twin_writer(rich, model, catalogue)["id"] == "or/q"
+    assert sessions.privacy._twin_writer(poor, model, catalogue) is None
 
 
 async def test_personal_data_for_an_internal_model_stays_on_it_and_an_outside_pick_asks():
@@ -179,10 +179,12 @@ async def test_personal_data_for_an_internal_model_stays_on_it_and_an_outside_pi
         "catalogue": [inside, outside], "sources": {"current_input": RRN},
         "explicit_action": None, "decision_token": None,
     }
-    kept = await sessions._resolve_privacy(requested=[inside], **common)
+    kept = await sessions.privacy._resolve_privacy(requested=[inside], **common)
     assert kept.action == "strict_local" and kept.strict_local and not kept.mask_outbound
-    assert sessions._twin_writer(_user(monthly_credits=9), kept.models[0], [outside]) is None
-    asked = await sessions._resolve_privacy(requested=[outside], **common)
+    assert (
+        sessions.privacy._twin_writer(_user(monthly_credits=9), kept.models[0], [outside]) is None
+    )
+    asked = await sessions.privacy._resolve_privacy(requested=[outside], **common)
     assert asked.status_code == 409
 
 

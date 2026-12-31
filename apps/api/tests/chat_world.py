@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -62,9 +63,9 @@ async def world(monkeypatch, tmp_path):
     def local():
         return AsyncSession(engine, expire_on_commit=False)
 
-    monkeypatch.setattr(sessions, "SessionLocal", local)
+    patch_package(monkeypatch, sessions, "SessionLocal", local)
     monkeypatch.setattr(core_db, "SessionLocal", local)
-    monkeypatch.setattr(sessions, "_STOPPING", {})
+    patch_package(monkeypatch, sessions, "_STOPPING", {})
 
     state = SimpleNamespace(
         catalogue=[_LOCAL, _CLOUD],
@@ -110,15 +111,15 @@ async def world(monkeypatch, tmp_path):
         yield {"type": "delta", "text": state.answer}
         yield {"type": "usage", "inputTokens": 120, "outputTokens": 30}
 
-    monkeypatch.setattr(sessions.model_service, "list_models_for_egress", catalogue)
-    monkeypatch.setattr(sessions.model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions.governance, "current_for_egress", policy)
+    monkeypatch.setattr(sessions.answer.model_service, "list_models_for_egress", catalogue)
+    monkeypatch.setattr(sessions.answer.model_service, "list_models", catalogue)
+    monkeypatch.setattr(sessions.answer.governance, "current_for_egress", policy)
     monkeypatch.setattr(settings_store, "tools_config", no_backends)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions.chat_service, "generate_title", title)
-    monkeypatch.setattr(sessions, "_enrich_memory", memory)
-    monkeypatch.setattr(sessions.answer_plan, "wanted", lambda *_a, **_k: False)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions.answer.chat_service, "generate_title", title)
+    patch_package(monkeypatch, sessions, "_enrich_memory", memory)
+    monkeypatch.setattr(sessions.send.answer_plan, "wanted", lambda *_a, **_k: False)
     monkeypatch.setattr(agent_service, "run_turn", run_turn)
     owner = User(id="owner", email="owner@example.test", name="만든 사람", password_hash="x",
                  monthly_credits=1000, preferences={"aboutMe": "나는 회계팀 김철수다",

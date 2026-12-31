@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from patching import patch_package
+
 from app.core.config import settings
 from app.models.chat import ChatSession, Message, Role, SessionKind
 from app.models.user import User, UserStatus, utcnow
 from app.models.workspace import Memory, Project, StoredFile
 from app.routers import sessions as sessions_router
-from app.routers.sessions import _context_steps, _prelude_steps, _step_event
+from app.routers.sessions.steps import _context_steps, _prelude_steps, _step_event
 from app.services.workspace_context import assemble
 
 # ── memories ───────────────────────────────────────────────────────────
@@ -119,7 +121,7 @@ async def test_a_video_still_being_read_gets_its_line_and_the_turn_goes_on():
 
 def test_every_file_state_has_a_step_line():
     """A state the context can produce never breaks the turn's step (it 500ed on `watching`)."""
-    from app.routers.sessions import _FILE_NOTE, _file_context_step
+    from app.routers.sessions.steps import _FILE_NOTE, _file_context_step
     from app.services.workspace_context import ContextFile
 
     shown = {"included", "picture"}
@@ -353,7 +355,7 @@ async def test_a_written_memory_says_so_on_the_row_it_came_from(monkeypatch):
     db = _EnrichDb(answer)
     _patch_enrichment(monkeypatch, db, written=2)
 
-    step = await sessions_router._enrich_memory(
+    step = await sessions_router.after._enrich_memory(
         user_id="user-1",
         session_id="session-1",
         content="네",
@@ -374,7 +376,7 @@ async def test_a_turn_that_remembered_nothing_leaves_the_row_alone(monkeypatch):
     db = _EnrichDb(answer)
     _patch_enrichment(monkeypatch, db, written=0)
 
-    step = await sessions_router._enrich_memory(
+    step = await sessions_router.after._enrich_memory(
         user_id="user-1",
         session_id="session-1",
         content="네",
@@ -479,7 +481,7 @@ class _EnrichDb:
 
 
 def _patch_enrichment(monkeypatch, db: _EnrichDb, *, written: int) -> None:
-    monkeypatch.setattr(sessions_router, "SessionLocal", lambda: db)
+    patch_package(monkeypatch, sessions_router, "SessionLocal", lambda: db)
 
     async def store_requested(*_args, **_kwargs):
         return None
@@ -488,8 +490,8 @@ def _patch_enrichment(monkeypatch, db: _EnrichDb, *, written: int) -> None:
         # `(written, usage)`; billing is covered in test_side_calls_are_billed.py.
         return written, {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(sessions_router.artifact_extract, "store_requested", store_requested)
-    monkeypatch.setattr(sessions_router.auto_memory_service, "extract", remember)
+    monkeypatch.setattr(sessions_router.after.artifact_extract, "store_requested", store_requested)
+    monkeypatch.setattr(sessions_router.after.auto_memory_service, "extract", remember)
     _helper_is(monkeypatch, ["model-a"])
 
 
@@ -520,4 +522,4 @@ def _file(name: str, text: str, *, error: str | None = None) -> StoredFile:
 
 def _helper_is(monkeypatch, models):
     """The helper models, fixed for the test."""
-    monkeypatch.setattr(sessions_router.helper_models, "ranked", lambda *_args: models)
+    monkeypatch.setattr(sessions_router.model_choice.helper_models, "ranked", lambda *_args: models)

@@ -27,7 +27,7 @@ REPORT = ("분기 보고", [SECTION])
 
 
 def test_the_fence_is_read_as_a_strip_and_not_as_prose() -> None:
-    lines = report_export._markdown_to_lines(SECTION["content"])
+    lines = report_export.markdown._markdown_to_lines(SECTION["content"])
     kpi = [line for line in lines if line[0] == "kpi"]
     assert len(kpi) == 1
     assert kpi[0][1] == [("32%", "오탐 감소"), ("1.4초", "평균 응답"), ("99.2%", "가용성")]
@@ -37,19 +37,19 @@ def test_the_fence_is_read_as_a_strip_and_not_as_prose() -> None:
 
 def test_a_line_without_a_label_is_dropped() -> None:
     # A figure needs a label.
-    assert report_export._kpi_rows("32%\n1.4초 | 평균 응답") == [("1.4초", "평균 응답")]
+    assert report_export.markdown._kpi_rows("32%\n1.4초 | 평균 응답") == [("1.4초", "평균 응답")]
 
 
 def test_five_figures_are_cut_to_four() -> None:
     # At most four figures per strip.
-    rows = report_export._kpi_rows("\n".join(f"{n} | 이름{n}" for n in range(5)))
+    rows = report_export.markdown._kpi_rows("\n".join(f"{n} | 이름{n}" for n in range(5)))
     assert len(rows) == 4
 
 
 def test_word_gets_a_real_table_not_a_picture() -> None:
     from docx import Document
 
-    data = report_export.to_docx(*REPORT)
+    data = report_export.docx.to_docx(*REPORT)
     document = Document(io.BytesIO(data))
     assert document.tables, "강조 수치가 표로 그려지지 않았다"
     table = document.tables[0]
@@ -63,13 +63,13 @@ def test_word_gets_a_real_table_not_a_picture() -> None:
 
 
 def test_the_pdf_draws_it() -> None:
-    data = report_export.to_pdf(*REPORT)
+    data = report_export.pdf.to_pdf(*REPORT)
     assert data.startswith(b"%PDF")
     assert len(data) > 1000
 
 
 def test_hangul_gets_a_real_table() -> None:
-    data = report_export.to_hwpx(*REPORT)
+    data = report_export.hwpx.to_hwpx(*REPORT)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         section = archive.read("Contents/section0.xml").decode()
     assert "<hp:tbl" in section, "강조 수치가 hwpx 표로 그려지지 않았다"
@@ -80,7 +80,7 @@ def test_hangul_gets_a_real_table() -> None:
 @pytest.mark.parametrize("source", ["", "   ", "|", " | ", "값만있음"])
 def test_an_empty_fence_writes_nothing(source: str) -> None:
     # An empty fence leaves no empty box.
-    lines = report_export._markdown_to_lines(f"앞\n\n```kpi\n{source}\n```\n\n뒤\n")
+    lines = report_export.markdown._markdown_to_lines(f"앞\n\n```kpi\n{source}\n```\n\n뒤\n")
     assert not [line for line in lines if line[0] == "kpi"]
 
 
@@ -101,7 +101,7 @@ STEPS = {
 
 
 def test_a_procedure_is_read_as_steps() -> None:
-    lines = report_export._markdown_to_lines(STEPS["content"])
+    lines = report_export.markdown._markdown_to_lines(STEPS["content"])
     steps = [line for line in lines if line[0] == "steps"]
     assert len(steps) == 1
     assert steps[0][1][0] == ("자료 수집", "공개 데이터와 내부 로그를 모은다")
@@ -110,34 +110,36 @@ def test_a_procedure_is_read_as_steps() -> None:
 
 def test_a_procedure_may_run_to_eight_steps() -> None:
     # At most eight steps.
-    rows = report_export._kpi_rows("\n".join(f"단계{n} | 설명" for n in range(12)), limit=8)
+    rows = report_export.markdown._kpi_rows(
+        "\n".join(f"단계{n} | 설명" for n in range(12)), limit=8
+    )
     assert len(rows) == 8
 
 
 def test_word_numbers_the_steps_itself() -> None:
     from docx import Document
 
-    document = Document(io.BytesIO(report_export.to_docx("방법", [STEPS])))
+    document = Document(io.BytesIO(report_export.docx.to_docx("방법", [STEPS])))
     assert document.tables
     table = document.tables[0]
     assert len(table.rows) == 3
     assert [r.cells[0].text for r in table.rows] == ["1", "2", "3"]
     assert "자료 수집" in table.rows[0].cells[1].text
     # Text, not a picture.
-    with zipfile.ZipFile(io.BytesIO(report_export.to_docx("방법", [STEPS]))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("방법", [STEPS]))) as archive:
         assert not [n for n in archive.namelist() if "/media/" in n]
 
 
 def test_the_other_two_formats_draw_the_steps() -> None:
-    assert report_export.to_pdf("방법", [STEPS]).startswith(b"%PDF")
-    with zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("방법", [STEPS]))) as archive:
+    assert report_export.pdf.to_pdf("방법", [STEPS]).startswith(b"%PDF")
+    with zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("방법", [STEPS]))) as archive:
         section = archive.read("Contents/section0.xml").decode()
     assert "<hp:tbl" in section
     assert "자료 수집" in section
 
 
 def test_an_unfilled_procedure_writes_nothing() -> None:
-    lines = report_export._markdown_to_lines("앞\n\n```steps\n\n```\n\n뒤\n")
+    lines = report_export.markdown._markdown_to_lines("앞\n\n```steps\n\n```\n\n뒤\n")
     assert not [line for line in lines if line[0] == "steps"]
 
 
@@ -169,7 +171,7 @@ def test_an_edited_section_keeps_both_blocks() -> None:
     assert "1. 자료 수집" not in markdown
 
     # Back out as the blocks, not as prose.
-    kinds = [line[0] for line in report_export._markdown_to_lines(markdown)]
+    kinds = [line[0] for line in report_export.markdown._markdown_to_lines(markdown)]
     assert "kpi" in kinds and "steps" in kinds
 
 
@@ -200,7 +202,7 @@ def test_an_edit_does_not_delete_the_diagrams() -> None:
     # The picture is not also written into the prose; exporters look it up by digest.
     assert "data:image/png" not in markdown
 
-    kinds = [line[0] for line in report_export._markdown_to_lines(markdown)]
+    kinds = [line[0] for line in report_export.markdown._markdown_to_lines(markdown)]
     assert kinds.count("diagram") == 1
 
 
@@ -218,9 +220,9 @@ def test_hangul_columns_are_weighted_and_reach_the_margin() -> None:
     """`_hwpx_table` column widths are weighted by content and sum to the text width."""
     import re
 
-    from app.services.report_export import _HWPX_TEXT_WIDTH
+    from app.services.report_export.layout import _HWPX_TEXT_WIDTH
 
-    markup = report_export._hwpx_table(
+    markup = report_export.hwpx_parts._hwpx_table(
         [["", "단계", "내용"], ["1", "자료 수집", "공개 데이터를 모은다"]],
         widths=[1, 5, 12],
     )
@@ -233,11 +235,11 @@ def test_hangul_columns_are_weighted_and_reach_the_margin() -> None:
 
 
 def test_the_figures_are_centred_in_hangul() -> None:
-    markup = report_export._hwpx_table([["32%"], ["오탐 감소"]], cell_para_pr=6)
+    markup = report_export.hwpx_parts._hwpx_table([["32%"], ["오탐 감소"]], cell_para_pr=6)
     assert 'paraPrIDRef="6"' in markup
     # Shape 6 is declared in the header.
-    assert any(shape[0] == 6 for shape in report_export._HWPX_PARA_SHAPES)
-    assert report_export._HWPX_PARA_SHAPES[6][1] == "CENTER"
+    assert any(shape[0] == 6 for shape in report_export.hwpx_parts._HWPX_PARA_SHAPES)
+    assert report_export.hwpx_parts._HWPX_PARA_SHAPES[6][1] == "CENTER"
 
 
 def test_the_step_name_and_its_detail_stay_apart() -> None:
@@ -247,7 +249,7 @@ def test_the_step_name_and_its_detail_stay_apart() -> None:
         "heading": "방법",
         "content": "```steps\n자료 수집 | 공개 데이터를 모은다\n```\n",
     }
-    with zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("방법", [section]))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("방법", [section]))) as archive:
         body = archive.read("Contents/section0.xml").decode()
     assert "자료 수집 공개 데이터를 모은다" not in body
     assert "자료 수집" in body and "공개 데이터를 모은다" in body
@@ -255,7 +257,7 @@ def test_the_step_name_and_its_detail_stay_apart() -> None:
 
 def test_a_step_number_is_centred_and_its_sentence_is_not() -> None:
     """In the HWPX table the step number is centred and the sentence is not."""
-    markup = report_export._hwpx_table(
+    markup = report_export.hwpx_parts._hwpx_table(
         [["", "단계", "내용"], ["1", "자료 수집", "공개 데이터를 모은다"]],
         widths=[1, 5, 12],
         cell_para_pr=[6, 3, 3],
@@ -271,6 +273,6 @@ def test_the_procedure_written_to_a_file_centres_its_numbers() -> None:
         "heading": "방법",
         "content": "```steps\n자료 수집 | 공개 데이터를 모은다\n정제 | 걸러낸다\n```\n",
     }
-    with zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("방법", [section]))) as archive:
+    with zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("방법", [section]))) as archive:
         body = archive.read("Contents/section0.xml").decode()
     assert 'paraPrIDRef="6"' in body

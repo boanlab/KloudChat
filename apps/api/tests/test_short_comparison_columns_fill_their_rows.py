@@ -15,17 +15,17 @@ _LONG = [{"title": "A안", "items": ["긴 설명 " * 30, "짧다"]},
 
 def _rows(columns) -> float:
     pairs = [(c["title"], c["items"]) for c in columns]
-    return deck_export._column_rows(pairs, fonts.korean("gothic"), 1.0, 360, 240)
+    return deck_export.layout._column_rows(pairs, fonts.korean("gothic"), 1.0, 360, 240)
 
 
 def test_rows_take_the_size_their_words_allow():
     assert _rows(_SHORT) == deck_type.TYPE["columnRow"]
     assert _rows(_LONG) == 0
-    assert deck_export._column_rows([("가", ["나"])], None, 1.0, 360, 240) == 0
+    assert deck_export.layout._column_rows([("가", ["나"])], None, 1.0, 360, 240) == 0
 
 
 def _runs(layout: str, columns) -> dict[str, tuple[float, float]]:
-    data = deck_export.to_pptx("덱", [{"layout": "title", "title": "덱"},
+    data = deck_export.pptx.to_pptx("덱", [{"layout": "title", "title": "덱"},
                                       {"layout": layout, "title": "비교", "columns": columns}])
     slide = Presentation(io.BytesIO(data)).slides[1]
     out = {}

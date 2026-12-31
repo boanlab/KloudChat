@@ -6,6 +6,8 @@ import asyncio
 import json
 from pathlib import Path
 
+from patching import patch_package
+
 from app.pipeline import revise_stages
 from app.pipeline.stage import Context
 from app.services import consistency, report, revise, revised_tables
@@ -79,7 +81,7 @@ def test_a_title_with_no_part_named_is_the_documents():
 
 def test_a_redrawn_table_under_an_item_is_not_restored_as_lost():
     before = V1[2]["content"]
-    body = report._keeps_its_tables(BUDGET_BODY, before, BUDGET)
+    body = report.sections._keeps_its_tables(BUDGET_BODY, before, BUDGET)
     tables = [m.group(0) for m in revised_tables.TABLE.finditer(body)]
     # the budget table once (the redrawn one); the course and satisfaction tables kept
     assert sum("강사비" in t for t in tables) == 1
@@ -89,7 +91,7 @@ def test_a_redrawn_table_under_an_item_is_not_restored_as_lost():
 
 def test_the_revised_document_keeps_one_copy_of_each_table_and_no_tokens():
     rank = {2: 2, 3: 1}
-    tidied = report.caption_figures_and_tables(revised_tables.tidy(V4, rank))
+    tidied = report.captions.caption_figures_and_tables(revised_tables.tidy(V4, rank))
     whole = "\n".join(_texts(tidied))
     tables = [m.group(0) for m in revised_tables.TABLE.finditer(whole)]
     for row in ("| 강사비 |", "| 파이썬 기초 | 30", "| 일시 |"):
@@ -136,7 +138,7 @@ def test_the_budget_request_edits_the_budget_table_in_its_own_part(monkeypatch):
         return BUDGET_BODY, {"inputTokens": 1, "outputTokens": 1}
 
     monkeypatch.setattr(revise, "plan", plan)
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = _bundle(BUDGET, V1)
     asyncio.run(_run(bundle))
     sections = bundle.document.sections
@@ -160,7 +162,7 @@ def test_the_title_request_renames_the_document_not_a_part(monkeypatch):
             "inputTokens": 1, "outputTokens": 1}
 
     monkeypatch.setattr(revise, "plan", plan)
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = _bundle(TITLE, V1)
     asyncio.run(_run(bundle))
     assert bundle.plan.title == "2026 하계 SW 캠프 운영 결과 보고"

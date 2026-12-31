@@ -1,6 +1,7 @@
 """A question the project's files answer reads them; a year in it does not force a search."""
 
 import pytest
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession
@@ -49,7 +50,7 @@ async def _turn(monkeypatch, *, question=_ASK, knowledge=True):
 
     async def stream(**kwargs):
         captured.update(kwargs)
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     class Db(_NoWriteDb):
         async def get(self, *_args):
@@ -58,17 +59,19 @@ async def _turn(monkeypatch, *, question=_ASK, knowledge=True):
         def is_modified(self, _row):
             return False
 
-    monkeypatch.setattr(sessions, "assemble", assemble)
-    monkeypatch.setattr(sessions, "_owned_attachments", owned)
-    monkeypatch.setattr(sessions, "_knowledge_shelf", none)
-    monkeypatch.setattr(sessions, "build_tools", tools)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions.litellm_service, "user_key", lambda _user: "synthetic-unused-key")
-    monkeypatch.setattr(sessions, "_run_turn", stream)
+    monkeypatch.setattr(sessions.send, "assemble", assemble)
+    patch_package(monkeypatch, sessions, "_owned_attachments", owned)
+    patch_package(monkeypatch, sessions, "_knowledge_shelf", none)
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(
+        sessions.send.litellm_service, "user_key", lambda _user: "synthetic-unused-key"
+    )
+    patch_package(monkeypatch, sessions, "_run_turn", stream)
     payload = SendMessage(content=question, web_search="auto")
-    response = await sessions.send_message(session.id, payload, _request(), user, Db())
+    response = await sessions.send.send_message(session.id, payload, _request(), user, Db())
     _ = [event async for event in response.body_iterator]
     return captured
 

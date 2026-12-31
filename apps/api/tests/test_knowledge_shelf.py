@@ -192,7 +192,7 @@ async def test_switched_off_sources_leave_the_context_and_the_search_shelf(shelf
         from app.routers import sessions as sessions_router
 
         session = await db.get(ChatSession, ids.session)
-        rows, _ = await sessions_router._knowledge_shelf(db, user, session, None)
+        rows, _ = await sessions_router.skills._knowledge_shelf(db, user, session, None)
         assert [name for name, _, _ in rows] == ["03강 논리 시계.pdf"]
 
     # back to all on

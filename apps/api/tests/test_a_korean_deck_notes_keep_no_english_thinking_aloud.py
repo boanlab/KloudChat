@@ -12,7 +12,7 @@ LEAK = ("PSQI 점수가 5를 초과하면 수면의 질이 낮은 것으로 분�
 
 
 def test_english_thinking_aloud_is_dropped_from_korean_notes():
-    kept = deck._korean_sentences(LEAK)
+    kept = deck.notes._korean_sentences(LEAK)
     assert "We need" not in kept and "Need output" not in kept
     assert kept.startswith("PSQI 점수가 5를 초과하면")
     assert kept.endswith("두 집단으로 나눠 비교했습니다.")
@@ -20,4 +20,4 @@ def test_english_thinking_aloud_is_dropped_from_korean_notes():
 
 def test_a_korean_sentence_with_english_terms_stays():
     text = "OKR과 KPI는 목적이 다릅니다. CSAT 82%를 기준으로 삼습니다."
-    assert deck._korean_sentences(text) == text
+    assert deck.notes._korean_sentences(text) == text

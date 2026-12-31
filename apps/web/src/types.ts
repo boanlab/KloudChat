@@ -238,7 +238,7 @@ export interface PendingPlan {
   answers: Record<string, string>
   /** The waiting pipeline run this card belongs to. */
   runId?: string
-  /** The report's file, decided when the card was offered (`sessions._report_output`). */
+  /** The report's file, decided when the card was offered (`sessions.documents._report_output`). */
   output?: ReportOutput
   questions?: PendingQuestion[]
   plan?: {
@@ -874,7 +874,7 @@ export interface ChartArtifact extends ArtifactBase {
 
 export interface Slide {
   id: string
-  /** Layout supported by `deck._LAYOUTS`. */
+  /** Layout supported by `deck.layouts._LAYOUTS`. */
   layout:
     | 'title'
     | 'section'
@@ -952,7 +952,7 @@ export interface Slide {
     description: string
     source: string
     caption: string
-    /** `report_export.diagram_key` of `source`; the raster is stored under it. */
+    /** `report_export.markdown.diagram_key` of `source`; the raster is stored under it. */
     key: string
   }
 }

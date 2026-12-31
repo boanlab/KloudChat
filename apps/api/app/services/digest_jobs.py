@@ -156,7 +156,7 @@ async def _complete(model: str, prompt: str, api_key: str) -> tuple[str, dict]:
     # late import: `report` is heavy and imports the pipeline
     from app.services import report
 
-    return await report._complete(model, [{"role": "user", "content": prompt}], api_key,
+    return await report.calls._complete(model, [{"role": "user", "content": prompt}], api_key,
                                   file_digest._MAX_TOKENS)
 
 

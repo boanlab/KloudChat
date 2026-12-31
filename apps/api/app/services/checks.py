@@ -21,8 +21,8 @@ async def numbers(doc: Doc):
     report = _report()
     found = [
         Finding(i, sentence, "numeric", why, rank=1,
-                still=lambda s: bool(report.numeric_issues(_one(s))))
-        for i, sentence, why in report.numeric_issues(doc.sections)
+                still=lambda s: bool(report.numbers.numeric_issues(_one(s))))
+        for i, sentence, why in report.numbers.numeric_issues(doc.sections)
     ]
     return found, {}
 
@@ -32,7 +32,7 @@ async def metrics(doc: Doc):
     report = _report()
     found = []
     # material's own paired values shown on purpose
-    groups = [g for g in report.metric_conflicts(doc.sections)
+    groups = [g for g in report.review.metric_conflicts(doc.sections)
               if not key_figures.explains([s for _, s in g], doc.conflicts)]
     for group in groups[:4]:
         sentences = [s for _, s in group]
@@ -51,8 +51,8 @@ async def innards(doc: Doc):
         Finding(i, sentence, "source_innards",
                 "독자에게 없는 자료의 장·절이나 「해당 자료」를 가리킨다. "
                 "자료 이름을 밝히거나 내용을 직접 말하는 문장으로 고쳐라.", rank=4,
-                still=lambda s: bool(report._SOURCE_INNARDS.search(s)))
-        for i, sentences in report.source_innard_sentences(doc.sections).items()
+                still=lambda s: bool(report.references._SOURCE_INNARDS.search(s)))
+        for i, sentences in report.references.source_innard_sentences(doc.sections).items()
         for sentence in sentences
     ]
     return found, {}
@@ -77,7 +77,9 @@ async def figures(doc: Doc):
         return bool(quality_gate.scaled_numbers(_one(s), doc.material))
 
     found = []
-    for i, sentence, why in report.flagged_sentences(doc.sections, doc.material, doc.settled):
+    for i, sentence, why in report.review.flagged_sentences(
+        doc.sections, doc.material, doc.settled
+    ):
         if "식 「" in why:
             code, rank, still = "formula_unit_slip", 0, _slipped
         elif "정해진" in why:
@@ -98,7 +100,7 @@ def judge_figures(judge: str, api_key: str) -> Check:
         report = _report()
         if not doc.settled:
             return [], {}
-        flagged, spent = await report.judge_figure_sentences(
+        flagged, spent = await report.review.judge_figure_sentences(
             doc.sections, doc.settled, judge=judge, api_key=api_key, material=doc.material
         )
         # shown, not rewritten: judge over-flags, rewrite unverifiable
@@ -143,7 +145,7 @@ async def stated_rules(doc: Doc):
         Finding(i, sentence, "unsourced_policy", stated_policy.why(said), rank=1,
                 still=lambda s, m=material, q=quotes: bool(stated_policy.untraced(s, m, q)))
         for i, sentence, said in stated_policy.findings(doc.sections, material,
-                                                        report._REFERENCE_HEADING, quotes)
+                                                        report.genres._REFERENCE_HEADING, quotes)
     ]
     return found, {}
 
@@ -162,7 +164,7 @@ async def stated_dates(doc: Doc):
                 still=lambda s, m=material, c=context(i, piece): bool(
                     stated_days.untraced(s, m, c)))
         for i, piece, items in stated_days.findings(doc.sections, material,
-                                                    report._REFERENCE_HEADING)
+                                                    report.genres._REFERENCE_HEADING)
     ]
     return found, {}
 

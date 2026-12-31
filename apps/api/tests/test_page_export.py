@@ -149,7 +149,7 @@ def test_a_document_becomes_sections_the_report_exporters_understand():
 
     assert [s["heading"] for s in sections] == ["서버 교체 검토", "배경"]
     assert sections[0]["content"] == "2분기 기술 검토\n\n<!-- pagebreak -->"
-    # Content is Markdown, as `report_export._markdown_to_lines` reads.
+    # Content is Markdown, as `report_export.markdown._markdown_to_lines` reads.
     assert "- 장애 3회" in sections[1]["content"]
 
 
@@ -265,7 +265,7 @@ def _slide_xml(blob: bytes, index: int) -> str:
 
 def test_an_html_deck_becomes_one_powerpoint_slide_per_section():
     slides = page_export.to_slides(_deck_html(), accent="#7a1f3d")
-    blob = deck_export.to_pptx("연구실 장비 점검", slides, tokens=_TOKENS)
+    blob = deck_export.pptx.to_pptx("연구실 장비 점검", slides, tokens=_TOKENS)
 
     assert len(_parts(blob, "ppt/slides/slide")) == len(_DECK_BLOCKS)
     assert "연구실 장비 점검" in _slide_xml(blob, 1)
@@ -275,7 +275,7 @@ def test_an_html_deck_becomes_one_powerpoint_slide_per_section():
 def test_a_table_slide_becomes_a_real_powerpoint_table():
     """A table slide exports as a PowerPoint table."""
     slides = page_export.to_slides(_deck_html())
-    xml = _slide_xml(deck_export.to_pptx("t", slides, tokens=_TOKENS), 5)
+    xml = _slide_xml(deck_export.pptx.to_pptx("t", slides, tokens=_TOKENS), 5)
 
     assert "<a:tbl>" in xml
     assert "가동 연령" in xml and "7년" in xml
@@ -283,14 +283,14 @@ def test_a_table_slide_becomes_a_real_powerpoint_table():
 
 def test_a_two_column_slide_draws_the_columns_it_was_given():
     slides = page_export.to_slides(_deck_html())
-    xml = _slide_xml(deck_export.to_pptx("t", slides, tokens=_TOKENS), 4)
+    xml = _slide_xml(deck_export.pptx.to_pptx("t", slides, tokens=_TOKENS), 4)
     assert "유지" in xml and "교체" in xml
 
 
 def test_a_json_deck_still_halves_its_own_list():
     """A JSON deck without explicit columns still halves its list."""
     # `_split_columns` keeps a list shorter than six in one column.
-    columns = deck_export._columns_of({}, ["가", "나", "다", "라", "마", "바"], "two-column")
+    columns = deck_export.layout._columns_of({}, ["가", "나", "다", "라", "마", "바"], "two-column")
     assert columns == [["가", "나", "다"], ["라", "마", "바"]]
 
 
@@ -298,8 +298,8 @@ def test_a_json_deck_still_halves_its_own_list():
 def test_every_deck_template_converts(template_id):
     slides = page_export.to_slides(_deck_html(template_id))
     assert len(slides) == len(_DECK_BLOCKS)
-    assert deck_export.to_pptx("t", slides, tokens=_TOKENS)[:2] == b"PK"
-    assert deck_export.to_pdf("t", slides, tokens=_TOKENS)[:4] == b"%PDF"
+    assert deck_export.pptx.to_pptx("t", slides, tokens=_TOKENS)[:2] == b"PK"
+    assert deck_export.pdf.to_pdf("t", slides, tokens=_TOKENS)[:4] == b"%PDF"
 
 
 # a document naming the retired `doc-report` exports in the shared seed
@@ -309,9 +309,9 @@ def test_every_deck_template_converts(template_id):
 )
 def test_both_document_templates_reach_every_report_format(template_id):
     sections = page_export.to_sections(_doc_html(template_id))
-    assert report_export.to_docx("t", sections, tokens=_TOKENS)[:2] == b"PK"
-    assert report_export.to_pdf("t", sections, tokens=_TOKENS)[:4] == b"%PDF"
-    assert report_export.to_hwpx("t", sections, tokens=_TOKENS)[:2] == b"PK"
+    assert report_export.docx.to_docx("t", sections, tokens=_TOKENS)[:2] == b"PK"
+    assert report_export.pdf.to_pdf("t", sections, tokens=_TOKENS)[:4] == b"%PDF"
+    assert report_export.hwpx.to_hwpx("t", sections, tokens=_TOKENS)[:2] == b"PK"
 
 
 def _docx_text(blob: bytes) -> str:
@@ -329,21 +329,21 @@ def test_nothing_a_document_may_hold_is_dropped_on_the_way_to_a_file(template_id
     """Cover facts, footnotes and code reach the .docx, .hwpx and .pdf."""
     sections = page_export.to_sections(_held_html(template_id))
     for text in (
-        _docx_text(report_export.to_docx("t", sections, tokens=_TOKENS)),
-        _hwpx_text(report_export.to_hwpx("t", sections, tokens=_TOKENS)),
+        _docx_text(report_export.docx.to_docx("t", sections, tokens=_TOKENS)),
+        _hwpx_text(report_export.hwpx.to_hwpx("t", sections, tokens=_TOKENS)),
     ):
         assert "교체 여부 판단" in text
         assert "구매 계약서 3항" in text
         assert "systemctl restart kc-api" in text
     # The PDF is compressed; only its header is checked.
-    assert report_export.to_pdf("t", sections, tokens=_TOKENS)[:4] == b"%PDF"
+    assert report_export.pdf.to_pdf("t", sections, tokens=_TOKENS)[:4] == b"%PDF"
 
 
 def test_a_dark_template_presents_on_a_dark_ground():
     """A dark template exports slides on a dark ground."""
     slides = page_export.to_slides(_deck_html("deck-signal"))
-    light = _slide_xml(deck_export.to_pptx("t", slides, tokens=_TOKENS), 2)
-    dark = _slide_xml(deck_export.to_pptx("t", slides, tokens=_TOKENS, dark=True), 2)
+    light = _slide_xml(deck_export.pptx.to_pptx("t", slides, tokens=_TOKENS), 2)
+    dark = _slide_xml(deck_export.pptx.to_pptx("t", slides, tokens=_TOKENS, dark=True), 2)
 
     assert "0E1116" in dark and "0E1116" not in light
     assert "F5F6F7" in dark  # the light ink that ground needs

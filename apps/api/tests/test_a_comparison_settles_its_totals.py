@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from patching import patch_package
+
 from app.services import report_checks
 
 PACK = "## compare_fleet_pack.md\n" + """# 업무차량 5대 운영 방식 비교 — 총무팀 자료 모음
@@ -54,8 +56,8 @@ REPLY = {
 
 
 def test_each_option_s_total_is_the_product_of_the_pack_s_numbers():
-    numbers = report_checks._material_numbers(f"{REQUEST}\n{PACK}")
-    costs = report_checks.option_costs(REPLY, numbers)
+    numbers = report_checks.quote._material_numbers(f"{REQUEST}\n{PACK}")
+    costs = report_checks.costs.option_costs(REPLY, numbers)
     totals = {name: entry["total"] for name, entry in costs["options"].items()}
     assert totals == {"구매": 197_900_000, "장기렌트": 282_000_000, "카셰어링": 296_250_000}
     assert costs["lowest"] == "구매" and costs["dropped"] == []
@@ -64,13 +66,13 @@ def test_each_option_s_total_is_the_product_of_the_pack_s_numbers():
 
 
 def test_a_factor_the_pack_does_not_state_is_left_out_and_named():
-    numbers = report_checks._material_numbers(PACK)
+    numbers = report_checks.quote._material_numbers(PACK)
     made_up = {"options": [
         {"name": "구매", "items": [{"name": "차량가", "factors": [5, 48000000]},
                                  {"name": "보조금", "factors": [5, 10500000, 0.9], "sign": -1}]},
         {"name": "장기렌트", "items": [{"name": "렌트료", "factors": [5, 890000, 60]}]},
     ]}
-    costs = report_checks.option_costs(made_up, numbers)
+    costs = report_checks.costs.option_costs(made_up, numbers)
     assert costs["dropped"] == ["구매 보조금"]
     assert costs["options"]["구매"]["total"] == 240_000_000
 
@@ -85,7 +87,7 @@ async def test_the_pre_pass_runs_without_weights_and_says_so():
             return json.dumps(REPLY, ensure_ascii=False), {"inputTokens": 1, "outputTokens": 1}
         return json.dumps({"criteria": [], "musts": [], "options": []}), {}
 
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model="m", api_key="k")
     run = next(r for r in pre.runs if r["skill"] == "compare-cost")
     assert run["summary"] == ("총비용 3개 대안(5년): 구매 197,900,000원, 장기렌트 282,000,000원, "
@@ -137,13 +139,14 @@ def _answering(cost: dict, check: dict | None = None):
 
 def test_the_cost_prompt_does_not_carry_a_task_s_own_numbers():
     # An example that is a task's own pack gets copied back as the answer.
-    assert "48000000" not in report_checks._COST_PROMPT
-    assert "8800000" not in report_checks._COST_PROMPT
+    assert "48000000" not in report_checks.costs._COST_PROMPT
+    assert "8800000" not in report_checks.costs._COST_PROMPT
 
 
 async def test_an_echoed_single_option_is_said_in_the_step_not_dropped_silently():
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=_answering(ECHOED),
-                                      model="m", api_key="k")
+    pre = await report_checks.prepass.prepare(
+        "comparison", REQUEST, PACK, complete=_answering(ECHOED), model="m", api_key="k"
+    )
     cost = next(r for r in pre.runs if r["skill"] == "compare-cost")
     assert cost["error"] and cost["summary"] == "총비용 계산 못 함 (비용을 셀 수 있는 대안 1개)"
     check = next(r for r in pre.runs if r["skill"] == "compare-check")
@@ -154,22 +157,22 @@ async def test_an_echoed_single_option_is_said_in_the_step_not_dropped_silently(
 async def test_a_yearly_cost_of_a_monthly_price_is_settled_from_the_request_s_material():
     from app.services import report
 
-    material = report._request_material(MESSENGER)
-    pre = await report_checks.prepare("comparison", MESSENGER, material,
+    material = report.writing._request_material(MESSENGER)
+    pre = await report_checks.prepass.prepare("comparison", MESSENGER, material,
                                       complete=_answering(MESSENGER_REPLY), model="m", api_key="k")
     cost = next(r for r in pre.runs if r["skill"] == "compare-cost")
     assert cost["summary"] == ("총비용 3개 대안(1년): 톡플로우 5,760,000원, 팀링크 7,680,000원, "
                                "워크닷 7,200,000원")
     # 12 counts only where monthly prices meet years.
-    assert report_checks._calendar("1인 월 6,000원, 연간 비용") == [12.0]
-    assert report_checks._calendar("연 18,000,000원, 300명") == []
+    assert report_checks.costs._calendar("1인 월 6,000원, 연간 비용") == [12.0]
+    assert report_checks.costs._calendar("연 18,000,000원, 300명") == []
 
 
 async def test_a_comparison_whose_pre_pass_found_nothing_records_a_step(monkeypatch):
     from app.services import report
 
-    monkeypatch.setattr(report, "_complete", _answering(ECHOED))
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", _answering(ECHOED))
+    events = [e async for e in report.writing.write(
         request=REQUEST, model="m", api_key="k", web_search=False,
         untrusted_context=[PACK], template_id="doc-comparison",
         approved_plan={"title": "업무차량 운영 방식 비교", "sections": ["요약"]},
@@ -185,9 +188,9 @@ async def test_a_pre_pass_that_raises_records_a_failed_step(monkeypatch):
     async def boom(*args, **kwargs):
         raise RuntimeError("down")
 
-    monkeypatch.setattr(report, "_complete", _answering(REPLY))
-    monkeypatch.setattr(report.report_checks, "prepare", boom)
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", _answering(REPLY))
+    monkeypatch.setattr(report.dates.report_checks.prepass, "prepare", boom)
+    events = [e async for e in report.writing.write(
         request=REQUEST, model="m", api_key="k", web_search=False,
         untrusted_context=[PACK], template_id="doc-comparison",
         approved_plan={"title": "업무차량 운영 방식 비교", "sections": ["요약"]},
@@ -219,7 +222,7 @@ def _by_turn(*replies: dict):
 
 async def test_two_readings_that_agree_settle_the_totals_without_a_third():
     complete, asked = _by_turn(REPLY, REPLY)
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model="m", api_key="k", tiebreak_model="big")
     assert asked == ["m", "m"]
     assert pre.costs["options"]["구매"]["total"] == 197_900_000
@@ -227,7 +230,7 @@ async def test_two_readings_that_agree_settle_the_totals_without_a_third():
 
 async def test_a_split_is_settled_by_the_larger_model_agreeing_with_one():
     complete, asked = _by_turn(_wrong(3), REPLY, REPLY)
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model="m", api_key="k", tiebreak_model="big")
     assert asked == ["m", "m", "big"]
     run = next(r for r in pre.runs if r["skill"] == "compare-cost")
@@ -239,7 +242,7 @@ async def test_three_readings_that_all_differ_hand_the_writer_only_the_options_t
     # The readings differ over 구매 alone: 장기렌트 and 카셰어링 still reach the writer
     # (one unsettled option does not blank every total).
     complete, _ = _by_turn(_wrong(3), REPLY, _wrong(5))
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model="m", api_key="k", tiebreak_model="big")
     run = next(r for r in pre.runs if r["skill"] == "compare-cost")
     assert run["error"] and run["summary"].startswith("총비용 계산 불일치 — 직접 확인 필요 (")
@@ -260,7 +263,7 @@ async def test_readings_that_differ_on_every_option_hand_the_writer_no_totals():
     complete, _ = _by_turn(shifted(1), REPLY, json.loads(json.dumps(_wrong(2))) | {
         "options": [_wrong(2)["options"][0],
                     *({**o, "items": o["items"][:1]} for o in REPLY["options"][1:])]})
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model="m", api_key="k", tiebreak_model="big")
     assert pre.costs is None and pre.costs_withheld
     withheld = next(b for b in pre.blocks if b.startswith("# 총비용 계산(코드): 확정 못 함"))
@@ -272,7 +275,7 @@ async def test_scenarios_that_differ_between_agreeing_readings_are_left_out():
     other = json.loads(json.dumps(REPLY))
     other["scenarios"] = [{"name": "연 20,000km", "replace": [{"from": 15000, "to": 20000}]}]
     complete, _ = _by_turn(REPLY, other)
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model="m", api_key="k", tiebreak_model="big")
     assert pre.costs["options"]["구매"]["total"] == 197_900_000
     assert pre.costs["scenarios"] == []
@@ -283,7 +286,7 @@ async def test_readings_that_name_an_option_with_more_words_still_agree():
     other = json.loads(json.dumps(REPLY))
     other["options"][2]["name"] = "법인 카셰어링"
     complete, asked = _by_turn(REPLY, other)
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model="m", api_key="k", tiebreak_model="big")
     assert asked == ["m", "m"] and pre.costs["options"]["카셰어링"]["total"] == 296_250_000
     assert len(pre.costs["scenarios"]) == 1
@@ -295,7 +298,7 @@ def test_the_tiebreak_is_an_internal_default_model(monkeypatch):
     monkeypatch.setitem(settings_store._cache, "values", {
         "models.chat": "openai/gpt-x", "models.report": "local/qwen3.8-27b"})
     # never an outside model, even when the writer or the chat default is one
-    assert report._tiebreak_model("openai/gpt-x") == "local/qwen3.8-27b"
+    assert report.calls._tiebreak_model("openai/gpt-x") == "local/qwen3.8-27b"
 
 
 async def test_a_split_drops_the_sandbox_s_totals_too(monkeypatch):
@@ -316,8 +319,8 @@ async def test_a_split_drops_the_sandbox_s_totals_too(monkeypatch):
         return "## 요약\n비교했다.", {"inputTokens": 1, "outputTokens": 1}
 
     monkeypatch.setattr(calc, "computed_values", computed_values)
-    monkeypatch.setattr(report, "_complete", writer)
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", writer)
+    events = [e async for e in report.writing.write(
         request=REQUEST, model="m", api_key="k", web_search=False,
         untrusted_context=[PACK], template_id="doc-comparison",
         approved_plan={"title": "업무차량 운영 방식 비교", "sections": ["요약"]},
@@ -359,8 +362,8 @@ NAMED = {
 
 
 def test_named_fields_price_the_pack_with_code_doing_the_products():
-    numbers = report_checks._material_numbers(f"{REQUEST}\n{PACK}")
-    costs = report_checks.option_costs(NAMED, numbers)
+    numbers = report_checks.quote._material_numbers(f"{REQUEST}\n{PACK}")
+    costs = report_checks.costs.option_costs(NAMED, numbers)
     assert {n: e["total"] for n, e in costs["options"].items()} == {
         "구매": 197_900_000, "장기렌트": 282_000_000, "카셰어링": 296_250_000}
     far = {n: e["total"] for n, e in costs["scenarios"][0]["options"].items()}
@@ -374,25 +377,25 @@ def test_named_fields_price_the_pack_with_code_doing_the_products():
 
 
 def test_a_usage_price_with_no_usage_is_left_out_and_named():
-    numbers = report_checks._material_numbers(PACK)
+    numbers = report_checks.quote._material_numbers(PACK)
     short = json.loads(json.dumps(NAMED))
     del short["options"][2]["items"][0]["usage"]
-    costs = report_checks.option_costs(short, numbers)
+    costs = report_checks.costs.option_costs(short, numbers)
     assert "카셰어링 시간 요금" in costs["dropped"]
 
 
 def test_a_monthly_price_over_years_takes_twelve_from_code_not_the_model():
-    numbers = report_checks._material_numbers("1인 월 6,000원, 직원 80명, 3년 계약")
+    numbers = report_checks.quote._material_numbers("1인 월 6,000원, 직원 80명, 3년 계약")
     reply = {"years": 3, "options": [
         {"name": "가", "items": [
             {"name": "구독", "unit_price": 6000, "count": 80, "per": "month"}]},
         {"name": "나", "items": [{"name": "구독", "unit_price": 6000, "count": 80, "per": "month",
                                   "months": 36}]}]}
-    costs = report_checks.option_costs(reply, numbers)
+    costs = report_checks.costs.option_costs(reply, numbers)
     # 36 is not in the text: 「나」 is dropped; 「가」's 12 is the calendar's.
     assert costs is None or costs["options"]["가"]["total"] == 17_280_000
     reply["options"][1]["items"][0].pop("months")
-    costs = report_checks.option_costs(reply, numbers)
+    costs = report_checks.costs.option_costs(reply, numbers)
     assert costs["options"]["가"]["total"] == 17_280_000 == costs["options"]["나"]["total"]
 
 
@@ -407,13 +410,13 @@ GPU = ("연구실 GPU 연산 자원 도입 안을 비교해서 결정 보고서�
 def test_figures_written_inline_in_the_request_are_its_material():
     from app.services import report
 
-    material = report._request_material(GPU)
+    material = report.writing._request_material(GPU)
     assert material.startswith("# 요청에 적은 자료\n")
     for figure in ("시간당 12,000원", "1억 2천만원", "900만원", "3,000만원"):
         assert figure in material
     assert "결정 보고서로 써 줘" not in material
     # One amount is not material to settle.
-    assert report._request_material("예산 500만원 안에서 행사 기획안 써 줘.") == ""
+    assert report.writing._request_material("예산 500만원 안에서 행사 기획안 써 줘.") == ""
 
 
 async def test_the_cost_pre_pass_totals_inline_figures_by_code():
@@ -426,8 +429,8 @@ async def test_the_cost_pre_pass_totals_inline_figures_by_code():
             {"name": "구매가", "unit_price": 120000000, "count": 1, "per": "once"},
             {"name": "전기·유지비", "unit_price": 9000000, "count": 1, "per": "year"}]}],
         "scenarios": []}
-    pre = await report_checks.prepare(
-        "comparison", GPU, report._request_material(GPU), complete=_answering(reply),
+    pre = await report_checks.prepass.prepare(
+        "comparison", GPU, report.writing._request_material(GPU), complete=_answering(reply),
         model="m", api_key="k")
     cost = next(r for r in pre.runs if r["skill"] == "compare-cost")
     assert "72,000,000원" in cost["summary"] and "147,000,000원" in cost["summary"]
@@ -437,7 +440,7 @@ def test_a_kpi_tile_groups_a_long_amount():
     from app.services import report
 
     text = "본문.\n\n```kpi\n72000000원 | A안 3년 총비용\n2026년 | 도입 연도\n```"
-    out = report._grounded_figures(text, True)
+    out = report.writing._grounded_figures(text, True)
     assert "72,000,000원 | A안 3년 총비용" in out and "2026년 | 도입 연도" in out
 
 
@@ -458,8 +461,8 @@ COLLAB_REPLY = {"period": "1년", "years": 1, "options": [
 
 
 def test_a_conditional_discount_is_priced_with_and_without_it():
-    numbers = report_checks._material_numbers(COLLAB) + report_checks._calendar(COLLAB)
-    costs = report_checks.option_costs(COLLAB_REPLY, numbers)
+    numbers = report_checks.quote._material_numbers(COLLAB) + report_checks.costs._calendar(COLLAB)
+    costs = report_checks.costs.option_costs(COLLAB_REPLY, numbers)
     base = costs["options"]
     assert base["A안"]["total"] == 3_840_000 and base["B안"]["total"] == 9_720_000
     assert (base["B안"]["first_year"], base["B안"]["next_year"]) == (9_720_000, 6_720_000)
@@ -469,14 +472,14 @@ def test_a_conditional_discount_is_priced_with_and_without_it():
     assert discounted["B안"]["total"] == 8_712_000
     assert (discounted["B안"]["first_year"], discounted["B안"]["next_year"]) == (
         8_712_000, 5_712_000)
-    block = report_checks._cost_block(costs)
+    block = report_checks.compare_cost._cost_block(costs)
     for figure in ("8,712,000원", "5,712,000원", "6,720,000원", "3,840,000원"):
         assert figure in block
 
 
 def test_a_discount_from_a_later_year_counts_only_those_years():
     text = "3년 비교. 월 10,000원 × 10명, 2년 차부터 10% 할인. 다른 안은 연 1,000,000원."
-    numbers = report_checks._material_numbers(text) + report_checks._calendar(text)
+    numbers = report_checks.quote._material_numbers(text) + report_checks.costs._calendar(text)
     reply = {"years": 3, "options": [
         {"name": "가", "items": [
             {"name": "구독", "unit_price": 10000, "count": 10, "per": "month"},
@@ -484,7 +487,7 @@ def test_a_discount_from_a_later_year_counts_only_those_years():
              "sign": -1, "from_year": 2}]},
         {"name": "나", "items": [{"name": "연 요금", "unit_price": 1000000, "count": 1,
                                   "per": "year"}]}]}
-    costs = report_checks.option_costs(reply, numbers)
+    costs = report_checks.costs.option_costs(reply, numbers)
     가 = costs["options"]["가"]
     # 3 years × 1,200,000 − 2 years × 120,000.
     assert 가["total"] == 3_600_000 - 240_000
@@ -494,18 +497,20 @@ def test_a_discount_from_a_later_year_counts_only_those_years():
 
 def test_the_cost_block_s_figures_ground_the_writer_s_amounts():
     trace = __import__("app.services.skill_scripts", fromlist=["entry"]).entry("grounding-check")
-    numbers = report_checks._material_numbers(COLLAB) + report_checks._calendar(COLLAB)
-    block = report_checks._cost_block(report_checks.option_costs(COLLAB_REPLY, numbers))
+    numbers = report_checks.quote._material_numbers(COLLAB) + report_checks.costs._calendar(COLLAB)
+    block = report_checks.compare_cost._cost_block(
+        report_checks.costs.option_costs(COLLAB_REPLY, numbers)
+    )
     text = ("B안은 연 단위 계약 시 첫해 8,712,000원, 이듬해부터 연 5,712,000원이다. "
             "A안은 연 3,840,000원으로, 첫해 차이는 4,872,000원이다.")
     assert trace.check(text, COLLAB, [block]) == []
 
 
 def _collab(items_b: list[dict]) -> dict:
-    numbers = report_checks._material_numbers(COLLAB) + report_checks._calendar(COLLAB)
+    numbers = report_checks.quote._material_numbers(COLLAB) + report_checks.costs._calendar(COLLAB)
     reply = {"period": "1년", "years": 1, "options": [COLLAB_REPLY["options"][0],
                                                      {"name": "B안", "items": items_b}]}
-    return report_checks.option_costs(reply, numbers)
+    return report_checks.costs.option_costs(reply, numbers)
 
 
 ONCE = {"name": "전환 컨설팅", "unit_price": 3000000, "count": 1, "per": "once"}
@@ -549,8 +554,10 @@ def test_a_discounted_price_alone_is_paid_in_full_without_its_condition():
 def test_two_years_running_is_a_figure_the_cost_block_states():
     # 「A안이 2년 연속 더 적고」 stays, not 「[수치] 연속」.
     trace = __import__("app.services.skill_scripts", fromlist=["entry"]).entry("grounding-check")
-    numbers = report_checks._material_numbers(COLLAB) + report_checks._calendar(COLLAB)
-    block = report_checks._cost_block(report_checks.option_costs(COLLAB_REPLY, numbers))
+    numbers = report_checks.quote._material_numbers(COLLAB) + report_checks.costs._calendar(COLLAB)
+    block = report_checks.compare_cost._cost_block(
+        report_checks.costs.option_costs(COLLAB_REPLY, numbers)
+    )
     assert "첫해·이듬해 2년 연속 A안" in block
     assert trace.check("비용 기준에서 A안이 2년 연속 더 적습니다.", COLLAB, [block]) == []
 
@@ -575,7 +582,7 @@ def _gpu(cards: int) -> dict:
 async def test_the_gpu_decision_keeps_the_settled_option_s_totals_when_the_other_splits():
     # A안 read three ways (×1, ×5, ×3): B안's settled 1억 4,700만 is still stated, not [금액].
     complete, _ = _by_turn(_gpu(1), _gpu(5), _gpu(3))
-    pre = await report_checks.prepare("comparison", GPU, GPU, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", GPU, GPU, complete=complete,
                                       model="m", api_key="k", tiebreak_model="big")
     partial = next(b for b in pre.blocks if b.startswith("# 총비용 계산(코드): 일부만 확정"))
     assert "B안 147,000,000원" in partial and "B안 129,000,000원" in partial
@@ -585,7 +592,7 @@ async def test_the_gpu_decision_keeps_the_settled_option_s_totals_when_the_other
 async def test_a_hourly_price_read_per_card_is_the_instance_price():
     # 「A100 80GB 4장, 시간당 12,000원」 read as ×4 cards: the material prices no card, so ×1
     complete, asked = _by_turn(_gpu(1), _gpu(4))
-    pre = await report_checks.prepare("comparison", GPU, GPU, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", GPU, GPU, complete=complete,
                                       model="m", api_key="k", tiebreak_model="big")
     assert len(asked) == 2 and pre.costs["options"]["A안"]["total"] == 72_000_000
 
@@ -595,9 +602,9 @@ def test_a_blank_about_one_option_is_not_answered_from_another_option_s_figures(
     line = ("A안의 비용은 사용량에 비례합니다. 이 안은 초기비용이 없으므로 첫해와 이듬해 이후 "
             "비용이 같습니다. 연간 유지비 역시 [금액]으로 한도 3,000만원 이내 여부는 확인이 "
             "필요합니다.")
-    found = report_checks.answerable_blanks([{"heading": "비용", "content": line}], GPU)
+    found = report_checks.blanks.answerable_blanks([{"heading": "비용", "content": line}], GPU)
     assert all("900만원" not in src for *_, evidence in found for src in evidence)
     # About B안, the same line's 900만원 is B안's own.
     b_line = line.replace("A안의", "B안의")
-    found = report_checks.answerable_blanks([{"heading": "비용", "content": b_line}], GPU)
+    found = report_checks.blanks.answerable_blanks([{"heading": "비용", "content": b_line}], GPU)
     assert found and "900만원" in found[0][3][0] and "12,000원" not in found[0][3][0]

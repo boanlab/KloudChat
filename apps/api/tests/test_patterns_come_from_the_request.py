@@ -45,8 +45,8 @@ def test_a_report_pattern_is_the_format_the_request_names():
 def test_a_report_pattern_brings_its_checks_and_questions_without_a_template():
     minutes = design_templates.for_format("minutes")
     session = ChatSession(user_id="u", kind=SessionKind.report)
-    assert sessions_router.render_template_checks(session, "minutes") == minutes.check_skills
-    assert sessions_router.render_template_checks(session, None) == ()
+    assert sessions_router.asks.render_template_checks(session, "minutes") == minutes.check_skills
+    assert sessions_router.asks.render_template_checks(session, None) == ()
     asked = gap_questions.resolve(own=None, template_id=None, doc_format="minutes")
     assert {q["id"] for q in asked} >= {"meeting_date", "attendees"}
     assert patterns.checklist("minutes") == tuple(minutes.checks)

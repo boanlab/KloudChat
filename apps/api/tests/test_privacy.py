@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.responses import JSONResponse
+from patching import patch_package
 from starlette.requests import Request
 
 from app.core import logs
@@ -16,7 +17,7 @@ from app.models.user import User
 from app.models.workspace import Artifact, Memory, MemoryType, StoredFile
 from app.routers import auth as auth_router
 from app.routers import sessions as sessions_router
-from app.routers.sessions import _PrivacyResolution, _resolve_privacy
+from app.routers.sessions.privacy import _PrivacyResolution, _resolve_privacy
 from app.schemas.auth import ProfilePatch
 from app.schemas.chat import SendMessage
 from app.services import agent, auto_memory, chat, governance, index_client
@@ -320,9 +321,9 @@ def test_findings_keep_source_and_never_the_value() -> None:
 
 def test_outbound_envelope_preserves_every_workspace_source() -> None:
     history = [
-        sessions_router.Message(
+        sessions_router.answer.Message(
             session_id="session",
-            role=sessions_router.Role.user,
+            role=sessions_router.answer.Role.user,
             content="history@example.com",
         )
     ]
@@ -335,7 +336,7 @@ def test_outbound_envelope_preserves_every_workspace_source() -> None:
         "skill:selected-id",
     ]
     blocks = [_block(source, f"{source}@example.com") for source in raw_sources]
-    sources = sessions_router._privacy_sources(
+    sources = sessions_router.privacy._privacy_sources(
         "current@example.com",
         history,
         blocks,
@@ -647,29 +648,28 @@ async def test_egress_catalogue_rechecks_hot_strict_alias_and_denies_remap(
         async def forbidden_upstream(*_args, **_kwargs):
             pytest.fail("cached strict alias reached upstream after live remap")
 
-        monkeypatch.setattr(sessions_router, "_owned", owned)
+        patch_package(monkeypatch, sessions_router, "_owned", owned)
         monkeypatch.setattr(
-            sessions_router.governance,
+            sessions_router.answer.governance,
             "current_for_egress",
             current_policy,
         )
-        monkeypatch.setattr(sessions_router, "_history", no_rows)
-        monkeypatch.setattr(sessions_router, "assemble", no_context)
-        monkeypatch.setattr(sessions_router, "agent_settings", no_settings)
-        monkeypatch.setattr(sessions_router, "_audit_policy", no_audit)
-        monkeypatch.setattr(
-            sessions_router,
+        patch_package(monkeypatch, sessions_router, "_history", no_rows)
+        monkeypatch.setattr(sessions_router.send, "assemble", no_context)
+        monkeypatch.setattr(sessions_router.send, "agent_settings", no_settings)
+        patch_package(monkeypatch, sessions_router, "_audit_policy", no_audit)
+        patch_package(monkeypatch, sessions_router,
             "has_headroom",
             lambda *_args: pytest.fail("credit check ran before live-boundary refusal"),
         )
         monkeypatch.setattr(
-            sessions_router.litellm_service,
+            sessions_router.send.litellm_service,
             "ensure_key",
             forbidden_upstream,
         )
-        monkeypatch.setattr(sessions_router, "_run_turn", forbidden_upstream)
+        patch_package(monkeypatch, sessions_router, "_run_turn", forbidden_upstream)
         endpoint_db = _NoWriteDb()
-        endpoint_response = await sessions_router.send_message(
+        endpoint_response = await sessions_router.send.send_message(
             session.id,
             SendMessage(content="owner@example.com", model=alias),
             _request(),
@@ -996,19 +996,19 @@ def _request() -> Request:
 @pytest.mark.parametrize(
     ("stale", "kind", "model_id"),
     [
-        (None, sessions_router.SessionKind.chat, "external/model"),
+        (None, sessions_router.send.SessionKind.chat, "external/model"),
         (
             Governance(
                 external_data_guard=False,
                 allow_user_raw_external=True,
                 privacy_safe_model_ids=["local/model"],
             ),
-            sessions_router.SessionKind.chat,
+            sessions_router.send.SessionKind.chat,
             "local/model",
         ),
         (
             Governance(pii_masking=True, intent_filter=True),
-            sessions_router.SessionKind.report,
+            sessions_router.send.SessionKind.report,
             "external/report-model",
         ),
     ],
@@ -1048,22 +1048,22 @@ async def test_governance_unavailable_blocks_send_before_catalogue_or_write(
         value=stale,
     )
     monkeypatch.setattr(governance, "SessionLocal", BrokenPolicySession)
-    monkeypatch.setattr(sessions_router, "_owned", owned)
+    patch_package(monkeypatch, sessions_router, "_owned", owned)
     monkeypatch.setattr(
-        sessions_router.model_service,
+        sessions_router.answer.model_service,
         "list_models_for_egress",
         catalogue,
     )
     monkeypatch.setattr(
-        sessions_router.litellm_service,
+        sessions_router.send.litellm_service,
         "ensure_key",
         forbidden_upstream,
     )
-    monkeypatch.setattr(sessions_router, "_run_turn", forbidden_upstream)
+    patch_package(monkeypatch, sessions_router, "_run_turn", forbidden_upstream)
     db = _NoWriteDb()
     try:
         with pytest.raises(Exception) as caught:
-            await sessions_router.send_message(
+            await sessions_router.send.send_message(
                 session.id,
                 SendMessage(content="clean request"),
                 _request(),
@@ -1128,8 +1128,8 @@ async def test_privacy_refusal_audit_targets_session_not_user_email(monkeypatch)
         async def commit(self):
             return None
 
-    monkeypatch.setattr(sessions_router, "SessionLocal", AuditDb)
-    await sessions_router._audit_policy(
+    patch_package(monkeypatch, sessions_router, "SessionLocal", AuditDb)
+    await sessions_router.privacy._audit_policy(
         user,
         _request(),
         "privacy.decision_required",
@@ -1137,7 +1137,7 @@ async def test_privacy_refusal_audit_targets_session_not_user_email(monkeypatch)
         metadata={"sessionId": "session-1", "findings": []},
     )
 
-    event = next(row for row in added if isinstance(row, sessions_router.AuditEvent))
+    event = next(row for row in added if isinstance(row, sessions_router.answer.AuditEvent))
     assert event.target == "session-1"
     assert user.email not in json.dumps(event.event_metadata)
 
@@ -1187,15 +1187,14 @@ async def _patch_guard_dependencies(
     async def audit(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(sessions_router, "_owned", owned)
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", current)
-    monkeypatch.setattr(sessions_router.model_service, "list_models_for_egress", catalogue)
-    monkeypatch.setattr(sessions_router, "_history", no_history)
-    monkeypatch.setattr(sessions_router, "assemble", context)
-    monkeypatch.setattr(sessions_router, "agent_settings", settings)
-    monkeypatch.setattr(sessions_router, "_audit_policy", audit)
-    monkeypatch.setattr(
-        sessions_router,
+    patch_package(monkeypatch, sessions_router, "_owned", owned)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", current)
+    monkeypatch.setattr(sessions_router.answer.model_service, "list_models_for_egress", catalogue)
+    patch_package(monkeypatch, sessions_router, "_history", no_history)
+    monkeypatch.setattr(sessions_router.send, "assemble", context)
+    monkeypatch.setattr(sessions_router.send, "agent_settings", settings)
+    patch_package(monkeypatch, sessions_router, "_audit_policy", audit)
+    patch_package(monkeypatch, sessions_router,
         "has_headroom",
         lambda *_args, **_kwargs: pytest.fail("credit check ran before privacy decision"),
     )
@@ -1214,7 +1213,7 @@ async def test_chat_409_precedes_message_write_credit_and_upstream(monkeypatch) 
     )
     db = _NoWriteDb()
 
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         session.id,
         SendMessage(content="send person@example.com"),
         _request(),
@@ -1279,9 +1278,9 @@ async def test_tool_schema_is_preflighted_and_mask_retry_sends_only_clean_snapsh
         # Registry order must not affect the decision token.
         return [sensitive, clean] if builds == 1 else [clean, sensitive]
 
-    monkeypatch.setattr(sessions_router, "build_tools", tools)
+    monkeypatch.setattr(sessions_router.send, "build_tools", tools)
     refusal_db = _NoWriteDb()
-    first = await sessions_router.send_message(
+    first = await sessions_router.send.send_message(
         session.id,
         SendMessage(content="clean request"),
         _request(),
@@ -1305,7 +1304,7 @@ async def test_tool_schema_is_preflighted_and_mask_retry_sends_only_clean_snapsh
 
     async def stream(**kwargs):
         captured.update(kwargs)
-        yield sessions_router.chat_service.sse({"type": "done"})
+        yield sessions_router.answer.chat_service.sse({"type": "done"})
 
     async def ensure_key(*_args, **_kwargs):
         return None
@@ -1317,12 +1316,12 @@ async def test_tool_schema_is_preflighted_and_mask_retry_sends_only_clean_snapsh
         def is_modified(self, _value):
             return False
 
-    monkeypatch.setattr(sessions_router, "_run_turn", stream)
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", ensure_key)
-    monkeypatch.setattr(sessions_router.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions_router, "_run_turn", stream)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "credentials_for", credentials)
     accepted_db = AcceptedDb()
-    accepted = await sessions_router.send_message(
+    accepted = await sessions_router.send.send_message(
         session.id,
         SendMessage(
             content="clean request",
@@ -1362,7 +1361,7 @@ async def test_send_rejects_explicit_model_outside_user_allowlist(monkeypatch) -
     )
 
     with pytest.raises(Exception) as caught:
-        await sessions_router.send_message(
+        await sessions_router.send.send_message(
             session.id,
             SendMessage(content="clean", model="external/blocked"),
             _request(),
@@ -1396,9 +1395,9 @@ async def test_send_stale_model_fallback_stays_inside_allowlist(monkeypatch) -> 
         assert model["id"] == allowed["id"]
         return False
 
-    monkeypatch.setattr(sessions_router, "has_headroom", headroom)
+    patch_package(monkeypatch, sessions_router, "has_headroom", headroom)
     with pytest.raises(Exception) as caught:
-        await sessions_router.send_message(
+        await sessions_router.send.send_message(
             session.id,
             SendMessage(content="clean"),
             _request(),
@@ -1441,13 +1440,13 @@ async def test_a_revoked_model_says_so_and_does_not_become_the_session(monkeypat
         def is_modified(self, _value):
             return False
 
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", ensure_key)
-    monkeypatch.setattr(sessions_router.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions_router, "build_tools", build_tools)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions_router.send, "build_tools", build_tools)
     db = AcceptedDb()
 
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         session.id,
         SendMessage(content="clean"),
         _request(),
@@ -1460,7 +1459,8 @@ async def test_a_revoked_model_says_so_and_does_not_become_the_session(monkeypat
     user_message = next(
         row
         for row in db.added
-        if isinstance(row, sessions_router.Message) and row.role == sessions_router.Role.user
+        if isinstance(row, sessions_router.answer.Message)
+        and row.role == sessions_router.answer.Role.user
     )
     assert user_message.routing["requestedModels"] == [revoked["id"]]
     assert user_message.routing["routedModels"] == [allowed["id"]]
@@ -1470,8 +1470,8 @@ async def test_a_revoked_model_says_so_and_does_not_become_the_session(monkeypat
 @pytest.mark.parametrize(
     ("kind", "runner_name"),
     [
-        (sessions_router.SessionKind.report, "_run_report"),
-        (sessions_router.SessionKind.slides, "_run_deck"),
+        (sessions_router.send.SessionKind.report, "_run_report"),
+        (sessions_router.send.SessionKind.slides, "_run_deck"),
     ],
 )
 async def test_a_revoked_model_says_so_on_report_and_slides(
@@ -1510,13 +1510,13 @@ async def test_a_revoked_model_says_so_on_report_and_slides(
         def is_modified(self, _value):
             return False
 
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", ensure_key)
-    monkeypatch.setattr(sessions_router.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions_router, runner_name, run_document)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions_router, runner_name, run_document)
     db = AcceptedDb()
 
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         session.id,
         SendMessage(content="clean"),
         _request(),
@@ -1535,7 +1535,8 @@ async def test_a_revoked_model_says_so_on_report_and_slides(
     user_message = next(
         row
         for row in db.added
-        if isinstance(row, sessions_router.Message) and row.role == sessions_router.Role.user
+        if isinstance(row, sessions_router.answer.Message)
+        and row.role == sessions_router.answer.Role.user
     )
     assert user_message.routing["requestedModels"] == [revoked["id"]]
     # The revocation owns this turn only.
@@ -1551,7 +1552,7 @@ async def test_a_document_turn_on_the_model_it_asked_for_carries_no_route_note(
     allowed = {**_external_model("external/allowed"), "kinds": ["report"]}
     session = ChatSession(
         user_id=user.id,
-        kind=sessions_router.SessionKind.report,
+        kind=sessions_router.send.SessionKind.report,
         model=allowed["id"],
     )
     await _patch_guard_dependencies(
@@ -1577,13 +1578,13 @@ async def test_a_document_turn_on_the_model_it_asked_for_carries_no_route_note(
         def is_modified(self, _value):
             return False
 
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", ensure_key)
-    monkeypatch.setattr(sessions_router.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions_router, "_run_report", run_document)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions_router, "_run_report", run_document)
     db = AcceptedDb()
 
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         session.id,
         SendMessage(content="clean"),
         _request(),
@@ -1644,18 +1645,18 @@ async def test_strict_privacy_route_does_not_persist_over_requested_session_mode
         def is_modified(self, _value):
             return False
 
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", current)
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", current)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", ensure_key)
     monkeypatch.setattr(
-        sessions_router.litellm_service,
+        sessions_router.send.litellm_service,
         "credentials_for",
         credentials,
     )
-    monkeypatch.setattr(sessions_router, "build_tools", build_tools)
+    monkeypatch.setattr(sessions_router.send, "build_tools", build_tools)
     db = AcceptedDb()
 
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         session.id,
         SendMessage(content="send person@example.com"),
         _request(),
@@ -1668,7 +1669,8 @@ async def test_strict_privacy_route_does_not_persist_over_requested_session_mode
     user_message = next(
         row
         for row in db.added
-        if isinstance(row, sessions_router.Message) and row.role == sessions_router.Role.user
+        if isinstance(row, sessions_router.answer.Message)
+        and row.role == sessions_router.answer.Role.user
     )
     assert user_message.routing["routedModels"] == [strict["id"]]
     assert tool_build["web_search"] is False
@@ -1729,14 +1731,14 @@ async def test_strict_local_turn_admits_it_could_not_search(monkeypatch) -> None
         captured.update(kwargs)
         return no_events()
 
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", current)
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", ensure_key)
-    monkeypatch.setattr(sessions_router.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions_router, "build_tools", build_tools)
-    monkeypatch.setattr(sessions_router, "_run_turn", run_turn)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", current)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions_router.send, "build_tools", build_tools)
+    patch_package(monkeypatch, sessions_router, "_run_turn", run_turn)
 
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         session.id,
         SendMessage(content="send person@example.com", web_search=True),
         _request(),
@@ -1771,7 +1773,7 @@ async def test_strict_local_never_exposes_network_backed_code_or_vector_tools(
             source=source,
         )
 
-    filtered = sessions_router._strict_local_tools(
+    filtered = sessions_router.tools._strict_local_tools(
         [
             tool("execute_code"),
             tool("search_knowledge"),
@@ -1882,14 +1884,14 @@ async def test_strict_route_revalidates_selected_skill_after_tools_are_removed(
             raise WorkspaceContextError("skill_tools_unavailable:execute_code")
         return _workspace([_block("skill:selected", "검산 절차")])
 
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", current)
-    monkeypatch.setattr(sessions_router, "agent_settings", settings)
-    monkeypatch.setattr(sessions_router, "build_tools", build)
-    monkeypatch.setattr(sessions_router, "assemble", context)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", current)
+    monkeypatch.setattr(sessions_router.send, "agent_settings", settings)
+    monkeypatch.setattr(sessions_router.send, "build_tools", build)
+    monkeypatch.setattr(sessions_router.send, "assemble", context)
     db = _NoWriteDb()
 
     with pytest.raises(Exception) as caught:
-        await sessions_router.send_message(
+        await sessions_router.send.send_message(
             session.id,
             SendMessage(
                 content="send person@example.com",
@@ -1998,14 +2000,14 @@ async def test_attachment_resolution_requires_every_id_to_be_owned() -> None:
     user = User(email="person@example.test", password_hash="hash", name="Person")
     owned = StoredFile(id="owned", user_id=user.id, name="owned.txt")
 
-    rows, metadata = await sessions_router._owned_attachments(
+    rows, metadata = await sessions_router.attachments._owned_attachments(
         _AttachmentDb([owned]), user, [owned.id]
     )
     assert rows == [owned]
     assert metadata and metadata[0]["id"] == owned.id
 
     with pytest.raises(Exception) as caught:
-        await sessions_router._owned_attachments(
+        await sessions_router.attachments._owned_attachments(
             _AttachmentDb([owned]), user, [owned.id, "foreign-or-missing"]
         )
     assert getattr(caught.value, "status_code", None) == 404
@@ -2414,8 +2416,8 @@ async def test_protected_strict_create_artifact_is_deep_masked_without_mutation(
         async def commit(self):
             return None
 
-    monkeypatch.setattr(sessions_router, "SessionLocal", ArtifactDb)
-    artifact_id = await sessions_router._store_artifacts(
+    patch_package(monkeypatch, sessions_router, "SessionLocal", ArtifactDb)
+    artifact_id = await sessions_router.after._store_artifacts(
         user_id=user.id,
         session_id=session.id,
         project_id=session.project_id,
@@ -2462,7 +2464,7 @@ async def test_agent_reports_provider_actual_model_separately(monkeypatch) -> No
         "routedModel": "hybrid/alias",
         "actualModel": "provider/fallback-model",
     }
-    routing = sessions_router._with_actual_model(
+    routing = sessions_router.model_choice._with_actual_model(
         {
             "requestedModels": ["hybrid/alias"],
             "routedModels": ["hybrid/alias"],
@@ -2549,10 +2551,10 @@ async def test_guard_masks_clean_turn_assistant_steps_and_routing_at_rest(
     async def enrich_memory(**_kwargs):
         return None
 
-    monkeypatch.setattr(sessions_router.agent_service, "run_turn", run_turn)
-    monkeypatch.setattr(sessions_router, "SessionLocal", TurnDb)
-    monkeypatch.setattr(sessions_router, "_store_artifacts", store_artifacts)
-    monkeypatch.setattr(sessions_router, "_enrich_memory", enrich_memory)
+    monkeypatch.setattr(sessions_router.answer.agent_service, "run_turn", run_turn)
+    patch_package(monkeypatch, sessions_router, "SessionLocal", TurnDb)
+    patch_package(monkeypatch, sessions_router, "_store_artifacts", store_artifacts)
+    patch_package(monkeypatch, sessions_router, "_enrich_memory", enrich_memory)
     routing = {
         "requestedModels": ["external/model"],
         "routedModels": ["external/model"],
@@ -2570,7 +2572,7 @@ async def test_guard_masks_clean_turn_assistant_steps_and_routing_at_rest(
     }
     _ = [
         event
-        async for event in sessions_router._run_turn(
+        async for event in sessions_router.answer._run_turn(
             user_id=user.id,
             api_key="key",
             auto_memory=False,
@@ -2591,7 +2593,8 @@ async def test_guard_masks_clean_turn_assistant_steps_and_routing_at_rest(
     message = next(
         row
         for row in added
-        if isinstance(row, sessions_router.Message) and row.role == sessions_router.Role.assistant
+        if isinstance(row, sessions_router.answer.Message)
+        and row.role == sessions_router.answer.Role.assistant
     )
     persisted = json.dumps(
         {
@@ -2656,10 +2659,10 @@ async def test_guard_says_on_the_wire_what_it_took_out_of_the_answer(
     async def enrich_memory(**_kwargs):
         return None
 
-    monkeypatch.setattr(sessions_router.agent_service, "run_turn", run_turn)
-    monkeypatch.setattr(sessions_router, "SessionLocal", TurnDb)
-    monkeypatch.setattr(sessions_router, "_store_artifacts", store_artifacts)
-    monkeypatch.setattr(sessions_router, "_enrich_memory", enrich_memory)
+    monkeypatch.setattr(sessions_router.answer.agent_service, "run_turn", run_turn)
+    patch_package(monkeypatch, sessions_router, "SessionLocal", TurnDb)
+    patch_package(monkeypatch, sessions_router, "_store_artifacts", store_artifacts)
+    patch_package(monkeypatch, sessions_router, "_enrich_memory", enrich_memory)
     routing = {
         "requestedModels": ["external/model"],
         "routedModels": ["external/model"],
@@ -2671,7 +2674,7 @@ async def test_guard_says_on_the_wire_what_it_took_out_of_the_answer(
     }
     events = [
         event
-        async for event in sessions_router._run_turn(
+        async for event in sessions_router.answer._run_turn(
             user_id=user.id,
             api_key="key",
             auto_memory=False,
@@ -2706,7 +2709,8 @@ async def test_guard_says_on_the_wire_what_it_took_out_of_the_answer(
     message = next(
         row
         for row in added
-        if isinstance(row, sessions_router.Message) and row.role == sessions_router.Role.assistant
+        if isinstance(row, sessions_router.answer.Message)
+        and row.role == sessions_router.answer.Role.assistant
     )
     # The record is still masked.
     assert raw_email not in message.content
@@ -2764,13 +2768,13 @@ async def test_clean_answer_under_the_guard_announces_no_answer_findings(
     async def enrich_memory(**_kwargs):
         return None
 
-    monkeypatch.setattr(sessions_router.agent_service, "run_turn", run_turn)
-    monkeypatch.setattr(sessions_router, "SessionLocal", TurnDb)
-    monkeypatch.setattr(sessions_router, "_store_artifacts", store_artifacts)
-    monkeypatch.setattr(sessions_router, "_enrich_memory", enrich_memory)
+    monkeypatch.setattr(sessions_router.answer.agent_service, "run_turn", run_turn)
+    patch_package(monkeypatch, sessions_router, "SessionLocal", TurnDb)
+    patch_package(monkeypatch, sessions_router, "_store_artifacts", store_artifacts)
+    patch_package(monkeypatch, sessions_router, "_enrich_memory", enrich_memory)
     _ = [
         event
-        async for event in sessions_router._run_turn(
+        async for event in sessions_router.answer._run_turn(
             user_id=user.id,
             api_key="key",
             auto_memory=False,
@@ -2789,7 +2793,8 @@ async def test_clean_answer_under_the_guard_announces_no_answer_findings(
     message = next(
         row
         for row in added
-        if isinstance(row, sessions_router.Message) and row.role == sessions_router.Role.assistant
+        if isinstance(row, sessions_router.answer.Message)
+        and row.role == sessions_router.answer.Role.assistant
     )
     assert message.routing == {
         "accuracy": {
@@ -2906,7 +2911,7 @@ async def test_internal_material_moves_a_turn_to_the_strict_local_twin():
 
     user = User(id="u-internal", email="person@example.test", password_hash="hash", name="Person")
     session = ChatSession(
-        id="s1", user_id=user.id, kind=sessions.SessionKind.chat, model="local/qwen"
+        id="s1", user_id=user.id, kind=sessions.send.SessionKind.chat, model="local/qwen"
     )
     hybrid = {**_external_model("local/qwen"), "dataBoundary": "hybrid",
               "openrouterTwin": "qwen/qwen"}
@@ -2915,11 +2920,11 @@ async def test_internal_material_moves_a_turn_to_the_strict_local_twin():
               "strictLocal": True}
     policy = Governance(external_data_guard=False, internal_data_strict_local=True)
     blocks = [ContextBlock(source="attachment", text="사내 매출표", trusted=False)]
-    resolved = await sessions._resolve_privacy(
+    resolved = await sessions.privacy._resolve_privacy(
         user=user, session=session, policy=policy, catalogue=[hybrid, strict],
         requested=[hybrid], sources={"current_input": "요약해 줘"}, explicit_action=None,
         decision_token=None,
-        internal_data=sessions._internal_data_present(session, blocks),
+        internal_data=sessions.privacy._internal_data_present(session, blocks),
     )
     # the same local model, seen as a local-only turn sees it: it keeps its id, loses its twin
     assert [m["id"] for m in resolved.models] == ["local/qwen"]
@@ -2927,15 +2932,15 @@ async def test_internal_material_moves_a_turn_to_the_strict_local_twin():
     assert resolved.action == "internal_strict_local" and resolved.strict_local
     assert resolved.routing["routedModels"] == ["local/qwen"]
     # Nothing internal in the turn: the chosen model stands.
-    plain = await sessions._resolve_privacy(
+    plain = await sessions.privacy._resolve_privacy(
         user=user, session=session, policy=policy, catalogue=[hybrid, strict],
         requested=[hybrid], sources={"current_input": "안녕"}, explicit_action=None,
-        decision_token=None, internal_data=sessions._internal_data_present(session, []),
+        decision_token=None, internal_data=sessions.privacy._internal_data_present(session, []),
     )
     assert [m["id"] for m in plain.models] == ["local/qwen"] and plain.action == "none"
     # An external model with no twin and no privacy-safe model: refused outright.
     external = _external_model("vendor/model")
-    refused = await sessions._resolve_privacy(
+    refused = await sessions.privacy._resolve_privacy(
         user=user, session=session, policy=policy, catalogue=[external, strict],
         requested=[external], sources={"current_input": "요약"}, explicit_action=None,
         decision_token=None, internal_data=True,
@@ -2946,7 +2951,7 @@ async def test_internal_material_moves_a_turn_to_the_strict_local_twin():
         external_data_guard=False, internal_data_strict_local=True,
         privacy_safe_model_ids=["local/qwen-27b"],
     )
-    routed = await sessions._resolve_privacy(
+    routed = await sessions.privacy._resolve_privacy(
         user=user, session=session, policy=safe_policy, catalogue=[external, strict],
         requested=[external], sources={"current_input": "요약"}, explicit_action=None,
         decision_token=None, internal_data=True,
@@ -2954,7 +2959,7 @@ async def test_internal_material_moves_a_turn_to_the_strict_local_twin():
     assert [m["id"] for m in routed.models] == ["local/qwen-27b"]
     # The switch off: the rule does nothing.
     off = Governance(external_data_guard=False, internal_data_strict_local=False)
-    kept = await sessions._resolve_privacy(
+    kept = await sessions.privacy._resolve_privacy(
         user=user, session=session, policy=off, catalogue=[hybrid, strict],
         requested=[hybrid], sources={"current_input": "요약"}, explicit_action=None,
         decision_token=None, internal_data=True,
@@ -2966,16 +2971,18 @@ def test_a_session_that_handled_internal_material_stays_strict_local():
     from app.models.chat import Message
     from app.routers import sessions
 
-    session = ChatSession(id="s2", user_id="u", kind=sessions.SessionKind.chat, model="local/qwen")
+    session = ChatSession(
+        id="s2", user_id="u", kind=sessions.send.SessionKind.chat, model="local/qwen"
+    )
     earlier = Message(id="m1", session_id="s2", role="user", content="요약해 줘")
     earlier.attachments = [{"id": "f1"}]
-    assert sessions._internal_data_present(session, [], None, [earlier])
+    assert sessions.privacy._internal_data_present(session, [], None, [earlier])
     moved = Message(id="m2", session_id="s2", role="assistant", content="…")
     moved.routing = {"action": "internal_strict_local"}
-    assert sessions._internal_data_present(session, [], None, [moved])
+    assert sessions.privacy._internal_data_present(session, [], None, [moved])
     plain = Message(id="m3", session_id="s2", role="assistant", content="…")
     plain.routing = {"action": "none"}
-    assert not sessions._internal_data_present(session, [], None, [plain])
+    assert not sessions.privacy._internal_data_present(session, [], None, [plain])
 
 
 def test_a_turn_internal_material_can_move_gets_its_strict_tools_ready():
@@ -2990,13 +2997,13 @@ def test_a_turn_internal_material_can_move_gets_its_strict_tools_ready():
     external = _external_model("vendor/model")
     on = Governance(internal_data_strict_local=True)
     off = Governance(internal_data_strict_local=False, external_data_guard=False)
-    assert sessions._strict_route_possible(hybrid, [hybrid, strict], on, user)
-    assert not sessions._strict_route_possible(hybrid, [hybrid, strict], off, user)
+    assert sessions.privacy._strict_route_possible(hybrid, [hybrid, strict], on, user)
+    assert not sessions.privacy._strict_route_possible(hybrid, [hybrid, strict], off, user)
     # a local model with a twin runs strict by itself (no twin for the turn)
-    assert sessions._strict_route_possible(hybrid, [hybrid], on, user)
+    assert sessions.privacy._strict_route_possible(hybrid, [hybrid], on, user)
     # an external writer with nothing local to move to
-    assert not sessions._strict_route_possible(external, [external], on, user)
-    assert sessions._strict_route_possible(strict, [strict], off, user)
+    assert not sessions.privacy._strict_route_possible(external, [external], on, user)
+    assert sessions.privacy._strict_route_possible(strict, [strict], off, user)
 
 
 def test_a_personal_data_turn_that_goes_strict_keeps_its_tools():
@@ -3008,8 +3015,8 @@ def test_a_personal_data_turn_that_goes_strict_keeps_its_tools():
               "openrouterTwin": "qwen/qwen"}
     guard = Governance(external_data_guard=True, internal_data_strict_local=False)
     unguarded = Governance(external_data_guard=False, internal_data_strict_local=False)
-    assert sessions._strict_route_possible(hybrid, [hybrid], guard, user)
-    assert not sessions._strict_route_possible(hybrid, [hybrid], unguarded, user)
+    assert sessions.privacy._strict_route_possible(hybrid, [hybrid], guard, user)
+    assert not sessions.privacy._strict_route_possible(hybrid, [hybrid], unguarded, user)
 
 
 @pytest.mark.asyncio
@@ -3017,18 +3024,18 @@ async def test_a_local_only_conversation_is_kept_inside_whatever_the_policy():
     from app.routers import sessions
 
     user = User(id="u-lo", email="person@example.test", password_hash="hash", name="Person")
-    session = ChatSession(id="s-lo", user_id=user.id, kind=sessions.SessionKind.chat,
+    session = ChatSession(id="s-lo", user_id=user.id, kind=sessions.send.SessionKind.chat,
                           model="vendor/model", local_only=True)
     policy = Governance(external_data_guard=False, internal_data_strict_local=False)
-    assert sessions._kept_inside(policy, session, [], None, [])
-    assert not sessions._kept_inside(
-        policy, ChatSession(id="s", user_id="u", kind=sessions.SessionKind.chat), [], None, [])
+    assert sessions.privacy._kept_inside(policy, session, [], None, [])
+    assert not sessions.privacy._kept_inside(
+        policy, ChatSession(id="s", user_id="u", kind=sessions.send.SessionKind.chat), [], None, [])
     external = _external_model("vendor/model")
     hybrid = {**_external_model("local/qwen"), "dataBoundary": "hybrid",
               "openrouterTwin": "qwen/qwen"}
     # an outside model picked in a local-only conversation: a local model answers instead,
     # with no privacy-safe list configured
-    resolved = await sessions._resolve_privacy(
+    resolved = await sessions.privacy._resolve_privacy(
         user=user, session=session, policy=policy, catalogue=[external, hybrid],
         requested=[external], sources={"current_input": "안녕"}, explicit_action=None,
         decision_token=None, internal_data=True, force_strict_local=True,
@@ -3036,7 +3043,7 @@ async def test_a_local_only_conversation_is_kept_inside_whatever_the_policy():
     assert [m["id"] for m in resolved.models] == ["local/qwen"]
     assert resolved.strict_local and resolved.models[0]["strictLocal"]
     # no local model at all: refused, never sent out
-    refused = await sessions._resolve_privacy(
+    refused = await sessions.privacy._resolve_privacy(
         user=user, session=session, policy=policy, catalogue=[external],
         requested=[external], sources={"current_input": "안녕"}, explicit_action=None,
         decision_token=None, internal_data=True, force_strict_local=True,
@@ -3048,9 +3055,9 @@ def test_a_local_only_document_stays_inside():
     from app.routers import sessions
 
     policy = Governance(internal_data_strict_local=False)
-    session = ChatSession(id="d", user_id="u", kind=sessions.SessionKind.report,
+    session = ChatSession(id="d", user_id="u", kind=sessions.send.SessionKind.report,
                           model="vendor/model", local_only=True)
-    assert sessions._document_stays_inside(session, _external_model("vendor/model"), policy,
+    assert sessions.privacy._document_stays_inside(session, _external_model("vendor/model"), policy,
                                            [], None, [])
 
 

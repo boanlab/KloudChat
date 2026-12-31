@@ -262,11 +262,11 @@ TALK_DECK_REQUEST = (
 def test_items_counted_in_the_material_ask_for_no_quiz() -> None:
     slides = [{"title": "연구 배경"}, {"title": "평가 데이터셋과 설정",
                                       "bullets": ["KorQuAD-RAG", "사내 QA 1,200문항"]}]
-    assert deck.requested_contents(slides, TALK_DECK_REQUEST) == {}
+    assert deck.requested.requested_contents(slides, TALK_DECK_REQUEST) == {}
     asked = ("운영체제 50분 강의용 슬라이드 만들어 줘. 마지막에 비교 표와 확인 퀴즈 2문제를 "
              "넣어 줘.\n\n예제 (도착 시간, 실행 시간)\nP1 0 8")
     quiz = [{"title": "개요"}, {"title": "확인 퀴즈", "bullets": ["정리"]}]
-    assert 1 in deck.requested_contents(quiz, asked)
+    assert 1 in deck.requested.requested_contents(quiz, asked)
 
 
 # ── 5. citations across turns ────────────────────────────────────────────────
@@ -362,6 +362,6 @@ def test_a_due_blanked_by_a_check_gets_the_memos_date() -> None:
         "| 할 일 | 담당 | 기한 | 비고 |\n|---|---|---|---|\n"
         "| 미제출 원고 3편 재요청 | 최하늘 | [기한] | 교수님들께 재요청 |")}]
     found = dates.scan(MEETING_MEMO, dt.date(2026, 10, 8))
-    out, filled = report_checks.minutes_due_fill(sections, found, blanked=True)
+    out, filled = report_checks.minutes.minutes_due_fill(sections, found, blanked=True)
     assert filled == 1 and "[기한]" not in out[0]["content"]
     assert "10" in out[0]["content"].split("| 최하늘 |")[1].split("|")[0]

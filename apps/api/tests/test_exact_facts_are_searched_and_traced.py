@@ -6,6 +6,7 @@ import json
 
 import pytest
 from fastapi.responses import StreamingResponse
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession, Message, Role
@@ -160,7 +161,7 @@ async def _route(monkeypatch, content: str, *, toggle="auto", earlier: list[str]
 
     async def run(**kwargs):
         captured.update(kwargs)
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     async def key(*_args):
         return None
@@ -172,13 +173,13 @@ async def _route(monkeypatch, content: str, *, toggle="auto", earlier: list[str]
         def is_modified(self, _row):
             return False
 
-    monkeypatch.setattr(sessions, "build_tools", tools)
-    monkeypatch.setattr(sessions, "_history", history)
-    monkeypatch.setattr(sessions, "_run_turn", run)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    response = await sessions.send_message(
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
+    patch_package(monkeypatch, sessions, "_history", history)
+    patch_package(monkeypatch, sessions, "_run_turn", run)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    response = await sessions.send.send_message(
         session.id, SendMessage(content=content, web_search=toggle), _request(), user, Db())
     assert isinstance(response, StreamingResponse)
     _ = [json.loads(c.removeprefix("data: ").strip()) async for c in response.body_iterator]

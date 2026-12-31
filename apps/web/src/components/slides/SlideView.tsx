@@ -14,7 +14,7 @@ import { useT } from '@/lib/useT'
 import { fontFamilyFor } from '@/components/report/docType'
 import { PAIRED, pairedLayout } from '@/components/slides/relayout'
 
-/** Whether a slide has content in any field; mirrors `deck.has_content` on the server. */
+/** Whether a slide has content in any field; mirrors `deck.fields.has_content` on the server. */
 function hasContent(slide: Slide): boolean {
   if (STRUCTURAL.includes(slide.layout)) return true
   return Boolean(
@@ -159,7 +159,7 @@ function inlineText(html: string): string {
   return new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
 }
 
-/** One slide in a 400x225 unit space, scaled; geometry matches `deck_export.py`. Also draws gallery thumbnails. */
+/** One slide in a 400x225 unit space, scaled; geometry matches `services/deck_export/common.py`. Also draws gallery thumbnails. */
 export function SlideView({
   slide,
   scale = 1,
@@ -305,7 +305,7 @@ export function SlideView({
   const pt = (points: number) => type(units(points))
   // Title size fixed regardless of `textScale`; a long one wraps.
   const titleSize = `${units(titlePt(slide.title ?? '')) * scale}px`
-  // Tint percentages match `deck_export._mix`.
+  // Tint percentages match `deck_export.looks._mix`.
   const tint = look.tint ? `color-mix(in srgb, ${accent} ${look.tint}%, ${look.bg})` : '#f2f2f2'
   const hair = look.hair
   const boxed = (extra?: React.CSSProperties): React.CSSProperties =>
@@ -327,7 +327,7 @@ export function SlideView({
   const pairs = (paired ? (slide[paired] ?? []) : []).filter(
     ([left, right]) => left?.trim() && right?.trim(),
   )
-  // Card fill as `deck_export._card_style`: 'marked' at ≤3 lines, 'large' while larger words fit.
+  // Card fill as `deck_export.looks._card_style`: 'marked' at ≤3 lines, 'large' while larger words fit.
   const cardSpan = (400 - 2 * PAD_X - 8 * (pairs.length - 1)) / Math.max(pairs.length, 1) - 14
   const cardScale = slide.textScale ?? 1
   const cardText = units(TYPE.cardTextShort) * cardScale

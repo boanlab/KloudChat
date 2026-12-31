@@ -8,6 +8,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import report_stages
 from app.routers import sessions as sessions_router
@@ -133,11 +134,11 @@ def _deck_model(picks: list[dict]):
 async def _write(monkeypatch, auto, picks, request="삽화를 곁들인 협업 도구 소개"):
     complete, prompts = _deck_model(picks)
     calls: list[dict] = []
-    monkeypatch.setattr(deck, "_complete", complete)
+    patch_package(monkeypatch, deck, "_complete", complete)
     monkeypatch.setattr(illustrations.imagegen, "generate", _drawn(calls))
     plan = [{"title": "표지", "layout": "title"}, {"title": "함께 쓰는 공간", "layout": "bullets"},
             {"title": "마무리", "layout": "closing"}]
-    events = [e async for e in deck._write_slides(
+    events = [e async for e in deck.slides._write_slides(
         plan=plan, title="발표", subtitle="", accent="#5b5bd6", request=request,
         model="m", api_key="k", trusted_context=None, untrusted_context=None,
         usage={"inputTokens": 0, "outputTokens": 0}, auto_image_model=auto)]
@@ -169,7 +170,7 @@ async def test_a_deck_not_asked_for_pictures_plans_none(monkeypatch):
 
 def test_pictures_go_only_on_slides_whose_words_make_room():
     # Bands, cards and the centred statement keep the full width; a picture would cover them.
-    assert set(deck._PICTURE_LAYOUTS) == {"bullets"}
+    assert set(deck.pictures._PICTURE_LAYOUTS) == {"bullets"}
 
 
 @pytest.mark.asyncio
@@ -192,7 +193,7 @@ async def test_a_report_appends_its_own_picture_to_the_part(monkeypatch):
         return json.dumps([{"part": 2, "prompt": "an open office", "caption": "열린 사무실"}],
                           ensure_ascii=False), {"inputTokens": 2, "outputTokens": 2}
 
-    monkeypatch.setattr(report_stages._report(), "_complete", complete)
+    patch_package(monkeypatch, report_stages._report(), "_complete", complete)
     monkeypatch.setattr(illustrations.imagegen, "generate", _drawn(calls))
     bundle = report_stages.bundle_for(request="협업 도구 보고서", model="m", api_key="k",
                                       auto_image_model=_LOCAL)
@@ -211,7 +212,7 @@ async def test_a_report_appends_its_own_picture_to_the_part(monkeypatch):
 def test_the_document_draws_with_a_self_hosted_model_the_account_may_use():
     user = SimpleNamespace(allowed_models=[], preferences={})
     catalogue = {"models": [_OUTSIDE, _LOCAL]}
-    assert sessions_router._auto_image_model(user, catalogue)["id"] == _LOCAL["id"]
-    assert sessions_router._auto_image_model(user, {"models": [_OUTSIDE]}) is None
+    assert sessions_router.model_choice._auto_image_model(user, catalogue)["id"] == _LOCAL["id"]
+    assert sessions_router.model_choice._auto_image_model(user, {"models": [_OUTSIDE]}) is None
     narrowed = SimpleNamespace(allowed_models=[_OUTSIDE["id"]], preferences={})
-    assert sessions_router._auto_image_model(narrowed, catalogue) is None
+    assert sessions_router.model_choice._auto_image_model(narrowed, catalogue) is None

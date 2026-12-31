@@ -99,8 +99,8 @@ def test_a_minutes_head_and_day_come_from_the_named_file():
     assert "박서준" in read["참석자"]
     # the meeting day: the named record's, not the first dated meeting among the files
     today = dt.date(2026, 11, 15)
-    assert report_checks.meeting_date(C2, KNOWLEDGE, today) == dt.date(2026, 11, 10)
-    assert report_checks.meeting_date("11월 10일 회의록", "", today) == dt.date(2026, 11, 10)
+    assert report_checks.dates.meeting_date(C2, KNOWLEDGE, today) == dt.date(2026, 11, 10)
+    assert report_checks.dates.meeting_date("11월 10일 회의록", "", today) == dt.date(2026, 11, 10)
 
 
 def test_a_yearless_record_day_resolves_to_the_day_passed():

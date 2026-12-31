@@ -16,7 +16,7 @@ async def _no_model(*args, **kwargs):
 
 
 async def test_the_date_block_asks_for_no_basis_and_no_original_wording_for_a_resolved_due():
-    pre = await report_checks.prepare("minutes", "회의록으로 정리해 줘.", TUTOR,
+    pre = await report_checks.prepass.prepare("minutes", "회의록으로 정리해 줘.", TUTOR,
                                       complete=_no_model, model="m", api_key="k",
                                       today=dt.date(2026, 10, 22))
     block = next(b for b in pre.blocks if b.startswith("# 확정 날짜"))

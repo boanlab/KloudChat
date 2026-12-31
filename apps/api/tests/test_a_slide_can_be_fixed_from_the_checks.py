@@ -1,8 +1,9 @@
-"""`deck.rewrite_slide` replaces a slide that failed to be written."""
+"""`deck.rewrite.rewrite_slide` replaces a slide that failed to be written."""
 
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.services import deck as deck_service
 
@@ -17,15 +18,15 @@ async def test_retry_removes_the_old_failure_message(monkeypatch: pytest.MonkeyP
             "outputTokens": 8,
         }
 
-    monkeypatch.setattr(deck_service, "_complete", complete)
-    result, _ = await deck_service.rewrite_slide(
+    patch_package(monkeypatch, deck_service, "_complete", complete)
+    result, _ = await deck_service.rewrite.rewrite_slide(
         request="분기 실적 발표",
         slides=[
             {
                 "id": "sl1",
                 "layout": "bullets",
                 "title": "핵심 성과",
-                "bullets": [deck_service.UNWRITTEN],
+                "bullets": [deck_service.facts.UNWRITTEN],
             }
         ],
         target_id="sl1",

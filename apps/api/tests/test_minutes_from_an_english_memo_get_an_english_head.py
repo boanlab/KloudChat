@@ -6,6 +6,8 @@ from __future__ import annotations
 import datetime as dt
 from pathlib import Path
 
+from patching import patch_package
+
 from app.services import doc_formats, meeting_memo, placeholders, report_checks
 
 #: an English memo with its room added
@@ -29,7 +31,9 @@ def _english_head(memo: str, answer: dict | None = None) -> dict:
 
 
 def test_an_english_memo_gives_an_english_head_with_its_place_and_day():
-    pre = report_checks.Prepass(format_id="minutes", base_date="2026-10-19", base_source="near")
+    pre = report_checks.record.Prepass(
+        format_id="minutes", base_date="2026-10-19", base_source="near"
+    )
     block = _english_head(MEMO, {"fields": {"회의명": "Product Design weekly sync"}})
     assert [name for name, _ in block["fields"]] == [
         "Meeting", "Date", "Location", "Attendees", "Prepared by"]
@@ -38,7 +42,7 @@ def test_an_english_memo_gives_an_english_head_with_its_place_and_day():
     # this meeting's room, not the next one's; the attendees end at their sentence
     assert fields["Location"] == "Room 3A"
     assert fields["Attendees"] == "Maya Chen (lead), Arjun Patel, Lena Fischer, Tom Okafor"
-    dated = report_checks.minutes_head(block, pre, TODAY)
+    dated = report_checks.minutes_head.minutes_head(block, pre, TODAY)
     assert _fields(dated)["Date"] == "2026-10-19 (Mon)"
     # every field fill_head fills is given; 「Prepared by」 stays the person's, as in Korean
     assert meeting_memo.fill_head(dated, MEMO) is None
@@ -57,30 +61,35 @@ def test_the_next_meetings_room_is_no_place_for_this_one_in_english():
 
 def test_an_unknown_meeting_day_is_an_english_blank_and_a_written_day_gets_its_year():
     block = {"format": "minutes", "language": "en", "fields": [["Meeting", "x"], ["Date", ""]]}
-    unknown = report_checks.Prepass(format_id="minutes")
-    assert _fields(report_checks.minutes_head(block, unknown, TODAY))["Date"] == "[Date]"
+    unknown = report_checks.record.Prepass(format_id="minutes")
+    assert (
+        _fields(report_checks.minutes_head.minutes_head(block, unknown, TODAY))["Date"] == "[Date]"
+    )
     written = {**block, "fields": [["Meeting", "x"], ["Date", "10/14 Tue 10am"]]}
-    assert _fields(report_checks.minutes_head(written, unknown, TODAY))["Date"] == (
+    assert _fields(report_checks.minutes_head.minutes_head(written, unknown, TODAY))["Date"] == (
         "2026-10-14 (Wed) (needs checking: the calendar gives Wed) 10am")
     far = {**block, "fields": [["Meeting", "x"], ["Date", "10/14"]]}
-    assert _fields(report_checks.minutes_head(far, unknown, dt.date(2026, 4, 14)))["Date"] == (
-        "[Year] 10/14")
+    assert _fields(report_checks.minutes_head.minutes_head(far, unknown, dt.date(2026, 4, 14)))[
+        "Date"
+    ] == ("[Year] 10/14")
 
 
 def test_the_body_checks_read_the_english_head_place_and_day():
     head = {"format": "minutes", "language": "en",
             "fields": [["Meeting", "Sync"], ["Date", "2026-10-19 (Mon)"], ["Location", "Room 3A"]]}
-    pre = report_checks.Prepass(format_id="minutes", base_date="2026-10-19", base_source="near")
+    pre = report_checks.record.Prepass(
+        format_id="minutes", base_date="2026-10-19", base_source="near"
+    )
     sections = [{"heading": "Overview",
                  "content": "| Item | Detail |\n|---|---|\n| Date | [Date] |\n| Location | TBD |"},
                 {"heading": "Next meeting", "content": "- Location: TBD"}]
-    out = report_checks.minutes_head_day(sections, head, pre)
+    out = report_checks.minutes_head.minutes_head_day(sections, head, pre)
     assert "| Date | 2026-10-19 (Mon) |" in out[0]["content"]
     assert "| Location | Room 3A |" in out[0]["content"]
     assert out[1]["content"] == "- Location: TBD"  # the next meeting's place is another one
     # a blank head place takes the body's 「TBD」 line out, as 「미정」 in Korean
     blank_head = {**head, "fields": [["Location", "[Location]"]]}
-    gone = report_checks.minutes_head_place(sections, blank_head)
+    gone = report_checks.minutes_head.minutes_head_place(sections, blank_head)
     assert "Location" not in gone[0]["content"]
 
 
@@ -91,9 +100,12 @@ def test_a_head_of_a_korean_document_stays_korean():
     block = doc_formats.title_block(minutes, {}, memo, doc_formats.head_values(minutes, memo))
     assert [name for name, _ in block["fields"]] == ["회의명", "일시", "장소", "참석자", "작성자"]
     assert "language" not in block and block["label"] == "회의록"
-    pre = report_checks.Prepass(format_id="minutes")
+    pre = report_checks.record.Prepass(format_id="minutes")
     blank_day = {**block, "fields": [["일시", ""]]}
-    assert _fields(report_checks.minutes_head(blank_day, pre, TODAY))["일시"] == "[회의 일자]"
+    assert (
+        _fields(report_checks.minutes_head.minutes_head(blank_day, pre, TODAY))["일시"]
+        == "[회의 일자]"
+    )
     filled = meeting_memo.fill_head({**block, "fields": [["장소", ""], ["회의명", ""]]}, "메모")
     assert _fields(filled) == {"장소": "[장소]", "회의명": "[회의명]"}
     # a format with a field that has no English label is left in Korean
@@ -108,8 +120,8 @@ def test_the_web_draws_the_english_head_as_the_exports_do():
     assert "block.language === 'en' ? 'Title' : '제목'" in formats
     from app.services import report_export
 
-    assert report_export._title_key({"language": "en"}) == "Title"
-    assert report_export._title_key({}) == "제목"
+    assert report_export.layout._title_key({"language": "en"}) == "Title"
+    assert report_export.layout._title_key({}) == "제목"
     assert doc_formats.blank("Location") == "[Location]" and doc_formats.blank("장소") == "[장소]"
 
 
@@ -133,7 +145,7 @@ async def _head_stage(monkeypatch, memo: str, body: str) -> dict:
     async def complete(*_args, **_kw):
         return '{"fields": {}}', {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = Bundle(request=Request(text=memo, model="local/m", api_key="k"),
                     spec=Spec(format=doc_formats.BY_ID["minutes"], format_id="minutes",
                               process=process_settings.for_format("minutes")),
@@ -141,7 +153,7 @@ async def _head_stage(monkeypatch, memo: str, body: str) -> dict:
     bundle.plan.title = "Weekly sync"
     bundle.usage = {"inputTokens": 0, "outputTokens": 0}
     bundle.document.sections = [{"heading": "Overview", "content": body}]
-    bundle.computed.prepass = report_checks.Prepass(
+    bundle.computed.prepass = report_checks.record.Prepass(
         format_id="minutes", base_date="2026-10-19", base_source="near")
     async for _ in TitleBlock().run(bundle, Context()):
         pass
@@ -216,7 +228,7 @@ def test_a_due_day_an_english_memo_gives_stays_in_the_table():
     table = ("| Task | Owner | Due |\n| --- | --- | --- |\n"
              "| Event tracking spec | Arjun | 2026-10-28 |\n| 40 icons | Lena | 10/30 |\n"
              "| Mockups | Tom | 2026-10-26 |")
-    out = report._unsourced_owner_dates(table, memo)
+    out = report.dates._unsourced_owner_dates(table, memo)
     assert "2026-10-28" in out and "10/30" in out
     # a day the memo never gave is still blanked
     assert "2026-10-26" not in out
@@ -230,9 +242,9 @@ def test_a_due_written_in_english_words_is_read_as_its_day():
     table = ("| Task | Owner | Due |\n| --- | --- | --- |\n"
              "| Spec | Arjun | October 28th |\n| Icons | Lena | Oct. 30 |\n"
              "| Mockups | Lena | Nov 2 |")
-    out = report._unsourced_owner_dates(table, memo)
+    out = report.dates._unsourced_owner_dates(table, memo)
     assert "October 28th" in out and "Oct. 30" in out and "Nov 2" not in out
-    assert report._english_days("by 28th October and Sept 3") == [(10, 28), (9, 3)]
+    assert report.dates._english_days("by 28th October and Sept 3") == [(10, 28), (9, 3)]
 
 
 def test_a_caption_split_at_its_number_is_no_sentence_said_twice():

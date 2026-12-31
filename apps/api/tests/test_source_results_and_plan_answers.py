@@ -353,13 +353,15 @@ def _skill(*tools: str) -> AppliedSkill:
 
 def test_a_declared_connector_given_its_link_is_fetched_first() -> None:
     tool = _transcript_tool(TRANSCRIPT, [])
-    assert sessions._source_call([_skill(SOURCE)], [tool], VIDEO_NOTE_REQUEST) == (
+    assert sessions.asks._source_call([_skill(SOURCE)], [tool], VIDEO_NOTE_REQUEST) == (
         SOURCE, {"url": "https://www.youtube.com/watch?v=EAs8qDciTak"})
     # no link in the message (a follow-up on the note): nothing fetched
-    assert sessions._source_call([_skill(SOURCE)], [tool], "토론 질문 하나 더 만들어 줘") is None
+    assert (
+        sessions.asks._source_call([_skill(SOURCE)], [tool], "토론 질문 하나 더 만들어 줘") is None
+    )
     # a skill that does not declare it, or a connector that is not connected
-    assert sessions._source_call([_skill()], [tool], VIDEO_NOTE_REQUEST) is None
-    assert sessions._source_call([_skill(SOURCE)], [], VIDEO_NOTE_REQUEST) is None
+    assert sessions.asks._source_call([_skill()], [tool], VIDEO_NOTE_REQUEST) is None
+    assert sessions.asks._source_call([_skill(SOURCE)], [], VIDEO_NOTE_REQUEST) is None
 
 
 def test_built_in_tools_and_tools_needing_more_than_a_link_are_left_to_the_model() -> None:
@@ -368,10 +370,10 @@ def test_built_in_tools_and_tools_needing_more_than_a_link_are_left_to_the_model
 
     fetch = Tool(name="fetch_url", description="", run=run, label="열기",
                  parameters={"type": "object", "required": ["url"]})
-    assert sessions._source_call([_skill("fetch_url")], [fetch], VIDEO_NOTE_REQUEST) is None
+    assert sessions.asks._source_call([_skill("fetch_url")], [fetch], VIDEO_NOTE_REQUEST) is None
     two = Tool(name="mcp__x__clip", description="", run=run, label="자르기", source="mcp",
                parameters={"type": "object", "required": ["url", "start"]})
-    assert sessions._source_call([_skill("mcp__x__clip")], [two], VIDEO_NOTE_REQUEST) is None
+    assert sessions.asks._source_call([_skill("mcp__x__clip")], [two], VIDEO_NOTE_REQUEST) is None
 
 
 # ── an answer that only says what it is about to do ──

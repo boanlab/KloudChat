@@ -44,16 +44,20 @@ def _dsp_deck() -> list[dict]:
 
 
 def test_about_twelve_slides_caps_the_deck_at_the_range_top():
-    assert deck.slide_range(LECTURE) == (10, 14)
+    assert deck.counts.slide_range(LECTURE) == (10, 14)
     slides = _dsp_deck()
-    assert deck.gantt_room(LECTURE, slides) == 0
-    deck.place_gantt_charts(slides, LECTURE, room=deck.gantt_room(LECTURE, slides))
+    assert deck.code_built.gantt_room(LECTURE, slides) == 0
+    deck.code_built.place_gantt_charts(
+        slides, LECTURE, room=deck.code_built.gantt_room(LECTURE, slides)
+    )
     assert len(slides) == 14
 
 
 def test_the_example_slide_keeps_its_process_table():
     slides = _dsp_deck()
-    deck.place_gantt_charts(slides, LECTURE, room=deck.gantt_room(LECTURE, slides))
+    deck.code_built.place_gantt_charts(
+        slides, LECTURE, room=deck.code_built.gantt_room(LECTURE, slides)
+    )
     titles = [s["title"] for s in slides]
     assert slides[titles.index("예제 프로세스 구성과 우선순위")]["rows"] == _EXAMPLE
     # the priority chart goes to the priority slide, its points to the notes
@@ -70,8 +74,8 @@ def test_the_example_slide_keeps_its_process_table():
 def test_with_room_a_chart_slide_is_still_added():
     request = LECTURE.replace(" 12장 안팎.", "")
     slides = _dsp_deck()
-    assert deck.gantt_room(request, slides) is None
-    deck.place_gantt_charts(slides, request, room=None)
+    assert deck.code_built.gantt_room(request, slides) is None
+    deck.code_built.place_gantt_charts(slides, request, room=None)
     titles = [s["title"] for s in slides]
     assert "SRTF 간트 차트" in titles
     assert slides[titles.index("예제 프로세스 구성과 우선순위")]["rows"] == _EXAMPLE
@@ -79,7 +83,7 @@ def test_with_room_a_chart_slide_is_still_added():
 
 def test_a_slide_table_keeps_five_columns_and_whole_names():
     # A results table with a fifth column
-    rows = deck._clean_rows([
+    rows = deck.fields._clean_rows([
         ["방법", "EM", "F1", "지연(ms)", "파라미터"],
         ["교차 인코더 (bge-reranker-large)", "72.8", "69.1", "412", "560M"],
         ["LiteRerank (MiniLM)", "71.9", "68.4", "96", "22M"],
@@ -87,12 +91,12 @@ def test_a_slide_table_keeps_five_columns_and_whole_names():
     assert rows[0][-1] == "파라미터"
     assert rows[1] == ["교차 인코더 (bge-reranker-large)", "72.8", "69.1", "412", "560M"]
     # a run that cannot be kept whole never ends inside an open bracket
-    assert "(" not in deck._cell("교차 인코더 (bge-reranker-large-v2-multilingual-extra)")
+    assert "(" not in deck.fields._cell("교차 인코더 (bge-reranker-large-v2-multilingual-extra)")
 
 
 def test_the_agenda_lists_nine_parts():
     slides = [{"layout": "bullets", "title": f"{n}. 내용 {n}"} for n in range(1, 10)]
-    lines = deck._agenda_lines(slides)
+    lines = deck.cleanup._agenda_lines(slides)
     assert len(lines) == 9 and lines[-1] == "내용 9"
 
 
@@ -100,7 +104,7 @@ def test_an_english_gantt_derivation_slide_takes_its_chart():
     # 「FCFS와 Gantt 도출」 as the result slide, with no slides added
     slides = [{"layout": "bullets", "title": "FCFS와 Gantt 도출",
                "bullets": ["도착 순서대로 실행"]}]
-    deck.place_gantt_charts(slides, LECTURE, room=None)
+    deck.code_built.place_gantt_charts(slides, LECTURE, room=None)
     assert len(slides) >= 1 and slides[0]["layout"] == "table"
     assert slides[0]["rows"][1] == ["0–7", "P1", "완료, 대기 7−0−7 = 0"]
 
@@ -110,23 +114,23 @@ def test_a_definition_body_ends_at_a_sentence():
             "이어 붙여 그린다. 먼저 온 P1이 0부터 7까지 실행되고, 그다음 P2가 7부터 11까지, P3가 "
             "11부터 12까지 실행된다.")
     assert len(body) > 80
-    cut = deck._within_sentences(body, 80)
+    cut = deck.bullets._within_sentences(body, 80)
     assert cut.endswith("그린다.") and len(cut) <= 80
-    assert deck._within_sentences("짧은 문장.", 120) == "짧은 문장."
+    assert deck.bullets._within_sentences("짧은 문장.", 120) == "짧은 문장."
 
 
 def test_a_second_lead_on_is_not_joined():
     existing = "지연이 줄어든 이유가 핵심입니다. 다음 장에서 지연과 정확도를 함께 봅니다."
     added = ("이 수치가 중요한 이유는 사용자 대기가 줄기 때문입니다. "
              "다음 장에서는 구성 요소별로 확인합니다.")
-    joined = deck._join_notes(existing, added)
+    joined = deck.notes._join_notes(existing, added)
     assert joined.count("다음 장") == 1 and "사용자 대기가 줄기" in joined
 
 
 def test_notes_are_told_which_slide_comes_next():
     slides = [{"title": "경량화 핵심 수치"}, {"title": "RAG 지연의 병목은 재순위화"},
               {"title": "적용 한계"}]
-    assert deck.notes_neighbours(slides, 0) == "Next slide: RAG 지연의 병목은 재순위화"
-    assert deck.notes_neighbours(slides, 2) == (
+    assert deck.notes.notes_neighbours(slides, 0) == "Next slide: RAG 지연의 병목은 재순위화"
+    assert deck.notes.notes_neighbours(slides, 2) == (
         "Previous slide: RAG 지연의 병목은 재순위화\nThis is the deck's last slide.")
-    assert "{neighbours}" in deck._NOTES_PROMPT
+    assert "{neighbours}" in deck.notes._NOTES_PROMPT

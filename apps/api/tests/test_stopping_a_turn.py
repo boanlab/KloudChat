@@ -6,7 +6,8 @@ import asyncio
 
 import pytest
 
-from app.routers.sessions import _STOPPING, _until_stopped
+from app.routers.sessions.claims import _STOPPING
+from app.routers.sessions.stream import _until_stopped
 
 
 async def _wedged(before: int = 1):

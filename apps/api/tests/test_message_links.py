@@ -72,7 +72,7 @@ async def _transcript(db) -> tuple[User, ChatSession, list[Message]]:
 async def test_a_document_answer_names_the_artifact_and_version_its_run_wrote(db):
     owner, _session, _rows = await _transcript(db)
 
-    out = await sessions.get_session("s1", owner, db)
+    out = await sessions.crud.get_session("s1", owner, db)
     by_id = {m.id: m for m in out.messages}
 
     assert by_id["m3"].artifact_ids == ["doc"]
@@ -84,7 +84,7 @@ async def test_a_document_answer_names_the_artifact_and_version_its_run_wrote(db
 async def test_a_question_card_and_a_media_answer_keep_what_they_had(db):
     owner, _session, _rows = await _transcript(db)
 
-    listed = await sessions.list_messages("s1", owner, db)
+    listed = await sessions.crud.list_messages("s1", owner, db)
     by_id = {m.id: m for m in listed}
 
     assert by_id["m1"].artifact_ids is None

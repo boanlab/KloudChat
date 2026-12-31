@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from patching import patch_package
 
 from app.models.chat import ChatSession, SessionKind
 from app.models.governance import Governance
@@ -73,24 +74,24 @@ async def test_a_failed_planner_still_sends_the_no_text_rule_and_the_planner_is_
         prompts.append(kwargs["prompt"])
         raise RuntimeError("stop after the call is addressed")
 
-    monkeypatch.setattr(sessions, "_owned", owned)
-    monkeypatch.setattr(sessions, "_require_egress_policy", policy)
-    monkeypatch.setattr(sessions, "_history", no_history)
-    monkeypatch.setattr(sessions, "_opened_files", no_history)
-    monkeypatch.setattr(sessions.model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", nothing)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions, "design_for", nothing)
-    monkeypatch.setattr(sessions, "_audit_media_boundary", nothing)
-    monkeypatch.setattr(sessions, "has_headroom", lambda user, model: True)
-    monkeypatch.setattr(sessions.imagegen, "plan", failed_plan)
-    monkeypatch.setattr(sessions.imagegen, "generate", generate)
+    patch_package(monkeypatch, sessions, "_owned", owned)
+    patch_package(monkeypatch, sessions, "_require_egress_policy", policy)
+    patch_package(monkeypatch, sessions, "_history", no_history)
+    patch_package(monkeypatch, sessions, "_opened_files", no_history)
+    monkeypatch.setattr(sessions.answer.model_service, "list_models", catalogue)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", nothing)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions.images, "design_for", nothing)
+    patch_package(monkeypatch, sessions, "_audit_media_boundary", nothing)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda user, model: True)
+    monkeypatch.setattr(sessions.drawings.imagegen, "plan", failed_plan)
+    monkeypatch.setattr(sessions.drawings.imagegen, "generate", generate)
     db = SimpleNamespace(is_modified=lambda user: False, add=lambda row: None)
     payload = ImageRequest(
         prompt="가을 도서관 풍경 SNS 썸네일. 창밖의 단풍.", aspect="1:1", labels="none"
     )
 
     with pytest.raises(RuntimeError):
-        await sessions.generate_images("s-img", payload, user, db, None)
+        await sessions.images.generate_images("s-img", payload, user, db, None)
     assert planners == [DEFAULT_CHAT["id"]]
     assert "No text anywhere" in prompts[0]

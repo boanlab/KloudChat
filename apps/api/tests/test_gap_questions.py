@@ -8,6 +8,7 @@ import json
 
 import pytest
 from fastapi import HTTPException
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -73,7 +74,7 @@ def test_bad_questions_are_refused_with_a_code():
 
 def _card(questions, request, *, doc_format=None, agent_key=None, judge=("", "")):
     async def run():
-        return await sessions._gaps(
+        return await sessions.plans._gaps(
             ("gap-check",), questions=questions, request=request, material="",
             first_draft=True, doc_format=doc_format, agent_key=agent_key,
             card={"plans_first": False, "may_ask": True, "files": [], "asked": []},
@@ -151,7 +152,7 @@ def test_the_card_stage_judges_with_the_turn_s_model(monkeypatch):
     async def complete(model, messages, _key, _n):
         return json.dumps({"answers": [{"id": "budget", "evidence": ""}]}), {}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     card = _card(asked, "계획서 써 줘", judge=("local/judge", "k"))
     assert [q["fact"] for q in card] == ["budget"]
 
@@ -162,8 +163,8 @@ def test_the_gap_judge_model_stays_in_the_boundary():
                "strictLocal": False, "creditCost": 1},
               {"id": "local/judge", "kinds": ["chat"], "dataBoundary": "self_hosted",
                "strictLocal": True, "creditCost": 1}]
-    assert sessions._gap_judge_model(user, models, models[0]) == "local/judge"
-    assert sessions._gap_judge_model(user, models[:1], models[0]) == ""
+    assert sessions.plans._gap_judge_model(user, models, models[0]) == "local/judge"
+    assert sessions.plans._gap_judge_model(user, models[:1], models[0]) == ""
 
 
 def test_the_gap_judge_is_the_turns_own_or_the_first_local_model():
@@ -177,9 +178,9 @@ def test_the_gap_judge_is_the_turns_own_or_the_first_local_model():
               {"id": "local/other", "kinds": ["chat"], "dataBoundary": "hybrid",
                "strictLocal": False, "creditCost": 0}]
     # Otherwise the first local model judges.
-    assert sessions._gap_judge_model(user, models, models[0]) == "local/big"
+    assert sessions.plans._gap_judge_model(user, models, models[0]) == "local/big"
     # The turn's own local model comes first.
-    assert sessions._gap_judge_model(user, models, models[2]) == "local/other"
+    assert sessions.plans._gap_judge_model(user, models, models[2]) == "local/other"
 
 
 # ── the agent form ─────────────────────────────────────────────────────

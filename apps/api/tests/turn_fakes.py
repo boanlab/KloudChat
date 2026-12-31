@@ -50,7 +50,7 @@ class _Db:
 
     async def exec(self, query):
         if isinstance(query, Update):
-            # the turn claim (`sessions._claim_turn`): this fake session is free
+            # the turn claim (`sessions.claims._claim_turn`): this fake session is free
             return _Claimed()
         table = query.get_final_froms()[0].name
         if table == "skills":
@@ -135,7 +135,7 @@ def _patch_route_services(monkeypatch, upstream: dict[str, int]) -> None:
         upstream["calls"] += 1
         return "http://unused", "unused"
 
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", policy)
-    monkeypatch.setattr(sessions_router.model_service, "list_models_for_egress", models)
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", ensure_key)
-    monkeypatch.setattr(sessions_router.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", policy)
+    monkeypatch.setattr(sessions_router.answer.model_service, "list_models_for_egress", models)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", ensure_key)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "credentials_for", credentials)

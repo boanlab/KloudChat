@@ -96,9 +96,9 @@ def test_make_redraws_a_figure_whose_highlight_came_off(monkeypatch):
 def test_kpi_rows_between_stray_backticks_become_a_kpi_block():
     body = ("안2는 값을 갖습니다.\n\n`\n\n120만 원 | 안2 연간 비용\n\n6건 | 안1 월별 중복 예약\n\n"
             "2주 | 안2 도입 기간\n\n`\n\n그림 2.")
-    assert report.mend_kpi_fences(body) == (
+    assert report.markup.mend_kpi_fences(body) == (
         "안2는 값을 갖습니다.\n\n```kpi\n120만 원 | 안2 연간 비용\n6건 | 안1 월별 중복 예약\n"
         "2주 | 안2 도입 기간\n```\n\n그림 2.")
     table = "| a | b |\n|---|---|\n| 1 | 2 |"
-    assert report.mend_kpi_fences(table) == table
-    assert report.mend_kpi_fences("A | B 비교는 이렇다") == "A | B 비교는 이렇다"
+    assert report.markup.mend_kpi_fences(table) == table
+    assert report.markup.mend_kpi_fences("A | B 비교는 이렇다") == "A | B 비교는 이렇다"

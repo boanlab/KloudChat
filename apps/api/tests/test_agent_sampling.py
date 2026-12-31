@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 
 from app.models.chat import ChatSession, Message
 from app.models.user import User
@@ -187,15 +188,15 @@ async def test_the_router_hands_the_agents_temperature_to_the_loop(monkeypatch) 
     async def enrich_memory(**_kwargs):
         return None
 
-    monkeypatch.setattr(sessions_router, "SessionLocal", Db)
-    monkeypatch.setattr(sessions_router.agent_service, "run_turn", run_turn)
-    monkeypatch.setattr(sessions_router.chat_service, "generate_title", title)
-    monkeypatch.setattr(sessions_router, "_store_artifacts", store_artifacts)
-    monkeypatch.setattr(sessions_router, "_enrich_memory", enrich_memory)
+    patch_package(monkeypatch, sessions_router, "SessionLocal", Db)
+    monkeypatch.setattr(sessions_router.answer.agent_service, "run_turn", run_turn)
+    monkeypatch.setattr(sessions_router.answer.chat_service, "generate_title", title)
+    patch_package(monkeypatch, sessions_router, "_store_artifacts", store_artifacts)
+    patch_package(monkeypatch, sessions_router, "_enrich_memory", enrich_memory)
 
     chunks = [
         chunk
-        async for chunk in sessions_router._run_turn(
+        async for chunk in sessions_router.answer._run_turn(
             user_id=user.id,
             api_key="virtual-key",
             auto_memory=False,

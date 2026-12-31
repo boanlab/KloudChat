@@ -11,7 +11,7 @@ from app.services import design, design_templates
 
 
 def test_a_slides_turn_with_a_deck_form_goes_to_the_deck_writer() -> None:
-    source = inspect.getsource(sessions._send_message)
+    source = inspect.getsource(sessions.send._send_message)
     at = source.find("_run_deck(")
     assert at > 0
     assert "template=render_template" in source[at : at + 200]
@@ -41,7 +41,9 @@ def test_a_form_that_names_a_face_the_stage_cannot_draw_is_refused() -> None:
 def test_the_deck_writer_wears_the_form() -> None:
     """The 서식's face, id and instructions all reach the deck writer."""
     # The deck is written by `_run_deck` and stored by its `deck-save` stage.
-    source = inspect.getsource(sessions._run_deck) + inspect.getsource(sessions._deck_save)
+    source = inspect.getsource(sessions.decks._run_deck) + inspect.getsource(
+        sessions.decks._deck_save
+    )
     assert '"visualStyle": template.look' in source
     assert '"templateId": template.id' in source
     assert "template.instructions" in source

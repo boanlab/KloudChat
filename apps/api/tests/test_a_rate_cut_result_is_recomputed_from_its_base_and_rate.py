@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import report_stages
 from app.pipeline.bundle import Bundle, Request
@@ -85,7 +86,7 @@ async def test_the_section_edit_checks_the_arithmetic_it_wrote(monkeypatch):
     async def rewrite_section(**kwargs):
         return EDITED_AFTER, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages._report(), "rewrite_section", rewrite_section)
+    patch_package(monkeypatch, revise_stages._report(), "rewrite_section", rewrite_section)
     parts = [{"id": "s0", "heading": "이슈 및 요청 사항", "content": EDITED_BEFORE,
               "format": "markdown"}]
     bundle = revise_stages.bundle_for(

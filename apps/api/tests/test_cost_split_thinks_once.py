@@ -6,6 +6,7 @@ import asyncio
 import json
 
 import httpx
+from patching import patch_package
 from test_a_comparison_settles_its_totals import PACK, REPLY, REQUEST, _by_turn, _wrong
 
 from app.services import report, report_checks, thinking
@@ -29,11 +30,11 @@ async def test_a_split_is_settled_by_the_outline_model_thinking():
     complete, asked = _by_turn(_wrong(3), REPLY)
     deliberate, thought = _thinking(REPLY)
     usage: dict = {}
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model=FLASH, api_key="k", tiebreak_model=FLASH,
                                       deliberate=deliberate, usage=usage)
     assert asked == [FLASH, FLASH]  # no plain third reading
-    assert thought == [(FLASH, report_checks.DELIBERATE_TOKENS)]
+    assert thought == [(FLASH, report_checks.calls.DELIBERATE_TOKENS)]
     assert pre.costs["options"]["구매"]["total"] == 197_900_000
     run = next(r for r in pre.runs if r["skill"] == "compare-cost")
     assert run["summary"].endswith("세 번 읽어 둘이 같은 값 (세 번째는 생각을 켜고 읽음)")
@@ -43,16 +44,16 @@ async def test_a_split_is_settled_by_the_outline_model_thinking():
 async def test_agreeing_readings_never_ask_the_thinking_model():
     complete, asked = _by_turn(REPLY, REPLY)
     deliberate, thought = _thinking(REPLY)
-    await report_checks.prepare("comparison", REQUEST, PACK, complete=complete, model=FLASH,
+    await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete, model=FLASH,
                                 api_key="k", tiebreak_model=FLASH, deliberate=deliberate)
     assert asked == [FLASH, FLASH] and thought == []
 
 
 async def test_a_thinking_reading_past_the_cap_leaves_the_plain_third_reading(monkeypatch):
-    monkeypatch.setattr(report_checks, "DELIBERATE_SEC", 0.05)
+    patch_package(monkeypatch, report_checks, "DELIBERATE_SEC", 0.05)
     complete, asked = _by_turn(_wrong(3), REPLY, REPLY)
     deliberate, thought = _thinking(REPLY, delay=5)
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model=FLASH, api_key="k", tiebreak_model="big",
                                       deliberate=deliberate)
     assert len(thought) == 1 and asked == [FLASH, FLASH, "big"]
@@ -64,7 +65,7 @@ async def test_a_thinking_reading_past_the_cap_leaves_the_plain_third_reading(mo
 async def test_a_thinking_reading_that_reads_nothing_leaves_the_plain_third_reading():
     complete, asked = _by_turn(_wrong(3), REPLY, REPLY)
     deliberate, thought = _thinking(None)
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model=FLASH, api_key="k", tiebreak_model="big",
                                       deliberate=deliberate)
     assert len(thought) == 1 and asked == [FLASH, FLASH, "big"]
@@ -74,7 +75,7 @@ async def test_a_thinking_reading_that_reads_nothing_leaves_the_plain_third_read
 async def test_a_thinking_reading_that_disagrees_with_both_withholds_the_totals():
     complete, asked = _by_turn(_wrong(3), REPLY)
     deliberate, _ = _thinking(_wrong(5))
-    pre = await report_checks.prepare("comparison", REQUEST, PACK, complete=complete,
+    pre = await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete,
                                       model=FLASH, api_key="k", tiebreak_model=FLASH,
                                       deliberate=deliberate)
     assert asked == [FLASH, FLASH]
@@ -84,7 +85,7 @@ async def test_a_thinking_reading_that_disagrees_with_both_withholds_the_totals(
 async def test_a_model_without_a_thinking_switch_keeps_the_plain_third_reading():
     complete, asked = _by_turn(_wrong(3), REPLY, REPLY)
     deliberate, thought = _thinking(REPLY)
-    await report_checks.prepare("comparison", REQUEST, PACK, complete=complete, model="m",
+    await report_checks.prepass.prepare("comparison", REQUEST, PACK, complete=complete, model="m",
                                 api_key="k", tiebreak_model="big", deliberate=deliberate)
     assert thought == [] and asked == ["m", "m", "big"]
 
@@ -107,9 +108,9 @@ async def test_the_thinking_call_turns_thinking_on_and_drops_inline_reasoning(mo
     async def config():
         return "http://litellm.test", ""
 
-    monkeypatch.setattr(report.httpx, "AsyncClient", client)
-    monkeypatch.setattr(report.settings_store, "litellm_config", config)
-    text, usage = await report._complete_thinking(FLASH, [{"role": "user", "content": "q"}],
+    monkeypatch.setattr(report.calls.httpx, "AsyncClient", client)
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", config)
+    text, usage = await report.calls._complete_thinking(FLASH, [{"role": "user", "content": "q"}],
                                                   "k", 12000)
     assert sent[0]["chat_template_kwargs"] == {"enable_thinking": True}
     assert "reasoning" not in sent[0] and sent[0]["max_tokens"] == 12000

@@ -7,6 +7,7 @@ import json
 
 import httpx
 import pytest
+from patching import patch_package
 from pptx import Presentation
 from pypdf import PdfReader
 
@@ -31,7 +32,7 @@ from app.services import deck, deck_export, report
     ],
 )
 def test_explicit_slide_count_does_not_inherit_the_default_minimum(prompt, expected):
-    assert deck.requested_slides(prompt) == expected
+    assert deck.counts.requested_slides(prompt) == expected
 
 
 @pytest.mark.parametrize(
@@ -50,7 +51,7 @@ def test_explicit_slide_count_does_not_inherit_the_default_minimum(prompt, expec
     ],
 )
 def test_only_section_counts_set_a_report_outline_size(prompt, expected):
-    assert report.requested_sections(prompt) == expected
+    assert report.outline.requested_sections(prompt) == expected
 
 
 def test_count_scan_handles_long_spacing_and_many_candidates(linear_scan):
@@ -84,7 +85,7 @@ def run(n):
     ],
 )
 def test_count_context_preserves_whitespace_and_conflicting_totals(prompt, expected):
-    assert deck.requested_slides(prompt) == expected
+    assert deck.counts.requested_slides(prompt) == expected
 
 
 @pytest.mark.parametrize(
@@ -141,14 +142,14 @@ def _planner(monkeypatch, service, replies):
         text = reply if isinstance(reply, str) else json.dumps(reply, ensure_ascii=False)
         return text, {"inputTokens": 2, "outputTokens": 1}
 
-    monkeypatch.setattr(service, "_complete", complete)
+    patch_package(monkeypatch, service, "_complete", complete)
     return calls
 
 
 async def _plan(service, prompt):
     return [
         event
-        async for event in service.write(
+        async for event in service.writing.write(
             request=prompt,
             model="synthetic",
             api_key="synthetic",
@@ -255,7 +256,7 @@ async def test_approved_report_is_not_replanned_or_trimmed(monkeypatch):
     )
     events = [
         event
-        async for event in report.write(
+        async for event in report.writing.write(
             request="동아리 결과 두 절",
             model="synthetic",
             api_key="synthetic",
@@ -279,11 +280,11 @@ async def test_approved_deck_is_not_replanned_or_trimmed(monkeypatch):
         written.extend(kwargs["plan"])
         yield {"type": "deck", "slides": kwargs["plan"]}
 
-    monkeypatch.setattr(deck, "_write_slides", write_slides)
+    patch_package(monkeypatch, deck, "_write_slides", write_slides)
     calls = _planner(monkeypatch, deck, [])
     events = [
         event
-        async for event in deck.write(
+        async for event in deck.writing.write(
             request="동아리 소개 4장",
             model="synthetic",
             api_key="synthetic",
@@ -335,9 +336,9 @@ async def test_explicit_total_preserves_retold_slots_through_writing_and_export(
         rows.append({"title": "Questions", "layout": "closing", "body": "Thank you"})
     plan = [{"title": row["title"], "layout": row["layout"]} for row in rows]
     draft = json.dumps({"slides": rows})
-    drafted = deck._split_deck_draft(draft, plan, set(), prompt)
+    drafted = deck.outline._split_deck_draft(draft, plan, set(), prompt)
     # The real overlap detector prefers the table and would remove the earlier steps.
-    assert deck._retold(plan, drafted) == {1}
+    assert deck.facts._retold(plan, drafted) == {1}
 
     calls = []
     own = {"title": "Application steps", "layout": "steps", "steps": [
@@ -352,15 +353,15 @@ async def test_explicit_total_preserves_retold_slots_through_writing_and_export(
         reply = own if alone and len(calls) > 1 else json.loads(draft)
         return json.dumps(reply, ensure_ascii=False), {"inputTokens": 2, "outputTokens": 1}
 
-    monkeypatch.setattr(deck, "_complete", complete)
+    patch_package(monkeypatch, deck, "_complete", complete)
 
     async def no_figures(**kwargs):
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(deck.diagrams, "plan", no_figures)
+    monkeypatch.setattr(deck.layouts.diagrams, "plan", no_figures)
     events = [
         event
-        async for event in deck.write(
+        async for event in deck.writing.write(
             request=prompt,
             model="synthetic",
             api_key="synthetic",
@@ -380,9 +381,12 @@ async def test_explicit_total_preserves_retold_slots_through_writing_and_export(
     assert len({e["slide"]["id"] for e in events
                 if e["type"] == "slide" and e.get("done")}) == expected_count
     assert all(e["progress"]["total"] == expected_count for e in events if "progress" in e)
-    assert all(deck.has_content(slide) or slide["layout"] in deck._STRUCTURAL for slide in slides)
-    pptx = Presentation(io.BytesIO(deck_export.to_pptx("Guide", slides)))
-    pdf = PdfReader(io.BytesIO(deck_export.to_pdf("Guide", slides)))
+    assert all(
+        deck.fields.has_content(slide) or slide["layout"] in deck.layouts._STRUCTURAL
+        for slide in slides
+    )
+    pptx = Presentation(io.BytesIO(deck_export.pptx.to_pptx("Guide", slides)))
+    pdf = PdfReader(io.BytesIO(deck_export.pdf.to_pdf("Guide", slides)))
     assert len(pptx.slides) == len(pdf.pages) == expected_count
 
 
@@ -401,13 +405,13 @@ _TALK = (
 
 
 def test_a_count_in_material_under_the_ask_does_not_replace_its_stated_size():
-    assert deck.requested_slides(_TALK) is None
-    assert deck.slide_range(_TALK) == (8, 12)
+    assert deck.counts.requested_slides(_TALK) is None
+    assert deck.counts.slide_range(_TALK) == (8, 12)
     # A total stated in the first paragraph still wins over the material.
-    assert deck.requested_slides(_TALK.replace("10장 안팎", "총 12장")) == 12
+    assert deck.counts.requested_slides(_TALK.replace("10장 안팎", "총 12장")) == 12
     # Conditions added after planning still count.
     merged = _TALK + "\n\n덧붙인 조건:\n- 장수는 6장으로 맞춘다"
-    assert deck.requested_slides(merged) == 6
+    assert deck.counts.requested_slides(merged) == 6
 
 
 @pytest.mark.parametrize(
@@ -423,7 +427,7 @@ def test_a_count_in_material_under_the_ask_does_not_replace_its_stated_size():
     ],
 )
 def test_a_count_after_a_model_name_is_hardware_not_slides(prompt, expected):
-    assert deck.requested_slides(prompt) == expected
+    assert deck.counts.requested_slides(prompt) == expected
 
 
 def test_a_report_keeps_its_section_count_over_numbers_in_material():
@@ -434,7 +438,7 @@ def test_a_report_keeps_its_section_count_over_numbers_in_material():
         "- 장비: A100 1장\n"
         "- 결과: EM 72.8\n"
     )
-    assert report.requested_sections(ask) == 3
+    assert report.outline.requested_sections(ask) == 3
 
 
 async def test_a_range_s_top_is_a_ceiling_the_outline_is_asked_back_to(monkeypatch):
@@ -462,4 +466,4 @@ async def test_an_outline_inside_its_range_is_not_asked_again(monkeypatch):
     ],
 )
 def test_an_english_ask_counts_its_slides(prompt, expected):
-    assert deck.requested_slides(prompt) == expected
+    assert deck.counts.requested_slides(prompt) == expected

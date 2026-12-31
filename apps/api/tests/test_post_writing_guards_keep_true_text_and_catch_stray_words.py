@@ -56,13 +56,13 @@ MEETING_NEXT_AGENDA = (
 
 
 def test_a_decision_sentence_naming_who_decided_is_no_table_echo():
-    out = report.trim_table_echo(MEETING_DECISIONS)
+    out = report.echo.trim_table_echo(MEETING_DECISIONS)
     assert "이수진 차장의 제안과 박정민 팀장의 승인으로 결정되었습니다" in out
     # a pure read-back of the row still goes
     echo = ("확정된 사안은 대기자 수용 방식입니다. 워크숍은 10/22(목) 15:00, 미래관 "
             "201호입니다.\n\n"
             + MEETING_DECISIONS.split("\n\n")[1])
-    assert "미래관 201호입니다" not in report.trim_table_echo(echo)
+    assert "미래관 201호입니다" not in report.echo.trim_table_echo(echo)
 
 
 def test_a_sign_off_ask_reading_back_the_table_s_figures_is_no_echo():
@@ -71,14 +71,14 @@ def test_a_sign_off_ask_reading_back_the_table_s_figures_is_no_echo():
             "| 외주 콜센터 계약 | 연 1억 2천만원 | 12월 만료 |\n\n"
             "실장님의 결재가 필요한 사안은 연 1억 2천만원 규모의 외주 콜센터 계약 연장 여부입니다. "
             "계약은 12월에 만료됩니다.")
-    assert "실장님의 결재가 필요한 사안은" in report.trim_table_echo(body)
+    assert "실장님의 결재가 필요한 사안은" in report.echo.trim_table_echo(body)
 
 
 def test_a_counted_run_keeps_every_item():
-    out = report.trim_table_echo(MEETING_NEXT_AGENDA)
+    out = report.echo.trim_table_echo(MEETING_NEXT_AGENDA)
     for item in ("첫째, 한결소프트", "둘째, 정현우", "셋째, 11월 예산"):
         assert item in out
-    trimmed, cut = report.trim_restatements(MEETING_NEXT_AGENDA,
+    trimmed, cut = report.echo.trim_restatements(MEETING_NEXT_AGENDA,
                                             [MEETING_MEMO.replace("[메모]", "")])
     assert not [c for c in cut if c.startswith(("첫째", "둘째", "셋째"))]
     assert "셋째, 11월 예산" in trimmed
@@ -91,7 +91,7 @@ def test_a_sentence_the_next_one_leans_on_stays():
             "2명은 온라인으로 각각 참여하며, 10/22(목) 15:00에 동시에 진행하는 방식입니다.\n")
     earlier = ["정원 40명을 초과한 신청 42명 가운데 대기자 2명을 온라인 동시 송출로 참여를 "
                "허용하기로 했습니다. 장소는 미래관 201호, 10/22(목) 15:00입니다."]
-    trimmed, _ = report.trim_restatements(body, earlier)
+    trimmed, _ = report.echo.trim_restatements(body, earlier)
     assert trimmed.startswith("AI 활용 교수법 워크숍은")
 
 
@@ -116,7 +116,7 @@ def test_a_due_word_about_a_due_is_not_blanked():
     table = ("| 구분 | 비용 | 납기 |\n|------|------|------|\n"
              "| A사 | 380만원 | 기준 |\n| B사 | 420만원 | A사 대비 1주 빠름 |")
     request = "우수 강의 사례집 디자인 업체 결정(A사 380만원 vs B사 420만원·납기 1주 빠름)"
-    out = report._unsourced_owner_dates(table, request)
+    out = report.dates._unsourced_owner_dates(table, request)
     assert "| 기준 |" in out and "[기한]" not in out
 
 
@@ -156,10 +156,10 @@ LAPTOP_QUOTES = (
 def test_a_formula_the_fixers_read_in_part_is_left_whole():
     for line in ("가온: 1,320,000원 × 30 × 1.1 = 43,560,000원",
                  "다솜: 확정 42,000,000원(부가세 포함) + 보증 연장 45,000원 × 30대 = 43,350,000원"):
-        assert report.fix_products(line) == line
+        assert report.numbers.fix_products(line) == line
         assert units.fix_written_arithmetic(line) == line
     # a wrong product still gets its right result
-    assert "39,600,000" in report.fix_products("1,320,000원 × 30 = 36,000,000원")
+    assert "39,600,000" in report.numbers.fix_products("1,320,000원 × 30 = 36,000,000원")
 
 
 def test_totals_worked_from_the_quotes_are_supported():
@@ -181,11 +181,12 @@ def test_totals_worked_from_the_quotes_are_supported():
 def test_a_total_one_section_works_out_backs_the_others():
     worked = "누리: (1,480,000 × 30 × 0.95 + 5,000 × 30) × 1.1 = 46,563,000원"
     row = "| 예산 4,800만원(부가세 포함) | 탈락(총 비용 46,563,000원(확인 필요) > 4,800만원) |"
-    out = report.unmark_worked([{"heading": "a", "content": row},
+    out = report.numbers.unmark_worked([{"heading": "a", "content": row},
                                 {"heading": "b", "content": worked}], [LAPTOP_QUOTES])
     assert MARK not in out[0]["content"]
-    still = report.unmark_worked([{"heading": "a", "content": "총 47,000,000원(확인 필요)"}],
-                                 [LAPTOP_QUOTES])
+    still = report.numbers.unmark_worked(
+        [{"heading": "a", "content": "총 47,000,000원(확인 필요)"}], [LAPTOP_QUOTES]
+    )
     assert MARK in still[0]["content"]
 
 

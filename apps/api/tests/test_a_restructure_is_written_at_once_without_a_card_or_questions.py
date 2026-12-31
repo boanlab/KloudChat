@@ -6,6 +6,7 @@ import copy
 import json
 
 import pytest
+from patching import patch_package
 from test_grounded_document_completion import MODEL, SECTIONS, SLIDES, SOURCES, _Store
 
 from app.routers import sessions
@@ -19,8 +20,8 @@ PLAN = {"title": "Synthetic plan",
 async def _restructure(monkeypatch, surface, *, carry_from):
     store = _Store(surface)
     service, driver = {
-        "report": (sessions.report_service, sessions._run_report),
-        "slides": (sessions.deck_service, sessions._run_deck),
+        "report": (sessions.send.report_service, sessions.reports._run_report),
+        "slides": (sessions.common.deck_service, sessions.decks._run_deck),
     }[surface]
     plan = {k: v for k, v in PLAN.items() if v is not None}
     if surface == "slides":
@@ -46,19 +47,19 @@ async def _restructure(monkeypatch, surface, *, carry_from):
     async def settle_plan(**kwargs):
         store.plans.append(kwargs)
 
-    monkeypatch.setattr(service, "write", writer)
-    monkeypatch.setattr(sessions, "SessionLocal", lambda: store)
-    monkeypatch.setattr(sessions, "_store_document", artifact)
+    monkeypatch.setattr(service.writing, "write", writer)
+    patch_package(monkeypatch, sessions, "SessionLocal", lambda: store)
+    patch_package(monkeypatch, sessions, "_store_document", artifact)
 
     async def kept_web(*_args):
         # the open document is a web one: restructured as one
         return None
 
-    monkeypatch.setattr(sessions, "_office_target", kept_web)
-    monkeypatch.setattr(sessions, "_deck_office_target", kept_web)
-    monkeypatch.setattr(sessions, "_settle_plan_turn", settle_plan)
-    monkeypatch.setattr(sessions, "settle", lambda *_a, **kw: store.settlements.append(kw))
-    monkeypatch.setattr(sessions, "record_searches", lambda *_a, **_kw: None)
+    monkeypatch.setattr(sessions.documents, "_office_target", kept_web)
+    patch_package(monkeypatch, sessions, "_deck_office_target", kept_web)
+    patch_package(monkeypatch, sessions, "_settle_plan_turn", settle_plan)
+    patch_package(monkeypatch, sessions, "settle", lambda *_a, **kw: store.settlements.append(kw))
+    patch_package(monkeypatch, sessions, "record_searches", lambda *_a, **_kw: None)
     events = [
         json.loads(chunk.removeprefix("data: ").strip())
         async for chunk in driver(
@@ -109,5 +110,5 @@ def test_a_restructured_memo_report_keeps_its_lines_and_searches_nothing():
                                      {"_note": "구성을 세 절로 다시 짠다"})
     assert "3절" not in merged and "\n- 금: 중복 거래처 37건" in merged
     # a memo line naming a competitor is no ask for outside facts
-    assert not report.asks_public_sources(merged)
-    assert report.material_complete(merged, "report")
+    assert not report.genres.asks_public_sources(merged)
+    assert report.genres.material_complete(merged, "report")

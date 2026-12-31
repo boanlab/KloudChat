@@ -93,7 +93,7 @@ class Collector:
         try:
             from app.routers import sessions  # late import: circular
 
-            turns = sum(len(signals) for signals in sessions._STOPPING.values())
+            turns = sum(len(signals) for signals in sessions.claims._STOPPING.values())
             rows.append(("app", "turns", live.REPLICA, float(turns)))
         except Exception:  # noqa: BLE001 — the count is a nicety
             pass

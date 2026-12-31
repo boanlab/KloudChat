@@ -1,6 +1,6 @@
 import { galleryApi, type GallerySection, type GallerySort, type SortDir } from '@/lib/api'
 import { useServerPages } from '@/lib/useServerPages'
-import { toArtifact } from '@/store/useStore'
+import { toArtifact } from '@/store/rows'
 import type { Artifact } from '@/types'
 
 type Counts = Partial<Record<GallerySection, number>>

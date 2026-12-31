@@ -36,13 +36,15 @@ def test_notes_are_filled_for_cover_agenda_closing_and_empty_slides():
         {"layout": "bullets", "title": "고찰", "bullets": ["프로브"], "notes": "있는 노트."},
         {"layout": "closing", "title": "감사합니다"},
     ]
-    changed = deck.fill_missing_notes(slides, "발표 자료 6장, 발표자 노트 포함", subtitle="5분")
+    changed = deck.notes.fill_missing_notes(
+        slides, "발표 자료 6장, 발표자 노트 포함", subtitle="5분"
+    )
     assert changed == [0, 1, 2, 4]
     assert slides[0]["notes"].startswith("안녕하세요. 오늘은 「RC 필터 실험」")
     assert slides[1]["notes"] == "발표는 목적, 이론, 그리고 결과 순서로 진행하겠습니다."
     assert slides[2]["notes"].startswith("이 장에서는 결과를 살펴보겠습니다.")
     assert slides[3]["notes"] == "있는 노트."
-    assert deck.fill_missing_notes([{"layout": "title", "title": "x"}], "발표 자료 6장") == []
+    assert deck.notes.fill_missing_notes([{"layout": "title", "title": "x"}], "발표 자료 6장") == []
 
 
 def test_missing_citations_and_apis_are_asked_for_as_additions():
@@ -51,9 +53,11 @@ def test_missing_citations_and_apis_are_asked_for_as_additions():
     material = "- 김상현, 『동아일보의 역사』, 동아일보사, 1990년.\n" + "".join(
         f"| POST | /api/items/{i} | 등록 |\n" for i in range(6)
     )
-    asks = report.additions_needed(sections, "리포트, 본문 괄호 인용(저자 연도)", material)
+    asks = report.additions.additions_needed(
+        sections, "리포트, 본문 괄호 인용(저자 연도)", material
+    )
     assert asks[0][0] == 0 and "김상현, 『동아일보의 역사』" in asks[0][1]
-    assert report.additions_needed(sections, "리포트를 써 줘", "") == []
+    assert report.additions.additions_needed(sections, "리포트를 써 줘", "") == []
 
 
 def test_missing_endpoints_are_added_as_rows_in_code():
@@ -68,7 +72,7 @@ def test_missing_endpoints_are_added_as_rows_in_code():
         "POST /api/v1/reservations — 예약", "DELETE /api/v1/reservations/{id} — 예약 취소",
         "- RESTful 동사: GET/POST/PUT/PATCH/DELETE 만으로 표현",
     ])
-    out = report.add_missing_endpoints(sections, material)
+    out = report.additions.add_missing_endpoints(sections, material)
     api = out[1]["content"]
     assert api.startswith("| GET | /api/v1/books | 목록 |")
     assert "| POST | `/api/v1/rentals/{id}/return` | 반납 |" in api
@@ -80,8 +84,8 @@ def test_only_additions_are_accepted():
     before = "신문은 공론장을 만들었다.\n\n| GET | /a | 조회 |"
     table = "\n\n| GET | /a | 조회 |"
     cited = "신문은 공론장을 만들었다 (김상현 1990)." + table + "\n| POST | /b | 등록 |"
-    assert report.only_added(before, cited)
-    assert not report.only_added(before, "신문은 여론을 이끌었다 (김상현 1990)." + table)
+    assert report.additions.only_added(before, cited)
+    assert not report.additions.only_added(before, "신문은 여론을 이끌었다 (김상현 1990)." + table)
 
 
 @pytest.mark.asyncio
@@ -89,13 +93,13 @@ async def test_unconfirmed_references_are_marked_not_removed(monkeypatch):
     async def verify(titles):
         return {"동아일보의 역사": True, "식민지 조선의 지식인 사회": False}
 
-    monkeypatch.setattr(report.research, "verify_titles", verify)
+    monkeypatch.setattr(report.additions.research, "verify_titles", verify)
     sections = [{"heading": "참고문헌", "content": (
         "김상현 (1990). 『동아일보의 역사』. 동아일보사.\n\n"
         "이영훈 (2005). 『식민지 조선의 지식인 사회』. 민음사.\n\n"
         "[3] 통계청. https://kostat.go.kr"
     )}]
-    out = (await report._mark_unverified_references(sections))[0]["content"].split("\n\n")
+    out = (await report.additions._mark_unverified_references(sections))[0]["content"].split("\n\n")
     assert out[0].endswith("동아일보사.")
     assert out[1].endswith("민음사. (검색으로 확인되지 않음)")
     assert out[2] == "[3] 통계청. https://kostat.go.kr"
@@ -140,8 +144,8 @@ async def test_a_report_call_is_retried_once_after_a_timeout(monkeypatch):
     async def no_sleep(_):
         return None
 
-    monkeypatch.setattr(report.httpx, "AsyncClient", Client)
-    monkeypatch.setattr(report.settings_store, "litellm_config", config)
-    monkeypatch.setattr(report.asyncio, "sleep", no_sleep)
-    text, _ = await report._complete("m", [{"role": "user", "content": "x"}], "k", 100)
+    monkeypatch.setattr(report.calls.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(report.calls.settings_store, "litellm_config", config)
+    monkeypatch.setattr(report.calls.asyncio, "sleep", no_sleep)
+    text, _ = await report.calls._complete("m", [{"role": "user", "content": "x"}], "k", 100)
     assert text == "본문" and calls["n"] == 2

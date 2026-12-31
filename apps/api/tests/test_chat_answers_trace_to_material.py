@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import chat_stages
 from app.pipeline.check_stages import AnswerGrounding
@@ -39,7 +40,7 @@ async def test_an_item_the_material_never_asks_for_is_dropped(monkeypatch):
     async def no_model(*_a, **_k):
         raise AssertionError("the trace is code only")
 
-    monkeypatch.setattr(report, "_complete", no_model)
+    patch_package(monkeypatch, report, "_complete", no_model)
     bundle = _bundle("3월 2일 10시 대강당에서 OT가 열립니다. 신분증 지참 후 참석해 주세요.\n"
                      "학생증과 필기구를 챙겨 주세요.", traced=True)
     events = await _run(bundle)
@@ -82,20 +83,26 @@ def _workspace(*blocks: tuple[str, str, bool]) -> WorkspaceContext:
 
 
 def test_files_and_project_knowledge_are_material_but_memories_are_not():
-    assert sessions._carries_material(_workspace(("attachment", "# 첨부\n내용", False)))
-    assert sessions._carries_material(_workspace(("attachment.earlier", "앞서 올린 파일", False)))
-    assert sessions._carries_material(_workspace(("project.knowledge", "프로젝트 파일", False)))
-    assert not sessions._carries_material(_workspace(("memory", "선호: 존댓말", False),
+    assert sessions.asks._carries_material(_workspace(("attachment", "# 첨부\n내용", False)))
+    assert sessions.asks._carries_material(
+        _workspace(("attachment.earlier", "앞서 올린 파일", False))
+    )
+    assert sessions.asks._carries_material(
+        _workspace(("project.knowledge", "프로젝트 파일", False))
+    )
+    assert not sessions.asks._carries_material(_workspace(("memory", "선호: 존댓말", False),
                                                      ("agent.instructions", "규칙", True)))
 
 
 def test_pasted_material_counts_and_a_plain_question_does_not():
     pasted = "아래 내용으로 안내문 써 줘.\n\n" + MATERIAL * 3
-    assert sessions._pasted_in([{"role": "user", "content": pasted},
+    assert sessions.asks._pasted_in([{"role": "user", "content": pasted},
                                 {"role": "assistant", "content": "네"},
                                 {"role": "user", "content": "3줄로 줄여 줘"}])
-    assert not sessions._pasted_in([{"role": "user", "content": "OT 안내 문자 예시 하나 써 줘"}])
-    assert not sessions._pasted_in([{"role": "assistant", "content": pasted}])
+    assert not sessions.asks._pasted_in(
+        [{"role": "user", "content": "OT 안내 문자 예시 하나 써 줘"}]
+    )
+    assert not sessions.asks._pasted_in([{"role": "assistant", "content": pasted}])
 
 
 @pytest.mark.parametrize("answer", [
@@ -128,8 +135,8 @@ async def test_a_default_official_letter_gets_its_deadline_back():
     from app.pipeline import report_stages
     from app.pipeline.check_stages import GroundCheck
 
-    keys = sessions._traced((), True)
-    assert keys == ("grounding-check",) and sessions._traced((), False) == ()
+    keys = sessions.asks._traced((), True)
+    assert keys == ("grounding-check",) and sessions.asks._traced((), False) == ()
     bundle = report_stages.bundle_for(request=S03, model="m", api_key="k", check_keys=keys)
     assert bundle.spec.format_id == "official"
     bundle.material.given = report_stages._given(bundle)

@@ -266,13 +266,13 @@ const router = createBrowserRouter([{ path: '*', element: <ErrorBoundary><Root /
 export default function App() {
   const bootstrap = useStore((s) => s.bootstrap)
 
-  // Access token is memory-only: a reload asks the refresh cookie (not in an embed frame).
+  // Access token is memory-only: a reload asks the refresh cookie.
   useEffect(() => {
-    if (!window.location.pathname.startsWith('/embed/')) void bootstrap()
+    void bootstrap()
   }, [bootstrap])
-  // Push, notification clicks and the offline page; never inside another site's frame.
+  // Push, notification clicks and the offline page.
   useEffect(() => {
-    if (!window.location.pathname.startsWith('/embed/')) void registerServiceWorker()
+    void registerServiceWorker()
   }, [])
 
   return <RouterProvider router={router} />

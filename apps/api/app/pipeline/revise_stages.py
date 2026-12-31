@@ -83,9 +83,9 @@ def _tidy_tables(bundle: Bundle) -> list[dict]:
     before = [str(p.get("content") or "") for p in parts]
     report = _report()
     unfenced = [p if str(p.get("format") or "markdown") != "markdown"
-                else {**p, "content": report.unfence_pictures(str(p.get("content") or ""))}
+                else {**p, "content": report.markup.unfence_pictures(str(p.get("content") or ""))}
                 for p in parts]
-    tidied = report.caption_figures_and_tables(revised_tables.tidy(
+    tidied = report.captions.caption_figures_and_tables(revised_tables.tidy(
         unfenced, rank, bundle.document.original))
     if [str(p.get("content") or "") for p in tidied] == before:
         return []
@@ -128,10 +128,10 @@ def _figures_marked(body: str, request: str, material: list[str], data: dict,
     report = _report()
     quotes = [str(src.get("quote") or "") for src in data.get("sources") or []]
     evidence = [request, *material, *quotes, *original]
-    if not deck_service.has_numbers(request, material):
-        body = report._without_invented_money(body, evidence)
-    body = report._without_fractional_counts(body, evidence)
-    return report._without_invented_percents(body, evidence)
+    if not deck_service.layouts.has_numbers(request, material):
+        body = report.numbers._without_invented_money(body, evidence)
+    body = report.numbers._without_fractional_counts(body, evidence)
+    return report.numbers._without_invented_percents(body, evidence)
 
 
 class Route(Base):
@@ -232,7 +232,7 @@ class Route(Base):
             parts[first], parts[second] = parts[second], parts[first]
             if not is_deck:
                 # conclusion moved to front: no re-listing
-                parts = report.trim_leading_conclusion(parts)
+                parts = report.echo.trim_leading_conclusion(parts)
             yield {"type": "step", "id": "route", "status": "done",
                    "label": f"순서 변경 중: {names[first]} ↔ {names[second]}"}
             for part in parts:
@@ -310,14 +310,16 @@ class Route(Base):
             chart = revise.only_removes_chart(typed)
             named = revise.named_slides(typed)
             within = [i for i in range(len(parts)) if not named or i + 1 in named]
-            carrying = [i for i in within if (deck_service.chart_of(parts[i]) if chart
-                                              else deck_service.picture_of(parts[i]))]
+            carrying = [i for i in within if (deck_service.losses.chart_of(parts[i]) if chart
+                                              else deck_service.losses.picture_of(parts[i]))]
             if not carrying:
                 where = ("·".join(f"{n}장" for n in sorted(named)) + "에는" if named
                          else "슬라이드에")
                 said = (f"{where} 제거할 {'차트가' if chart else '이미지가'} 없어 "
                         "변경한 내용이 없습니다.")
-                charts = [] if chart else [i for i in within if deck_service.chart_of(parts[i])]
+                charts = (
+                    [] if chart else [i for i in within if deck_service.losses.chart_of(parts[i])]
+                )
                 if charts:
                     # a chart may be what 「그림」 means: asked, not guessed
                     said += (" 차트는 " + ", ".join(
@@ -363,8 +365,8 @@ class Route(Base):
                     parts.insert(position + offset, {
                         "id": f"sl{position + offset}_{uuid.uuid4().hex[:6]}",
                         "title": name,
-                        "layout": deck_service.requested_layout(instruction)
-                        or deck_service.requested_layout(plan.note)
+                        "layout": deck_service.layouts.requested_layout(instruction)
+                        or deck_service.layouts.requested_layout(plan.note)
                         or "bullets",
                         "accent": neighbour.get("accent"),
                     })
@@ -438,7 +440,7 @@ class Widen(Base):
         bundle.plan.widened = widened
         bundle.plan.order += widened
         given = "\n\n".join(
-            x for x in (report._request_material(req.text), *bundle.material.document)
+            x for x in (report.writing._request_material(req.text), *bundle.material.document)
             if x.strip())
         pre = await consistency.settle_again(
             bundle.spec.format_id, req.text, req.instruction, given, model=req.model,
@@ -500,11 +502,13 @@ class Rewrite(Base):
                     # 8장 그림은 빼줘」 does not turn 8장 into a table)
                     asked = revise.slide_clause(instruction, index)
                     taken = []
-                    if revise.removes_picture(asked) and (what := deck_service.picture_of(part)):
-                        part = parts[index] = deck_service.without_picture(part)
+                    if revise.removes_picture(asked) and (
+                        what := deck_service.losses.picture_of(part)
+                    ):
+                        part = parts[index] = deck_service.losses.without_picture(part)
                         taken.append(what)
-                    if revise.removes_chart(asked) and deck_service.chart_of(part):
-                        part = parts[index] = deck_service.without_chart(part)
+                    if revise.removes_chart(asked) and deck_service.losses.chart_of(part):
+                        part = parts[index] = deck_service.losses.without_chart(part)
                         taken.append("차트")
                     doc.removed += [f"{index + 1}장의 {what}" for what in taken]
                     if taken and (revise.only_removes_picture(asked)
@@ -516,39 +520,39 @@ class Rewrite(Base):
                                "status": "done"}
                         continue
                 #: a change of form only (「4장을 번호 목록으로」): the slide's own content
-                form = (deck_service.requested_layout(asked)
-                        if is_deck and deck_service.form_only(asked) else None)
-                if form and deck_service.shown_layout(part) != form and (
-                        shaped := deck_service.reshaped(part, form)) is not None:
+                form = (deck_service.layouts.requested_layout(asked)
+                        if is_deck and deck_service.asks.form_only(asked) else None)
+                if form and deck_service.asks.shown_layout(part) != form and (
+                        shaped := deck_service.asks.reshaped(part, form)) is not None:
                     # put into the shape by code: no item rewritten, none invented
                     written, spent = shaped, {"inputTokens": 0, "outputTokens": 0}
                     parts[index] = written
                     yield {"type": "slide", "slide": written, "done": True}
                 elif is_deck and revise.joins_items(asked) and (
-                        joined := deck_service.joined_items(
-                            part, deck_service.items_asked(asked))) is not None:
+                        joined := deck_service.asks.joined_items(
+                            part, deck_service.asks.items_asked(asked))) is not None:
                     # the slide's items joined into the count asked by code, every fact kept
                     written, spent = joined, {"inputTokens": 0, "outputTokens": 0}
                     parts[index] = written
                     yield {"type": "slide", "slide": written, "done": True}
-                elif is_deck and revise.joins_items(asked) and deck_service.items_asked(
+                elif is_deck and revise.joins_items(asked) and deck_service.asks.items_asked(
                         asked) and part.get("rows"):
                     # a table's rows are not items to join: the slide stays, the reply says so
                     unjoined.append((index, "나누기" if revise.splits_items(asked) else "합치기"))
                     yield {"type": "step", "id": f"r{index}", "label": label, "status": "done"}
                     continue
                 elif is_deck and revise.joins_items(asked) and (
-                        want := deck_service.items_asked(asked)) and (
-                        (held := deck_service.items_held(part)) == want or not held and not (
+                        want := deck_service.asks.items_asked(asked)) and (
+                        (held := deck_service.asks.items_held(part)) == want or not held and not (
                             revise.splits_items(asked) and part.get("body"))):
                     # no list to join (a chart alone) or the count already there: the slide
                     # stays, no rewrite passed off as the edit
-                    doc.unlisted.append((index + 1, held, deck_service.picture_of(part)))
+                    doc.unlisted.append((index + 1, held, deck_service.losses.picture_of(part)))
                     yield {"type": "step", "id": f"r{index}", "label": label, "status": "done"}
                     continue
-                elif is_deck and deck_service.asks_slide_figure(asked):
+                elif is_deck and deck_service.pictures.asks_slide_figure(asked):
                     # 「구조도로 바꿔 줘」: the slide drawn as that diagram, not rewritten as words
-                    written, spent = await deck_service.figure_slide(
+                    written, spent = await deck_service.pictures.figure_slide(
                         request=request,
                         slides=parts,
                         target_id=str(part.get("id") or ""),
@@ -559,14 +563,14 @@ class Rewrite(Base):
                     parts[index] = written
                     yield {"type": "slide", "slide": written, "done": True}
                 elif is_deck:
-                    written, spent = await deck_service.rewrite_slide(
+                    written, spent = await deck_service.rewrite.rewrite_slide(
                         request=request,
                         slides=parts,
                         target_id=str(part.get("id") or ""),
                         model=req.model,
                         api_key=req.api_key,
                         note=(plan.note if asked == instruction else asked) + (
-                            _OWN_POINTS if deck_service.requested_layout(asked) else ""
+                            _OWN_POINTS if deck_service.layouts.requested_layout(asked) else ""
                         ) + standing,
                         material=material,
                         typed=asked,
@@ -574,24 +578,24 @@ class Rewrite(Base):
                     )
                     if revise.meta_talk(" ".join(strings(written))):
                         raise ValueError("본문 대신 대화 답이 나옴")
-                    if (joined := deck_service.merged_points(
-                            part, written, deck_service.items_asked(asked))) is not None:
+                    if (joined := deck_service.asks.merged_points(
+                            part, written, deck_service.asks.items_asked(asked))) is not None:
                         # 「항목을 하나로」 answered with none: the items joined, not dropped
                         written = joined
-                    elif (want := deck_service.items_asked(asked)) and len(
-                            deck_service.points_of(written)) > want and (
-                            fewer := deck_service.joined_items(written, want)) is not None:
+                    elif (want := deck_service.asks.items_asked(asked)) and len(
+                            deck_service.asks.points_of(written)) > want and (
+                            fewer := deck_service.asks.joined_items(written, want)) is not None:
                         # more items than asked (「두 개로 나눠줘」 answered with six): joined
                         # into the count, every point kept
                         written = fewer
-                    lost = deck_service.lost_figures(part, written, asked)
-                    if not lost and (gone := deck_service.lost_figures(part, written)):
+                    lost = deck_service.losses.lost_figures(part, written, asked)
+                    if not lost and (gone := deck_service.losses.lost_figures(part, written)):
                         # an ask that may take figures away: not asked again, said
                         doc.dropped.append(f"{index + 1}장 {', '.join(gone)}")
                     if lost:
                         # figures the slide showed, left out: asked once more to keep them
                         try:
-                            again, more = await deck_service.rewrite_slide(
+                            again, more = await deck_service.rewrite.rewrite_slide(
                                 request=request, slides=parts,
                                 target_id=str(part.get("id") or ""), model=req.model,
                                 api_key=req.api_key,
@@ -604,7 +608,7 @@ class Rewrite(Base):
                         else:
                             spent = {k: spent.get(k, 0) + more.get(k, 0)
                                      for k in ("inputTokens", "outputTokens")}
-                            still = deck_service.lost_figures(part, again, asked)
+                            still = deck_service.losses.lost_figures(part, again, asked)
                             if len(still) < len(lost) and not revise.meta_talk(
                                     " ".join(strings(again))):
                                 written, lost = again, still
@@ -613,16 +617,16 @@ class Rewrite(Base):
                     if isinstance(written.get("notes"), str):
                         # what the speaker says, not how the writer made it; nothing the slide
                         # shows said to be absent
-                        written["notes"] = deck_service.notes_agree(
+                        written["notes"] = deck_service.losses.notes_agree(
                             written, internal_words.strip_work_sentences(written["notes"]))
-                    asked_layout = deck_service.requested_layout(asked)
-                    if asked_layout and deck_service.unmet_asks(written, asked) and (
-                            lined := deck_service.reshaped(written, asked_layout,
+                    asked_layout = deck_service.layouts.requested_layout(asked)
+                    if asked_layout and deck_service.asks.unmet_asks(written, asked) and (
+                            lined := deck_service.asks.reshaped(written, asked_layout,
                                                           unnamed=True)) is not None:
                         # the asked shape written out as lines (「Local 27B – $4 – 9s」): put
                         # into it by code
                         written = lined
-                    if form and deck_service.unmet_asks(written, asked):
+                    if form and deck_service.asks.unmet_asks(written, asked):
                         # shape change asked but not produced: slide kept, reply says so
                         doc.dropped = [d for d in doc.dropped
                                        if not d.startswith(f"{index + 1}장 ")]
@@ -633,7 +637,7 @@ class Rewrite(Base):
                                "status": "done"}
                         continue
                     # a guard blank or a dangling unit the slide carried: not kept
-                    deck_service.settle_blanks([written])
+                    deck_service.losses.settle_blanks([written])
                     parts[index] = written
                     yield {"type": "slide", "slide": written, "done": True}
                 else:
@@ -661,7 +665,7 @@ class Rewrite(Base):
                     #: what the section may state besides itself: the request and material
                     given = "\n".join([request, *material])
                     for _attempt in range(2):
-                        body, used = await report.rewrite_section(
+                        body, used = await report.sections.rewrite_section(
                             request=request,
                             heading=label,
                             sections=richtext.normalise(parts),
@@ -682,7 +686,7 @@ class Rewrite(Base):
                             spent[key] += used[key]
                         if not body.strip():
                             raise ValueError("빈 결과")
-                        if revise.meta_talk(body) or report.error_text(body, request):
+                        if revise.meta_talk(body) or report.markup.error_text(body, request):
                             # reply to the person or an error message, not a part: keep it
                             raise ValueError("본문 대신 대화 답이 나옴")
                         # existing figure kept unless redrawn or removal asked
@@ -697,12 +701,12 @@ class Rewrite(Base):
                             before, body,
                             lambda t: units.fix_written_sums(units.fix_written_arithmetic(t)))
                         # arithmetic checked, not trusted
-                        body = report.drop_kpi(
-                            report.fix_point_units(
-                                report.undouble_words(
-                                    report.fix_percent_formulas(
-                                        report.fix_ledger_magnitudes(
-                                            report.fix_products(body), request
+                        body = report.echo.drop_kpi(
+                            report.numbers.fix_point_units(
+                                report.markup.undouble_words(
+                                    report.numbers.fix_percent_formulas(
+                                        report.numbers.fix_ledger_magnitudes(
+                                            report.numbers.fix_products(body), request
                                         )
                                     )
                                 )
@@ -710,7 +714,7 @@ class Rewrite(Base):
                         )
                         #: the sentences as written, before echoes and repeats are cut
                         uncut = body
-                        body = report.trim_table_echo(body)
+                        body = report.echo.trim_table_echo(body)
                         # no repeats of earlier sections, except requested additions
                         if not re.search(r"추가|넣어|덧붙|더\s*써|보태", instruction):
                             earlier = [
@@ -723,9 +727,9 @@ class Rewrite(Base):
                                 and f.lists == "gaejo"
                                 for f in doc_formats.FORMATS
                             )
-                            body = report.trim_restatements(
+                            body = report.echo.trim_restatements(
                                 body, earlier, keep_items=gaejo,
-                                question=bool(report.QUESTION_HEADING.search(label)))[0]
+                                question=bool(report.echo.QUESTION_HEADING.search(label)))[0]
                         counted = revise.sentences_asked(" / ".join(asks) or _typed(bundle))
                         if counted[0] and revise.count_met(uncut, *counted) and not (
                                 revise.count_met(body, *counted)):
@@ -886,7 +890,7 @@ class Rewrite(Base):
         if is_deck:
             # said only when the slide as drawn shows it (a table, the picture gone)
             doc.unmet = [f"{i + 1}장 {what}" for i in bundle.plan.order if i < len(parts)
-                         for what in deck_service.unmet_asks(
+                         for what in deck_service.asks.unmet_asks(
                              parts[i], revise.slide_clause(instruction, i))]
             doc.unmet += [f"{i + 1}장 항목 {action}" for i, action in unjoined]
         if not doc.changed and doc.unmet and not doc.failed and not unreadable:
@@ -969,7 +973,7 @@ async def _summary(bundle: Bundle, lines: int) -> str | None:
     head = doc.data.get("titleBlock") or {}
     fields = [str(f[1]) for f in head.get("fields") or [] if isinstance(f, list) and len(f) > 1]
     try:
-        text, used = await report._complete(
+        text, used = await report.calls._complete(
             req.model,
             [{"role": "user", "content": revise.SUMMARY_PROMPT.format(
                 n=lines, title=bundle.plan.title, document=document)}],
@@ -1069,7 +1073,7 @@ async def answer_about(bundle: Bundle, names: list[str]) -> tuple[str, dict]:
         talk=talk[-_ASKED_TALK:] or "(없음)",
         rules="\n".join(f"- {r}" for r in req.turn.get("standing") or []) or "(없음)",
         question=req.instruction[:2000])
-    text, used = await _report()._complete(
+    text, used = await _report().calls._complete(
         req.model, [{"role": "user", "content": prompt}], req.api_key, 900)
     return text.strip(), used
 
@@ -1077,7 +1081,7 @@ async def answer_about(bundle: Bundle, names: list[str]) -> tuple[str, dict]:
 def figure_note(asked: str) -> str:
     """A section asked for a diagram (「도식을 넣어 주세요」): drawn as a mermaid figure in the
     section, not answered with a sentence about one."""
-    if not deck_service.asks_slide_figure(asked or ""):
+    if not deck_service.pictures.asks_slide_figure(asked or ""):
         return ""
     return ("\nThe person asked for a diagram in this section: add exactly one ```mermaid``` "
             "figure (a flowchart or structure diagram) drawn only from what the section and "

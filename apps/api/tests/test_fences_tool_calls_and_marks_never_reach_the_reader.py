@@ -33,7 +33,9 @@ DISCOUNT_SECTION = (
 
 
 def test_the_markdown_export_writes_callout_and_kpi_as_markdown() -> None:
-    md = report.to_markdown("협업툴 검토", [{"heading": "비용", "content": DISCOUNT_SECTION}])
+    md = report.finish.to_markdown(
+        "협업툴 검토", [{"heading": "비용", "content": DISCOUNT_SECTION}]
+    )
     assert "```" not in md
     assert "> **비교 전제**" in md
     assert "> 두 안 모두 40명 기준 월 단가로 산정하며" in md

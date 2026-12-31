@@ -76,7 +76,7 @@ def test_a_remote_address_is_never_read_back():
 
 def test_the_pptx_carries_the_picture():
     slides = page_export.to_slides(document("deck-editorial", "bullets"))
-    archive = zipfile.ZipFile(io.BytesIO(deck_export.to_pptx("t", slides, tokens=TOKENS)))
+    archive = zipfile.ZipFile(io.BytesIO(deck_export.pptx.to_pptx("t", slides, tokens=TOKENS)))
     media = [name for name in archive.namelist() if name.startswith("ppt/media/")]
     assert media, "그림이 .pptx 에 들어가지 않았습니다"
     assert archive.read(media[0])[:8] == b"\x89PNG\r\n\x1a\n"
@@ -85,17 +85,17 @@ def test_the_pptx_carries_the_picture():
 def test_the_deck_pdf_carries_the_picture():
     """The deck PDF with a picture has more `/Image` streams than without (fonts add some too)."""
     slides = page_export.to_slides(document("deck-editorial", "bullets"))
-    with_picture = deck_export.to_pdf("t", slides, tokens=TOKENS)
+    with_picture = deck_export.pdf.to_pdf("t", slides, tokens=TOKENS)
     for slide in slides:
         slide.pop("image", None)
-    without = deck_export.to_pdf("t", slides, tokens=TOKENS)
+    without = deck_export.pdf.to_pdf("t", slides, tokens=TOKENS)
     assert with_picture.count(b"/Image") > without.count(b"/Image")
     assert len(with_picture) > len(without)
 
 
 def test_the_docx_carries_the_picture():
     sections = page_export.to_sections(document(dt.GENERIC_ID, "section"))
-    archive = zipfile.ZipFile(io.BytesIO(report_export.to_docx("t", sections, tokens=TOKENS)))
+    archive = zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("t", sections, tokens=TOKENS)))
     media = [name for name in archive.namelist() if name.startswith("word/media/")]
     assert media, "그림이 .docx 에 들어가지 않았습니다"
     assert archive.read(media[0])[:8] == b"\x89PNG\r\n\x1a\n"
@@ -103,10 +103,10 @@ def test_the_docx_carries_the_picture():
 
 def test_the_report_pdf_carries_the_picture():
     sections = page_export.to_sections(document(dt.GENERIC_ID, "section"))
-    with_picture = report_export.to_pdf("t", sections, tokens=TOKENS)
+    with_picture = report_export.pdf.to_pdf("t", sections, tokens=TOKENS)
     for section in sections:
         section.pop("images", None)
-    without = report_export.to_pdf("t", sections, tokens=TOKENS)
+    without = report_export.pdf.to_pdf("t", sections, tokens=TOKENS)
     assert with_picture.count(b"/Image") > without.count(b"/Image")
     assert len(with_picture) > len(without)
 
@@ -115,7 +115,7 @@ def test_hwpx_carries_the_picture_too():
     """An OWPML picture is `BinData/` bytes, an `opf:item` in content.hpf and a
     `binaryItemIDRef`; no `<hh:binDataList>` in header.xml."""
     sections = page_export.to_sections(document(dt.GENERIC_ID, "section"))
-    archive = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("t", sections, tokens=TOKENS)))
+    archive = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("t", sections, tokens=TOKENS)))
 
     assert "BinData/image1.png" in archive.namelist()
     assert archive.read("BinData/image1.png")[:8] == b"\x89PNG\r\n\x1a\n"
@@ -136,7 +136,7 @@ def test_hwpx_carries_the_picture_too():
 
 def test_hwpx_gives_the_page_a_size():
     """The first paragraph carries `<hp:secPr>`; without it Hancom draws no pictures."""
-    archive = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("t", [], tokens=TOKENS)))
+    archive = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("t", [], tokens=TOKENS)))
     section_xml = archive.read("Contents/section0.xml").decode()
     assert "<hp:secPr" in section_xml
     assert 'width="59528" height="84188"' in section_xml  # A4
@@ -145,11 +145,13 @@ def test_hwpx_gives_the_page_a_size():
 
 def test_a_picture_too_big_for_the_page_is_scaled_to_it():
     """Placed size shrinks to the column while `imgDim` stays at native `pixels * 75`."""
-    markup = report_export._hwpx_picture(1, base64.b64decode(png(width=1024, height=683)))
+    markup = report_export.hwpx_parts._hwpx_picture(
+        1, base64.b64decode(png(width=1024, height=683))
+    )
     placed = int(re.search(r'<hp:sz width="(\d+)"', markup).group(1))
-    assert placed <= report_export._HWPX_MAX_WIDTH
+    assert placed <= report_export.hwpx_parts._HWPX_MAX_WIDTH
     assert f'dimwidth="{1024 * 75}"' in markup  # the source stays native
-    small = report_export._hwpx_picture(1, base64.b64decode(png(width=200, height=100)))
+    small = report_export.hwpx_parts._hwpx_picture(1, base64.b64decode(png(width=200, height=100)))
     assert f'<hp:sz width="{200 * 75}"' in small  # one that already fits is untouched
 
 
@@ -176,7 +178,7 @@ def test_a_slide_that_is_only_a_picture_still_exports(template_id):
     slides = page_export.to_slides(html)
     assert len(slides) == 2
     assert slides[1]["image"]["data"][:8] == b"\x89PNG\r\n\x1a\n"
-    assert deck_export.to_pptx("t", slides, tokens=TOKENS)[:2] == b"PK"
+    assert deck_export.pptx.to_pptx("t", slides, tokens=TOKENS)[:2] == b"PK"
 
 
 @pytest.mark.parametrize(
@@ -188,14 +190,14 @@ def test_a_picture_that_is_not_one_does_not_take_the_export_down(broken):
     """Undecodable picture bytes are dropped without failing the export."""
     slides = page_export.to_slides(document("deck-editorial", "bullets"))
     slides[1]["image"] = {"mime": "image/png", "data": broken, "caption": "깨진 그림"}
-    assert deck_export.to_pptx("t", slides, tokens=TOKENS)[:2] == b"PK"
-    assert deck_export.to_pdf("t", slides, tokens=TOKENS)[:4] == b"%PDF"
+    assert deck_export.pptx.to_pptx("t", slides, tokens=TOKENS)[:2] == b"PK"
+    assert deck_export.pdf.to_pdf("t", slides, tokens=TOKENS)[:4] == b"%PDF"
 
     sections = page_export.to_sections(document(dt.GENERIC_ID, "section"))
     sections[1]["images"] = [{"mime": "image/png", "data": broken, "caption": "깨진 그림"}]
-    assert report_export.to_docx("t", sections, tokens=TOKENS)[:2] == b"PK"
-    assert report_export.to_pdf("t", sections, tokens=TOKENS)[:4] == b"%PDF"
-    assert report_export.to_hwpx("t", sections, tokens=TOKENS)[:2] == b"PK"
+    assert report_export.docx.to_docx("t", sections, tokens=TOKENS)[:2] == b"PK"
+    assert report_export.pdf.to_pdf("t", sections, tokens=TOKENS)[:4] == b"%PDF"
+    assert report_export.hwpx.to_hwpx("t", sections, tokens=TOKENS)[:2] == b"PK"
 
 
 # ── the JSON deck track: a slide picture is the `data:` URI itself ──────
@@ -215,21 +217,21 @@ def test_a_json_deck_slide_carries_a_picture_as_its_own_address():
             },
         },
     ]
-    archive = zipfile.ZipFile(io.BytesIO(deck_export.to_pptx("t", slides, tokens=TOKENS)))
+    archive = zipfile.ZipFile(io.BytesIO(deck_export.pptx.to_pptx("t", slides, tokens=TOKENS)))
     media = [name for name in archive.namelist() if name.startswith("ppt/media/")]
     assert media
     assert archive.read(media[0])[:8] == b"\x89PNG\r\n\x1a\n"
 
-    with_picture = deck_export.to_pdf("t", slides, tokens=TOKENS)
+    with_picture = deck_export.pdf.to_pdf("t", slides, tokens=TOKENS)
     slides[1].pop("image")
-    assert with_picture.count(b"/Image") > deck_export.to_pdf(
+    assert with_picture.count(b"/Image") > deck_export.pdf.to_pdf(
         "t", slides, tokens=TOKENS
     ).count(b"/Image")
 
 
 def test_cover_fit_crops_the_same_central_window_in_pptx_and_pdf():
     image = base64.b64decode(png(width=800, height=200))
-    width, height, left, top, right, bottom = deck_export._fill(
+    width, height, left, top, right, bottom = deck_export.pptx_shapes._fill(
         image, box=(300, 310)
     )
     assert height == pytest.approx(310)
@@ -249,11 +251,11 @@ def test_cover_fit_crops_the_same_central_window_in_pptx_and_pdf():
             "fit": "cover",
         },
     }
-    archive = zipfile.ZipFile(io.BytesIO(deck_export.to_pptx("t", [slide], tokens=TOKENS)))
+    archive = zipfile.ZipFile(io.BytesIO(deck_export.pptx.to_pptx("t", [slide], tokens=TOKENS)))
     xml = archive.read("ppt/slides/slide1.xml").decode()
     assert "a:srcRect" in xml
     assert re.search(r'<a:srcRect l="[1-9]\d*" r="[1-9]\d*"', xml)
-    pdf = deck_export.to_pdf("t", [slide], tokens=TOKENS)
+    pdf = deck_export.pdf.to_pdf("t", [slide], tokens=TOKENS)
     assert pdf.startswith(b"%PDF")
     assert b"/Image" in pdf
 
@@ -270,8 +272,8 @@ def test_a_left_picture_moves_the_text_column_right_in_powerpoint():
             "position": "left",
         },
     }
-    presentation = deck_export.Presentation(
-        io.BytesIO(deck_export.to_pptx("t", [slide], tokens=TOKENS))
+    presentation = deck_export.pptx.Presentation(
+        io.BytesIO(deck_export.pptx.to_pptx("t", [slide], tokens=TOKENS))
     )
     shapes = presentation.slides[0].shapes
     picture = next(shape for shape in shapes if shape.shape_type == 13)
@@ -291,15 +293,15 @@ def test_a_slide_picture_that_is_not_an_address_is_ignored():
             "image": {"src": "https://example.test/p.png"},
         },
     ]
-    assert deck_export.to_pptx("t", slides, tokens=TOKENS)[:2] == b"PK"
-    archive = zipfile.ZipFile(io.BytesIO(deck_export.to_pptx("t", slides, tokens=TOKENS)))
+    assert deck_export.pptx.to_pptx("t", slides, tokens=TOKENS)[:2] == b"PK"
+    archive = zipfile.ZipFile(io.BytesIO(deck_export.pptx.to_pptx("t", slides, tokens=TOKENS)))
     assert not [name for name in archive.namelist() if name.startswith("ppt/media/")]
 
 
 def test_a_portrait_picture_does_not_take_a_whole_page():
     """Picture height is capped at 170 mm and the aspect ratio kept."""
     tall = png(width=600, height=1200)
-    width, height = report_export._picture_size(base64.b64decode(tall))
+    width, height = report_export.layout._picture_size(base64.b64decode(tall))
     assert height <= 170 * 72 / 25.4 + 1
     assert width < height  # portrait stays portrait
     assert width == pytest.approx(height * 600 / 1200, rel=0.02)
@@ -308,20 +310,20 @@ def test_a_portrait_picture_does_not_take_a_whole_page():
 def test_two_pictures_of_different_sizes_stay_different_sizes():
     """A small picture is grown to the readable floor, a big one shrunk to the column, and
     two pictures of different sizes still come out different."""
-    small = report_export._picture_size(base64.b64decode(png(width=360, height=240)))
-    large = report_export._picture_size(base64.b64decode(png(width=1024, height=683)))
+    small = report_export.layout._picture_size(base64.b64decode(png(width=360, height=240)))
+    large = report_export.layout._picture_size(base64.b64decode(png(width=1024, height=683)))
     assert small[0] < large[0]
     # 360 px at 96 DPI is 270 pt — below the floor, so it is grown to the floor.
     column = 150 * 72 / 25.4
-    assert small[0] == pytest.approx(column * report_export._PICTURE_FLOOR, rel=0.001)
+    assert small[0] == pytest.approx(column * report_export.layout._PICTURE_FLOOR, rel=0.001)
     assert large[0] == pytest.approx(column, rel=0.01)
 
 
 def test_every_format_sizes_a_picture_the_same_way():
     """.hwpx and .docx/PDF size a picture by the same rule in their own units."""
     data = base64.b64decode(png(width=1024, height=683))
-    width_pt, _ = report_export._picture_size(data)
-    markup = report_export._hwpx_picture(1, data)
+    width_pt, _ = report_export.layout._picture_size(data)
+    markup = report_export.hwpx_parts._hwpx_picture(1, data)
     hwpx_pt = int(re.search(r'<hp:sz width="(\d+)"', markup).group(1)) / 7200 * 72
     assert width_pt == pytest.approx(hwpx_pt, rel=0.01)
 
@@ -330,13 +332,13 @@ def test_a_figure_is_centred_in_every_format():
     """Picture and caption are centred in .docx and .hwpx."""
     sections = page_export.to_sections(document(dt.GENERIC_ID, "section"))
 
-    docx = zipfile.ZipFile(io.BytesIO(report_export.to_docx("t", sections, tokens=TOKENS)))
+    docx = zipfile.ZipFile(io.BytesIO(report_export.docx.to_docx("t", sections, tokens=TOKENS)))
     body = docx.read("word/document.xml").decode()
     picture_at = body.index("<w:drawing>")
     paragraph_at = body.rindex("<w:p>", 0, picture_at)
     assert 'w:jc w:val="center"' in body[paragraph_at:picture_at]
 
-    hwpx = zipfile.ZipFile(io.BytesIO(report_export.to_hwpx("t", sections, tokens=TOKENS)))
+    hwpx = zipfile.ZipFile(io.BytesIO(report_export.hwpx.to_hwpx("t", sections, tokens=TOKENS)))
     section_xml = hwpx.read("Contents/section0.xml").decode()
     # Paragraph shape 5 is the centred one.
     assert '<hp:p paraPrIDRef="5" styleIDRef="0"><hp:run charPrIDRef="0"><hp:pic' in section_xml
@@ -364,7 +366,7 @@ def test_cards_under_a_figure_keep_every_word_in_the_deck_pdf():
         "cards": cards,
         "image": {"src": f"data:image/png;base64,{png(400, 150)}", "diagram": True},
     }
-    pdf = deck_export.to_pdf("t", [slide], tokens=TOKENS)
+    pdf = deck_export.pdf.to_pdf("t", [slide], tokens=TOKENS)
     text = re.sub(r"\s+", "", "".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages))
     for _, sentence in cards:
         assert re.sub(r"\s+", "", sentence) in text
@@ -379,10 +381,10 @@ def test_a_picture_never_covers_words_centred_across_the_slide(layout):
         "body": "영남 물류 인프라 강화 및 운영 안정화",
         "image": {"src": f"data:image/png;base64,{_PNG}", "caption": "다리 보수"},
     }
-    archive = zipfile.ZipFile(io.BytesIO(deck_export.to_pptx("t", [slide], tokens=TOKENS)))
+    archive = zipfile.ZipFile(io.BytesIO(deck_export.pptx.to_pptx("t", [slide], tokens=TOKENS)))
     assert not [name for name in archive.namelist() if name.startswith("ppt/media/")]
-    with_picture = deck_export.to_pdf("t", [slide], tokens=TOKENS)
-    bare = deck_export.to_pdf(
+    with_picture = deck_export.pdf.to_pdf("t", [slide], tokens=TOKENS)
+    bare = deck_export.pdf.to_pdf(
         "t", [{k: v for k, v in slide.items() if k != "image"}], tokens=TOKENS
     )
     assert with_picture.count(b"/Image") == bare.count(b"/Image")

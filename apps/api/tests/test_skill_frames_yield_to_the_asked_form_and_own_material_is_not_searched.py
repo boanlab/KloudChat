@@ -86,9 +86,11 @@ def test_the_skill_texts_name_where_their_frame_stops():
 
 def test_a_genre_rule_yields_to_the_named_form():
     asked = ("공지문 써 줘. 3줄 요약, 바뀌는 것, 문의처 순서로.\n- 대상: 전 직원\n- 시행: 11/1")
-    rule = report._genre_rule(asked)
-    assert rule.startswith("Genre: 안내·정책 문서") and rule.endswith(report.GENRE_YIELD)
-    assert not report._genre_rule("공지문 써 줘.\n- 대상: 전 직원").endswith(report.GENRE_YIELD)
+    rule = report.genres._genre_rule(asked)
+    assert rule.startswith("Genre: 안내·정책 문서") and rule.endswith(report.genres.GENRE_YIELD)
+    assert not report.genres._genre_rule("공지문 써 줘.\n- 대상: 전 직원").endswith(
+        report.genres.GENRE_YIELD
+    )
 
 
 # ── no automatic search on the person's own material ─────────────────────────
@@ -125,22 +127,22 @@ TRAIN_TRIP_REQUEST = (
 
 
 def test_material_the_person_gives_needs_no_search():
-    assert report.given_material_suffices(TALK_DECK_REQUEST)
-    assert report.given_material_suffices(HEADLINE_REQUEST)
-    assert report.given_material_suffices(SNS_PLAN_REQUEST)
-    assert report.given_material_suffices(PRESS_BRIEF_REQUEST)
+    assert report.genres.given_material_suffices(TALK_DECK_REQUEST)
+    assert report.genres.given_material_suffices(HEADLINE_REQUEST)
+    assert report.genres.given_material_suffices(SNS_PLAN_REQUEST)
+    assert report.genres.given_material_suffices(PRESS_BRIEF_REQUEST)
     # an explicit 「조사해서」 still searches, made-up company or not
-    assert not report.given_material_suffices(SALES_EMAIL_REQUEST)
+    assert not report.genres.given_material_suffices(SALES_EMAIL_REQUEST)
     # a plan of the outside world (prices, seats) is not the person's material
-    assert not report.given_material_suffices(TRAIN_TRIP_REQUEST)
-    assert not report.given_material_suffices("최신 아이폰 가격 알려 줘")
+    assert not report.genres.given_material_suffices(TRAIN_TRIP_REQUEST)
+    assert not report.genres.given_material_suffices("최신 아이폰 가격 알려 줘")
 
 
 def _turn(content: str, web_search: str = "auto", forced: str | None = None) -> bool:
     session = SimpleNamespace(kind=SessionKind.chat)
     payload = SimpleNamespace(web_search=web_search)
     workspace = WorkspaceContext(blocks=(), applied_skills=())
-    return sessions._material_only_turn(session, payload, forced, content, workspace)
+    return sessions.asks._material_only_turn(session, payload, forced, content, workspace)
 
 
 @GROUPS
@@ -166,8 +168,8 @@ def test_a_search_asks_the_question_not_the_role_play():
 
 def test_a_pasted_press_release_forces_no_current_fact_search():
     # the ask alone decides: 「2027년부터 … 개편한다」 in the pasted body is no current fact
-    assert sessions._ask_of(PRESS_BRIEF_REQUEST).startswith("아래 발표문을 부서장 보고용으로")
-    assert "개편" not in sessions._ask_of(PRESS_BRIEF_REQUEST)
+    assert sessions.asks._ask_of(PRESS_BRIEF_REQUEST).startswith("아래 발표문을 부서장 보고용으로")
+    assert "개편" not in sessions.asks._ask_of(PRESS_BRIEF_REQUEST)
 
 
 # 「아직」 in a pasted report forces no search; 「웹 검색은 하지 말고」 is a no
@@ -180,14 +182,14 @@ COPYEDIT_2 = ("팀장님께 올릴 보고서인데 어투가 섞여 있어. 합�
 
 
 def test_text_pasted_under_an_editing_ask_is_not_a_question():
-    assert report.edit_ask(COPYEDIT_2).endswith("숫자·날짜는 그대로 둬야 해.")
-    assert sessions._ask_of(COPYEDIT_2) == report.edit_ask(COPYEDIT_2)
-    assert context.search_plan("auto", sessions._ask_of(COPYEDIT_2)) == (True, None)
-    assert report.given_material_suffices(COPYEDIT_2) and _turn(COPYEDIT_2)
+    assert report.genres.edit_ask(COPYEDIT_2).endswith("숫자·날짜는 그대로 둬야 해.")
+    assert sessions.asks._ask_of(COPYEDIT_2) == report.genres.edit_ask(COPYEDIT_2)
+    assert context.search_plan("auto", sessions.asks._ask_of(COPYEDIT_2)) == (True, None)
+    assert report.genres.given_material_suffices(COPYEDIT_2) and _turn(COPYEDIT_2)
     # an editing ask that also asks for a lookup still searches
     lookup = COPYEDIT_2.replace("다듬어 줘.", "다듬고 최신 통계로 바꿔 줘.")
-    assert not report.edits_given_text(lookup)
-    assert not report.edits_given_text("이 문장 다듬어 줘")
+    assert not report.genres.edits_given_text(lookup)
+    assert not report.genres.edits_given_text("이 문장 다듬어 줘")
 
 
 def test_a_no_to_search_is_read_with_its_particle():

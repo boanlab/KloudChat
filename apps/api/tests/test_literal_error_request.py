@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 from test_tool_result_answer import ORIGIN, _database
 
@@ -58,18 +59,20 @@ async def test_literal_failure_reaches_tool_answer_from_the_public_request(
         def is_modified(self, _row):
             return False
 
-    monkeypatch.setattr(sessions, "build_tools", tools)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions.litellm_service, "user_key", lambda _user: "synthetic-unused-key")
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    monkeypatch.setattr(
+        sessions.send.litellm_service, "user_key", lambda _user: "synthetic-unused-key"
+    )
     monkeypatch.setattr(agent, "_stream_once", forbidden_stream)
-    monkeypatch.setattr(sessions, "record_searches", lambda *_args, **_kwargs: None)
+    patch_package(monkeypatch, sessions, "record_searches", lambda *_args, **_kwargs: None)
     for name in ["settle", "charge_for_tokens"]:
-        monkeypatch.setattr(sessions, name, forbidden)
+        patch_package(monkeypatch, sessions, name, forbidden)
     for name in ["_store_artifacts", "_enrich_memory", "_enrichment_model", "_store_notes"]:
-        monkeypatch.setattr(sessions, name, forbidden_enrichment)
-    response = await sessions.send_message(
+        patch_package(monkeypatch, sessions, name, forbidden_enrichment)
+    response = await sessions.send.send_message(
         session.id,
         SendMessage(
             content=f"{expression}은 얼마야? 짧게 답해줘. 파일은 만들지 마.", web_search=False

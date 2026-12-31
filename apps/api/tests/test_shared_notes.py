@@ -11,7 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.models.chat import ChatSession, SessionKind
 from app.models.user import User
 from app.models.workspace import Memory, MemoryType, Project
-from app.routers.sessions import _store_notes
+from app.routers.sessions.documents import _store_notes
 from app.services.auto_memory import AUTO_DESCRIPTION
 from app.services.tools.base import ToolContext
 from app.services.tools.builtin import share_note

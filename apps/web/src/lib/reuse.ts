@@ -2,7 +2,8 @@ import { useNavigate } from 'react-router-dom'
 import { csvSource, htmlIsDeck } from '@/components/artifacts/artifactExport'
 import { errorMessage, fetchArtifactExport, filesApi } from '@/lib/api'
 import { currentLang, translate } from '@/lib/i18n'
-import { composerKey, useStore } from '@/store/useStore'
+import { composerKey } from '@/store/models'
+import { useStore } from '@/store/useStore'
 import type { Artifact, SessionKind } from '@/types'
 
 const tr = (text: string) => translate(currentLang(), text)

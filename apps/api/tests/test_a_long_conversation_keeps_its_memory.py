@@ -5,6 +5,7 @@ window for every model."""
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 from starlette.requests import Request
 
 from app.core.config import settings
@@ -219,12 +220,12 @@ def _summariser(monkeypatch, replies: list[tuple[str, list[tuple[str, str]]]], c
         merged = conversation_summary.merge_pinned(pinned, updates)
         return conversation_summary.Memory(text, merged), {"inputTokens": 10, "outputTokens": 5}
 
-    monkeypatch.setattr(sessions_router, "_enrichment_model", enrichment)
-    monkeypatch.setattr(sessions_router.conversation_summary, "summarize", summarize)
+    patch_package(monkeypatch, sessions_router, "_enrichment_model", enrichment)
+    monkeypatch.setattr(sessions_router.summary.conversation_summary, "summarize", summarize)
 
 
 async def _memory(db, session, rows, *, masker=None, mask_at_rest=False, language="ko"):
-    return await sessions_router._conversation_summary(
+    return await sessions_router.summary._conversation_summary(
         db, session, rows=rows, turns=_wire(rows),
         writer={"id": "model-a", "creditCost": 1, "inputCreditCost": 1}, api_key="key",
         strict_local=False, disable_fallbacks=False, masker=masker,
@@ -311,8 +312,8 @@ async def test_pinned_items_kept_unmasked_reach_the_prompt_under_todays_masker(m
                  "pinned": [{"label": "연락처", "value": "010-1234-5678"}]},
     )
     # the privacy scan of the turn sees the pinned items with the summary
-    sources = sessions_router._privacy_sources(
-        "다음 질문", [], None, summary=sessions_router._memory_text(session.summary)
+    sources = sessions_router.privacy._privacy_sources(
+        "다음 질문", [], None, summary=sessions_router.summary._memory_text(session.summary)
     )
     assert any(row.source == "conversation_history" for row in governance.findings(sources))
 
@@ -380,10 +381,12 @@ def test_a_long_conversation_re_summarises_in_chunks_not_every_turn():
 
 def test_the_anchor_is_the_message_after_the_last_one_the_summary_covers():
     rows = _rows(3)
-    assert sessions_router._summary_anchor({"through": "a0", "text": "요약"}, rows) == 2
-    assert sessions_router._summary_anchor({"through": "gone", "text": "요약"}, rows) is None
-    assert sessions_router._summary_anchor({"through": "a0", "text": ""}, rows) is None
-    assert sessions_router._summary_anchor(None, rows) is None
+    assert sessions_router.summary._summary_anchor({"through": "a0", "text": "요약"}, rows) == 2
+    assert (
+        sessions_router.summary._summary_anchor({"through": "gone", "text": "요약"}, rows) is None
+    )
+    assert sessions_router.summary._summary_anchor({"through": "a0", "text": ""}, rows) is None
+    assert sessions_router.summary._summary_anchor(None, rows) is None
 
 
 # ── material pasted into a cut request is carried like an earlier file ───
@@ -660,26 +663,26 @@ async def _one_turn(monkeypatch, model: dict, rows: list[Message], *, guard: boo
 
     async def run_turn(**kwargs):
         captured.update(kwargs)
-        yield sessions_router.chat_service.sse({"type": "done"})
+        yield sessions_router.answer.chat_service.sse({"type": "done"})
 
-    monkeypatch.setattr(sessions_router, "_owned", owned)
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", policy)
-    monkeypatch.setattr(sessions_router.model_service, "list_models_for_egress", catalogue)
-    monkeypatch.setattr(sessions_router.model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions_router, "_history", history)
-    monkeypatch.setattr(sessions_router, "assemble", context)
-    monkeypatch.setattr(sessions_router, "agent_settings", agent_settings)
-    monkeypatch.setattr(sessions_router, "_audit_policy", nothing)
-    monkeypatch.setattr(sessions_router, "build_tools", no_tools)
-    monkeypatch.setattr(sessions_router.litellm_service, "user_key", lambda _user: "key")
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_a, **_k: True)
-    monkeypatch.setattr(sessions_router, "_enrichment_model", enrichment)
-    monkeypatch.setattr(sessions_router.conversation_summary, "summarize", summarize)
-    monkeypatch.setattr(sessions_router, "_run_turn", run_turn)
+    patch_package(monkeypatch, sessions_router, "_owned", owned)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", policy)
+    monkeypatch.setattr(sessions_router.answer.model_service, "list_models_for_egress", catalogue)
+    monkeypatch.setattr(sessions_router.answer.model_service, "list_models", catalogue)
+    patch_package(monkeypatch, sessions_router, "_history", history)
+    monkeypatch.setattr(sessions_router.send, "assemble", context)
+    monkeypatch.setattr(sessions_router.send, "agent_settings", agent_settings)
+    patch_package(monkeypatch, sessions_router, "_audit_policy", nothing)
+    monkeypatch.setattr(sessions_router.send, "build_tools", no_tools)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "user_key", lambda _user: "key")
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", key)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_a, **_k: True)
+    patch_package(monkeypatch, sessions_router, "_enrichment_model", enrichment)
+    monkeypatch.setattr(sessions_router.summary.conversation_summary, "summarize", summarize)
+    patch_package(monkeypatch, sessions_router, "_run_turn", run_turn)
     request = Request({"type": "http", "method": "POST", "path": "/", "headers": [],
                        "client": ("127.0.0.1", 1)})
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         session.id, SendMessage(content="처음에 말한 내 이름이 뭐였지?"), request, user, _TurnDb()
     )
     assert not hasattr(response, "body") or response.status_code == 200, response.body

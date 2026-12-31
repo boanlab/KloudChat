@@ -23,7 +23,7 @@ def test_a_minus_sign_the_face_lacks_becomes_a_hyphen():
 def test_the_deck_pdf_carries_the_slides_through_the_stand_ins():
     slides = [{"title": "퀴즈", "layout": "bullets",
                "bullets": ["대기 시간 = 완료 − 도착 − 실행", "P1: 0 − 0 = 0"]}]
-    data = deck_export.to_pdf("스케줄링 − 퀴즈", slides)
+    data = deck_export.pdf.to_pdf("스케줄링 − 퀴즈", slides)
     assert data.startswith(b"%PDF")
     tree = fonts.drawable_tree(slides, fonts.korean("gothic"))
     assert tree[0]["layout"] == "bullets" and len(tree[0]["bullets"]) == 2

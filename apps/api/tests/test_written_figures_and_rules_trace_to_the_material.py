@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import check_stages, revise_stages
 from app.pipeline.bundle import Bundle, Document, Plan, Request
@@ -167,7 +168,7 @@ async def test_slides_with_untraced_values_go_back_to_the_writer_once(monkeypatc
         return {**target, "body": "대기 시간 412→38ms, 취소율 90%"}, {
             "inputTokens": 10, "outputTokens": 5}
 
-    monkeypatch.setattr(check_stages.deck_rules, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, check_stages.deck_rules, "rewrite_slide", rewrite_slide)
     bundle = _bundle(PROPOSAL, _copy(PROPOSAL_SLIDES), agent=AGENT)
     bundle.usage = {"inputTokens": 0, "outputTokens": 0}
     events = [e async for e in DeckGrounding().run(bundle, Context())]
@@ -186,7 +187,7 @@ def test_trace_lists_a_chart_title_that_names_another_measure():
     traced = trace_slides(_copy(EXEC_SLIDES), material=EXEC, computed=[],
                           options=_options(EXEC))
     assert any("does not name" in v for v in traced[0])
-    assert deck.chart_title_mismatch({"title": "지역별 매출", "chart": {
+    assert deck.charts.chart_title_mismatch({"title": "지역별 매출", "chart": {
         "categories": ["수도권", "영남"], "series": [{"name": "매출(억 원)", "values": [71, 33]}]}}
     ) is False
 
@@ -263,7 +264,7 @@ def test_each_slide_reads_its_own_part_of_a_many_slide_instruction():
     assert revise.only_removes_picture("8장 그림은 빼줘.")
     assert not revise.only_removes_picture("8장 그림은 빼고 제목을 줄여줘")
     assert revise.slide_clause("표로 바꿔줘", 4) == "표로 바꿔줘"
-    assert deck.requested_layout(revise.slide_clause(typed, 7)) is None
+    assert deck.layouts.requested_layout(revise.slide_clause(typed, 7)) is None
 
 
 @pytest.mark.asyncio
@@ -273,16 +274,16 @@ async def test_a_metrics_slide_asked_into_a_table_is_drawn_as_a_table(monkeypatc
                            "notes": "표로 정리했습니다."}, ensure_ascii=False), {
             "inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(deck, "_complete", complete)
+    patch_package(monkeypatch, deck, "_complete", complete)
     tiles = {"id": "s3", "layout": "metrics", "title": "3분기 핵심 실적 요약",
              "metrics": [["128억", "총 매출"], ["9.6억", "영업이익"]]}
-    written, _ = await deck.rewrite_slide(request=EXEC, slides=[tiles], target_id="s3",
+    written, _ = await deck.rewrite.rewrite_slide(request=EXEC, slides=[tiles], target_id="s3",
                                           model="m", api_key="k", typed="3장을 표로 바꿔줘.")
-    assert "metrics" not in written and deck.shown_layout(written) == "table"
-    assert deck.unmet_asks(written, "3장을 표로 바꿔줘.") == []
+    assert "metrics" not in written and deck.asks.shown_layout(written) == "table"
+    assert deck.asks.unmet_asks(written, "3장을 표로 바꿔줘.") == []
     # the tiles left under a table name are what the renderers draw, and that is said
     stale = {**written, "metrics": tiles["metrics"]}
-    assert deck.unmet_asks(stale, "3장을 표로 바꿔줘.") == ["표로 바꾸기"]
+    assert deck.asks.unmet_asks(stale, "3장을 표로 바꿔줘.") == ["표로 바꾸기"]
 
 
 @pytest.mark.asyncio
@@ -295,7 +296,7 @@ async def test_a_picture_asked_away_goes_and_an_unmet_ask_is_reported(monkeypatc
         # a writer that changed nothing but the notes
         return {**target, "notes": "다시 썼습니다."}, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(revise_stages.deck_service, "rewrite_slide", rewrite_slide)
+    patch_package(monkeypatch, revise_stages.deck_service, "rewrite_slide", rewrite_slide)
     slides = [{"id": f"s{i}", "layout": "bullets", "title": f"{i + 1}장", "bullets": ["가"]}
               for i in range(8)]
     # points that share no columns: not put into a table by code

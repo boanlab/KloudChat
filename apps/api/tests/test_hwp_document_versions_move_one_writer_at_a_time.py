@@ -143,7 +143,8 @@ async def test_hwp_tools_join_the_turn_only_when_asked_for(stack):
 
 
 def test_a_request_names_hwp_in_its_usual_spellings():
-    from app.routers.sessions import _ASKS_HWP, _STRICT_LOCAL_TOOL_NAMES
+    from app.routers.sessions.office import _ASKS_HWP
+    from app.routers.sessions.tools import _STRICT_LOCAL_TOOL_NAMES
 
     for text in ("공문을 hwp로 만들어 줘", "한글 문서로 써 줘", "HWPX 파일로", "아래아한글 파일로"):
         assert _ASKS_HWP.search(text), text
@@ -160,7 +161,7 @@ def test_a_document_format_head_shows_blanks_for_fields_not_given():
 
 def test_a_written_document_is_read_by_the_server_before_the_model_answers():
     from app.models.workspace import Artifact, ArtifactKind
-    from app.routers.sessions import _document_preset
+    from app.routers.sessions.office import _document_preset
 
     tools = {"hwp_read", "hwp_edit", "hwp_write"}
     written = Artifact(user_id=USER.id, kind=ArtifactKind.hwp, data={"text": "제목  공문"})

@@ -8,6 +8,7 @@ import socket
 
 import httpx
 import pytest
+from patching import patch_package
 from test_privacy import _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession, Message, Role
@@ -95,7 +96,7 @@ async def _turn(monkeypatch, text: str, *, model: str, local_only: bool = False,
 
     async def answer(model_id, messages, tools, _context, **kwargs):
         calls.append({"model": model_id, "tools": [t.name for t in tools],
-                      "reasoning": sessions_router.agent_service.TURN_REASONING.get(),
+                      "reasoning": sessions_router.answer.agent_service.TURN_REASONING.get(),
                       **{k: kwargs.get(k) for k in ("rescue_model", "twin_model")}})
         yield {"type": "model_route", "routedModel": model_id, "actualModel": model_id}
         yield {"type": "delta", "text": "답입니다."}
@@ -122,22 +123,22 @@ async def _turn(monkeypatch, text: str, *, model: str, local_only: bool = False,
     async def credentials(*_args, **_kwargs):
         return "http://answer.invalid", "answer-key"
 
-    monkeypatch.setattr(sessions_router.answer_plan, "wanted", lambda *_args: False)
-    monkeypatch.setattr(sessions_router, "_history", history_rows)
-    monkeypatch.setattr(sessions_router.governance, "current_for_egress", current)
-    monkeypatch.setattr(sessions_router, "SessionLocal", lambda: db)
-    monkeypatch.setattr(sessions_router.litellm_service, "user_key", lambda _u: "virtual-key")
-    monkeypatch.setattr(sessions_router.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions_router.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions_router, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions_router, "build_tools", tools)
-    monkeypatch.setattr(sessions_router.agent_service, "run_turn", answer)
-    monkeypatch.setattr(sessions_router, "_enrichment_model", writer)
-    monkeypatch.setattr(sessions_router.chat_service, "generate_title", title)
-    monkeypatch.setattr(sessions_router, "_store_artifacts", nothing)
-    monkeypatch.setattr(sessions_router, "_enrich_memory", nothing)
+    monkeypatch.setattr(sessions_router.send.answer_plan, "wanted", lambda *_args: False)
+    patch_package(monkeypatch, sessions_router, "_history", history_rows)
+    monkeypatch.setattr(sessions_router.answer.governance, "current_for_egress", current)
+    patch_package(monkeypatch, sessions_router, "SessionLocal", lambda: db)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "user_key", lambda _u: "virtual-key")
+    monkeypatch.setattr(sessions_router.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions_router.send.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions_router, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions_router.send, "build_tools", tools)
+    monkeypatch.setattr(sessions_router.answer.agent_service, "run_turn", answer)
+    patch_package(monkeypatch, sessions_router, "_enrichment_model", writer)
+    monkeypatch.setattr(sessions_router.answer.chat_service, "generate_title", title)
+    patch_package(monkeypatch, sessions_router, "_store_artifacts", nothing)
+    patch_package(monkeypatch, sessions_router, "_enrich_memory", nothing)
 
-    response = await sessions_router.send_message(
+    response = await sessions_router.send.send_message(
         session.id, SendMessage(content=text), _request(), user, db)
     events = [json.loads(chunk.removeprefix("data: ")) async for chunk in response.body_iterator]
     row = next(r for r in db.added if isinstance(r, Message) and r.role is Role.assistant)

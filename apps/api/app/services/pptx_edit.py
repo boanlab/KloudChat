@@ -1386,7 +1386,7 @@ def blank_deck() -> bytes:
             if ext.get("cx") is not None:
                 ext.set("cx", str(int(int(ext.get("cx", "0")) * factor)))
     # master/layout text places shrink to fit (`a:normAutofit`), so the editor would shrink a whole
-    # box when a line is added; fixed boxes here, `deck_export._autofit` is the only shrink
+    # box when a line is added; fixed boxes here, `deck_export.shades._autofit` is the only shrink
     for root in [prs.slide_master._element, *(lay._element for lay in prs.slide_layouts)]:
         _no_shrink(root)
     theme = prs.slide_master.part.part_related_by(RT.THEME)

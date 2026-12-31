@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from patching import patch_package
 
 from app.models.chat import ChatSession, SessionKind
 from app.models.governance import Governance
@@ -69,23 +70,23 @@ async def _route(monkeypatch, models, asked, *, style="구조도", raw=False, pl
         went.append("plain")
         raise RuntimeError("stop")
 
-    monkeypatch.setattr(sessions, "_owned", owned)
-    monkeypatch.setattr(sessions, "_require_egress_policy", policy)
-    monkeypatch.setattr(sessions, "_history", no_history)
-    monkeypatch.setattr(sessions, "_opened_files", no_history)
-    monkeypatch.setattr(sessions.model_service, "list_models", catalogue)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", nothing)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    monkeypatch.setattr(sessions, "_audit_media_boundary", nothing)
-    monkeypatch.setattr(sessions, "has_headroom", lambda user, model: True)
-    monkeypatch.setattr(sessions, "_draw_paper_figure", paper)
-    monkeypatch.setattr(sessions, "_figure_by_code", by_code)
-    monkeypatch.setattr(sessions.imagegen, "plan", plan)
-    monkeypatch.setattr(sessions.imagegen, "generate", stop)
+    patch_package(monkeypatch, sessions, "_owned", owned)
+    patch_package(monkeypatch, sessions, "_require_egress_policy", policy)
+    patch_package(monkeypatch, sessions, "_history", no_history)
+    patch_package(monkeypatch, sessions, "_opened_files", no_history)
+    monkeypatch.setattr(sessions.answer.model_service, "list_models", catalogue)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", nothing)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions, "_audit_media_boundary", nothing)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda user, model: True)
+    patch_package(monkeypatch, sessions, "_draw_paper_figure", paper)
+    patch_package(monkeypatch, sessions, "_figure_by_code", by_code)
+    monkeypatch.setattr(sessions.drawings.imagegen, "plan", plan)
+    monkeypatch.setattr(sessions.drawings.imagegen, "generate", stop)
     db = SimpleNamespace(is_modified=lambda user: False, add=lambda row: None)
     payload = ImageRequest(prompt="수집, 학습, 평가의 구조도", style=style, raw=raw, model=asked)
     try:
-        await sessions.generate_images("s", payload, user, db, None)
+        await sessions.images.generate_images("s", payload, user, db, None)
     except RuntimeError:
         pass
     return went

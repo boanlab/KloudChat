@@ -60,28 +60,28 @@ TODAY = dt.date(2026, 10, 12)
     ("1~4주", (7, 28)), ("2 ~ 3개월", (60, 90)), ("1주~2개월", (7, 60)),
 ])
 def test_a_duration_is_read_in_days_with_its_unit(text, days):
-    found = report_checks.durations(text)
+    found = report_checks.durations.durations(text)
     assert len(found) == 1 and (found[0]["lo"], found[0]["hi"]) == days
 
 
 def test_a_day_of_a_month_and_a_count_beside_a_duration_are_not_durations():
     # 「11월 30일」 is a date; 「14인치」「30대」 are no durations; 「3년차」 is an ordinal
-    assert report_checks.durations("11월 30일까지, 14인치, 30대, 3년차") == []
+    assert report_checks.durations.durations("11월 30일까지, 14인치, 30대, 3년차") == []
     # a number next to a duration is not joined to it (「30대 2주」 is 2주)
-    found = report_checks.durations("30대 2주, 1,320,000원 3주")
+    found = report_checks.durations.durations("30대 2주, 1,320,000원 3주")
     assert [d["text"] for d in found] == ["2주", "3주"]
 
 
 def test_a_deadline_counted_from_the_contract_day_is_the_lead_time_limit():
     # the reading's 「1달」 is never the limit; 10월 12일 → 11월 30일 is
     must = {"name": "납기", "kind": "max", "limit": 1, "unit": "달"}
-    limit = report_checks.duration_limit(must, LAPTOPS_TASK, TODAY)
+    limit = report_checks.durations.duration_limit(must, LAPTOPS_TASK, TODAY)
     assert limit["days"] == 49 and limit["text"] == "49일(10월 12일~11월 30일)"
     # a limit written with its unit stands as written
     weeks = {"name": "납기", "kind": "max", "limit": 4, "unit": "주"}
-    assert report_checks.duration_limit(weeks, "납기 4주 이내 필수")["days"] == 28
+    assert report_checks.durations.duration_limit(weeks, "납기 4주 이내 필수")["days"] == 28
     # nothing in the text settles it: no limit
-    assert report_checks.duration_limit(must, "납기는 빠를수록 좋다") is None
+    assert report_checks.durations.duration_limit(must, "납기는 빠를수록 좋다") is None
 
 
 @pytest.mark.parametrize("value, verdict", [
@@ -89,17 +89,20 @@ def test_a_deadline_counted_from_the_contract_day_is_the_lead_time_limit():
 ])
 def test_a_range_across_the_limit_is_open(value, verdict):
     limit = {"days": 49.0, "rough": False, "unit": "일", "text": "49일"}
-    d = report_checks.durations(value)[0]
-    assert report_checks.duration_verdict(d, limit, "max") == verdict
+    d = report_checks.durations.durations(value)[0]
+    assert report_checks.durations.duration_verdict(d, limit, "max") == verdict
 
 
 def _verdict(text: str, limit: dict, kind: str) -> str:
-    return report_checks.duration_verdict(report_checks.durations(text)[0], limit, kind)
+    return report_checks.durations.duration_verdict(
+        report_checks.durations.durations(text)[0], limit, kind
+    )
 
 
 def test_the_same_unit_compares_exactly():
-    limit = report_checks.duration_limit({"name": "보증", "kind": "min", "limit": 3, "unit": "년"},
-                                         "보증 3년 필수")
+    limit = report_checks.durations.duration_limit(
+        {"name": "보증", "kind": "min", "limit": 3, "unit": "년"}, "보증 3년 필수"
+    )
     assert limit["months"] == 36
     assert _verdict("3년", limit, "min") == "met"
     assert _verdict("2년", limit, "min") == "failed"
@@ -131,22 +134,29 @@ FLASH_READING = {
 
 
 def _given() -> str:
-    return f"{LAPTOPS_TASK}\n{report._request_material(LAPTOPS_TASK)}"
+    return f"{LAPTOPS_TASK}\n{report.writing._request_material(LAPTOPS_TASK)}"
 
 
 def _code_costs() -> dict:
     given = _given()
-    data = report_checks.price_lines_reading(LAPTOPS_TASK, report._request_material(LAPTOPS_TASK))
-    return report_checks.option_costs(report_checks.counted_as_written(data, given),
-                                      report_checks._material_numbers(given), material=given)
+    data = report_checks.quote.price_lines_reading(
+        LAPTOPS_TASK, report.writing._request_material(LAPTOPS_TASK)
+    )
+    return report_checks.costs.option_costs(report_checks.costs.counted_as_written(data, given),
+                                      report_checks.quote._material_numbers(given), material=given)
 
 
 def test_lead_times_are_judged_in_days_from_the_material_s_words():
     given = _given()
-    result = report_checks.must_status(FLASH_READING, report_checks._material_numbers(given),
-                                       given, _code_costs(), today=TODAY)
+    result = report_checks.compare.must_status(
+        FLASH_READING,
+        report_checks.quote._material_numbers(given),
+        given,
+        _code_costs(),
+        today=TODAY,
+    )
     rows = result["options"]
-    block = report_checks._must_block(result)
+    block = report_checks.compare._must_block(result)
     assert "14달" not in block and "1달" not in block
     assert rows["가온정보통신"]["status"] == "충족"
     assert rows["누리컴"]["status"] == "충족"
@@ -161,37 +171,42 @@ def test_lead_times_are_judged_in_days_from_the_material_s_words():
 
 def test_a_lead_time_past_the_deadline_is_out_with_both_in_days():
     late = LAPTOPS_TASK.replace("납기 5주", "납기 8주")
-    result = report_checks.must_status(FLASH_READING, report_checks._material_numbers(late),
-                                       late, today=TODAY)
+    result = report_checks.compare.must_status(
+        FLASH_READING, report_checks.quote._material_numbers(late), late, today=TODAY
+    )
     assert result["options"]["누리컴"]["failed"] == [
         "납기 8주(56일) > 기한 49일(10월 12일~11월 30일)"]
 
 
 def test_a_lead_time_no_text_bounds_is_not_judged_and_said_so():
     loose = LAPTOPS_TASK.replace("11월 30일까지 지급 완료돼야 함(오늘 10월 12일 계약 가정), ", "")
-    result = report_checks.must_status(FLASH_READING, report_checks._material_numbers(loose),
-                                       loose, today=TODAY)
+    result = report_checks.compare.must_status(
+        FLASH_READING, report_checks.quote._material_numbers(loose), loose, today=TODAY
+    )
     assert result["musts"] == ["무상 보증", "데이터 삭제 증빙", "예산"]
     assert result["unjudged"] == ["납기"]
-    assert "Not judged: 납기" in report_checks._must_block(result)
+    assert "Not judged: 납기" in report_checks.compare._must_block(result)
 
 
 def test_a_duration_the_material_does_not_write_for_an_option_is_open():
     bare = LAPTOPS_TASK.replace(", 납기 계약 후 3주", "")
-    result = report_checks.must_status(FLASH_READING, report_checks._material_numbers(bare),
-                                       bare, today=TODAY)
+    result = report_checks.compare.must_status(
+        FLASH_READING, report_checks.quote._material_numbers(bare), bare, today=TODAY
+    )
     assert "납기" in result["options"]["가온정보통신"]["unknown"]
 
 
 # ── 3. compare-cost: the price lines read by code ─────────────────────────
 
 def test_the_tool_plan_price_lines_settle_both_years_and_the_contract_discount_as_a_scenario():
-    material = report._request_material(TOOLS_TASK)
+    material = report.writing._request_material(TOOLS_TASK)
     given = f"{TOOLS_TASK}\n{material}"
-    data = report_checks.price_lines_reading(TOOLS_TASK, material)
-    costs = report_checks.option_costs(
-        report_checks.counted_as_written(data, given),
-        report_checks._material_numbers(given) + report_checks._calendar(given), material=given)
+    data = report_checks.quote.price_lines_reading(TOOLS_TASK, material)
+    costs = report_checks.costs.option_costs(
+        report_checks.costs.counted_as_written(data, given),
+        report_checks.quote._material_numbers(given) + report_checks.costs._calendar(given),
+        material=given,
+    )
     base = {n: (e["total"], e["first_year"], e["next_year"]) for n, e in costs["options"].items()}
     assert base == {"A안": (3_840_000, 3_840_000, 3_840_000),
                     "B안": (9_720_000, 9_720_000, 6_720_000)}
@@ -221,12 +236,15 @@ def test_the_laptop_price_lines_settle_every_quote():
 ])
 def test_a_line_code_cannot_read_leaves_the_reading_to_the_model(line):
     text = TOOLS_TASK.replace("- 전 직원 교육 2시간 1회 필요", line)
-    assert report_checks.price_lines_reading(text, report._request_material(text)) is None
+    assert (
+        report_checks.quote.price_lines_reading(text, report.writing._request_material(text))
+        is None
+    )
 
 
 def test_an_amount_outside_the_options_leaves_the_reading_to_the_model():
     text = TOOLS_TASK + "\n공통: 설치비 50만원"
-    assert report_checks.price_lines_reading(text, "") is None
+    assert report_checks.quote.price_lines_reading(text, "") is None
 
 
 def _tools_reading(b_items: list[dict]) -> dict:
@@ -272,10 +290,10 @@ def _replies(*replies: dict, check: dict | None = None):
 @pytest.mark.parametrize("strong", [False, True])
 async def test_readings_that_split_are_settled_by_the_price_lines_without_a_thinking_read(
         strong, monkeypatch):
-    monkeypatch.setattr(report_checks.thinking, "thinks_by_default", lambda m: True)
+    monkeypatch.setattr(report_checks.compare_cost.thinking, "thinks_by_default", lambda m: True)
     complete, asked, deliberate = _replies(UNCONDITIONAL, STRAY)
-    pre = await report_checks.prepare(
-        "comparison", TOOLS_TASK, report._request_material(TOOLS_TASK), complete=complete,
+    pre = await report_checks.prepass.prepare(
+        "comparison", TOOLS_TASK, report.writing._request_material(TOOLS_TASK), complete=complete,
         model="local/qwen3.8-flash", api_key="k", tiebreak_model="local/qwen3.8-flash",
         deliberate=deliberate, strong=strong)
     assert len(asked) == 2  # the two readings only; no third model call
@@ -294,8 +312,8 @@ async def test_a_reading_agreeing_with_the_price_lines_takes_the_code_s_scenario
     # two readings agreed on 9,720,000 but one priced the 연 단위 계약
     # scenario and the other did not — 「총비용 일부 보류 — 읽을 때마다 다른 할인 조건: B안」
     complete, asked, _ = _replies(NO_SCENARIO, NO_SCENARIO)
-    pre = await report_checks.prepare("comparison", TOOLS_TASK,
-                                      report._request_material(TOOLS_TASK),
+    pre = await report_checks.prepass.prepare("comparison", TOOLS_TASK,
+                                      report.writing._request_material(TOOLS_TASK),
                                       complete=complete, model="m", api_key="k")
     assert not pre.costs_withheld
     assert pre.costs["options"]["B안"]["total"] == 9_720_000
@@ -326,8 +344,8 @@ def _laptops_reading(extension: bool, discount_when: str | None) -> dict:
 async def test_the_laptop_comparison_settles_every_quote_and_judges_lead_times_in_days():
     complete, asked, _ = _replies(_laptops_reading(False, "30대 이상 구매 시"),
                                   _laptops_reading(True, "총액 할인 시"), check=FLASH_READING)
-    pre = await report_checks.prepare("comparison", LAPTOPS_TASK,
-                                      report._request_material(LAPTOPS_TASK),
+    pre = await report_checks.prepass.prepare("comparison", LAPTOPS_TASK,
+                                      report.writing._request_material(LAPTOPS_TASK),
                                       complete=complete, model="m", api_key="k", today=TODAY)
     assert not pre.costs_withheld
     assert {n: e["total"] for n, e in pre.costs["options"].items()} == {
@@ -342,7 +360,7 @@ async def test_readings_that_agree_against_the_price_lines_stand():
     # the code's reading is a vote, not a veto: two agreeing readings are kept
     other = json.loads(json.dumps(UNCONDITIONAL))
     complete, _, _ = _replies(other, other)
-    pre = await report_checks.prepare("comparison", TOOLS_TASK,
-                                      report._request_material(TOOLS_TASK),
+    pre = await report_checks.prepass.prepare("comparison", TOOLS_TASK,
+                                      report.writing._request_material(TOOLS_TASK),
                                       complete=complete, model="m", api_key="k")
     assert pre.costs["options"]["B안"]["total"] == 8_712_000

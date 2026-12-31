@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import report_stages
 from app.pipeline.bundle import Bundle, Part, Request
@@ -81,7 +82,7 @@ def test_a_paper_is_named_by_its_own_words_not_by_the_topics():
 def test_papers_the_document_discusses_without_citing_are_required():
     items, sources = _project()
     papers = paper_cites.papers_of(items, sources)
-    certain, maybe = paper_cites.required(papers, DOC, REQUEST, _material(), report._REFERENCE_HEADING)
+    certain, maybe = paper_cites.required(papers, DOC, REQUEST, _material(), report.genres._REFERENCE_HEADING)
     assert {p.ordinal for p in certain} == {3, 4}
     assert {p.ordinal for p in maybe} == {5, 6, 7}
 
@@ -90,7 +91,7 @@ def test_a_paper_on_the_cited_ones_subject_is_required_though_the_document_never
     items, sources = _project()
     papers = paper_cites.papers_of(items, sources)
     doc = DOC[:2]
-    certain, maybe = paper_cites.required(papers, doc, REQUEST, _material(), report._REFERENCE_HEADING)
+    certain, maybe = paper_cites.required(papers, doc, REQUEST, _material(), report.genres._REFERENCE_HEADING)
     assert 3 in {p.ordinal for p in certain}
     assert not {5, 6, 7} & {p.ordinal for p in certain}
 
@@ -118,7 +119,7 @@ async def _run(monkeypatch, sections, answer):
         calls.append(messages)
         return answer, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", fake)
+    patch_package(monkeypatch, report, "_complete", fake)
     bundle = Bundle(request=Request(text=REQUEST, model="m", api_key="k",
                                     project_sources=items))
     bundle.usage.update(inputTokens=0, outputTokens=0)

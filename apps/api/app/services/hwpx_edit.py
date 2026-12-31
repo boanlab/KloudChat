@@ -724,7 +724,7 @@ def _house_header() -> etree._Element:
     """`header.xml` of a file the HWPX export writes: where the house shapes are defined."""
     from app.services import report_export
 
-    data = report_export.to_hwpx("표", [{"id": "b", "heading": "", "content": "표"}])
+    data = report_export.hwpx.to_hwpx("표", [{"id": "b", "heading": "", "content": "표"}])
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         return etree.fromstring(archive.read(_HEADER), _PARSER)
 
@@ -841,7 +841,7 @@ def _table_paragraph(rows: list[list[str]]) -> etree._Element:
     from app.services import report_export
 
     try:
-        xml = report_export._hwpx_table(rows)
+        xml = report_export.hwpx_parts._hwpx_table(rows)
     except Exception as exc:  # noqa: BLE001 — the exporter's own refusals, said to the model
         raise HwpxError(f"insert_table: 표를 만들지 못했습니다 ({exc}).") from exc
     wrapped = etree.fromstring(

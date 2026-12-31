@@ -46,10 +46,12 @@ def test_a_script_the_material_writes_or_a_text_in_that_language_stays():
 
 def test_a_paragraph_with_such_a_run_goes_back_to_the_writer():
     body = f"첫 문단은 한국어로만 씁니다.\n\n{GARBLED}\n\n| 항목 | 값 |\n|---|---|\n| نشده | 1 |"
-    assert report.chinese_paragraphs(body) == [(1, ["نشده"])]
-    assert not report.korean_again(GARBLED, GARBLED)
-    assert report.korean_again(GARBLED, GARBLED.replace("결정이 نشده 미결된", "결정되지 않은"))
-    assert "slipped out of Korean" in report._KOREAN_AGAIN_PROMPT
+    assert report.review.chinese_paragraphs(body) == [(1, ["نشده"])]
+    assert not report.review.korean_again(GARBLED, GARBLED)
+    assert report.review.korean_again(
+        GARBLED, GARBLED.replace("결정이 نشده 미결된", "결정되지 않은")
+    )
+    assert "slipped out of Korean" in report.prompts._KOREAN_AGAIN_PROMPT
 
 
 def test_a_dates_weekday_flag_is_said_once_with_nothing_stacked_beside_it():
@@ -107,10 +109,10 @@ def test_an_action_row_under_a_number_column_the_memo_gives_no_one_goes_with_its
         "※ 3번의 담당자와 기한은 회의에서 정하지 않아 확인이 필요합니다."
     )
     sections = [_sec("실행 항목", table)]
-    assert [task for _, _, task in report_checks.unassigned_rows(sections, MEMO)] == [
+    assert [task for _, _, task in report_checks.minutes.unassigned_rows(sections, MEMO)] == [
         ["간식비 예산 집행"]
     ]
-    out = report_checks.settle_unsourced(sections, MEMO, strong=False)[0]["content"]
+    out = report_checks.minutes.settle_unsourced(sections, MEMO, strong=False)[0]["content"]
     assert "간식비 예산 집행" not in out and "※ 3번" not in out
     assert "| 2 | 설문 도구 비교표 준비 | 최다은 | 2026-10-21 | - |" in out
 

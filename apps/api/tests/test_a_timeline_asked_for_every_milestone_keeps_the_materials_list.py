@@ -17,7 +17,7 @@ def test_every_listed_milestone_is_on_the_timeline_in_order():
     slide = {"layout": "timeline", "title": "주요 일정",
              "timeline": [["12/02", "이전 TF 구성"], ["2027-01-06", "설계 확정"],
                           ["03/27", "이사"]]}
-    out = deck.keep_listed_dates(slide, ASK, MEMO)
+    out = deck.notes.keep_listed_dates(slide, ASK, MEMO)
     keys = [p[0] for p in out["timeline"]]
     assert len(keys) == 6
     assert keys[0] == "12/02" and keys[-1] == "03/27"
@@ -30,9 +30,9 @@ def test_a_timeline_with_its_dates_on_the_right_keeps_that_side():
     slide = {"layout": "timeline", "title": "주요 일정",
              "timeline": [["TF 구성", "12/02(수)"], ["설계 확정", "2027-01-06(수)"],
                           ["이사", "2027-03-27(토)"]]}
-    out = deck.keep_listed_dates(slide, ASK, MEMO)
+    out = deck.notes.keep_listed_dates(slide, ASK, MEMO)
     assert len(out["timeline"]) == 6
-    assert all(deck._DATE_KEY.search(p[1]) for p in out["timeline"])
+    assert all(deck.notes._DATE_KEY.search(p[1]) for p in out["timeline"])
     assert out["timeline"][1] == ["인테리어 업체 선정", "12/16"]
 
 
@@ -40,4 +40,4 @@ def test_without_a_whole_schedule_ask_the_writers_pick_stands():
     slide = {"layout": "timeline", "title": "주요 일정",
              "timeline": [["12/02", "이전 TF 구성"], ["03/27", "이사"]]}
     ask = "첨부 메모로 사옥 이전 킥오프 발표 자료를 8장으로 만들어 줘. 핵심 일정만 간단히."
-    assert deck.keep_listed_dates(slide, ask, MEMO) is slide
+    assert deck.notes.keep_listed_dates(slide, ask, MEMO) is slide

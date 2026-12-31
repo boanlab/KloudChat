@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from patching import patch_package
+
 from app.services import diagrams, doc_formats, report, report_checks
 
 #: A 개조식 보고 request, as sent.
@@ -27,8 +29,8 @@ async def test_the_gaejo_outline_is_the_fixed_one_not_the_planner_s(monkeypatch)
     async def complete(model, messages, api_key, max_tokens, **kwargs):
         return SEVEN, {"inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", complete)
+    events = [e async for e in report.writing.write(
         request=REQUEST, model="m", api_key="k", web_search=False,
         template_id="doc-gaejo-report", may_ask=False,
     )]
@@ -50,9 +52,9 @@ async def test_a_gaejo_memo_draws_no_figure_it_was_not_asked_for(monkeypatch):
         assert list(kwargs["eligible"]) == [], "개조식에 그림 자리를 열었습니다"
         return [], {"inputTokens": 0, "outputTokens": 0}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     monkeypatch.setattr(diagrams, "plan", no_planning)
-    events = [e async for e in report.write(
+    events = [e async for e in report.writing.write(
         request=REQUEST, model="m", api_key="k", web_search=False,
         template_id="doc-gaejo-report",
         approved_plan={"title": "승강기 교체 검토", "sections": list(doc_formats.GAEJO_OUTLINE)},
@@ -81,7 +83,7 @@ async def test_condensing_moves_tables_to_the_attachment_and_names_the_lines_to_
         asked.append(messages[0]["content"])
         return "- 세부 경위 요약\n※ 세부는 붙임", {}
 
-    out = await report_checks.condense(sections, pages=3, limit=1, complete=complete,
+    out = await report_checks.pages.condense(sections, pages=3, limit=1, complete=complete,
                                        model="m", api_key="k")
     attachment = out[-1]["content"]
     assert "360,000,000원" in attachment and "표: 대안 비교" in attachment
@@ -98,10 +100,10 @@ async def test_a_condense_round_that_loses_a_number_is_dropped_whole():
     async def complete(model, messages, api_key, max_tokens):
         return "- 항목 요약", {}
 
-    out = await report_checks.condense(sections, pages=3, limit=1, complete=complete,
+    out = await report_checks.pages.condense(sections, pages=3, limit=1, complete=complete,
                                        model="m", api_key="k")
     assert out == sections
-    assert report_checks.CONDENSE_ROUNDS == 2
+    assert report_checks.pages.CONDENSE_ROUNDS == 2
 
 
 async def test_a_fixed_outline_of_one_section_is_offered_not_refused(monkeypatch):
@@ -111,8 +113,8 @@ async def test_a_fixed_outline_of_one_section_is_offered_not_refused(monkeypatch
         return json.dumps({"title": "협조 요청", "sections": ["본문"]}, ensure_ascii=False), {
             "inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
-    events = [e async for e in report.write(
+    patch_package(monkeypatch, report, "_complete", complete)
+    events = [e async for e in report.writing.write(
         request="각 학과에 보낼 협조 요청 공문을 써 줘.", model="m", api_key="k", web_search=False,
         may_ask=False, process={"fixed_outline": True, "structure": {"sections": ["본문"]}},
     )]

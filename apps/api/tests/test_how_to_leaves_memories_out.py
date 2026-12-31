@@ -63,9 +63,9 @@ async def test_the_chat_turn_asks_for_a_context_without_them(monkeypatch, text, 
         asked.append(kwargs)
         raise _Stop
 
-    monkeypatch.setattr(sessions_router, "assemble", recorder)
+    monkeypatch.setattr(sessions_router.send, "assemble", recorder)
     with pytest.raises(_Stop):
-        await sessions_router.send_message(
+        await sessions_router.send.send_message(
             session.id, SendMessage(content=text), _request(), user, _NoWriteDb()
         )
     assert asked and asked[0].get("how_to", False) is how_to

@@ -131,7 +131,7 @@ function Grid({ items, pattern, kit }: { items: Pairs; pattern: Pattern; kit: Pa
   const size = sizesFor(rows, cols)
   // One row of cards at its own height; people and two-row grids fill the body.
   const fill = rows > 1 || style === 'person'
-  // One row with little to say: larger words, numbered when short (`deck_export._card_style`).
+  // One row with little to say: larger words, numbered when short (`deck_export.looks._card_style`).
   const textScale = kit.current().textScale ?? 1
   const span = (400 - PAD_X - (kit.gutter ? 40 : PAD_X) - 8 * (cols - 1)) / cols - 14
   const most = Math.max(0, ...items.map(([, text]) => lines(text, units(TYPE.cardTextShort) * textScale, span)))
@@ -497,7 +497,7 @@ function Columns({ columns, pattern, kit }: { columns: { title: string; items: s
   const cols = columns.slice(0, pattern.count[1])
   const most = Math.max(1, ...cols.map((c) => c.items.length))
   const size = most <= 3 ? 18 : most <= 4 ? 16 : 14
-  // Few, short items: one row per item at the same height in every column (`deck_export._column_rows`).
+  // Few, short items: one row per item at the same height in every column (`deck_export.layout._column_rows`).
   const textScale = kit.current().textScale ?? 1
   const between = tone === 'vs' || tone === 'beforeafter' ? 22 : 8
   const span = (400 - PAD_X - (kit.gutter ? 40 : PAD_X) - between * (cols.length - 1)) / Math.max(1, cols.length)

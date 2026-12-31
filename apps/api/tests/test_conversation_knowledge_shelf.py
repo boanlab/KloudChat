@@ -55,7 +55,7 @@ async def test_a_conversation_without_an_agent_searches_its_own_uploads():
     unreadable.text = ""
     db.files.append(unreadable)
 
-    shelf, key = await sessions_router._knowledge_shelf(db, _user(), session, None)
+    shelf, key = await sessions_router.skills._knowledge_shelf(db, _user(), session, None)
 
     assert [name for name, _, _ in shelf] == ["학칙.pdf", "메모.txt"]
     assert key == "k1"
@@ -66,7 +66,7 @@ async def test_a_file_attached_from_another_conversation_is_searched_here_too():
     db = _Db([_file("학칙.pdf", session_id="session-1"), _file("메모.txt", session_id="session-1")])
     db.attached = [[{"id": "file-학칙.pdf", "name": "학칙.pdf"}]]
 
-    shelf, _ = await sessions_router._knowledge_shelf(db, _user(), session, None)
+    shelf, _ = await sessions_router.skills._knowledge_shelf(db, _user(), session, None)
 
     assert [name for name, _, _ in shelf] == ["학칙.pdf"]
 
@@ -85,7 +85,7 @@ async def test_an_agent_conversation_keeps_the_agents_collection():
         ]
     )
 
-    shelf, key = await sessions_router._knowledge_shelf(db, _user(), session, agent)
+    shelf, key = await sessions_router.skills._knowledge_shelf(db, _user(), session, agent)
 
     assert [name for name, _, _ in shelf] == ["지침.md", "학칙.pdf"]
     assert key == "agent-key"
@@ -94,6 +94,6 @@ async def test_an_agent_conversation_keeps_the_agents_collection():
 async def test_a_conversation_that_never_indexed_anything_has_no_collection():
     session = ChatSession(id="session-1", user_id="user-1", kind=SessionKind.chat)
     db = _Db([_file("학칙.pdf", session_id="session-1")])
-    shelf, key = await sessions_router._knowledge_shelf(db, _user(), session, None)
+    shelf, key = await sessions_router.skills._knowledge_shelf(db, _user(), session, None)
     assert [name for name, _, _ in shelf] == ["학칙.pdf"]
     assert key == ""

@@ -584,7 +584,7 @@ def test_a_file_still_being_read_is_named_as_such():
 
 
 def test_the_reading_state_is_known_to_the_step_detail():
-    from app.routers.sessions import _FILE_NOTE, _file_context_step
+    from app.routers.sessions.steps import _FILE_NOTE, _file_context_step
     from app.services.workspace_context import ContextFile
 
     assert "reading" in _FILE_NOTE

@@ -103,7 +103,7 @@ def _every_surface_on(monkeypatch, tmp_path):
     async def enabled():
         return [kind.value for kind in SessionKind]
 
-    monkeypatch.setattr(sessions_router.settings_store, "enabled_kinds", enabled)
+    monkeypatch.setattr(sessions_router.crud.settings_store, "enabled_kinds", enabled)
     monkeypatch.setattr(file_service, "storage_root", lambda: tmp_path)
 
 
@@ -149,7 +149,7 @@ async def test_a_session_started_from_an_agent_takes_its_bindings(db):
     )
 
     # No kind named: the agent's surface; its format and 디자인 지침 carry the conversation.
-    session = await sessions_router.create_session(SessionCreate(agent_id=out.id), author, db)
+    session = await sessions_router.crud.create_session(SessionCreate(agent_id=out.id), author, db)
     assert session.kind is SessionKind.report
     assert session.render_template_id is None
 
@@ -173,7 +173,7 @@ async def test_the_agents_design_brief_beats_the_projects(db):
     await db.commit()
     agent = await ws.create_agent(_proposal_agent(design.id), author, db)
 
-    session = await sessions_router.create_session(
+    session = await sessions_router.crud.create_session(
         SessionCreate(agent_id=agent.id, project_id=project.id), author, db
     )
     assert session.render_template_id is None
@@ -181,7 +181,7 @@ async def test_the_agents_design_brief_beats_the_projects(db):
     assert context.design_tokens["accent"] == "#1f3a5f"
 
     # Without the agent the project's 디자인 지침 stays; its default template starts nothing.
-    plain = await sessions_router.create_session(
+    plain = await sessions_router.crud.create_session(
         SessionCreate(kind=SessionKind.report, project_id=project.id), author, db
     )
     assert plain.render_template_id is None
@@ -190,7 +190,7 @@ async def test_the_agents_design_brief_beats_the_projects(db):
 
     # An agent bound to no design leaves the project's.
     bare = await ws.create_agent(_proposal_agent(None, name="빈 디자인"), author, db)
-    session = await sessions_router.create_session(
+    session = await sessions_router.crud.create_session(
         SessionCreate(agent_id=bare.id, project_id=project.id), author, db
     )
     context = await workspace_context.assemble(db, author, await db.get(ChatSession, session.id))
@@ -212,9 +212,9 @@ async def test_a_kind_the_caller_names_wins_and_a_template_of_another_surface_is
         author,
         db,
     )
-    opened = await sessions_router.create_session(SessionCreate(agent_id=agent.id), author, db)
+    opened = await sessions_router.crud.create_session(SessionCreate(agent_id=agent.id), author, db)
     assert opened.kind is SessionKind.chat and opened.render_template_id is None
-    report = await sessions_router.create_session(
+    report = await sessions_router.crud.create_session(
         SessionCreate(agent_id=agent.id, kind=SessionKind.report), author, db
     )
     assert report.kind is SessionKind.report
@@ -261,10 +261,14 @@ async def test_a_retired_template_is_chosen_by_nothing_new(db, retired):
     other = ChatSession(user_id=author.id, kind=SessionKind.report)
     db.add_all([kept, other])
     await db.commit()
-    assert sessions_router._resolved_template_id(retired, SessionKind.report, keep=retired) \
+    assert (
+        sessions_router.agent_drafts._resolved_template_id(
+            retired, SessionKind.report, keep=retired
+        )
         == retired
+    )
     with pytest.raises(HTTPException):
-        sessions_router._resolved_template_id(retired, SessionKind.report, keep=None)
+        sessions_router.agent_drafts._resolved_template_id(retired, SessionKind.report, keep=None)
 
 
 
@@ -325,7 +329,7 @@ async def test_a_copy_keeps_the_binding(db):
         "comparison",
         design.id,
     )
-    session = await sessions_router.create_session(SessionCreate(agent_id=copy.id), taker, db)
+    session = await sessions_router.crud.create_session(SessionCreate(agent_id=copy.id), taker, db)
     assert session.kind is SessionKind.report
     assert session.render_template_id is None
     context = await workspace_context.assemble(db, taker, await db.get(ChatSession, session.id))
@@ -341,7 +345,7 @@ async def test_a_theme_is_never_read_only_the_design_brief(db):
         _proposal_agent(design.id, visibility=Visibility.org, design_brief=""), author, db
     )
     copy = await ws.install_agent(original.id, taker, db)
-    session = await sessions_router.create_session(SessionCreate(agent_id=copy.id), taker, db)
+    session = await sessions_router.crud.create_session(SessionCreate(agent_id=copy.id), taker, db)
     context = await workspace_context.assemble(db, taker, await db.get(ChatSession, session.id))
     assert context.design_tokens is None
 
@@ -362,7 +366,7 @@ async def _career_chat(db, author):
         author,
         db,
     )
-    chat = await sessions_router.create_session(SessionCreate(agent_id=agent.id), author, db)
+    chat = await sessions_router.crud.create_session(SessionCreate(agent_id=agent.id), author, db)
     upload = StoredFile(user_id=author.id, session_id=chat.id, name="이력.txt", text="2019.03 입사")
     db.add(upload)
     await db.commit()
@@ -387,7 +391,7 @@ async def test_an_agent_chat_hands_off_to_its_report_keeping_the_agent_and_the_t
     author, _, _ = await _people(db)
     agent, chat, upload = await _career_chat(db, author)
 
-    out = await sessions_router.handoff_session(chat.id, HandoffIn(kind="report"), author, db)
+    out = await sessions_router.fork.handoff_session(chat.id, HandoffIn(kind="report"), author, db)
     assert out.session.kind is SessionKind.report
     assert out.session.agent_id == agent.id
     assert out.session.render_template_id is None
@@ -407,7 +411,7 @@ async def test_a_surface_the_agent_does_not_offer_is_refused(db):
     author, _, _ = await _people(db)
     _, chat, _ = await _career_chat(db, author)
     with pytest.raises(HTTPException) as caught:
-        await sessions_router.handoff_session(chat.id, HandoffIn(kind="slides"), author, db)
+        await sessions_router.fork.handoff_session(chat.id, HandoffIn(kind="slides"), author, db)
     assert caught.value.detail == "agent_kind_mismatch"
 
 
@@ -415,9 +419,9 @@ async def test_a_surface_the_agent_does_not_offer_is_refused(db):
 async def test_only_a_chat_hands_off(db):
     author, _, _ = await _people(db)
     agent = await ws.create_agent(_proposal_agent(), author, db)
-    report = await sessions_router.create_session(SessionCreate(agent_id=agent.id), author, db)
+    report = await sessions_router.crud.create_session(SessionCreate(agent_id=agent.id), author, db)
     with pytest.raises(HTTPException) as caught:
-        await sessions_router.handoff_session(report.id, HandoffIn(kind="report"), author, db)
+        await sessions_router.fork.handoff_session(report.id, HandoffIn(kind="report"), author, db)
     assert caught.value.detail == "handoff_from_chat_only"
 
 
@@ -426,26 +430,26 @@ def test_the_transcript_keeps_the_latest_turns_within_its_bound():
         Message(session_id="s", role=(Role.user, Role.assistant)[i % 2], content=f"턴{i} " * 900)
         for i in range(40)
     ]
-    text = sessions_router.handoff_transcript(turns)
-    assert len(text) <= sessions_router._HANDOFF_CHARS + 200
+    text = sessions_router.fork.handoff_transcript(turns)
+    assert len(text) <= sessions_router.fork._HANDOFF_CHARS + 200
     assert "턴39" in text and "턴0 " not in text
-    assert sessions_router.handoff_transcript([]) == ""
+    assert sessions_router.fork.handoff_transcript([]) == ""
     failed = Message(session_id="s", role=Role.user, content="실패", failure=TurnFailure.no_answer)
-    assert sessions_router.handoff_transcript([failed]) == ""
+    assert sessions_router.fork.handoff_transcript([failed]) == ""
 
 
 @pytest.mark.asyncio
 async def test_a_conversation_is_created_under_the_id_its_first_send_carries(db):
     author, taker, _ = await _people(db)
     draft = "d" * 32
-    made = await sessions_router.create_session(SessionCreate(id=draft), author, db)
+    made = await sessions_router.crud.create_session(SessionCreate(id=draft), author, db)
     assert made.id == draft and (await db.get(ChatSession, draft)).user_id == author.id
     # a retried first send finds the same conversation
-    again = await sessions_router.create_session(SessionCreate(id=draft), author, db)
+    again = await sessions_router.crud.create_session(SessionCreate(id=draft), author, db)
     assert again.id == draft
     with pytest.raises(HTTPException) as taken:
-        await sessions_router.create_session(SessionCreate(id=draft), taker, db)
+        await sessions_router.crud.create_session(SessionCreate(id=draft), taker, db)
     assert taken.value.status_code == 409
     with pytest.raises(ValueError):
         SessionCreate(id="../not-an-id")
-    assert (await sessions_router.create_session(SessionCreate(), author, db)).id != draft
+    assert (await sessions_router.crud.create_session(SessionCreate(), author, db)).id != draft

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from patching import patch_package
+
 from app.models.chat import SessionKind
 from app.models.workspace import Skill
 from app.pipeline import chat_stages
@@ -53,7 +55,7 @@ def test_json_that_is_not_one_of_our_tool_calls_stays():
 
 
 def test_final_tidy_drops_a_tool_call_section_body():
-    sections = report.final_tidy([{"heading": "할 일", "content": FENCED},
+    sections = report.finish.final_tidy([{"heading": "할 일", "content": FENCED},
                                   {"heading": "결정 사항", "content": "온라인 송출로 수용한다."}])
     assert sections[0]["content"].strip() == ""
     assert sections[1]["content"] == "온라인 송출로 수용한다."
@@ -94,11 +96,11 @@ async def test_a_section_written_as_a_tool_call_is_written_again(monkeypatch):
         return "- 모바일 검수 체크리스트 공유 (김도윤, 기한 [기한])", {
             "inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     gap = _skill("gap-check")
     block = workspace_context._skill_blocks([(gap, starter.runtime_metadata(gap))],
                                             SessionKind.report)[0].text
-    events = [e async for e in report.write(
+    events = [e async for e in report.writing.write(
         request=REQUEST, model="m", api_key="k", web_search=False, trusted_context=[block],
         approved_plan={"title": "교육혁신팀 주간회의 회의록",
                        "sections": ["결정 사항", "할 일", "미결 및 보류 사항"]},

@@ -22,16 +22,18 @@ def _deck(notes: str) -> list[dict]:
 
 
 def test_notes_without_the_answers_get_the_quiz_rewritten():
-    needs = deck.requested_contents(_deck("세 문제를 풀어 보겠습니다. 답을 생각해 보세요."), ASK)
+    needs = deck.requested.requested_contents(
+        _deck("세 문제를 풀어 보겠습니다. 답을 생각해 보세요."), ASK
+    )
     assert 2 in needs and "answer" in needs[2]
 
 
 def test_notes_with_every_answer_stand():
     notes = "1번 정답: ① 증발 — 열을 받아 기체가 됩니다. 2번 정답: 작은 물방울. 3번 정답: 침투."
-    assert 2 not in deck.requested_contents(_deck(notes), ASK)
+    assert 2 not in deck.requested.requested_contents(_deck(notes), ASK)
 
 
 def test_a_quiz_without_that_ask_is_left_alone():
     ask = ("초등학교 5학년 과학 수업용 '물의 순환' 발표 자료를 7장으로 만들어 줘. "
            "마지막 장은 퀴즈 3문제.")
-    assert 2 not in deck.requested_contents(_deck("세 문제를 풀어 보겠습니다."), ask)
+    assert 2 not in deck.requested.requested_contents(_deck("세 문제를 풀어 보겠습니다."), ask)

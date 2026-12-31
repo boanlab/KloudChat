@@ -65,7 +65,7 @@ def test_a_tool_apology_goes_but_a_tool_failure_that_matters_stays():
 
 def test_a_reports_weekdays_are_mended_in_the_final_normalisation():
     sections = [{"id": "s1", "heading": "일정", "content": "개강은 2027년 3월 2일(월)입니다."}]
-    out = report.normalize_document(sections, request="개강 일정 보고서")
+    out = report.finish.normalize_document(sections, request="개강 일정 보고서")
     assert "2027년 3월 2일(화)" in out[0]["content"]
 
 

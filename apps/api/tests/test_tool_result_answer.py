@@ -4,6 +4,7 @@ import json
 from dataclasses import replace
 
 import pytest
+from patching import patch_package
 from test_privacy import _external_model
 
 from app.models.chat import ChatSession, Message, TurnFailure
@@ -91,7 +92,7 @@ def _database(monkeypatch):
         async def commit(self):
             pass
 
-    monkeypatch.setattr(sessions, "SessionLocal", Db)
+    patch_package(monkeypatch, sessions, "SessionLocal", Db)
     return user, session, added
 
 
@@ -124,17 +125,17 @@ async def test_literal_answer_persists_without_charging_or_enrichment_and_preser
             await events.aclose()
 
     if stop_after_answer:
-        monkeypatch.setattr(sessions, "_until_stopped", stop_after_delta)
+        patch_package(monkeypatch, sessions, "_until_stopped", stop_after_delta)
     for name in ["_store_artifacts", "_enrich_memory", "_enrichment_model", "_store_notes",
                  "settle", "charge_for_tokens"]:
-        monkeypatch.setattr(sessions, name, forbidden)
-    monkeypatch.setattr(sessions.chat_service, "generate_title", forbidden)
+        patch_package(monkeypatch, sessions, name, forbidden)
+    monkeypatch.setattr(sessions.answer.chat_service, "generate_title", forbidden)
     monkeypatch.setattr(agent, "_stream_once", forbidden)
-    monkeypatch.setattr(sessions, "record_searches", lambda _db, _user, count, **_kw:
+    patch_package(monkeypatch, sessions, "record_searches", lambda _db, _user, count, **_kw:
                         recorded_searches.append(count))
     tool = Tool(name="web_search", description="synthetic", parameters={"type": "object"},
                 run=lookup, label="search", read_only=True, wants_context=True)
-    chunks = [chunk async for chunk in sessions._run_turn(
+    chunks = [chunk async for chunk in sessions.answer._run_turn(
         user_id=user.id, api_key="synthetic-noncredential", auto_memory=True, session_id=session.id,
         model={**_external_model("synthetic/paid"), "inputCreditCost": 10, "creditCost": 20},
         messages=[{"role": "user", "content": "12/0"}], tools=[CALCULATE, tool],
@@ -186,12 +187,12 @@ async def test_model_composed_failure_keeps_attempt_and_charge_even_with_zero_re
         return None
 
     monkeypatch.setattr(agent, "_stream_once", stream)
-    monkeypatch.setattr(sessions, "_store_artifacts", no_artifact)
-    monkeypatch.setattr(sessions, "_enrich_memory", no_artifact)
-    monkeypatch.setattr(sessions, "record_searches", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(sessions, "settle", lambda _db, _user, credits, **kwargs:
+    patch_package(monkeypatch, sessions, "_store_artifacts", no_artifact)
+    patch_package(monkeypatch, sessions, "_enrich_memory", no_artifact)
+    patch_package(monkeypatch, sessions, "record_searches", lambda *_args, **_kwargs: None)
+    patch_package(monkeypatch, sessions, "settle", lambda _db, _user, credits, **kwargs:
                         settlements.append((kwargs["reason"], credits)))
-    chunks = [chunk async for chunk in sessions._run_turn(
+    chunks = [chunk async for chunk in sessions.answer._run_turn(
         user_id=user.id, api_key="synthetic-noncredential", auto_memory=False,
         session_id=session.id,
         model={**_external_model("synthetic/paid"), "inputCreditCost": 10, "creditCost": 20},

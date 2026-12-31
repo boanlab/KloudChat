@@ -146,7 +146,7 @@ async def test_a_hybrid_local_model_reads_the_picture_and_the_turn_stays_off_its
 
     async def patched(mp, **kwargs):
         await test_privacy._patch_guard_dependencies(mp, **kwargs)
-        mp.setattr(sessions_router, "assemble", context)
+        mp.setattr(sessions_router.send, "assemble", context)
 
     monkeypatch.setattr(chat_turn, "_patch_guard_dependencies", patched)
     captured, _db = await chat_turn._send(

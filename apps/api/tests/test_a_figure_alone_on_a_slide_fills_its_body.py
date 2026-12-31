@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from app.services import deck_export, figure_kinds
 
-#: the body a figure alone on a slide is drawn into (`deck_export.to_pptx`)
+#: the body a figure alone on a slide is drawn into (`deck_export.pptx.to_pptx`)
 _BODY = (816.0, 312.0)
 
 _AXES = {"kind": "axes", "x": {"name": "가격", "low": "낮음", "high": "높음"},
@@ -52,13 +52,13 @@ def test_a_figure_alone_takes_the_caption_line_too(monkeypatch):
         drawn.append(kw["height"])
         return real(slide, slots, **kw)
 
-    monkeypatch.setattr(deck_export.figure_kinds, "draw", spy)
+    monkeypatch.setattr(deck_export.pptx.figure_kinds, "draw", spy)
     pixel = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
              "+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
     slide = {"id": "s1", "layout": "bullets", "title": "협업 도구",
              "diagram": {"source": figure_kinds.to_source(figure_kinds.spec(_AXES))},
              "image": {"src": pixel, "caption": "협업 도구 포지셔닝", "diagram": True,
                        "fit": "contain"}}
-    deck_export.to_pptx("샘플", [slide])
+    deck_export.pptx.to_pptx("샘플", [slide])
     # alone on its slide the title names the figure, so no caption line is kept under it
     assert drawn == [_BODY[1]]

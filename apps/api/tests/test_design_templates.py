@@ -531,13 +531,13 @@ def test_a_brace_in_somebody_s_writing_is_not_an_envelope():
 
 def test_clearing_and_omitting_are_both_no_template():
     """Both `""` and `None` resolve to no template."""
-    assert sessions_router._resolved_template_id("", SessionKind.slides) is None
-    assert sessions_router._resolved_template_id(None, SessionKind.slides) is None
+    assert sessions_router.agent_drafts._resolved_template_id("", SessionKind.slides) is None
+    assert sessions_router.agent_drafts._resolved_template_id(None, SessionKind.slides) is None
 
 
 def test_a_template_is_resolved_for_the_surface_that_can_use_it():
     assert (
-        sessions_router._resolved_template_id("deck-editorial", SessionKind.slides)
+        sessions_router.agent_drafts._resolved_template_id("deck-editorial", SessionKind.slides)
         == "deck-editorial"
     )
 
@@ -554,7 +554,7 @@ def test_a_template_is_resolved_for_the_surface_that_can_use_it():
 )
 def test_a_template_the_surface_cannot_use_is_refused(template_id, kind, expected):
     with pytest.raises(HTTPException) as raised:
-        sessions_router._resolved_template_id(template_id, kind)
+        sessions_router.agent_drafts._resolved_template_id(template_id, kind)
     assert raised.value.status_code == expected
 
 
@@ -775,7 +775,9 @@ def test_a_default_the_catalogue_cannot_place_is_the_built_in_track(defaults):
 
 async def test_an_older_conversations_template_still_resolves():
     """A template an older conversation holds still renders; no new one is taken."""
-    resolved = sessions_router._resolved_template_id("doc-comparison", SessionKind.report)
+    resolved = sessions_router.agent_drafts._resolved_template_id(
+        "doc-comparison", SessionKind.report
+    )
     assert resolved == "doc-comparison"
 
 
@@ -846,7 +848,7 @@ def test_the_gaejo_body_face_follows_the_design_in_html_and_word():
     assert "--font-body: 'Nanum Myeongjo'" in serif
 
     def faces(tokens):
-        data = report_export.to_docx(
+        data = report_export.docx.to_docx(
             "보고", [{"heading": "현황", "content": "- 항목 하나."}], tokens=tokens,
             template=gaejo.docx_template, body_from_design=True,
         )

@@ -12,6 +12,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from fastapi import HTTPException
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -227,10 +228,10 @@ def wired(monkeypatch, engine):
         return SimpleNamespace(intent_filter=False, pii_masking=False, blocked_categories=[],
                                internal_data_strict_local=False, external_data_guard=False)
 
-    monkeypatch.setattr(sessions, "SessionLocal", local)
-    monkeypatch.setattr(sessions, "_require_egress_policy", policy)
-    monkeypatch.setattr(sessions, "settle", lambda *_a, **k: settled.append(k))
-    monkeypatch.setattr(sessions, "record_searches", lambda *_a, **_k: None)
+    patch_package(monkeypatch, sessions, "SessionLocal", local)
+    patch_package(monkeypatch, sessions, "_require_egress_policy", policy)
+    patch_package(monkeypatch, sessions, "settle", lambda *_a, **k: settled.append(k))
+    patch_package(monkeypatch, sessions, "record_searches", lambda *_a, **_k: None)
     monkeypatch.setattr(up, "review_models", models)
     monkeypatch.setattr(runs_router.model_service, "list_models_for_egress", catalogue)
     monkeypatch.setattr(runs_router.litellm_service, "ensure_key", nothing)
@@ -375,7 +376,7 @@ def writers(monkeypatch):
         yield {"type": "delta", "text": "분석: A안 총액 9억 원, B안 총액 7억 원."}
         yield {"type": "usage", "inputTokens": 11, "outputTokens": 5}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     monkeypatch.setattr(compose, "plan_for", plan)
     monkeypatch.setattr(compose, "write_pass", write)
     monkeypatch.setattr(agent_service, "run_turn", run_turn)
@@ -499,7 +500,7 @@ async def test_a_chat_pipeline_stores_the_answer_as_the_message(wired, writers, 
     async def release(session_id, token=None):
         released.append(session_id)
 
-    monkeypatch.setattr(sessions, "_release_turn", release)
+    patch_package(monkeypatch, sessions, "_release_turn", release)
     p = await _people(wired.local)
     async with wired.local() as db:
         row = await _pipeline(db, p.me, "분석", [
@@ -628,7 +629,7 @@ async def test_a_review_fix_with_a_figure_no_one_gave_is_not_applied(monkeypatch
             {"quote": "대출 [수치]권", "why": "빈칸", "fix": "대출 16,600권"},
             {"quote": "방학 평균 5,800권", "why": "계산 오류", "fix": "방학 평균 6,100권"}]}), {}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = Bundle(request=Request(text="비교해 줘", model="m", api_key="k",
                                     untrusted=["7월 대출 6,100권, 8월 5,800권"]))
     bundle.wire["product"] = {"stage": "1:agent", "kind": "document", "title": "보고"}

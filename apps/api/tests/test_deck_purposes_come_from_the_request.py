@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 
 from app.services import deck, gap_questions, patterns
 
@@ -85,7 +86,7 @@ def test_pasted_material_does_not_pick_the_purpose():
 
 
 def test_there_are_thirteen_purposes_each_complete():
-    known = set(deck._LAYOUTS)
+    known = set(deck.layouts._LAYOUTS)
     found = patterns.deck_patterns()
     assert len(found) == 13
     assert len({p.order for p in found}) == len(found)
@@ -127,12 +128,12 @@ async def test_each_purposes_flow_is_a_plan_the_deck_planner_keeps(monkeypatch, 
         return json.dumps({"title": found.name, "slides": slides}, ensure_ascii=False), {
             "inputTokens": 1, "outputTokens": 1}
 
-    monkeypatch.setattr(deck, "_complete", complete)
-    events = [e async for e in deck.write(
+    patch_package(monkeypatch, deck, "_complete", complete)
+    events = [e async for e in deck.writing.write(
         request=f"{found.name} 자료 {len(slides)}장", model="m", api_key="k",
         web_search=False, may_ask=False, trusted_context=[found.note()])]
     plan = next(e["plan"] for e in events if e["type"] == "proposal")
     assert len(plan["slides"]) == len(slides)
-    assert all(s["layout"] in deck._LAYOUTS for s in plan["slides"])
+    assert all(s["layout"] in deck.layouts._LAYOUTS for s in plan["slides"])
     # the planner is told the pattern and its flow
     assert f"[패턴: {found.name}]" in json.dumps(seen[0], ensure_ascii=False)

@@ -137,7 +137,8 @@ def first_line_title(text: str) -> str:
 
 
 def source_fields(text: str, name: str = "") -> dict[str, str]:
-    """A project paper's fields for its reference entry (`report_export.citation_text`): title,
+    """A project paper's fields for its reference entry (`report_export.common.citation_text`):
+    title,
     author, year, publisher (venue, else 「arXiv:<id>」) and the arXiv link; {} when the text
     gives no title of its own."""
     meta = read(text, name)

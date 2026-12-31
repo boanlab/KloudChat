@@ -152,11 +152,11 @@ def test_the_export_is_built_on_the_template_it_was_written_in() -> None:
         return fonts.find(qn("a:majorFont")).find(qn("a:latin")).get("typeface")
 
     # No 서식: PowerPoint's own face.
-    assert major(deck_export.to_pptx("제목", slides)) == "Calibri"
+    assert major(deck_export.pptx.to_pptx("제목", slides)) == "Calibri"
 
     for row in _decks():
         assert row.pptx_template, f"{row.id} 에 template.pptx 가 없습니다"
-        built = deck_export.to_pptx("제목", slides, template=row.pptx_template)
+        built = deck_export.pptx.to_pptx("제목", slides, template=row.pptx_template)
         assert major(built) != "Calibri", f"{row.id}: 서식이 파일에 실리지 않았습니다"
 
 
@@ -171,7 +171,7 @@ def test_a_slide_can_be_set_larger_or_smaller_and_the_file_follows() -> None:
 
     def sizes(scale: float | None) -> dict[str, float]:
         slides = [{**body[0], **({"textScale": scale} if scale else {})}]
-        deck = Presentation(io.BytesIO(deck_export.to_pptx("확인", slides)))
+        deck = Presentation(io.BytesIO(deck_export.pptx.to_pptx("확인", slides)))
         return {
             run.text: run.font.size.pt
             for slide in deck.slides
@@ -200,7 +200,7 @@ def test_selected_text_formatting_survives_into_powerpoint() -> None:
             "bullets.0": '<b><span style="font-size:1.35em;color:#c02020">중요</span></b> 내용'
         },
     }]
-    built = Presentation(io.BytesIO(deck_export.to_pptx("확인", slides)))
+    built = Presentation(io.BytesIO(deck_export.pptx.to_pptx("확인", slides)))
     runs = [
         run
         for shape in built.slides[0].shapes
@@ -219,9 +219,9 @@ def test_an_absurd_type_size_cannot_be_stored_into_the_file() -> None:
     """`textScale` on a PATCHed artifact is clamped by the exporter."""
     from app.services import deck_export
 
-    assert deck_export._typescale({"textScale": 40}) == 2.0
-    assert deck_export._typescale({"textScale": 0.1}) == 0.5
-    assert deck_export._typescale({"textScale": "크게"}) == 1.0
-    assert deck_export._typescale({}) == 1.0
+    assert deck_export.pdf_shapes._typescale({"textScale": 40}) == 2.0
+    assert deck_export.pdf_shapes._typescale({"textScale": 0.1}) == 0.5
+    assert deck_export.pdf_shapes._typescale({"textScale": "크게"}) == 1.0
+    assert deck_export.pdf_shapes._typescale({}) == 1.0
     # `0` is how clients serialise an absent value; read as unset, not clamped.
-    assert deck_export._typescale({"textScale": 0}) == 1.0
+    assert deck_export.pdf_shapes._typescale({"textScale": 0}) == 1.0

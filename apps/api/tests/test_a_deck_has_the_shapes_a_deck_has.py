@@ -21,9 +21,9 @@ _SLIDES = {
 @pytest.mark.parametrize("layout", sorted(_SLIDES))
 def test_each_shape_reaches_both_files(layout: str) -> None:
     slide = {"layout": layout, "title": "장", layout: _SLIDES[layout]}
-    assert deck_export.to_pdf("덱", [slide])[:4] == b"%PDF"
+    assert deck_export.pdf.to_pdf("덱", [slide])[:4] == b"%PDF"
 
-    written = Presentation(io.BytesIO(deck_export.to_pptx("덱", [slide])))
+    written = Presentation(io.BytesIO(deck_export.pptx.to_pptx("덱", [slide])))
     words = " ".join(
         shape.text_frame.text for shape in written.slides[0].shapes if shape.has_text_frame
     )
@@ -35,31 +35,33 @@ def test_each_shape_reaches_both_files(layout: str) -> None:
 @pytest.mark.parametrize("layout", sorted(_SLIDES))
 def test_a_half_empty_pair_is_dropped(layout: str) -> None:
     """A pair missing either half is dropped."""
-    pairs = deck._clean_pairs([["이름", "내용"], ["이름만"], ["", "내용만"], ["둘째", ""]], layout)
+    pairs = deck.fields._clean_pairs(
+        [["이름", "내용"], ["이름만"], ["", "내용만"], ["둘째", ""]], layout
+    )
     assert pairs == [["이름", "내용"]]
 
 
 @pytest.mark.parametrize("layout", sorted(_SLIDES))
 def test_an_empty_shape_becomes_bullets_rather_than_a_blank_slide(layout: str) -> None:
     """An empty or non-list value cleans to an empty list."""
-    assert deck._clean_pairs([], layout) == []
-    assert deck._clean_pairs("not a list", layout) == []
+    assert deck.fields._clean_pairs([], layout) == []
+    assert deck.fields._clean_pairs("not a list", layout) == []
 
 
 def test_the_halves_are_bounded_differently_because_they_hold_different_things() -> None:
     """Left halves are bounded as names, right halves as sentences."""
     long_pair = [["가" * 200, "나" * 200]]
-    left, right = deck._clean_pairs(long_pair, "bands")[0]
+    left, right = deck.fields._clean_pairs(long_pair, "bands")[0]
     assert len(left) == 10
     assert len(right) == 90
     # A tile's mark is at most 4 characters.
-    assert len(deck._clean_pairs(long_pair, "tiles")[0][0]) == 4
+    assert len(deck.fields._clean_pairs(long_pair, "tiles")[0][0]) == 4
 
 
 @pytest.mark.parametrize("layout", sorted(_SLIDES))
 def test_the_writer_is_told_what_each_half_holds(layout: str) -> None:
     """Each paired layout's prompt names the layout and takes heading and outline."""
-    prompt = deck._PROMPTS[layout]
+    prompt = deck.prompts._PROMPTS[layout]
     assert layout in prompt
     assert "{heading}" in prompt and "{outline}" in prompt
 
@@ -67,28 +69,28 @@ def test_the_writer_is_told_what_each_half_holds(layout: str) -> None:
 @pytest.mark.parametrize("layout", sorted(_SLIDES))
 def test_they_are_shapes_an_argument_takes(layout: str) -> None:
     """Paired layouts are body layouts and none is numeric."""
-    assert layout in deck._BODY_LAYOUTS
-    assert layout not in deck._NUMERIC_LAYOUTS
+    assert layout in deck.layouts._BODY_LAYOUTS
+    assert layout not in deck.layouts._NUMERIC_LAYOUTS
 
 
 def test_an_artifact_written_before_these_existed_still_draws() -> None:
     """A paired layout with only `bullets` still renders in both exporters."""
     stale = {"layout": "bands", "title": "장", "bullets": ["옛 문서"]}
-    assert deck_export.to_pdf("덱", [stale])[:4] == b"%PDF"
-    assert deck_export.to_pptx("덱", [stale])[:2] == b"PK"
+    assert deck_export.pdf.to_pdf("덱", [stale])[:4] == b"%PDF"
+    assert deck_export.pptx.to_pptx("덱", [stale])[:2] == b"PK"
 
 
 def test_a_filled_shape_is_content() -> None:
     """Every paired layout is in `_CONTENT_FIELDS` and a filled one counts as content."""
     for layout in sorted(_SLIDES):
-        assert layout in deck._CONTENT_FIELDS
-        assert deck.has_content({"layout": layout, layout: _SLIDES[layout]})
+        assert layout in deck.fields._CONTENT_FIELDS
+        assert deck.fields.has_content({"layout": layout, layout: _SLIDES[layout]})
 
 
 def test_the_marker_is_not_written_over_a_slide_that_has_something_on_it() -> None:
     """Filled bands count as content even without body prose."""
     slide = {"layout": "bands", "title": "혜택", "bands": _SLIDES["bands"]}
-    assert deck.has_content(slide)
+    assert deck.fields.has_content(slide)
 
 
 def test_the_structural_slides_reach_both_files() -> None:
@@ -105,8 +107,8 @@ def test_the_structural_slides_reach_both_files() -> None:
         },
         {"layout": "closing", "title": "마무리", "bullets": ["기억할 것"], "body": "감사합니다"},
     ]
-    assert deck_export.to_pdf("덱", slides)[:4] == b"%PDF"
-    written = Presentation(io.BytesIO(deck_export.to_pptx("덱", slides)))
+    assert deck_export.pdf.to_pdf("덱", slides)[:4] == b"%PDF"
+    written = Presentation(io.BytesIO(deck_export.pptx.to_pptx("덱", slides)))
     texts = [
         " ".join(s.text_frame.text for s in page.shapes if s.has_text_frame)
         for page in written.slides
@@ -127,7 +129,7 @@ def test_the_agenda_is_the_outline_read_back() -> None:
         {"layout": "steps", "title": "절차"},
         {"layout": "closing", "title": "마무리"},
     ]
-    assert deck._agenda_lines(plan) == ["배경", "절차"]
+    assert deck.cleanup._agenda_lines(plan) == ["배경", "절차"]
     with_parts = [
         *plan[:2],
         {"layout": "section", "title": "1부"},
@@ -136,4 +138,4 @@ def test_the_agenda_is_the_outline_read_back() -> None:
         plan[3],
         plan[4],
     ]
-    assert deck._agenda_lines(with_parts) == ["1부", "2부"]
+    assert deck.cleanup._agenda_lines(with_parts) == ["1부", "2부"]

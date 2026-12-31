@@ -65,10 +65,10 @@ async def test_current_year_request_gets_a_best_effort_model_answer(monkeypatch)
     async def no_tools(*_args, **_kwargs):
         return []
 
-    monkeypatch.setattr(sessions, "build_tools", no_tools)
+    monkeypatch.setattr(sessions.send, "build_tools", no_tools)
     db = _RouteDb()
     year = datetime.now(UTC).year
-    response = await sessions.send_message(
+    response = await sessions.send.send_message(
         session.id,
         SendMessage(content=f"{year}년 현재 대한민국 대통령은 누구야?", web_search=False),
         _request(), user, db,

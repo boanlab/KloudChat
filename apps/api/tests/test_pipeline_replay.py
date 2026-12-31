@@ -7,6 +7,7 @@ import json
 
 import pytest
 import replay_harness as harness
+from patching import patch_package
 
 CASES = harness.cases()
 
@@ -81,11 +82,16 @@ async def _recorded_write(case, calls, patch):
     gateway = harness.Gateway(calls=calls)
     gateway.install(patch)
     kwargs = dict(case["write"])
-    planned = [e async for e in report.write(**kwargs)]
+    planned = [e async for e in report.writing.write(**kwargs)]
     plan = next(e["plan"] for e in planned if e["type"] == "proposal")
     recorder, built, events = runs.Recorder("replay"), [], []
-    async for event in report.write(**kwargs, approved_plan=case.get("approved_plan") or plan,
-                                    figures_plan=[], recorder=recorder, bundle_out=built):
+    async for event in report.writing.write(
+        **kwargs,
+        approved_plan=case.get("approved_plan") or plan,
+        figures_plan=[],
+        recorder=recorder,
+        bundle_out=built,
+    ):
         events.append(event)
     return recorder, built[0][0], events
 
@@ -192,7 +198,7 @@ async def test_a_recorded_revision_reruns_from_every_stage_to_the_same_rows(repl
     async def persist(work, recorder, **_kwargs):
         kept.append((work, recorder))
 
-    replay.setattr(sessions, "_persist_run", persist)
+    patch_package(replay, sessions, "_persist_run", persist)
     got = await harness.run_revise(case, replay.setattr)
     rows = got[-1]["rows"]
 
@@ -204,7 +210,7 @@ async def test_a_recorded_revision_reruns_from_every_stage_to_the_same_rows(repl
     work, recorder = kept[0]
     snaps = json.loads(json.dumps(recorder.snapshots(), ensure_ascii=False))
     pipe = registry.pipeline(recorder.pipeline)
-    flow = [s.name for s in sessions._revise_stages(pipe)]
+    flow = [s.name for s in sessions.revisions._revise_stages(pipe)]
     # Calls a stage's own steps tag with a name of no stage here (a pre-pass run again by
     # `revise-widen`) are offered to every restart.
     orphans = {_stage_of(c) for c in calls} - set(flow)
@@ -219,7 +225,7 @@ async def test_a_recorded_revision_reruns_from_every_stage_to_the_same_rows(repl
         again = runs.Recorder("again")
         again.pipeline, again.flow = recorder.pipeline, "revise"
         stored = len(rows)
-        _events = [c async for c in sessions._revise_pass(
+        _events = [c async for c in sessions.revisions._revise_pass(
             bundle, pipe, again, session_id="replay-session", user_id="replay-user",
             start=start, carried=runs.carried(snaps, before=start), attempts={},
             parent=parent)]

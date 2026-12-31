@@ -76,7 +76,8 @@ lints clean can still fail to compile.
 **Stack:** React 19, TypeScript, Vite, Tailwind v4, zustand, react-router,
 lucide-react, react-markdown.
 
-**One store.** `src/store/useStore.ts` is a single zustand store. Workspace
+**One store.** `src/store/useStore.ts` is a single zustand store, assembled
+from the slices in `src/store/slices/`. Workspace
 writes call `touchWorkspace()` so the epoch guard rejects stale
 `loadWorkspace()` responses.
 

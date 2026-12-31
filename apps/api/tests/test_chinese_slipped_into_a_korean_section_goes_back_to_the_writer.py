@@ -5,6 +5,7 @@ writer as that paragraph, instead of being read in Hanja into words Korean does 
 from __future__ import annotations
 
 import pytest
+from patching import patch_package
 
 from app.pipeline import report_stages
 from app.services import hangul, report
@@ -22,9 +23,9 @@ def test_hanja_reading_of_a_chinese_word_is_no_korean_word():
 def test_only_prose_paragraphs_with_slips_not_in_the_material_are_sent():
     body = (f"첫 문단은 한국어로만 쓴다.\n\n{_SLIPPED}\n\n{_TABLE}\n\n"
             "접미어(接尾語)는 괄호 안에 둔다.")
-    assert report.chinese_paragraphs(body) == [(1, ["数据来源", "集合", "两名"])]
+    assert report.review.chinese_paragraphs(body) == [(1, ["数据来源", "集合", "两名"])]
     # a word the person or a page wrote is theirs
-    assert report.chinese_paragraphs(body, "자료: 数据来源 集合 两名") == []
+    assert report.review.chinese_paragraphs(body, "자료: 数据来源 集合 两名") == []
     # a Chinese paragraph is no slip in Korean
     assert hangul.chinese_slips("本研究使用数据来源进行评估。") == []
 
@@ -32,12 +33,12 @@ def test_only_prose_paragraphs_with_slips_not_in_the_material_are_sent():
 def test_a_rewrite_stands_only_when_it_keeps_every_number_citation_and_term():
     good = ("기존 연구는 공공 FAQ를 데이터 출처로 삼아 1,200건을 평가했다[2]. "
             "평가 데이터 집합을 두 명의 annotators가 검토했다.")
-    assert report.korean_again(_SLIPPED, good)
-    assert not report.korean_again(_SLIPPED, good.replace("[2]", ""))
-    assert not report.korean_again(_SLIPPED, good.replace("1,200", "1,300"))
-    assert not report.korean_again(_SLIPPED, good.replace("annotators", "평가자"))
-    assert not report.korean_again(_SLIPPED, good.replace("두 명의", "两名"))
-    assert not report.korean_again(_SLIPPED, "평가했다.")
+    assert report.review.korean_again(_SLIPPED, good)
+    assert not report.review.korean_again(_SLIPPED, good.replace("[2]", ""))
+    assert not report.review.korean_again(_SLIPPED, good.replace("1,200", "1,300"))
+    assert not report.review.korean_again(_SLIPPED, good.replace("annotators", "평가자"))
+    assert not report.review.korean_again(_SLIPPED, good.replace("두 명의", "两名"))
+    assert not report.review.korean_again(_SLIPPED, "평가했다.")
 
 
 @pytest.mark.asyncio
@@ -53,10 +54,10 @@ async def test_the_slipped_paragraph_is_written_again_and_a_bad_answer_is_left(m
         sent.append(messages[-1]["content"])
         return next(answers)
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     bundle = report_stages.bundle_for(request="RAG 연구 계획서를 써 줘", model="m", api_key="k")
     body = f"머리 문단.\n\n{_SLIPPED}"
-    slipped = report.chinese_paragraphs(body)
+    slipped = report.review.chinese_paragraphs(body)
     out = await report_stages._korean_again(bundle, "선행연구", body, slipped)
     assert out == ("머리 문단.\n\n기존 연구는 공공 FAQ를 데이터 출처로 삼아 1,200건을 평가했다[2]. "
                    "평가 데이터 집합을 두 명의 annotators가 검토했다.")
@@ -68,8 +69,8 @@ async def test_the_slipped_paragraph_is_written_again_and_a_bad_answer_is_left(m
 
 def test_the_slip_checks_finish_on_a_long_blank_input(linear_scan):
     def run(n):
-        report.chinese_paragraphs(" " * n + "数据")
-        report.korean_again(" " * n, " " * n + "1")
+        report.review.chinese_paragraphs(" " * n + "数据")
+        report.review.korean_again(" " * n, " " * n + "1")
 
     # up to the 50,000 spaces this always read
     linear_scan(run, 12_500)

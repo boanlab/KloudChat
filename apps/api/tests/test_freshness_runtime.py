@@ -4,6 +4,7 @@ import json
 
 import pytest
 from fastapi.responses import StreamingResponse
+from patching import patch_package
 from test_privacy import _external_model, _NoWriteDb, _patch_guard_dependencies, _request
 
 from app.models.chat import ChatSession, Message, SessionKind
@@ -88,7 +89,7 @@ def _capture_normal_route(monkeypatch):
 
     async def run(**kwargs):
         captured.update(kwargs)
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     async def key(*_args):
         return None
@@ -96,10 +97,10 @@ def _capture_normal_route(monkeypatch):
     async def credentials(*_args):
         return "synthetic-origin", "synthetic-noncredential"
 
-    monkeypatch.setattr(sessions, "_run_turn", run)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
+    patch_package(monkeypatch, sessions, "_run_turn", run)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
     return captured
 
 
@@ -134,15 +135,15 @@ async def test_unavailable_verification_keeps_best_effort_route_and_permissions(
     async def no_tools(*_args, **_kwargs):
         return []
 
-    monkeypatch.setattr(sessions, "build_tools", no_tools)
+    monkeypatch.setattr(sessions.send, "build_tools", no_tools)
     if unavailable == "allowlist":
 
         async def restricted(*_args, **_kwargs):
             return None, ["calculate"], None
 
-        monkeypatch.setattr(sessions, "agent_settings", restricted)
+        monkeypatch.setattr(sessions.send, "agent_settings", restricted)
     db = _RouteDb()
-    response = await sessions.send_message(
+    response = await sessions.send.send_message(
         session.id,
         SendMessage(content=question, web_search=unavailable != "off"),
         _request(),
@@ -230,10 +231,10 @@ async def test_document_routes_reach_normal_planning_without_a_freshness_block(m
     def reached(*_args, **_kwargs):
         raise PlanningRoute
 
-    monkeypatch.setattr(sessions, "has_headroom", reached)
+    patch_package(monkeypatch, sessions, "has_headroom", reached)
     db = _NoWriteDb()
     with pytest.raises(PlanningRoute):
-        await sessions.send_message(
+        await sessions.send.send_message(
             session.id,
             SendMessage(content=QUESTION),
             _request(),
@@ -266,9 +267,9 @@ async def test_noncurrent_or_declined_political_tasks_keep_the_normal_route(monk
     def reached(*_args, **_kwargs):
         raise ReachedNormalRoute
 
-    monkeypatch.setattr(sessions, "has_headroom", reached)
+    patch_package(monkeypatch, sessions, "has_headroom", reached)
     with pytest.raises(ReachedNormalRoute):
-        await sessions.send_message(
+        await sessions.send.send_message(
             session.id,
             SendMessage(content=question, web_search=False),
             _request(),
@@ -311,7 +312,7 @@ async def test_available_lookup_is_a_trusted_preset_even_for_implicit_officehold
 
     async def run(**kwargs):
         captured.update(kwargs)
-        yield sessions.chat_service.sse({"type": "done"})
+        yield sessions.answer.chat_service.sse({"type": "done"})
 
     async def key(*_args):
         return None
@@ -319,12 +320,12 @@ async def test_available_lookup_is_a_trusted_preset_even_for_implicit_officehold
     async def credentials(*_args):
         return "synthetic-origin", "synthetic-noncredential"
 
-    monkeypatch.setattr(sessions, "build_tools", tools)
-    monkeypatch.setattr(sessions, "_run_turn", run)
-    monkeypatch.setattr(sessions, "has_headroom", lambda *_args: True)
-    monkeypatch.setattr(sessions.litellm_service, "ensure_key", key)
-    monkeypatch.setattr(sessions.litellm_service, "credentials_for", credentials)
-    response = await sessions.send_message(
+    monkeypatch.setattr(sessions.send, "build_tools", tools)
+    patch_package(monkeypatch, sessions, "_run_turn", run)
+    patch_package(monkeypatch, sessions, "has_headroom", lambda *_args: True)
+    monkeypatch.setattr(sessions.send.litellm_service, "ensure_key", key)
+    monkeypatch.setattr(sessions.send.litellm_service, "credentials_for", credentials)
+    response = await sessions.send.send_message(
         session.id,
         SendMessage(content=question, web_search="auto"),
         _request(),

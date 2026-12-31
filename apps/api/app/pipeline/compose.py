@@ -978,7 +978,7 @@ class AgentStep(Step):
         user_id = str(bundle.request.turn.get("user_id") or bundle.request.user_id or "")
         if not user_id:
             return {}
-        async with _host().SessionLocal() as db:
+        async with _host().answer.SessionLocal() as db:
             _specs, scripts = await skill_specs.for_turn(db, user_id)
         return scripts
 
@@ -990,7 +990,7 @@ class AgentStep(Step):
         user_id = str(bundle.request.turn.get("user_id") or bundle.request.user_id or "")
         if not user_id or model.get("supportsTools") is False:
             return []
-        async with _host().SessionLocal() as db:
+        async with _host().answer.SessionLocal() as db:
             person = await db.get(User, user_id)
             if person is None:
                 return []
@@ -1011,12 +1011,12 @@ class AgentStep(Step):
         if not user_id or not saturation.may_leave():
             return None
         catalogue = (await model_service.list_models()).get("models") or []
-        async with _host().SessionLocal() as db:
+        async with _host().answer.SessionLocal() as db:
             person = await db.get(User, user_id)
         if person is None:
             return None
         row = model_service.find(catalogue, str(model.get("id") or "")) or model
-        return _host()._twin_writer(person, row, catalogue)
+        return _host().privacy._twin_writer(person, row, catalogue)
 
     async def _fell_back(self, bundle: Bundle, model: dict, twin: dict) -> dict:
         """The twin carries the step on: the answer marked as one from outside
@@ -1035,7 +1035,7 @@ class AgentStep(Step):
         req.turn["routing"] = routing
         user_id = str(req.turn.get("user_id") or req.user_id or "")
         if user_id:
-            async with _host().SessionLocal() as db:
+            async with _host().answer.SessionLocal() as db:
                 db.add(AuditEvent(
                     actor_id=user_id, action="model.fallback", target=req.session_id or "",
                     detail=f"{fallback['requestedModel']} → {fallback['servedBy']}",
@@ -1055,7 +1055,7 @@ class AgentStep(Step):
 
         req = bundle.request
         model = dict(req.turn.get("model") or {}) or {"id": req.model}
-        strict = _host()._strict_model(model)
+        strict = _host().model_choice._strict_model(model)
         request = self._request(bundle)
         material = "\n\n".join(t for t in _material(bundle) if t.strip())
         system = (info.system_prompt.strip()
@@ -1202,8 +1202,13 @@ async def plan_for(bundle: Bundle, info: AgentInfo, *, request: str) -> dict[str
     built: list = []
     told = False
     try:
-        async for event in report.write(**_sub_args(bundle, info, request), approved_plan=None,
-                                        may_ask=False, figures_plan=None, bundle_out=built):
+        async for event in report.writing.write(
+            **_sub_args(bundle, info, request),
+            approved_plan=None,
+            may_ask=False,
+            figures_plan=None,
+            bundle_out=built,
+        ):
             if event.get("type") == "proposal":
                 plan = dict(event.get("plan") or {})
             elif event.get("type") == "usage":
@@ -1222,7 +1227,7 @@ def write_pass(bundle: Bundle, info: AgentInfo, *, request: str, approved: dict[
                built: list) -> AsyncIterator[dict]:
     from app.services import report
 
-    return report.write(**_sub_args(bundle, info, request), approved_plan=approved,
+    return report.writing.write(**_sub_args(bundle, info, request), approved_plan=approved,
                         may_ask=False, figures_plan=[], bundle_out=built)
 
 
@@ -1244,11 +1249,20 @@ class SkillStep(Step):
         material = "\n\n".join(t for t in [*_material(bundle), _product_text(bundle)] if t.strip())
         from app.services import process_settings
 
-        pre = report_checks.Prepass(format_id=self.format_id,
+        pre = report_checks.record.Prepass(format_id=self.format_id,
                                     process=process_settings.for_format(self.format_id))
-        job = report_checks.PrepassJob(self.format_id, req.text, material, report._complete,
-                                       req.model, req.api_key, req.today, "", bundle.usage)
-        await report_checks.PREPASS_STEPS[ref](pre, job)
+        job = report_checks.record.PrepassJob(
+            self.format_id,
+            req.text,
+            material,
+            report.calls._complete,
+            req.model,
+            req.api_key,
+            req.today,
+            "",
+            bundle.usage,
+        )
+        await report_checks.prepass.PREPASS_STEPS[ref](pre, job)
         said = next((r.get("summary") for r in reversed(pre.runs) if r.get("summary")), "")
         if pre.blocks:
             bundle.material.parts = [*bundle.material.parts,
@@ -1310,7 +1324,7 @@ class CheckStep(Step):
         req = bundle.request
         outcome = await copy_check.run(
             bundle.document.answer, request=req.text, material="\n".join(_sources(bundle)),
-            complete=report._complete, model=req.model, judge=req.judge, api_key=req.api_key,
+            complete=report.calls._complete, model=req.model, judge=req.judge, api_key=req.api_key,
             usage=bundle.usage, strong=req.strong)
         bundle.document.answer = outcome.text
         bundle.findings.before = [*bundle.findings.before, *["copy_claim"] * len(outcome.found)]
@@ -1401,7 +1415,7 @@ class ReviewStep(Step):
             text=_product_text(bundle)[:40_000])
         yield {"type": "step", "id": f"compose:{self.name}", "label": "검토 중",
                "status": "running"}
-        reply, spent = await report._complete(model, [{"role": "user", "content": prompt}],
+        reply, spent = await report.calls._complete(model, [{"role": "user", "content": prompt}],
                                               req.api_key, 1500)
         # billed at the other model's price by the save stage
         _add(bundle.usage, spent, prefix="" if model == req.model else f"model:{model}:")
@@ -1496,7 +1510,7 @@ class GapsStep(Step):
                 # judge must quote answering words; no guesses
                 judged = await gap_questions.judged(
                     self.questions, request=req.text, material=material,
-                    complete=report._complete, model=req.judge, api_key=req.api_key,
+                    complete=report.calls._complete, model=req.judge, api_key=req.api_key,
                     usage=bundle.usage)
         bundle.findings.gaps = check_skills.gaps(
             keys, questions=self.questions, request=req.text, material=material,
@@ -1636,7 +1650,7 @@ class ConditionStep(Step):
             branches="\n".join(f"{i}: {b['label']}" for i, b in enumerate(branches, 1)),
             request=req.text[:3000] or "(none)", text=_product_text(bundle)[:12_000] or "(none)")
         try:
-            reply, spent = await report._complete(_branch_model(bundle),
+            reply, spent = await report.calls._complete(_branch_model(bundle),
                                                   [{"role": "user", "content": prompt}],
                                                   req.api_key, 400)
         except Exception as exc:  # noqa: BLE001 — an unread question takes the last branch
@@ -1690,7 +1704,7 @@ async def _request_values(bundle: Bundle) -> dict[str, Any]:
     kinds: list[str] = []
     user_id = str(bundle.request.turn.get("user_id") or bundle.request.user_id or "")
     if ids and user_id:
-        async with _host().SessionLocal() as db:
+        async with _host().answer.SessionLocal() as db:
             rows = (await db.exec(select(StoredFile).where(
                 col(StoredFile.id).in_(ids), StoredFile.user_id == user_id))).all()
         for row in rows:
@@ -1704,7 +1718,7 @@ def _branch_model(bundle: Bundle) -> str:
     """Judge model; the writer when a strict-local run's judge is not local."""
     req = bundle.request
     writer, outline = req.turn.get("model") or {}, req.turn.get("outline_model") or {}
-    strict = _host()._strict_model
+    strict = _host().model_choice._strict_model
     if isinstance(writer, dict) and strict(writer) and isinstance(outline, dict) and outline \
             and not strict(outline):
         return req.model
@@ -1718,7 +1732,7 @@ def _review_model(bundle: Bundle, wanted: str) -> str:
 
     req = bundle.request
     writer = req.turn.get("model") or {}
-    strict = _host()._strict_model
+    strict = _host().model_choice._strict_model
     if not ((isinstance(writer, dict) and strict(writer)) or model_service.turn_local_only()):
         return wanted
     if wanted == req.model:
@@ -1761,7 +1775,7 @@ async def _bill_other_models(bundle: Bundle, saved: dict[str, Any]) -> None:
         return
     credits = 0
     listed: list[dict] | None = None
-    async with host.SessionLocal() as db:
+    async with host.answer.SessionLocal() as db:
         user = await db.get(User, bundle.request.turn.get("user_id"))
         for model_id, used in spent.items():
             entry = _model_entry(bundle, model_id)
@@ -1775,10 +1789,10 @@ async def _bill_other_models(bundle: Bundle, saved: dict[str, Any]) -> None:
                 entry = model_service.find(listed, model_id)
             if entry is None or user is None:
                 continue
-            cost = host.charge_for_tokens(entry, used.get("inputTokens", 0),
+            cost = host.answer.charge_for_tokens(entry, used.get("inputTokens", 0),
                                           used.get("outputTokens", 0))
             if cost:
-                host.settle(db, user, cost, reason="pipeline.review",
+                host.answer.settle(db, user, cost, reason="pipeline.review",
                             session_id=bundle.request.session_id, model=model_id)
                 credits += cost
         await db.commit()
@@ -1859,21 +1873,27 @@ class AnswerSaveStep(Base):
         yield {"type": "delta", "text": answer}
         base = {"inputTokens": usage.get("inputTokens", 0),
                 "outputTokens": usage.get("outputTokens", 0)}
-        credits = host.charge_for_tokens(model, base["inputTokens"], base["outputTokens"])
+        credits = host.answer.charge_for_tokens(model, base["inputTokens"], base["outputTokens"])
         saved: dict[str, Any] = {"artifactId": None, "credits": credits, "messageId": None}
-        async with host.SessionLocal() as db:
+        async with host.answer.SessionLocal() as db:
             session = await db.get(ChatSession, bundle.request.session_id)
             user = await db.get(User, turn["user_id"])
             if session is not None and user is not None:
                 message = Message(session_id=session.id, role=Role.assistant, content=answer,
                                   usage={**usage_counts(usage), "credits": credits},
                                   model=model["id"],
-                                  steps=host._prelude_steps(turn.get("skills_event"),
+                                  steps=host.steps._prelude_steps(turn.get("skills_event"),
                                                             turn.get("context_steps")) or None,
                                   routing=turn.get("routing"))
                 db.add(message)
-                host.settle(db, user, credits, reason="chat.completion", session_id=session.id,
-                            model=model["id"])
+                host.answer.settle(
+                    db,
+                    user,
+                    credits,
+                    reason="chat.completion",
+                    session_id=session.id,
+                    model=model["id"],
+                )
                 session.pending = None
                 session.updated_at = utcnow()
                 db.add(session)
@@ -1900,7 +1920,7 @@ class ExportStep(Step):
         from app.pipeline import export_stages, registry
 
         saved, req = bundle.document.saved or {}, bundle.request
-        async with host.SessionLocal() as db:
+        async with host.answer.SessionLocal() as db:
             artifact = await db.get(Artifact, saved["artifactId"])
         if artifact is None:
             return
@@ -1915,7 +1935,7 @@ class ExportStep(Step):
             step = {"type": "step", **temp.document.handed, "id": f"export:{self.name}"}
             yield step
             if saved.get("messageId"):
-                async with host.SessionLocal() as db:
+                async with host.answer.SessionLocal() as db:
                     message = await db.get(Message, saved["messageId"])
                     if message is not None:
                         message.steps = [*(message.steps or []),

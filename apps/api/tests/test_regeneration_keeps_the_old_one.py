@@ -10,7 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.chat import ChatSession, SessionKind
 from app.models.workspace import Artifact, ArtifactKind, ArtifactVersion
-from app.routers.sessions import _regeneration_summary, _store_document
+from app.routers.sessions.documents import _regeneration_summary, _store_document
 
 _DDL = (
     """

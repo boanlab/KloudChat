@@ -23,7 +23,7 @@ TABLE = "| 사업명 | |\n|---|---|\n| 기관명 | |\n| 대표자 | |\n| 연락�
 
 
 def _form() -> bytes:
-    return report_export.to_hwpx("지원 신청서", [{"heading": "신청 기관", "content": TABLE}])
+    return report_export.hwpx.to_hwpx("지원 신청서", [{"heading": "신청 기관", "content": TABLE}])
 
 
 def _resolved(source: str = "attached") -> form_files.Resolved:
@@ -101,10 +101,14 @@ async def test_a_report_asked_as_hwp_on_a_hangul_form_opens_the_form(monkeypatch
 
     monkeypatch.setattr(form_files, "for_session", for_session)
     monkeypatch.setattr(hwp_doc, "create", create)
-    await sessions_router._hwpx_form_surface(Db(), User(id="u1", email="u@x", name="u"), session)
+    await sessions_router.office._hwpx_form_surface(
+        Db(), User(id="u1", email="u@x", name="u"), session
+    )
     assert session.artifact_id == "a1" and made["title"] == "신청서_별지1호"
     assert form_marks.read(made["data"])["kind"] == "hwpx"
     # a conversation that already has its document is left as it is
     session.artifact_id = "a0"
-    await sessions_router._hwpx_form_surface(Db(), User(id="u1", email="u@x", name="u"), session)
+    await sessions_router.office._hwpx_form_surface(
+        Db(), User(id="u1", email="u@x", name="u"), session
+    )
     assert session.artifact_id == "a0"

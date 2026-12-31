@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from patching import patch_package
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -80,7 +81,7 @@ async def test_a_composed_card_asks_what_the_judge_finds_missing(monkeypatch):
         calls.append(model)
         return json.dumps({"answers": [{"id": "audience", "evidence": ""}]}), {}
 
-    monkeypatch.setattr(report, "_complete", complete)
+    patch_package(monkeypatch, report, "_complete", complete)
     step = compose.GapsStep(0, {"id": "s1", "kind": "human", "ref": "gaps", "settings": {}},
                             "확인 질문", questions=questions)
     bundle = Bundle(request=Request(text="보고서 써 줘", model="writer", api_key="k",
