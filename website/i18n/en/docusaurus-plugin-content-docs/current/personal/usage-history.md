@@ -39,4 +39,4 @@ Go to **History** in the account menu.
 - Browse all your conversations by date and search them by title and content.
 - Choose **Select all** for the listed conversations and then **Delete selected**, or use **Delete all conversations**. You're asked to confirm first.
 - Deleting a conversation also deletes the artifacts and share links created in it. Projects and memory are kept.
-- If the administrator has set a retention period, conversation text past that period is deleted automatically. The access log and usage totals are kept.
+- If the administrator has set a retention period, conversation text past that period is deleted automatically. Usage totals are kept. The administrator sets how long the access log is kept separately.

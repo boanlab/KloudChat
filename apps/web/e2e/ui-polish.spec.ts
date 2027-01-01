@@ -544,6 +544,25 @@ test('admin usage takes a custom date range and asks the server for exactly thos
   expect(fx.unexpected).toEqual([])
 })
 
+test('a shorter audit log retention is confirmed first @phone', async ({ page }, info) => {
+  const fx = await adminFixture(page, info)
+  await page.goto('/admin/system/policy')
+  const kept = page.getByLabel('감사 로그 보관 기간')
+  await expect(kept).toHaveValue('0', { timeout: 15_000 })
+  await kept.selectOption('3')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: '취소' }).click()
+  await expect(kept).toHaveValue('0')
+  expect(fx.puts).toEqual([])
+  await kept.selectOption('3')
+  await dialog.getByRole('button', { name: '줄이고 삭제' }).click()
+  await expect.poll(() => fx.puts.at(-1)?.auditRetentionYears).toBe(3)
+  // a longer time deletes nothing
+  await kept.selectOption('0')
+  await expect.poll(() => fx.puts.at(-1)?.auditRetentionYears).toBe(0)
+  expect(fx.unexpected).toEqual([])
+})
+
 test('the safe model list reorders by dragging its handle on a touch screen @phone', async ({ page }, info) => {
   const fx = await adminFixture(page, info)
   await page.goto('/admin/system/policy')

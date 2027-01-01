@@ -18,7 +18,8 @@ Set the level of personal data protection and conversation policies, and review 
 | Allow sending originals externally | Whether users can send the original text after seeing the warning. Not possible while personal data masking is on |
 | Blocked words | Refuses requests that contain one of the words without using credits and records them in the audit log |
 | Idle sign-out | In minutes. 0 turns it off |
-| Conversation retention | In days. Conversation text, earlier answers and processing steps past the retention period are deleted automatically every hour. This also applies to existing conversations, Shortening the period asks for confirmation, then deletes at once and shows the number deleted. Records and usage are kept |
+| Conversation retention | In days. Conversation text, earlier answers and processing steps past the retention period are deleted automatically every hour. This also applies to existing conversations. Shortening the period asks for confirmation, then deletes at once and shows the number deleted. Records and usage are kept |
+| Audit log retention | From 1 to 10 years. The default is "Keep forever". Entries past the period are deleted automatically every hour, and also disappear from users' own access logs and from the record of earlier agreements. Shortening the period asks for confirmation, then deletes at once |
 
 If the policy can't be loaded, sending is blocked in Chat, reports and slides for safety (503).
 
@@ -26,4 +27,4 @@ If the policy can't be loaded, sending is blocked in Chat, reports and slides fo
 
 ## Audit log
 
-The audit log records the time, account, action, target and access location. It covers sign-ins, failures, approvals, suspensions, permission changes, setting changes, key issuance and revocation, password resets, token reuse detection and more. Search by account, action or IP address. Select the Time, Action, Target or Access location heading to sort. **Export CSV** downloads all pages with the current filters and sort order (up to 50,000 rows), and the export itself is recorded in the audit log. You can't edit or delete the log from the screen.
+The audit log records the time, account, action, target and access location. It covers sign-ins, failures, approvals, suspensions, permission changes, setting changes, key issuance and revocation, password resets, token reuse detection and more. Search by account, action or IP address. Select the Time, Action, Target or Access location heading to sort. **Export CSV** downloads all pages with the current filters and sort order (up to 50,000 rows), and the export itself is recorded in the audit log. You can't edit or delete individual entries. If **Audit log retention** is set, only entries past the period are deleted.

@@ -15,7 +15,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 import jwt
-from sqlalchemy import String, and_, cast, null, or_, update
+from sqlalchemy import String, and_, cast, delete, null, or_, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -23,7 +23,7 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 from app.models.chat import ChatSession, Message, PipelineRun
 from app.models.governance import Governance
-from app.models.user import utcnow
+from app.models.user import AuditEvent, utcnow
 
 log = logging.getLogger(__name__)
 
@@ -803,6 +803,25 @@ async def sweep_expired(db: AsyncSession) -> int:
     return len(rows)
 
 
+def _years_before(now: datetime, years: int) -> datetime:
+    try:
+        return now.replace(year=now.year - years)
+    except ValueError:  # 29 February
+        return now.replace(year=now.year - years, day=28)
+
+
+async def sweep_audit(db: AsyncSession) -> int:
+    """Delete audit events past their retention; returns count."""
+    policy = await current(force=True)
+    if policy.audit_retention_years <= 0:
+        return 0
+    cutoff = _years_before(utcnow(), policy.audit_retention_years)
+    gone = (await db.exec(delete(AuditEvent).where(col(AuditEvent.at) < cutoff))).rowcount
+    if gone:
+        log.info("retention: deleted %d audit events older than %s", gone, cutoff.date())
+    return gone
+
+
 #: seconds between retention passes
 RETENTION_INTERVAL = 3600.0
 
@@ -811,6 +830,7 @@ async def sweep_once() -> int:
     """One retention pass in its own session; returns the bodies cleared."""
     async with SessionLocal() as db:
         cleared = await sweep_expired(db)
+        await sweep_audit(db)
         await db.commit()
     return cleared
 
@@ -844,6 +864,7 @@ __all__ = [
     "issue_decision_token",
     "mask",
     "mask_legacy",
+    "sweep_audit",
     "sweep_expired",
     "sweep_once",
     "verify_decision_token",

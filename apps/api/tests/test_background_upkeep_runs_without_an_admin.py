@@ -5,17 +5,21 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import JSON, MetaData
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel
+from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.models.governance import Governance
 from app.models.settings import SystemSetting
-from app.models.user import ApiKey, User
+from app.models.user import ApiKey, AuditEvent, User
+from app.schemas.admin import GovernanceIn
 from app.services import governance, settings_store
 from app.services import litellm as litellm_service
 
@@ -51,7 +55,7 @@ async def local():
                 column.server_default = None
     engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool,
                                  connect_args={"check_same_thread": False})
-    tables = [metadata.tables[m.__tablename__] for m in (User, ApiKey, SystemSetting)]
+    tables = [metadata.tables[m.__tablename__] for m in (User, ApiKey, SystemSetting, AuditEvent)]
     async with engine.begin() as conn:
         await conn.run_sync(metadata.create_all, tables=tables)
 
@@ -62,6 +66,32 @@ async def local():
         yield factory
     finally:
         await engine.dispose()
+
+
+@pytest.mark.parametrize(("years", "left"), [(0, {"new", "old"}), (1, {"new"})])
+async def test_audit_events_past_their_retention_are_deleted(monkeypatch, local, years, left):
+    async def policy(force: bool = False):
+        return Governance(audit_retention_years=years)
+
+    monkeypatch.setattr(governance, "current", policy)
+    now = datetime.now(UTC)
+    async with local() as db:
+        db.add_all([AuditEvent(id="new", action="login", at=now - timedelta(days=360)),
+                    AuditEvent(id="old", action="login", at=now - timedelta(days=370))])
+        await db.commit()
+        assert await governance.sweep_audit(db) == 2 - len(left)
+        await db.commit()
+        assert set((await db.exec(select(AuditEvent.id))).all()) == left
+
+
+def test_a_year_before_leap_day_is_28_february():
+    assert governance._years_before(datetime(2028, 2, 29), 1) == datetime(2027, 2, 28)
+
+
+def test_audit_retention_is_whole_years():
+    assert GovernanceIn(auditRetentionYears=1).audit_retention_years == 1
+    with pytest.raises(ValidationError):
+        GovernanceIn(auditRetentionYears=-1)
 
 
 async def test_allowlists_are_pushed_once_and_retried_while_the_gateway_is_down(

@@ -81,7 +81,7 @@ For registering the app at Google, getting the keys and fixing errors step by st
 
 ## Terms & notices
 
-Write and publish the privacy policy, terms of use, personal data collection notice and AI use guide. Each comes with a Korean and an English draft that reflects your current policy settings (conversation retention, internal material, personal data masking). Only administrators can see a document until it's published.
+Write and publish the privacy policy, terms of use, personal data collection notice and AI use guide. Each comes with a Korean and an English draft that reflects your current policy settings (conversation and audit log retention, internal material, personal data masking). Only administrators can see a document until it's published.
 
 1. Under **To fill in**, enter details such as the institution name and privacy officer. A document with `【 】` items left can't be published. Clear the English text if you don't want to offer one.
 2. Check the result with **Preview**, and select **Save as draft** if you need more time. Have your privacy officer or legal team review it before you publish.

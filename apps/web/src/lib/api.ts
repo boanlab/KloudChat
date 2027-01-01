@@ -1075,6 +1075,8 @@ export interface GovernancePolicy {
   blockedCategories: string[]
   /** 0 keeps everything; anything above clears message bodies older than that. */
   retentionDays: number
+  /** Whole years the audit log is kept; 0 keeps everything. */
+  auditRetentionYears: number
   /** Minutes of inactivity before a browser signs itself out. 0 is off. */
   idleTimeoutMinutes: number
   /** Plans documents when set; null lets each surface's own model plan. */

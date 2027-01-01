@@ -564,7 +564,8 @@ changes its URL and no cache serves the old one.
 
 The intent filter (prohibited request categories), conversation retention (applied when
 saved and swept hourly, `governance` retention loop: message text, earlier answers, steps, the
-record of what was sent outside, the running summary and pipeline snapshots), an
+record of what was sent outside, the running summary and pipeline snapshots), audit log
+retention (whole years, swept the same way; `0`, the default, keeps everything), an
 idle sign-out timer (enforced by the browser; `0` disables it) and the privacy
 policies below:
 

@@ -176,6 +176,8 @@ class GovernanceIn(Wire):
     intent_filter: bool | None = None
     blocked_categories: list[str] | None = None
     retention_days: int | None = Field(default=None, ge=0, le=3650)
+    #: whole years: access records are kept for at least one by law
+    audit_retention_years: int | None = Field(default=None, ge=0, le=10)
     #: 0 off; capped at a day (refresh cookie shorter beyond)
     idle_timeout_minutes: int | None = Field(default=None, ge=0, le=1440)
 
