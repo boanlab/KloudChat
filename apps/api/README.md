@@ -7,7 +7,7 @@ the browser ever gets.
 
 ```bash
 cd ../..                    # repository root
-cp .env.example .env        # fill in KCHAT_JWT_SECRET, KLOUDLLM_BASE_URL and KLOUDLLM_APP_KEY
+cp .env.example .env        # fill in the three secrets; KloudLLM here or in the admin screen
 make build                  # builds this image from the checkout;
                             # `make up` would run the published one
 curl localhost:5173/api/health

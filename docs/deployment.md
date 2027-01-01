@@ -1,7 +1,7 @@
 # Deployment
 
 This guide covers running KloudChat for real users. For a laptop trial, the
-[quick start](../README.md#quick-start) is enough.
+[README](../README.md#deploy-from-scratch) is enough.
 
 - [What you are deploying](#what-you-are-deploying)
 - [Prerequisites](#prerequisites)
@@ -75,8 +75,8 @@ cd KloudChat
 
 cp .env.example .env
 
-# a random value for each secret: signing key, key that seals stored secrets, database, tools gateway
-for name in KCHAT_JWT_SECRET KCHAT_SECRET_KEY KCHAT_DB_PASSWORD TOOLS_GATEWAY_KEY; do
+# a random value for each secret: signing key, key that seals stored secrets, database
+for name in KCHAT_JWT_SECRET KCHAT_SECRET_KEY KCHAT_DB_PASSWORD; do
   sed -i "s/^$name=.*/$name=$(openssl rand -hex 32)/" .env
 done
 ```
@@ -93,6 +93,7 @@ KCHAT_CORS_ORIGINS=["https://kchat.example.com"]
 KLOUDLLM_BASE_URL=http://<llm-host-ip>:8080      # the KloudLLM gateway
 KLOUDLLM_APP_KEY=<key from KloudLLM: ./scripts/manage.sh app create --name kloudchat --admin>   # never the master key
 TOOLS_BASE_URL=http://tools-gateway:8080          # the tools profile, if you run it
+TOOLS_GATEWAY_KEY=<the tools gateway's key>       # the same, see tools.md
 ```
 
 `KCHAT_DB_PASSWORD` is read when Postgres first initialises `./data/postgres`;
