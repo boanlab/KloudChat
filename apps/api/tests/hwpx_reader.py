@@ -11,7 +11,6 @@ from typing import Any
 from app.services import richtext
 from app.services.files import open_capped_zip
 
-
 #: `hh:charPr height` in HWPUNIT (1/100 pt)
 _PT = 100.0
 

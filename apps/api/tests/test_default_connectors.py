@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import sqlalchemy as sa
@@ -73,6 +74,10 @@ def _server(monkeypatch, tools=TOOLS):
     monkeypatch.setattr(connector_defaults.mcp, "list_tools", list_tools)
     monkeypatch.setattr(connectors.mcp, "list_tools", list_tools)
     return asked
+
+
+def _request():
+    return SimpleNamespace(headers={}, client=SimpleNamespace(host="127.0.0.1"))
 
 
 async def _people(db):
