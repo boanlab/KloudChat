@@ -11,7 +11,7 @@
 #   KCHAT_BACKUP_KEEP_DAYS  days each is kept (default 14)
 #
 # <dir>/<date>T<time>/db.dump  pg_dump custom format
-# <dir>/<date>T<time>/files/   every upload; unchanged files are hard links to the backup before
+# <dir>/<date>T<time>/files/   every upload; unchanged files hard-linked to the previous backup
 #
 # A failed run exits non-zero, leaves no dated directory and removes no earlier backup.
 set -euo pipefail

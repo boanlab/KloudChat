@@ -31,7 +31,7 @@ class LegalDocument(SQLModel, table=True):
         default_factory=utcnow, sa_column=Column(DateTime(timezone=True), nullable=False)
     )
     saved_by: str | None = Field(default=None)
-    #: kept for the record, no longer shown to anyone but administrators
+    #: withdrawn: kept for the record, shown to administrators only
     withdrawn_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
     )

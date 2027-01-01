@@ -269,7 +269,7 @@ def test_a_classifier_the_administrator_chose_is_kept(monkeypatch):
 
 
 def test_new_account_credits_default_is_one_number_everywhere():
-    """Code default, compose fallback and both .env examples: 500,000."""
+    """Code default, compose fallback and the .env examples that name it: 500,000."""
     import re
     from pathlib import Path
 
@@ -281,5 +281,7 @@ def test_new_account_credits_default_is_one_number_everywhere():
     assert re.search(r"\$\{KCHAT_DEFAULT_MONTHLY_CREDITS:-500000\}", compose)
     root_env = (root / ".env.example").read_text(encoding="utf-8")
     api_env = (root / "apps/api/.env.example").read_text(encoding="utf-8")
-    assert "KCHAT_DEFAULT_MONTHLY_CREDITS=500000" in root_env
+    # The root example leaves it to the compose fallback; if it is named, it agrees.
+    if "KCHAT_DEFAULT_MONTHLY_CREDITS" in root_env:
+        assert "KCHAT_DEFAULT_MONTHLY_CREDITS=500000" in root_env
     assert "DEFAULT_MONTHLY_CREDITS=500000" in api_env

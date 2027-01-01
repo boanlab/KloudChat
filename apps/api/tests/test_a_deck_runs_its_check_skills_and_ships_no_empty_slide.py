@@ -270,8 +270,7 @@ async def test_a_slide_still_empty_after_its_rewrite_is_dropped_and_said(monkeyp
 
 
 def test_a_pattern_slide_s_items_and_columns_reach_the_markdown():
-    """Flash's 「결론 및 시사점」 (takeaways) and 「구조별 성능 기여 분석」 (compare-2) read empty
-    in the Markdown export: their screens are `items` and `columns`."""
+    """Takeaways and compare-2 slides reach the Markdown export through `items` and `columns`."""
     md = deck.export.to_markdown("발표", [
         {"layout": "takeaways", "title": "결론 및 시사점",
          "items": [["22M로 38ms", "EM 71.9 유지"], ["2단계 구조가 핵심", "제거 시 154ms"]]},

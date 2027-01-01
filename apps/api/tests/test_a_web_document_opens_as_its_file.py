@@ -1,4 +1,4 @@
-"""A web report or deck made before documents became files opens as one: a 한글 file for the
+"""A web (HTML) report or deck opens as a file: a 한글 file for the
 report, a PowerPoint file for the deck, in the same conversation, which goes on with the file;
 opened again, the same file comes back."""
 

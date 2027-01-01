@@ -2,8 +2,7 @@
 genre and checklist) into the answer. Dropped unless the person's input or sources give them too:
 
 - example values: a person's name used as an example (「김현수 드림」) becomes 「[이름]」; a full
-date
-  from the examples (「2026. 12. 31.」) becomes 「[날짜]」;
+  date from the examples (「2026. 12. 31.」) becomes 「[날짜]」;
 - rule lines: a sentence repeating the guidance's own wording (outside its quoted 「…」 examples,
   tables and fenced formats) that reads as a rule for the writer (「자료에 없는 규모·비율은
   지어내지 않습니다」).

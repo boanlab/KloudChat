@@ -5,16 +5,12 @@ import { CaretLeft, CaretRight } from '@phosphor-icons/react';
 
 import styles from './styles.module.css';
 
-/**
- * Hero screenshot carousel: one centred slide with its neighbours peeking at the sides;
- * moves only on arrow or key input (no autoplay, safe with reduced motion). Alt text kept
- * for screen readers.
- */
+/** Hero screenshot carousel: centred slide, neighbours at the sides; arrow buttons and keys only, no autoplay. */
 
 type Slide = { src: string; alt: string };
 
 function useSlides(): Slide[] {
-  // Hooks first, in a fixed order, so the table below stays plain data.
+  // Hooks before the plain-data table.
   const report = useBaseUrl('/img/guide/report.png');
   const slides = useBaseUrl('/img/guide/slides.png');
   const files = useBaseUrl('/img/guide/chat-with-file.png');
@@ -93,7 +89,7 @@ export default function HeroDeck(): ReactNode {
         aria-label={translate({ id: 'home.deck.label', message: 'KloudChat 활용 화면' })}
       >
         {slides.map((s, i) => {
-          // Ring distance, so last → first still slides sideways.
+          // Ring distance: last to first still slides sideways.
           let off = i - at;
           if (off > n / 2) off -= n;
           if (off < -n / 2) off += n;

@@ -6,28 +6,6 @@
 @import '@fontsource/nanum-myeongjo/700.css';
 @import 'tailwindcss';
 
-.ProseMirror .page-break {
-  position: relative;
-  height: 24px;
-  margin: 14px 0;
-  border-top: 1px dashed color-mix(in srgb, currentColor 28%, transparent);
-  cursor: pointer;
-}
-.ProseMirror .page-break::after {
-  content: '쪽 나누기';
-  position: absolute;
-  top: -9px;
-  right: 8px;
-  padding: 0 6px;
-  background: white;
-  color: #777;
-  font-size: 11px;
-  line-height: 18px;
-}
-.ProseMirror .page-break.ProseMirror-selectednode {
-  border-color: var(--accent, #5b5bd6);
-}
-
 @custom-variant dark (&:where(.dark, .dark *));
 /* Phone: touch screen up to 1024px or any viewport under 640px. */
 @custom-variant phone {
@@ -288,12 +266,7 @@ body {
   }
 }
 
-/* Print: the report's plain copy ([data-print-doc]) replaces the app tree on paper. */
-[data-print-doc] {
-  display: none;
-}
-
-/* Print: a copy of the Word editor's pages ([data-print-docx], DocxPanel) likewise. */
+/* Print: a copy of the Word editor's pages ([data-print-docx], DocxPanel) replaces the app tree on paper. */
 [data-print-docx] {
   display: none;
 }
@@ -301,18 +274,6 @@ body {
   [data-print-docx] {
     display: block;
   }
-}
-
-.paged-report-preview .pagedjs_pages {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 24px;
-}
-.paged-report-preview .pagedjs_page {
-  flex: none;
-  background: white;
-  box-shadow: 0 2px 12px rgb(0 0 0 / 10%);
 }
 
 /* Selection affordance stays inside the scaled slide canvas. */
@@ -337,53 +298,6 @@ body {
   #root {
     display: none;
   }
-  [data-print-doc] {
-    display: block;
-    max-width: none;
-    font-size: 11pt;
-    line-height: 1.65;
-  }
-  [data-print-doc] h1 {
-    font-size: 19pt;
-    font-weight: 600;
-    margin-bottom: 1.2em;
-  }
-  [data-print-doc] h2 {
-    font-size: 13pt;
-    font-weight: 600;
-    margin: 1.6em 0 0.5em;
-    break-after: avoid;
-  }
-  [data-print-doc] section {
-    break-inside: auto;
-  }
-  [data-print-doc] p,
-  [data-print-doc] li {
-    orphans: 2;
-    widows: 2;
-  }
-  [data-print-doc] ol,
-  [data-print-doc] ul {
-    padding-left: 1.4em;
-  }
-  [data-print-doc] ol {
-    list-style: decimal;
-  }
-  [data-print-doc] ul {
-    list-style: disc;
-  }
-  [data-print-doc] a {
-    color: inherit;
-    text-decoration: none;
-  }
-  [data-print-doc] pre {
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-  /* `Markdown` adds a copy button to every code block. */
-  [data-print-doc] button {
-    display: none;
-  }
 }
 
 /* `RowActions` on a phone: icon buttons as full rows, their `title` as the words. Unlayered, over the
@@ -404,158 +318,13 @@ body {
 }
 
 @layer components {
-
-  /* Template-authored section HTML in the web view; the template's own styles stay in the paged shadow root. */
-  /* A report reads as a document: paragraphs justified, Korean words kept whole. */
-  .report-prose p,
-  .report-prose li {
-    text-align: justify;
-    word-break: keep-all;
-    overflow-wrap: anywhere;
-  }
-  /* A figure sits in the text column: centred, never taller than a third of a page. */
-  .report-prose img {
-    display: block;
-    margin: 1.25rem auto 0.5rem;
-    max-width: 85%;
-    max-height: 420px;
-    width: auto;
-    height: auto;
-    object-fit: contain;
-  }
-  .report-prose figcaption,
-  .report-prose img + em,
-  .report-prose p:has(> img:only-child) + p > em:only-child {
-    display: block;
-    text-align: center;
-    font-size: 0.85em;
-    color: var(--color-muted, #6b7280);
-  }
-  .report-prose p:has(> img:only-child) {
-    text-align: center;
-  }
   /* A bracket placeholder (「[담당자]」): a gap left for the person to fill, marked in every view. */
   .doc-placeholder {
     background: color-mix(in srgb, var(--color-warn) 20%, transparent);
     border-radius: 2px;
     padding: 0 0.1em;
   }
-  /* A blank the person can fill in place, and a value the grounding check blanked. */
-  .doc-placeholder[data-mark-fill] { cursor: text; }
-  .doc-placeholder[data-mark-fill]:hover,
-  .doc-placeholder[data-mark-fill]:focus-visible {
-    outline: 1px solid var(--color-warn);
-    outline-offset: 1px;
-  }
-  .doc-ungrounded {
-    text-decoration-line: underline;
-    text-decoration-style: dotted;
-    text-decoration-color: var(--color-danger);
-    text-decoration-thickness: 1.5px;
-    text-underline-offset: 3px;
-  }
-  .doc-mark-current {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-  .doc-html table {
-    width: 100%;
-    margin: 0.75rem 0;
-    border-collapse: collapse;
-    font-size: 0.95em;
-  }
-  .doc-html th,
-  .doc-html td {
-    border: 1px solid var(--color-line);
-    padding: 0.4rem 0.6rem;
-    text-align: left;
-    vertical-align: top;
-  }
-  .doc-html th {
-    background: var(--color-elevated);
-    font-weight: 600;
-  }
-  .doc-html > table,
-  .doc-html .table-wrap {
-    display: block;
-    overflow-x: auto;
-  }
-  .doc-html h2,
-  .doc-html h3 {
-    margin: 1.25rem 0 0.5rem;
-    font-weight: 600;
-  }
-  .doc-html h2 {
-    font-size: 1.125rem;
-  }
-  .doc-html h3 {
-    font-size: 1rem;
-  }
-  .doc-html p {
-    margin: 0.625rem 0;
-  }
-  .doc-html ul,
-  .doc-html ol {
-    margin: 0.625rem 0;
-    padding-left: 1.25rem;
-  }
-  .doc-html ul {
-    list-style: disc;
-  }
-  .doc-html ol {
-    list-style: decimal;
-  }
-  .doc-html li {
-    margin: 0.25rem 0;
-  }
-  .doc-html blockquote {
-    margin: 0.75rem 0;
-    border-left: 3px solid var(--color-line);
-    padding-left: 0.75rem;
-    color: var(--color-muted);
-  }
-  .doc-html code {
-    border-radius: 0.25rem;
-    background: var(--color-elevated);
-    padding: 0.1rem 0.3rem;
-    font-size: 0.9em;
-  }
-  .doc-html figure {
-    margin: 1rem 0;
-  }
-  .doc-html figcaption {
-    margin-top: 0.35rem;
-    color: var(--color-muted);
-    font-size: 0.85em;
-  }
-  .doc-html img {
-    /* A picture in a document fills its column, the way a word processor places one. */
-    width: 100%;
-    max-width: 100%;
-    height: auto;
-  }
 }
-
-/* The report's web view at the document type scale (`docType.ts` sets the variables). */
-.doc-web { font-size: var(--doc-body); line-height: var(--doc-leading-body); }
-.doc-web > h1 { font-size: var(--doc-title); line-height: var(--doc-leading-title); text-wrap: balance; }
-.doc-web section > div > h2 { font-size: var(--doc-h1); line-height: var(--doc-leading-heading); }
-.doc-web section h3 { font-size: var(--doc-h2); }
-.doc-web section h4 { font-size: var(--doc-h3); }
-.doc-web section p, .doc-web section li, .doc-web section .text-md { font-size: var(--doc-body); line-height: var(--doc-leading-body); }
-/* justified, as an official document reads; cells and captions keep their own alignment */
-.doc-web section p, .doc-web section li { text-align: justify; text-justify: inter-character; }
-/* a phone column is too narrow to justify: a line of few words stretches its letters apart */
-@media (max-width: 640px) {
-  .doc-web section p, .doc-web section li { text-align: start; }
-}
-.doc-web section td p, .doc-web section th p, .doc-web section figure p { text-align: inherit; }
-.doc-web section table { font-size: var(--doc-table); line-height: var(--doc-leading-table); }
-.doc-web section figcaption, .doc-web section small { font-size: var(--doc-small); }
-/* An inserted picture fills the column in the web view too; the zoom button wraps it. */
-.doc-web section img { width: 100%; height: auto; }
-.doc-web section button > img { width: 100%; }
-.doc-web section button:has(> img) { width: 100%; }
 
 /* highlight.js token colours; the dark set re-tuned for contrast. */
 .hljs { color: var(--fg); }

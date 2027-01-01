@@ -2,23 +2,21 @@ import { themes as prismThemes } from 'prism-react-renderer';
 import type { Config } from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 
-// The user guide. A static build served alongside the product — it has nothing to do with the
-// running service and never reads from it. The pages are the markdown under ./docs, so a docs
-// change stays a markdown diff.
+// User guide: static site, independent of the running service. Pages are the Markdown under ./docs.
 const config: Config = {
   title: 'KloudChat',
   tagline: '업무에 사용하는 AI를 조직이 직접 운영합니다',
   favicon: 'img/favicon.svg',
   future: { v4: true },
 
-  // GitHub Pages project site; a fork's workflow passes its own address in the environment.
+  // GitHub Pages project site; a fork sets its own address through the environment.
   url: process.env.SITE_URL ?? 'https://boanlab.github.io',
   baseUrl: process.env.SITE_BASE_URL ?? '/KloudChat/',
   organizationName: 'boanlab',
   projectName: 'KloudChat',
   trailingSlash: false,
 
-  // Relative links into the rest of the repository are not pages of this site; reported, not fatal.
+  // Relative links into the rest of the repository: warned, not fatal.
   onBrokenLinks: 'warn',
   markdown: {
     format: 'detect',

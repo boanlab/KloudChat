@@ -7,7 +7,7 @@ the browser ever gets.
 
 ```bash
 cd ../..                    # repository root
-cp .env.example .env        # fill in KCHAT_JWT_SECRET, KLOUDLLM_BASE_URL and KLOUDLLM_APP_KEY
+cp .env.example .env        # fill in the three secrets; KloudLLM here or in the admin screen
 make build                  # builds this image from the checkout;
                             # `make up` would run the published one
 curl localhost:5173/api/health
@@ -39,8 +39,9 @@ pytest -q
 Tests run without services: model replies are faked, and database tests use
 in-memory SQLite through `aiosqlite` (part of `.[dev]`). Three suites guard the
 screens and the guide as well as the code: `test_screens_use_one_set_of_words.py`
-(one vocabulary — artifact, template, theme; 아티팩트, 템플릿, 테마 on Korean screens), `test_the_app_does_not_narrate_its_own_changes.py`
-and `test_app_help.py` (`app/help/docs.json` matches `website/`; rebuild it with
+(one word for one thing across screens, server messages and the guide),
+`test_the_app_does_not_narrate_its_own_changes.py` and `test_app_help.py`
+(`app/help/docs.json` matches `website/`; rebuild it with
 `python scripts/build_help.py`).
 
 ## Endpoints
@@ -64,12 +65,13 @@ All under `/api` except `/llm`. The complete list is the OpenAPI document at
 | `GET /sessions/{id}/agent-draft` · `…/agent-draft/decided` | The conversation as an unsaved draft agent (「에이전트로 저장」), and its instructions alone |
 | `POST /sessions/{id}/images` · `audio` | Image (also an edit of a stored picture) and audio, generated inside the request |
 | `POST /sessions/context-usage` | How much of the model's context a conversation would use |
-| `POST /sessions/{id}/jobs` · `POST /jobs/{id}/cancel` | Video — the only asynchronous work |
 | `GET /search` | Search across conversations and artifacts |
-| `GET /artifacts` · `gallery` · `counts` · `working` · `GET/PATCH/DELETE {id}` · `GET {id}/export` · `GET {id}/versions` · `POST {id}/restore` | Artifacts (`gallery` is the page of cards, `working` the documents in progress), version history and restore, export |
-| `POST /artifacts/{hwp,docx,pptx}` · `GET/PUT /artifacts/{id}/{hwp,docx,pptx}` · `POST …/session` | HWP, Word and PowerPoint documents: create or import, read and save the file (a stale save answers 409), attach a conversation |
-| `POST /artifacts/{id}/sections/…` · `slides/…` · `blocks/…` · `critique` · `GET {id}/marks` | Rewrite, fact-check, picture and figure on a finished document; review; check marks |
-| `GET /projects` · `files` · `skills` · `memory` · `agents` · `designs` | Workspace (`designs` lists old themes; creating, editing and `POST /designs/extract` answer 410 `themes_retired`: a look is a project's or agent's 디자인 지침) |
+| `GET /artifacts` · `gallery` · `counts` · `working` · `GET/PATCH/DELETE {id}` · `GET {id}/export` · `GET {id}/versions` · `POST {id}/restore` · `POST /artifacts/delete` | Artifacts (`gallery` is the page of cards, `working` the documents in progress), version history and restore, export |
+| `POST /artifacts/{hwp,docx,pptx,xlsx}` · `GET/PUT /artifacts/{id}/{hwp,docx,pptx,xlsx}` · `POST …/session` | HWP, Word, PowerPoint and Excel documents: create or import, read and save the file (a stale save answers 409), attach a conversation |
+| `GET /artifacts/{id}/xlsx/model` · `PATCH …/xlsx/cells` · `POST …/xlsx/edits-file` | A sheet's cells as a model, cell edits, and a sheet with its edits as a file |
+| `POST /artifacts/{id}/open-ping` · `discard-if-blank` · `as-file` | An open blank document kept alive, dropped when left untouched, or saved to the file box |
+| `POST /artifacts/{id}/sections/diagram` · `slides/diagram` · `blocks/{rewrite,image}` · `critique` · `GET {id}/marks` | Figures, rewrites and pictures on a finished document; review; check marks |
+| `GET /projects` · `files` · `skills` · `memory` · `agents` | Workspace |
 | `GET /projects/{id}/shelf` · `POST …/shelf/text` · `…/shelf/guide/{subject}` · `…/shelf/locate` · `GET/PUT /sessions/{id}/sources` · `…/studio` · `/studio/{id}` · `…/notes` · `/notes/{id}` | The knowledge shelf: sources, guides, per-conversation source selection, Studio items (guides, FAQs, quizzes…) and notes |
 | `GET /files/page` · `/issues/page` | Long lists by keyset: `cursor` (opaque, from the last page's `next`; malformed → 422), `limit` (default 50, at most 200); `{items, total, next}`, `next` null on the last page. Files add `box`, `origin`, `q`, `projectId`/`sessionId` filters and per-origin `counts`; issues add `unread` |
 | `GET /files/{id}/content` · `text` | File bytes and extracted text (these accept `?t=<token>` for media elements) |
@@ -77,9 +79,9 @@ All under `/api` except `/llm`. The complete list is the OpenAPI document at
 | `POST /forms` · `/forms/from-file` · `/design-brief/read` | Form files (양식) and a design brief read from a file |
 | `POST /projects/{id}/knowledge/url` · `…/reindex` · `POST /agents/{id}/knowledge` · `…/url` · `…/from-files` · `…/reindex` | Project and agent knowledge, and backfilling the vector index |
 | `GET /skills/store` · `POST /skills/{id}/install` · `POST /agents/{id}/install` · `POST /skills/import` · `GET /skills/{id}/export` | What others shared, copying from it, skill packages |
-| `GET /pipelines` · `GET /agents/{id}/pipeline` · `GET /agent-bases` · `PUT /agents/{id}/process` | Built-in processes and an agent's process (How it works) |
+| `GET /agents/{id}/pipeline` · `GET /agent-bases` · `PUT /agents/{id}/process` | Built-in processes and an agent's process (How it works) |
 | `/user-pipelines…` · `/bundles…` | Composed processes and bundles; sharing ones that export or review goes through administrator approval |
-| `GET /design-templates` · `usage` · `{id}/preview` · `{id}/style` · `{id}/form` · `/user-templates…` | Templates: the shipped catalogue (preview is unauthenticated) and users' own |
+| `GET /design-templates` · `{id}/style` · `GET /user-templates/catalogue` | Templates: the shipped catalogue and users' own |
 | `GET /connectors` · `/connectors/store` · `POST /connectors/install/{id}` · `PATCH /connectors/{id}` (sharing: `visibility`, `requiredEnv`) | MCP connectors: a person's own, shared servers in the store, and references to them |
 | `/push/{config,subscriptions,unsubscribe,test}` | Web Push devices (needs the VAPID keys) |
 | `POST /client-errors` | Errors the browser reports about itself |
@@ -90,9 +92,9 @@ All under `/api` except `/llm`. The complete list is the OpenAPI document at
 | `GET /legal/{kind}` · `POST /auth/me/agreements` | Published terms and notices (no sign-in needed), and agreeing to them |
 | `GET /announcements` · `POST /announcements/read` | Announcements and which ones were read |
 | `/issues…` | Questions and reports sent from the app, and the answers |
-| `/admin/users…` · `settings` · `models` · `usage` · `audit` · `governance` · `legal` · `announcements` · `storage` · `issues` · `skills` · `user-pipelines` · `perf` | Administration; `POST /admin/storage/reclaim` and `POST /credits/refill` are its manual triggers |
+| `/admin/users…` · `settings` · `models` · `model-picks` · `usage` · `audit` · `governance` · `legal` · `announcements` · `storage` · `issues` · `skills` · `user-pipelines` · `perf` · `security` | Administration; `POST /admin/storage/reclaim` and `POST /admin/knowledge/digests` are its manual triggers |
 | `POST /admin/branding/logo` · `DELETE` | Logo upload and removal (`GET /branding/logo` is public) |
-| `/llm/*` | LiteLLM passthrough, plus `/llm/v1/audio/{transcriptions,speech}` on internal models. A `local/` model KloudLLM refuses as saturated is sent once to its OpenRouter twin, except for a `strict-local/` name or `disable_fallbacks`; no other error hands over. Authenticates **by API key, not by session** |
+| `/llm/*` | LiteLLM passthrough, plus `/llm/v1/audio/{transcriptions,speech}` on internal models. A `local/` model KloudLLM refuses as saturated is sent once to its OpenRouter twin, except for a `strict-local/` name, a body carrying internal material, or a caller out of credits for the twin; no other error hands over. Authenticates **by API key, not by session** |
 | `GET /health` (also `HEAD`) | Reports KloudChat and LiteLLM status separately |
 
 `/docs` serves interactive documentation when `ENV=dev`, and is disabled in
@@ -170,7 +172,7 @@ app/
 │                           require_admin), request_id.py (and access line), logs.py (format, sanitising),
 │                           log_output.py (daily files, syslog)
 ├── models/                 SQLAlchemy tables: user, chat, workspace, shelf,
-│                           announcement, legal, push, issues, metrics, governance, settings
+│                           announcement, legal, push, issues, metrics, governance, settings, security
 ├── schemas/                camelCase wire format (1:1 with apps/web/src/types.ts)
 ├── routers/                One module per area of the endpoint table; hwp, docx and pptx are
 │                           instances of office_docs.py; sessions/ is a package (send, answer,
@@ -197,8 +199,8 @@ app/
     ├── hwp_doc.py · docx_doc.py · pptx_doc.py · office_*.py    Office documents and their editing
     ├── diagrams.py · flow_layout.py · diagram_shapes.py · diagram_render.py   Figures: a planned
     │                       flowchart is laid out by code and drawn with python-pptx
-    ├── imagegen.py · audiogen.py · video_*.py · media_client.py   Media producers
-    │                       (video is the one job kind) and the media worker client
+    ├── imagegen.py · audiogen.py · video_*.py · media_client.py   Media producers,
+    │                       background reading of uploaded audio and video, the media worker client
     ├── shelf_*.py · studio.py · source_*.py · knowledge.py · index_client.py   Knowledge shelf,
     │                       Studio, lexical retrieval and the vector index
     ├── files.py · storage.py · ocr.py · ocr_jobs.py · transcribe.py   Uploads, text extraction,

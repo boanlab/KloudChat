@@ -46,9 +46,5 @@
   "link.item.label.GitHub": {
     "message": "GitHub",
     "description": "The label of footer link with label=GitHub linking to https://github.com/boanlab/KloudChat"
-  },
-  "copyright": {
-    "message": "Copyright © 2026 KloudChat authors.",
-    "description": "The footer copyright"
   }
 }

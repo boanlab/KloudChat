@@ -1,6 +1,6 @@
 """Estimate of the model window the next turn takes, for the composer's gauge.
 
-Counts the pieces `routers.sessions._send_message` builds with `context.estimate_tokens`; no
+Counts the pieces `routers.sessions.send._send_message` builds with `context.estimate_tokens`; no
 model call, no writes. Per-turn extras (date rule, forced-search instructions) are left out."""
 
 from __future__ import annotations

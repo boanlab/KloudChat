@@ -2,7 +2,7 @@
 # flow (`app/pipelines/deck.toml`): no 추가로 할 일 and no 직접 구성.
 
 key = "slides"
-# Withdrawn (D21): offered to no one for new use; its abilities are the 「deck-writing」 skill.
+# Withdrawn: offered to no one for new use; its abilities are the 「deck-writing」 skill.
 # The rows, copies and conversations built on it keep working.
 withdrawn = true
 order = 6

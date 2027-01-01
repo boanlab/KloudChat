@@ -183,7 +183,7 @@ def test_only_prose_sentences_are_counted(linear_scan):
 
 
 def test_a_section_written_as_a_list_only_counts_its_top_level_rows():
-    """Two 개조식 rows asked as 「두 문장」 were said to be 0문장."""
+    """Two 개조식 rows count as two sentences; nested rows do not count."""
     rows = ("- 업무 만족도가 3.4점에서 4.1점으로 상승하는 등 성과가 확인됨.\n"
             "- 다만 개인 기기 접속 시도 3건이 차단된 점은 개선 과제로 남음\n"
             "  - VPN 라이선스 추가 검토\n\n**표 3. 문제점**\n\n"

@@ -36,14 +36,13 @@ src/
 │   ├── chat/           Composer, MessageItem, StepTimeline, ModelPicker, Markdown
 │   ├── hwp/ · docx/ · pptx/ · office/   HWP, Word and PowerPoint editors (reports and decks), and the shared office-document state
 │   ├── report/ · slides/   Web report and web slide panels (documents opened from the file box), mind map
-│   ├── sheet/          Sheet surface
+│   ├── sheet/          Sheet surface and the Excel editor
 │   ├── chart/          Chart, underlying-data tab, PNG/SVG/CSV
 │   ├── media/          Generation card (progress → result), image versions and edit
 │   ├── files/          File box: list, picker, preview, delete choice
 │   ├── projects/ · shelf/   Project design brief and form files; knowledge shelf (sources, Studio, notes, citations)
 │   ├── agents/ · chain/     An agent's knowledge, process (How it works) and gap questions; the step canvas
-│   ├── customize/      Customize hub: agent and skill forms, sharing, Use now
-│   ├── publishing/     Publish dialog, channels (link, embed, API, MCP), scope
+│   ├── customize/      Customize hub: agent and skill forms, sharing, approvals
 │   ├── issues/         Feedback & issues dialog, thread, read-only session copy
 │   ├── share/          Read-only link creation and revocation
 │   ├── memory/ · admin/ · auth/ · document/   Memory editor, user detail, role routes, shared document chrome
@@ -109,7 +108,7 @@ weights from a CI run with `.github/ci/e2e-weights.py` when the jobs drift apart
 
 ```bash
 npm run test:e2e:ci                                                   # the whole suite
-npx playwright test -c playwright.ci.config.ts e2e/publishing.spec.ts # one file, all its viewports
+npx playwright test -c playwright.ci.config.ts e2e/model-start.spec.ts # one file, all its viewports
 npx playwright test -c playwright.ci.config.ts --project='customize/*' # one surface
 E2E_SHARD=2/5 npx playwright test -c playwright.ci.config.ts          # what CI job 2 runs
 E2E_PREBUILT=1 npx playwright test -c playwright.ci.config.ts         # serve the dist/ you already built

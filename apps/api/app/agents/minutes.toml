@@ -1,7 +1,7 @@
 # 회의록.
 
 key = "minutes"
-# Withdrawn (D21): offered to no one for new use; its abilities are the 「minutes-writing」 skill.
+# Withdrawn: offered to no one for new use; its abilities are the 「minutes-writing」 skill.
 # The rows, copies and conversations built on it keep working.
 withdrawn = true
 order = 4

@@ -138,7 +138,7 @@ def test_kana_in_a_chat_answer_goes_without_its_sentence():
     text = "볼로냐 구시가를 걷고 アーム 운동을 합니다. 다음 날은 쉽니다."
     out, _ = hangul.repair_mixed_script(text, keep_sentences=True)
     assert out == "볼로냐 구시가를 걷고 운동을 합니다. 다음 날은 쉽니다."
-    # documents keep their old rule: the sentence goes
+    # in documents the whole sentence goes
     assert hangul.repair_mixed_script(text)[0].strip() == "다음 날은 쉽니다."
 
 

@@ -15,9 +15,8 @@ _REPO = Path(__file__).resolve().parents[3]
 _WEB = _REPO / "apps/web/src"
 _APP = Path(__file__).resolve().parents[1] / "app"
 
-#: 「양식」, 「디자인 지침」, 「MCP」 and the share scopes 「우리 조직 / 링크를 아는 사람 / 누구나」
-#: are the current words; the old terms must not reappear. 「링크 공개 중」 is a shared
-#: conversation's badge, not a scope.
+#: Replaced terms. In use: 「양식」, 「디자인 지침」, 「MCP」 and the share scopes
+#: 「우리 조직 / 링크를 아는 사람 / 누구나」; 「링크 공개 중」 is a shared conversation's badge.
 _OLD = re.compile(
     r"워크플로|작동 단계|결과물|추천|서식 보정|새로 만들기|커넥터"
     r"|구성원 공개|링크 공개(?! 중)|외부 공개|챗봇으로 공개"

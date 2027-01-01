@@ -1,8 +1,7 @@
 kind = "deck"
 
-# 이 서식이 데려오는 절차 — 카탈로그 스킬의 catalog_key.
-# 서식은 모양을 주고 스킬은 그 모양을 채우는 규칙을 준다. 문서 생성 시
-# 자동으로 붙고 skills_applied 로 화면에 공지된다.
+# Catalogue skills (`catalog_key`) this template brings: the template gives the shape, the
+# skills the rules that fill it. Attached on generation, announced as `skills_applied`.
 skills = []
 name = "사내 브리핑"
 description = "결정 사항과 할 일을 나눠 정리해 회의 시간을 줄이는 발표 자료"
@@ -10,7 +9,7 @@ category = "발표"
 fills = ["주제", "듣는 사람", "결정할 것"]
 example_prompt = "사내 브리핑 자료를 만들어 줘. 정해진 것과 아직 정할 것을 갈라서 적고, 마지막에 담당과 기한을 넣어 줘.\n\n주제와 듣는 사람: "
 seed_from = "_deck"
-# 무대가 이 서식으로 여는 얼굴. 표지가 반으로 갈리고 본문에 홈이 파인다 — 정해진 것과 할 것을 가르는 덱에 맞는 얼굴.
+# Stage look: split cover, notched body; decided items set apart from to-dos.
 look = "split"
 layouts = ["cover", "bullets", "quote", "split", "table"]
 

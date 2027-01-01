@@ -14,12 +14,13 @@ A generative AI workspace with **its own authentication, credits and
 workspace**, in front of the KloudLLM model gateway. The browser talks only to the
 KloudChat API, and its KloudLLM app key never leaves the API container.
 
-Five things get produced, each inside its request:
+Six surfaces, each producing inside its request:
 
 | Surface | Output | Execution |
 |---|---|---|
 | Chat | Conversation, plus artifacts a tool produced (code, HTML, charts) | Synchronous SSE |
 | Report | HWP (default) or Word file | Synchronous SSE, per section |
+| Sheet | Excel file | Synchronous SSE (a chat turn with the sheet tools) |
 | Slides | PowerPoint file | Synchronous SSE, per slide |
 | Image | Picture artifact | Synchronous (one image = one completion call) |
 | Audio | Speech or music artifact | Synchronous, collected from a stream |
@@ -186,10 +187,10 @@ Migrations live under `alembic/versions/`. The principal tables:
   transcribed pieces and read frames) · `file_uploads` (uploads arriving in pieces) ·
   `index_deletions` · `artifacts` · `artifact_versions` · `skills` · `memories` · `agents` ·
   `connectors` (a person's own server, shared in the store, or a reference to one through `origin_id`) · `connector_tools` · `connector_credentials`
-- `design_systems` — themes: the look a project's or agent's output wears.
-  `projects.design_system_id` is nullable and `ON DELETE SET NULL`: removing a theme
-  costs the projects their look, not the projects
-- `user_templates` — templates people made; each is an agent now (§6 Templates)
+- `design_systems` — stored looks a project or agent may point at
+  (`design_system_id`, nullable, `ON DELETE SET NULL`); writers read the design brief
+  (§6 Design briefs)
+- `user_templates` — templates people made, used through agents (§6 Templates)
 - `user_pipelines` · `pipeline_runs` — composed step lists and bundles, and the
   recorded runs of every writing pass (§6 Pipelines)
 - `source_selections` · `source_guides` · `project_notes` · `studio_items` — a
@@ -197,6 +198,11 @@ Migrations live under `alembic/versions/`. The principal tables:
 - `push_subscriptions` · `push_sent` — web push
 - `issue_reports` · `issue_replies` — Feedback & issues reports and the administrators' replies
 - `metric_samples` — the performance monitor's series
+- `audit_seals` · `audit_chain` — a keyed seal per audit event and the signed ends of the
+  chain, so an edited or removed event is detected
+- `security_alerts` — suspicious events for administrators, repeats counted on the open row
+- `blank_doc_seen` — the last open-ping of a blank office document, kept apart from
+  `artifacts` so a ping never reads as an edit
 - `templates` — present in the schema but not read or written by the application
 - `sessions.render_template_id` — the template a session writes into.
   A plain string, not a foreign key: the catalogue ships inside the API image,
@@ -513,8 +519,8 @@ all three renderers (preview, `.pptx`, `.pdf`). A table body row whose value col
 or more) all hold the same text of at least `deck_type.SHARED_MIN` characters is drawn as
 one cell across them (`deck_type.shared_value` / `typeScale.sharedValue`; a merged cell in
 `.pptx`); the data keeps every cell. The outline also picks the deck's accent from a fixed
-palette — unless the project wears a theme, in which case the palette rule is dropped from
-the prompt and the accent arrives from the project. A slide count stated in the request is
+palette — unless a design brief fixes the accent, in which case the palette rule is dropped
+from the prompt. A slide count stated in the request is
 honoured up to 50 (「N장」, "a 6-slide deck"); a larger number counts only when said of the
 deck itself (「슬라이드 60장」, 「총 60장」), so a quantity in the material (「컬러 월 300장」) is
 never a size. A stated range is a floor and a ceiling: an outline outside it is asked
@@ -1175,6 +1181,7 @@ administrator approves (`visibility` org) or rejects with a reason
 (`/admin/user-pipelines/{id}/approve|reject`, the queue on the admin users page). A
 saved edit takes an approved pipeline back to private. A copy of the agent remaps
 catalogue agents to the taker's own copies (`settings.catalogKey`).
+
 ### Asking for a review
 
 `POST /artifacts/{id}/critique` is one reading of a finished document by somebody who did not
@@ -1702,10 +1709,9 @@ every office `*_read`. In a revision's material, attachments spend the budget ne
 first, and a file sent again under the same name replaces the older one.
 
 **Look.** HWP and Word documents written by the tools, blank ones made in a project and
-reports written as HWP take the project's theme and the conversation's (else the
-project's default) report template (`office_look`): Word builds on the template's
-`template.docx`; HWPX takes what it can carry from it (page margins, body face, heading
-colour), the theme's colour first. Reports written as Word number their lists with real
+reports written as HWP take the design brief's tokens and the conversation's own report
+template (`office_look`): Word builds on the template's `template.docx`; HWPX takes what it
+can carry from it (page margins, body face, heading colour), the brief's colour first. Reports written as Word number their lists with real
 numbering definitions, put the 목차 in a TOC field whose result is the headings listed
 (Word refreshes it on open; an editor that runs no field shows the list), and keep each
 chart a native, editable chart with its picture in an `mc:AlternateContent` Choice that
@@ -1856,8 +1862,7 @@ name it, and in the conversations and documents that already use it. Unlike `dra
 not gate `run_skill_script`. The wire carries `listed`; administrators see hidden rows behind
 **Show hidden**. Unlisted: the skills `copy-check`, `generic-language-killer`,
 `answer-hold` and `source-check`; the deck templates `deck-signal`,
-`deck-proposal`, `deck-editorial`, `deck-lecture`, `deck-defense` and `deck-case`; the theme
-「발표용 청록」.
+`deck-proposal`, `deck-editorial`, `deck-lecture`, `deck-defense` and `deck-case`.
 **Finish**'s export item names `by_format`: a document format listed there exports HWPX when
 ticked without a format, anything else its first `formats` (`bundles.export_default`).
 An agent file with `retired = true` (`career-docs`, `client-proposal`) is never seeded afresh;
@@ -2122,10 +2127,11 @@ with no twin fallback) — checked against an
 uncached catalogue right before each page is sent, or the page is not sent. The reading
 mode (`both` by default, `engine`, `vision`), the vision model (**Auto** takes
 `OCR_VISION_MODEL`, `local/qwen3.8-flash`), on/off and a page limit are set under
-System › Features › Text from scans (OCR). With both, the engine reads every page and a page it scored
+System › Features › Text recognition (OCR). With both, the engine reads every page and a page it scored
 low or that holds a ruled table is read again by the vision model, whose text is kept;
 when the two readings differ in words or in any number the page is marked for review.
 Pages read are recorded on the ledger as units.
+
 ### Understanding videos and recordings
 
 People upload lecture recordings and screen recordings to a project or a conversation and
@@ -2233,8 +2239,6 @@ and told not to guess (`ContextFile.state = "watching"`).
 
 ### Transcription
 
-Both are contained within this instance.
-
 **Transcription** records in the browser and sends the audio to the internal
 Whisper (`STT_MODEL`, `local/whisper-large-v3`, on KloudLLM's `/v1/audio/transcriptions`
 under the app key), and nowhere else: there is no outside-model fallback, so without
@@ -2270,8 +2274,8 @@ draws it. The **Diagrams and charts** group draws without a picture model: 구�
 "Figures a document draws for itself"), 차트 as a chart from code
 (`chart_code`). 없음 (**Use prompt as is**) sends the words unplanned.
 `imagegen.STYLE_CHOICES` and the web's `STYLE_GROUPS` mirror each other.
-Image generation never goes through `assemble`; it resolves the project's
-theme on its own (`workspace_context.design_for`).
+Image generation never goes through `assemble`; it resolves the design brief
+on its own (`workspace_context.design_for`).
 
 **Picture models come from the gateway.** External ones are OpenRouter models
 LiteLLM lists with `mode: image_generation`; self-hosted ones are served by
@@ -2302,17 +2306,12 @@ turns into a WAV. Without `stream_options.include_usage` the stream carries no
 usage block and the turn bills as one credit. A self-hosted speech model is called at
 `/audio/speech` and answers a WAV (`audiogen.read_aloud` splits long text).
 
-
-The accepted request fields are `duration`, `resolution`, `generate_audio` and
-`aspect_ratio`. **`duration_seconds` is silently ignored**, producing a
-default-length clip at twice the quoted price.
-
 ---
 
 ## 7. Context assembly
 
 What goes into one turn, in order: the system prompt (per surface) → agent
-instructions → project instructions → theme → memories → skills → files
+instructions → project instructions → design brief → memories → skills → files
 attached to this turn → files attached earlier in the conversation → project
 knowledge → tool rules → conversation history.
 
@@ -2595,7 +2594,7 @@ provider (DeepSeek, GLM and others behind OpenRouter) or the vLLM prefix cache r
 longest prompt prefix it has seen. `context.system_prompt(cache_order=True)` therefore puts
 what is the same for every turn of the deployment first: the surface, accuracy, language and
 writing rules, the tool rules, the chat task contract and the grounding instruction; then the
-web-search toggle, today's date, and the session's own blocks (agent, project, theme,
+web-search toggle, today's date, and the session's own blocks (agent, project, design brief,
 memories, skills, the turn's language rule). Nothing that changes per day, person or session
 sits before the date. A closing line says those contracts still apply over the blocks after the date. The answer policy `freshness.with_answer_policy` appends per turn stays at the end.
 Tool schemas follow the system turn in the chat templates, so a change anywhere in the system
@@ -2617,7 +2616,7 @@ it gets no source number and adds no number sources.
 ### Which model a turn runs on
 
 The one picked for the conversation (`sessions.model`), else its agent's, else the surface's
-default from 설정 › 시스템 › 모델 (`models.pick_default`). A new conversation the caller sends
+default from **System settings › Model** (`models.pick_default`). A new conversation the caller sends
 without a model takes the person's own pick for the surface (`preferences.model_by_kind`,
 `sessions.model_choice._personal_pick`). A report or deck is planned, written and repaired by that one
 model; helper work around a turn runs on `helper_models.ranked`: the self-hosted models among
@@ -2826,16 +2825,17 @@ backfills files uploaded before the index existed. The lexical shelf the tool
 also reads includes the project's files, so a passage the budget could not
 carry whole is still reachable by lookup.
 
-The file box (`/files`) has three tabs. 「올린 파일」 and 「만든 파일」 (`?tab=made`) list files by
+The file box (`/files`) has four tabs. 「올린 파일」 and 「만든 파일」 (`?tab=made`) list files by
 `files.origin` (`upload`, or `generated` for a code run's output, an image, a chart, a figure,
 audio, video, an export), leaving out files that only copy an artifact listed elsewhere
 (`files.copy_of`): `GET /files/page?box=true` with `origin`, `q`, `sort`/`dir` and a keyset
-`cursor`. 「작업 문서」 (`?tab=working`) lists HWP, Word and PowerPoint artifacts and existing web
+`cursor`. 「작업 문서」 (`?tab=working`) lists HWP, Word, PowerPoint and Excel artifacts and web
 reports and decks, one row per artifact (`GET /artifacts/working`), opened in the editor they
 have in chat (`/s/{session}?artifact={id}`; an office document with no conversation joins a new
 chat). Deleting an office document, or the conversation that holds it, also removes the file it
 keeps per version after the commit (`office_doc.kept_files`, `drop_files`). Every tab sorts on
-the server, the order kept in the address (`?sort=…&dir=…`).
+the server, the order kept in the address (`?sort=…&dir=…`). 「아티팩트」 (`?tab=artifacts`, also
+`/artifacts`) is the artifact gallery (§6 The artifact gallery).
 
 Project knowledge is also injected: it shares the turn's file budget and goes whole
 while it fits (§7). Once it does not, the turn still sees **every file**:
@@ -2909,7 +2909,7 @@ which travels in URLs and API responses. Deleting an agent drops its collection.
 The project's sources — its `files` rows: uploads, web snapshots, pasted text, notes made
 into sources, video/recording transcripts — get three things on top of §7's injection and
 the `search_knowledge` shelf. User-facing names live in `apps/web/src/lib/shelfNames.ts`
-(server titles in `services/shelf_names.py`), so the working name can change in one place.
+(server titles in `services/shelf_names.py`).
 
 **Per-conversation selection.** `source_selections` keeps, per conversation, the source ids
 switched *off* (no row = all on; a source added later starts on). `source_selection.keep`
@@ -2987,8 +2987,8 @@ OCR); nothing is spoken back.
 ```
 apps/web/src/
   pages/        one per route; settings/ holds the account tabs and the admin
-                System screen's sections, customize/ the agent, skill and
-                template editors
+                System screen's sections, customize/ the agent and skill
+                editors, the step canvas and bundles
   components/   one folder per area: chat · report · slides · chart · artifacts ·
                 office · files · shelf · projects · media · agents · chain ·
                 customize · issues · memory · share · auth ·
@@ -3028,11 +3028,11 @@ passes identically before and after a change is guarding nothing.
 
 ## 11. Known limitations
 
-- **The first-signup bootstrap test** needs an empty database and is skipped by
-  default.
+- **The first-signup bootstrap check** in `scripts/smoke-test.sh` needs an empty
+  database and is skipped otherwise.
 - **Speech-to-text needs KloudLLM's Whisper** (`local/whisper-large-v3`). Without it the
-  composer's microphone is not rendered and audio files are not read. The `youtube` connector handles
-  only videos that have captions.
+  composer's microphone is not rendered, audio files are not read, and the `youtube`
+  connector handles only videos that have captions.
 - **Runtime settings are cached per replica** for 15 seconds, so with several
   API replicas a change reaches the others within that window. See
   [deployment.md](deployment.md#scaling-notes).

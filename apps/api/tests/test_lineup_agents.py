@@ -89,7 +89,7 @@ def test_each_agent_names_its_tools_and_they_exist(key):
 def test_each_agents_bindings_agree_with_its_kinds_templates_and_formats(key):
     spec = _BY_KEY[key]
     surface, format_id, accent = _BINDINGS[key]
-    # templates and themes are no agent's any more: a format and a 디자인 지침 in words
+    # no template or theme on an agent: a format and a 디자인 지침 in words
     assert "template" not in spec and "design" not in spec
     assert (spec["surface"], spec.get("doc_format")) == (surface, format_id)
     assert spec["surface"] in spec["kinds"]

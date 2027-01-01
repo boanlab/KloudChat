@@ -6,8 +6,8 @@ import { useT } from '@/lib/useT'
 import { useStore } from '@/store/useStore'
 import type { Artifact } from '@/types'
 
-/** A web report or deck made before documents became files: it opens as its file (a 한글 file, a
- *  PowerPoint file), made once on the server, and `onFile` gets that file. */
+/** A web report or deck (`report`/`deck` artifact): opened as its file (a 한글 file, a PowerPoint
+ *  file), converted once on the server; `onFile` gets that file. */
 export function WebDocumentAsFile({
   artifact,
   onFile,

@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from '@playwrigh
 import { shellRead } from './shell-mocks'
 
 /**
- * Screens fixed after a product walk-through, against a mocked API.
+ * Screen states against a mocked API.
  *
  * `SCREEN_SHOTS=<dir>` saves each state as `<name>-<width>.png`.
  */

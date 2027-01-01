@@ -44,7 +44,7 @@ export function ProposalCard({
   const setDensity = setPickedDensity
   // A report's file, as offered with the outline; changed here, it goes with the approval.
   const [pickedOutput, setPickedOutput] = useState<ReportOutput | null>(null)
-  // a new report is a file: a stored plan's legacy `web` (or none) reads as 한글
+  // a new report is a file: a stored plan's `web` (or none) reads as 한글
   const output: ReportOutput = pickedOutput ?? reportFile(pending.output)
 
   const run = (
@@ -60,7 +60,7 @@ export function ProposalCard({
     void send(sessionId, kind, label, {
       ...opts,
       attachments: pending.attachments,
-      // always named: a legacy plan's `web` must not reach the server as the new document's file
+      // always named: a stored plan's `web` must not reach the server as the new document's file
       ...(kind === 'report' && opts.approve ? { outputFormat: output } : {}),
       ...(kind === 'slides' && opts.approve ? { outputFormat: 'pptx' as const } : {}),
     })

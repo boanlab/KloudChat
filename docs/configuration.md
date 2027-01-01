@@ -47,14 +47,14 @@ authorizes raw, masked or strict-local egress.
 | Deployment | `CORS_ORIGINS`, `COOKIE_SECURE`, `COOKIE_DOMAIN`, `REFRESH_COOKIE_NAME`, `KCHAT_TRUSTED_PROXIES`, `KCHAT_WEB_PORT`, `KCHAT_API_URL` | Network, proxy and cookie security: they depend on how the host is exposed. |
 | Deployment | `FILE_STORAGE_DIR`, `MAX_UPLOAD_MB`, `STORAGE_RECLAIM_AT`, `GEOIP_DATABASE` | Storage paths and what the volume can hold (the upload limit must agree with the proxy's body limit). |
 | Deployment | `JWT_ALGORITHM`, `ACCESS_TOKEN_TTL_MIN`, `REFRESH_TOKEN_TTL_DAYS`, `REFRESH_GRACE_SEC`, `LOGIN_MAX_FAILURES`, `LOGIN_LOCKOUT_MIN`, `ARGON2_TIME_COST`, `ARGON2_MEMORY_COST`, `ARGON2_PARALLELISM` | Sign-in mechanics, tuned to the host's CPU and the threat model, not a product choice. |
-| Deployment | `CHAT_TIMEOUT_SEC`, `CHAT_STALL_SEC`, `TURN_DRAIN_SEC`, `TOOL_TIMEOUT_SEC`, `MAX_TOOL_HOPS`, `TITLE_TIMEOUT_SEC`, `AGENT_DRAFT_TIMEOUT_SEC`, `LITELLM_TIMEOUT_SEC`, `LITELLM_PROBE_TIMEOUT_SEC`, `FILE_CONTEXT_CHARS`, `DEFAULT_CONTEXT_WINDOW`, `WEB_SEARCH_RESULTS`, `WEB_SEARCH_SCRAPE` | Timeouts and per-turn load, set by how fast the GPU nodes and the search backend are. |
-| Deployment | `SANDBOX_IN_BOUNDARY`, `SELF_HOSTED_THINKING_MODELS`, `OCR_VISION_MODEL`, `KNOWLEDGE_DIGEST_MODEL`, `SKILL_DRAFTS`, `TIMEZONE` | Facts about the infrastructure: whether the sandbox is inside the boundary, which served models think unless told not to, which served vision model reads pages best when the administrator picked **Auto**, which strict-local model writes the per-file digests of project material (only a strict-local one is ever used; empty: code digests only), whether this is an evaluation instance, the install's time zone. |
+| Deployment | `CHAT_TIMEOUT_SEC`, `CHAT_STALL_SEC`, `TURN_DRAIN_SEC`, `TOOL_TIMEOUT_SEC`, `MAX_TOOL_HOPS`, `TITLE_TIMEOUT_SEC`, `SPEAK_REWRITE_TIMEOUT_SEC`, `AGENT_DRAFT_TIMEOUT_SEC`, `LITELLM_TIMEOUT_SEC`, `LITELLM_PROBE_TIMEOUT_SEC`, `FILE_CONTEXT_CHARS`, `DEFAULT_CONTEXT_WINDOW`, `WEB_SEARCH_RESULTS`, `WEB_SEARCH_SCRAPE` | Timeouts and per-turn load, set by how fast the GPU nodes and the search backend are. |
+| Deployment | `SANDBOX_IN_BOUNDARY`, `SELF_HOSTED_THINKING_MODELS`, `OCR_VISION_MODEL`, `KNOWLEDGE_DIGEST_MODEL`, `SKILL_DRAFTS`, `TIMEZONE` | Facts about the infrastructure: whether the sandbox is inside the boundary, which served models think unless told not to, which served vision model reads pages best when the administrator picked **Auto**, which strict-local model writes the per-file digests of project material (only a strict-local one is ever used; empty: code digests only), whether draft skills are seeded, the install's time zone. |
 | Deployment | `CREDITS_PER_USD`, `LITELLM_BUDGET_HEADROOM` | Accounting constants (shown read-only under **System settings › Proxy**). |
 | Deployment | `PERF_*` | Performance monitoring: mounts and thresholds of this host. |
 | Product, seeded once | `DEFAULT_CHAT_MODEL`, `DEFAULT_REPORT_MODEL`, `DEFAULT_SLIDES_MODEL`, `DEFAULT_SHEET_MODEL`, `DEFAULT_IMAGE_MODEL`, `DEFAULT_AUDIO_MODEL`, `SELF_HOSTED_CHAT_THINKING`, `EXTERNAL_CHAT_THINKING` | **System settings › Model** (`models.*`, `thinking.*` in `system_settings`). The environment seeds a fresh install once. |
 | Product, seeded once | `DEFAULT_MONTHLY_CREDITS` | **System settings › Sign-up** (`credits.default_monthly`). Seeded once the same way. |
 | Product, environment as fallback | `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | The `governance` row (**System settings › Policy**). The environment only fills the row when it is first created. |
-| Product, environment as fallback | `BRAND_NAME`, `SIGNUP_MODE`, `SMTP_HOST` … `SMTP_FROM` | **System settings › Branding / Signup / Mail**. A stored value wins; with none stored the environment applies. |
+| Product, environment as fallback | `BRAND_NAME`, `SIGNUP_MODE`, `SMTP_HOST` … `SMTP_FROM` | **System settings › Branding / Sign-up / Email**. A stored value wins; with none stored the environment applies. |
 | Product, admin screen only | enabled surfaces, OCR on/off, reading mode, vision model, page limit, contact address, signup domains and verification, logo, governance policies | No environment variable. |
 
 ---
@@ -83,7 +83,7 @@ itself reads are in the second column.
 | `TOOLS_GATEWAY_KEY` | `TOOLS_GATEWAY_KEY` | — | Shared secret the tools gateway requires on every `/tools/*` request, sent as `X-Tools-Key`. The same variable configures the gateway when the tools run from this `.env`. Generate with `openssl rand -hex 32`. Attached only to requests under a configured tool address (see below); blank sends nothing and the gateway answers 401. |
 | `SEARXNG_URL`, `SCRAPER_URL`, `CODE_INTERPRETER_URL`, `DEEP_RESEARCH_URL`, `INDEX_URL`, `OCR_URL` | same | — | Per-tool addresses, used when a tool is not behind the tools gateway (they map to search, fetch, exec, research, index and ocr). A saved address in **System settings › Features › Integrations › Tools gateway** wins. Set them on the `api` service; compose does not pass them from `.env`. |
 | `SCRAPER_API_KEY`, `CODE_INTERPRETER_API_KEY` | same | `internal-shim-noauth`, — | Bearer keys for the fetch and exec backends when they are not behind the tools gateway. |
-| `KCHAT_PRINT_BASE_URL` | `PRINT_BASE_URL` | `http://kloudchat-print:8200` | The printer — a headless browser that turns a finished document into a PDF that looks like the screen. Compose runs one, on a network with no route out. Blank turns it off: exports still produce a PDF, drawn by the structural renderer, carrying the words without the template's own layout. |
+| `KCHAT_PRINT_BASE_URL` | `PRINT_BASE_URL` | `http://kloudchat-print:8200` | The printer — a headless browser that turns a finished document into a PDF that looks like the screen. Compose runs one, on a network with no route out. Blank turns it off: exports still produce a PDF, drawn by the API's structural renderer. |
 
 The two gateways give these paths:
 
@@ -225,7 +225,7 @@ OCR, speech and image calls use it that way.
 | — | `MEDIA_KEYFRAME_MIN_HEIGHT` / `MEDIA_KEYFRAME_MAX_GAP` (media) | `900` / `6` | A picture at least this tall whose keyframes come at least every this many seconds is read at its keyframes only (about a third of a full decode at 1080p); a slide shown for less than the gap may be missed. |
 | `KCHAT_MEDIA_CPUS` / `KCHAT_MEDIA_MEMORY` | — (compose) | `4` / `2g` | The worker container's CPU and memory caps. |
 
-Which vision model reads frames is the OCR one (System settings › Features › Text from scans): only a
+Which vision model reads frames is the OCR one (System settings › Features › Text recognition (OCR)): only a
 strict-local model with vision is ever sent a frame.
 
 ### Logs
@@ -248,9 +248,9 @@ What the lines hold and how to send them on: [Operational checks](deployment.md#
 | `KCHAT_DB_POOL_SIZE` | `DB_POOL_SIZE` | `10` |
 | `KCHAT_DB_MAX_OVERFLOW` | `DB_MAX_OVERFLOW` | `20` |
 
-Postgres is published on host port **5433** because 5432 is commonly already
-taken by a vector database on the same host. Change both credentials before
-exposing the port beyond the compose network.
+Postgres is published on host port **5433**, leaving 5432 free for a Postgres
+already on the host. Change both credentials before exposing the port beyond
+loopback.
 
 Each `api` replica runs one uvicorn process, so `DB_POOL_SIZE +
 DB_MAX_OVERFLOW` is that replica's database budget. Postgres's own
@@ -301,7 +301,8 @@ effect only when added to the `api` service's `environment:`.
 | `TIMEZONE` | `Asia/Seoul` | IANA name. The service time zone: the date given to the model on every turn, the monthly credit refill (the 1st at its midnight), the daily usage bars, and every date the web app prints or groups by (sent to the browser in `/auth/config`, whatever the browser's own zone). Every timestamp in the database stays UTC. Set through `KCHAT_TIMEZONE`. |
 | `GEOIP_DATABASE` | — | Path to a MaxMind GeoLite2 City `.mmdb`. Empty disables region lookup; see [Where an address is](#where-an-address-is). Set through `KCHAT_GEOIP_DATABASE`. |
 | `AGENT_DRAFT_TIMEOUT_SEC` | `45` | Drafting an agent from a description or a skill. |
-| `TITLE_TIMEOUT_SEC` | `20` | Naming a conversation and extracting memories. Both are best effort, so this is short: a title that takes longer than the turn did is not worth waiting for. |
+| `TITLE_TIMEOUT_SEC` | `20` | Naming a conversation and extracting memories. Both are best effort, so this is short. |
+| `SPEAK_REWRITE_TIMEOUT_SEC` | `3` | Rewriting one block into spoken words before it is read aloud; past it the block is read as written. |
 | `LITELLM_TIMEOUT_SEC` / `LITELLM_PROBE_TIMEOUT_SEC` | `20` / `4` | The master-key client — provisioning a user, issuing a key, listing the catalogue — and the probe behind the admin connection test. **Not the model call**, which is `CHAT_TIMEOUT_SEC` above; raising this one will not help a generation that is being cut off. |
 | `FILE_STORAGE_DIR` | `/srv/data/files` | Where uploads and generated media are written. Mount it, or a container rebuild loses every picture. |
 | `SELF_HOSTED_CHAT_THINKING` | `false` | First-install seed of **System settings › Model**'s thinking switch. Whether self-hosted chat models may think before answering. Off sends `enable_thinking: false` to the models named below. Set through `KCHAT_SELF_HOSTED_CHAT_THINKING`. |
@@ -313,10 +314,10 @@ effect only when added to the `api` service's `environment:`.
 | `SELF_HOSTED_DEFER_CONNECTOR_TOOLS` | `false` | Whether self-hosted writers get that by-name list too. |
 | `EXTERNAL_CHAT_THINKING` | `false` | First-install seed, as above. The same for external chat models; off sends OpenRouter's `reasoning` switch. Set through `KCHAT_EXTERNAL_CHAT_THINKING`. |
 | `INTERNAL_DATA_STRICT_LOCAL_DEFAULT` | `true` | Default of the governance switch that keeps turns carrying internal material (attachments, project files, agent sources, memories) on strict-local models. The admin screen's value wins once saved. Compose reads it under this name, without the `KCHAT_` prefix. |
-| `OCR_VISION_MODEL` | `local/qwen3.8-flash` | The vision model used when **Text from scans** is set to **Auto**. |
+| `OCR_VISION_MODEL` | `local/qwen3.8-flash` | The vision model used when **Text recognition (OCR)** is set to **Auto**. |
 | `KNOWLEDGE_DIGEST_MODEL` | `local/qwen3.8-flash` | Writes the per-file digests of project material. Only a `local/` model is used, never its twin; empty gives code digests only. |
 | `SANDBOX_IN_BOUNDARY` | `true` | Whether the code sandbox counts as inside the data boundary, so that strict-local turns are offered code execution. Keep `true` only when the sandbox has no network. |
-| `SKILL_DRAFTS` | `false` | Seeds skills with `status: draft` (administrator-private, runnable). Off: neither. |
+| `SKILL_DRAFTS` | `false` | Seeds the shipped skills marked `status: draft`, visible to administrators only and runnable. Off: they are not seeded. |
 | `GUIDE_BASE_URL` | `https://boanlab.github.io/KloudChat` | Base address of the user guide that in-app help links to. |
 | `VAPID_PRIVATE_KEY` / `VAPID_PUBLIC_KEY` / `VAPID_SUBJECT` | — | Web push key pair, passed from `KCHAT_VAPID_*`. Empty: the API generates a pair on first start and keeps it sealed in the database. The subject (`mailto:` or `https:`) is the contact push services see; empty uses the contact address of the admin settings. |
 | `PUSH_PER_MINUTE` / `PUSH_BACKOFF_SEC` / `PUSH_EXTRA_HOSTS` | `6` / `1.0` / `[]` | Notices per user per minute (all devices together), the first retry wait (doubles per attempt), and push-service hosts allowed besides the browsers' own. |
@@ -442,19 +443,16 @@ unset, a key derived from `JWT_SECRET`).
   the strict-local vision model (**Auto** picks `OCR_VISION_MODEL`), and the most
   pages read from one document.
 
-### Mail
+### Email
 
 Host, port, security (`starttls` / `ssl` / `none`), username, password,
-envelope sender. Named modes rather than a boolean because the two encrypted
-modes use different ports and a different handshake, and picking the wrong one
-produces a timeout with no clue which.
+envelope sender. Named modes rather than a boolean: the two encrypted modes use
+different ports and handshakes.
 
-With no SMTP host, outbound mail is disabled and password reset is hidden.
-Telling people to contact an administrator beats a reset link that never
-arrives. The only mail this system sends is what a person triggered: a password
+With no SMTP host, outbound mail is disabled and password reset is hidden. The only mail this system sends is what a person triggered: a password
 reset they asked for, or the confirmation of an address they signed up with.
 
-### Signup
+### Sign-up
 
 - **Mode** — `open` / `approval` / `closed`, overriding `SIGNUP_MODE` when set.
 - **Allowed domains** — a comma-separated list of mail domains that may
@@ -471,7 +469,7 @@ reset they asked for, or the confirmation of an address they signed up with.
 ### Model
 
 Which model does which job when the person has not chosen one (**Models by
-job**): the default of each surface (chat, report, slides, sheet, image,
+task**): the default of each surface (chat, report, slides, sheet, image,
 audio), and whether self-hosted and external models think before answering. Chat and image must be chosen (`422 model_chat_required`,
 `422 model_image_required`), and audio too while the catalogue serves
 one (`422 model_audio_required`); report, sheet and slides

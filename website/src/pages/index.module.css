@@ -1,8 +1,4 @@
-/**
- * Landing page. Everything here is built on the Infima tokens already defined in custom.css, so
- * the page follows the site theme instead of carrying its own palette. One accent (the console's
- * teal), one radius scale (14px surfaces, 8px controls), one motion curve.
- */
+/* Landing page, on the Infima tokens in custom.css. Radii: 14px surfaces, 8px controls. */
 
 .revealItem {
   opacity: 0;
@@ -25,8 +21,7 @@
 }
 
 /* ── Hero ─────────────────────────────────────────────────────────────────────────────────── */
-/* Asymmetric split: the copy holds the left, the console holds the right and runs past the
-   container edge, so the screenshot reads as a live surface rather than a framed picture. */
+/* Copy on the left, screenshot carousel on the right. */
 
 .hero {
   position: relative;
@@ -36,7 +31,7 @@
   background: var(--ifm-background-color);
 }
 
-/* One soft wash of the accent behind the screenshot. No second hue anywhere on the page. */
+/* Soft accent wash behind the screenshot. */
 .heroGlow {
   position: absolute;
   inset: -30% -20% auto 30%;
@@ -49,8 +44,7 @@
   );
 }
 
-/* Wider than Infima's default container: the console shot needs the room, and the copy column is
-   capped separately so the headline never stretches into an unreadable line. */
+/* Wider than Infima's container for the screenshot; copy column capped separately. */
 .heroInner {
   position: relative;
   display: grid;
@@ -70,7 +64,7 @@
   line-height: 1.2;
   letter-spacing: -0.022em;
   text-wrap: balance;
-  /* Korean breaks at word boundaries, not between syllables of one word. */
+  /* Korean line breaks at word boundaries. */
   word-break: keep-all;
   overflow-wrap: break-word;
 }
@@ -108,8 +102,7 @@
     border-color 0.16s ease;
 }
 
-/* White on the deep teal in light mode, near-black on the bright teal in dark: both stay well
-   past AA on their own fill. */
+/* White on the light-mode accent, near-black on the dark-mode accent: both past WCAG AA. */
 .ctaPrimary {
   background: var(--ifm-color-primary);
   color: #fff;
@@ -146,7 +139,7 @@
   transform: translateY(1px);
 }
 
-/* ── Quickstart ───────────────────────────────────────────────────────────────────────────── */
+/* ── Formats ──────────────────────────────────────────────────────────────────────────────── */
 
 .quickstart {
   padding: 4.5rem 0;
@@ -174,8 +167,7 @@
   color: var(--ifm-color-content-secondary);
 }
 
-/* Two plain lists side by side: what goes in, what comes out. A table would draw more lines than
-   the content needs, and these are four rows and two rows. */
+/* Two lists side by side: formats in, formats out. */
 .formats {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -228,7 +220,7 @@
 }
 
 /* ── Documentation map ────────────────────────────────────────────────────────────────────── */
-/* Four routes into the docs. Rows, not tiles: the feature grid above already owns that shape. */
+/* Four links into the docs, as rows. */
 
 .docMap {
   padding: 3.5rem 0 4.5rem;

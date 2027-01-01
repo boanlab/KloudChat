@@ -326,8 +326,7 @@ def _cut_expression(m: re.Match) -> bool:
 
 def fix_written_arithmetic(text: str) -> str:
     """Wrong 「A × B = D」 results replaced everywhere D repeats; sums/percentages elsewhere. A
-    wrong
-    result the next step of a chain starts from is carried into it and that step redone."""
+    wrong result the next step of a chain starts from is carried into it and that step redone."""
     if not text or ("×" not in text and "÷" not in text):
         return text
     out, fixes = _fix_products(text)
@@ -892,9 +891,8 @@ def settle_corrections(text: str) -> str:
 
 def mark_slipped_formulas(text: str) -> str:
     """A written 「A × B = D」 whose D is off by 1000× or more is marked 「(확인 필요)」: an operand
-    or
-    the result slipped a unit, and code cannot tell which. `fix_written_arithmetic` leaves such a
-    formula as written."""
+    or the result slipped a unit, and code cannot tell which. `fix_written_arithmetic` leaves
+    such a formula as written."""
     if not text or ("×" not in text and "÷" not in text):
         return text
     slipped = set(slipped_formulas(text))

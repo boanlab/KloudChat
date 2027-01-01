@@ -1011,7 +1011,7 @@ export function ArtifactPanel() {
           {waiting ? (
             <WaitingArtifact artifact={artifact} failed={waiting === 'failed'} onClose={() => openArtifact(null)} />
           ) : artifact.kind === 'report' || artifact.kind === 'deck' ? (
-            // a web document from before documents were files: opened as its file
+            // a web report or deck: opened as its file
             <WebDocumentAsFile key={artifact.id} artifact={artifact} onClose={() => openArtifact(null)} />
           ) : artifact.kind === 'chart' ? (
             <ChartPanel

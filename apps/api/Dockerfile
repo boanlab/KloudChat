@@ -8,7 +8,7 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /srv
 
-# tzdata: services/credits.py resolves Asia/Seoul for the monthly reset.
+# tzdata: the configured `timezone` setting (monthly credit reset, model date).
 # curl/git: uv fetches PEP 723 script dependencies on first run.
 # fonts-nanum: embedded in exported PDFs; reportlab's CID fonts render Korean
 # only where the viewer ships the Adobe-Korea1 CMaps. fonts-dejavu-core: accented Latin

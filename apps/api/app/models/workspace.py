@@ -444,7 +444,7 @@ class Agent(SQLModel, table=True):
     check_skills: list | None = Field(default=None, sa_column=_json(nullable=True))
     #: `grounding-check` strictness: `tool_numbers`, `titles`
     check_options: dict | None = Field(default=None, sa_column=_json(nullable=True))
-    #: ticked 묶음 (`services/bundles.py`), compiled into checks/pipeline; null: pre-bundle
+    #: ticked 묶음 (`services/bundles.py`), compiled into checks/pipeline; null: own pipeline
     bundles: list | None = Field(default=None, sa_column=_json(nullable=True))
     #: 빠진 정보 질문 beyond the 서식's; null: base agent's
     gap_questions: list | None = Field(default=None, sa_column=_json(nullable=True))

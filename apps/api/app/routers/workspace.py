@@ -1615,16 +1615,6 @@ async def _picture_bytes(db: DbSession, user: User, artifact_id: str) -> tuple[s
     return mime, blob
 
 
-async def _figure_of(db: DbSession, user: User, artifact_id: str) -> dict | None:
-    """Owned drawn-figure image data (keeps flowchart source), else None."""
-    picture = await db.get(Artifact, artifact_id)
-    if picture is None or picture.user_id != user.id or picture.kind is not ArtifactKind.image:
-        return None
-    data = picture.data or {}
-    source = str(data.get("source") or "")
-    return data if data.get("style") == "figure" and source.strip() else None
-
-
 @router.post("/artifacts/{artifact_id}/slides/diagram", response_model=ArtifactOut)
 async def store_slide_diagram(
     artifact_id: str, payload: SlideDiagramPicture, user: CurrentUser, db: DbSession

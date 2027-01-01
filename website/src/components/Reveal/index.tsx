@@ -1,12 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
- * Reveals its children once they scroll into view: opacity and a short rise, staggered by
- * `delay`. The motion is here to give the page a reading order on first load, not for decoration,
- * so it runs once per element and never repeats.
- *
- * IntersectionObserver rather than a scroll listener: no work on frames where nothing crossed the
- * threshold. Anyone who asked the system for less motion gets the final state immediately.
+ * Fade-and-rise of its children on first scroll into view, delayed by `delay` ms; once per
+ * element. Reduced-motion users get the final state at once.
  */
 export default function Reveal({
   children,

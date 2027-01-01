@@ -1,7 +1,7 @@
 # 개조식 보고.
 
 key = "gaejo-report"
-# Withdrawn (D21): offered to no one for new use; its abilities are the 「gaejo-briefing」 skill.
+# Withdrawn: offered to no one for new use; its abilities are the 「gaejo-briefing」 skill.
 # The rows, copies and conversations built on it keep working.
 withdrawn = true
 order = 1

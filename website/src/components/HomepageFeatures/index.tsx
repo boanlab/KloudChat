@@ -7,10 +7,7 @@ import { ShieldCheck, Sliders } from '@phosphor-icons/react';
 import Reveal from '@site/src/components/Reveal';
 import styles from './styles.module.css';
 
-/**
- * Four tiles in first-use order: chat, settings, data boundary, documents; wide
- * screenshot tiles alternate with narrow icon tiles.
- */
+/** Four feature tiles: wide screenshot tiles alternate with narrow icon tiles. */
 
 type Tile = {
   wide: boolean;
@@ -21,7 +18,7 @@ type Tile = {
 };
 
 function useTiles(): Tile[] {
-  // Hooks first, in a fixed order, so the table below stays plain data.
+  // Hooks before the plain-data table.
   const chatShot = useBaseUrl('/img/guide/chat-with-file.png');
   const slidesShot = useBaseUrl('/img/guide/slides.png');
   return [

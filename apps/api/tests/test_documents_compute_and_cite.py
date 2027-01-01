@@ -53,7 +53,7 @@ async def test_code_output_becomes_the_writers_fixed_values(monkeypatch):
 
 
 def test_a_program_whose_block_was_never_closed_is_still_read():
-    # The 27B stops right after the code in about half its answers.
+    # a model may stop right after the code, the block left open
     assert calc._code_of("```python\nimport math\nprint('a = 1')") == "import math\nprint('a = 1')"
     assert calc._code_of("```python\nprint(1)\n```\n설명") == "print(1)"
     assert calc._code_of("코드 없음") == ""

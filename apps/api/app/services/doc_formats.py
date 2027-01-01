@@ -29,7 +29,6 @@ class DocFormat:
     subtitle: bool = False
     #: Title block layout: cover, header, memo, press, draft (결재란 + title).
     head: str = "header"
-    citation: str = "apa"
     #: ``gaejo``: □ / ○ / - / ㆍ lists, ※ notes; empty = plain.
     lists: str = ""
     #: 「끝.」 after body or 붙임 (시행규칙 제4조제5항).
@@ -49,7 +48,7 @@ FORMATS: tuple[DocFormat, ...] = (
         "paper", "학술 논문",
         r"논문\s{0,3}초안|논문을\s{0,3}써|투고|학회\s{0,3}논문|워크숍\s{0,3}논문|paper\s{0,3}draft",
         ("저자", "소속", "교신저자"), numbering="roman", abstract=True, keywords=True,
-        head="paper", citation="ieee",
+        head="paper",
     ),
     DocFormat(
         "lab", "실험 보고서",

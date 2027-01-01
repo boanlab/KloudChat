@@ -39,9 +39,9 @@ under 32 characters denies every request. `GET /health` is open.
 ## Same host as KloudChat
 
 Append the variables of [`tools/.env.example`](../tools/.env.example) to
-KloudChat's `.env`, except the ones already there (`TOOLS_GATEWAY_KEY`,
-`KLOUDLLM_BASE_URL`): in a `.env` the last line of a name wins, so a blank
-second one clears it. Fill in the secrets, write the SearXNG settings and start
+KloudChat's `.env`, except `KLOUDLLM_BASE_URL`, which is already there: in a
+`.env` the last line of a name wins, so a blank second one clears it. Its
+`TOOLS_GATEWAY_KEY` serves both the gateway and the API. Fill in the secrets, write the SearXNG settings and start
 both files as one project:
 
 ```bash

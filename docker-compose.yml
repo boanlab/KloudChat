@@ -1,4 +1,4 @@
-# KloudChat — web, API, printer and database, from the published images.
+# KloudChat — web, API, printer, media worker and database, from the published images.
 #
 #   docker compose up -d
 #
@@ -47,8 +47,8 @@ services:
       POSTGRES_PASSWORD: ${KCHAT_DB_PASSWORD:-kchat}
       POSTGRES_DB: kchat
     ports:
-      # Loopback only: for psql and backups on this host. 5433: 5432 is commonly taken by a
-      # vector database there.
+      # Loopback only: for psql and backups on this host. 5433 leaves 5432 free for a
+      # Postgres already on the host.
       - "${KCHAT_DB_BIND:-127.0.0.1}:5433:5432"
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
@@ -166,8 +166,8 @@ services:
       VIDEO_MAX_MINUTES: ${KCHAT_VIDEO_MAX_MINUTES:-240}
       VIDEO_FRAMES_PER_MINUTE: ${KCHAT_VIDEO_FRAMES_PER_MINUTE:-4}
       VIDEO_MAX_FRAMES: ${KCHAT_VIDEO_MAX_FRAMES:-120}
-    # `default` reaches the database, the gateway and the internet; `printer`
-    # is the only way to the print service.
+    # `default` reaches the database, the gateway and the internet; `printer` and
+    # `media` are the only ways to the print and media workers.
     #
     # KloudLLM's docker network is not joined, even on a shared host: it is
     # reached by address through its gateway port (KLOUDLLM_BASE_URL)

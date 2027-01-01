@@ -6,8 +6,8 @@ nothing is downloaded at run time and nothing leaves the host.
 
     POST /ocr     body: a PDF, TIFF, PNG, JPEG, WEBP, BMP or GIF
                   ?page=N (1-based; a PDF page or a TIFF frame), &dpi=, &image=1
-                  → {width, height, lines:[{text, conf, box}], tables:[box],
-                     confidence, text, pages, image?}
+                  → {engine, page, pages, dpi, width, height, lines:[{text, conf, box}],
+                     tables:[box], confidence, text, seconds, image?, image_mime?}
     POST /render  same body and page → the page as JPEG (for a vision model)
     GET  /health  503 while a page has run past STUCK_SEC; past EXIT_SEC the process exits
 

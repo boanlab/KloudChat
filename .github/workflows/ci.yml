@@ -11,7 +11,7 @@ on:
   # A manual release, or a tag on a commit CI never ran on, runs these same checks first.
   workflow_call:
 
-# A new push to a PR cancels the in-flight run; `main` keeps its full history.
+# A new push to a PR cancels the in-flight run; runs on `main` are never cancelled.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}

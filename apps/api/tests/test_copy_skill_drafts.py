@@ -1,4 +1,4 @@
-"""카피 점검 스킬(초안): 패키지가 초안으로 묶이고, 스크립트가 사실 근거·채널 한도를 잰다."""
+"""Copy-check skills: shipped as drafts; their scripts measure fact grounding and channel limits."""
 
 from __future__ import annotations
 

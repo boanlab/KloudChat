@@ -34,13 +34,6 @@ class _Response:
         return self._payload
 
 
-_SLIDE = {
-    "id": "s_1",
-    "title": "전기차 현황",
-    "bullets": ["2024년 등록대수는 60만 대를 넘었다", "국내 점유율은 12%다"],
-}
-
-
 class _TitleClient:
     def __init__(self, payload: dict, **_kwargs):
         self.payload = payload

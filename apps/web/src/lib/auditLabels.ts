@@ -71,7 +71,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'privacy.mask_tool_output': '도구 결과 가림',
   'privacy.strict_tool_output': '도구 결과를 내부 모델로 처리',
   'model.fallback': '다른 모델로 전환해 답변',
-  // Rows of the removed chatbot sharing; the trail keeps them.
+  // Chatbot-sharing rows still in the trail.
   'publication.published': '챗봇 공유',
   'publication.requested': '챗봇 공유 범위 승인 요청',
   'publication.request_withdrawn': '챗봇 승인 요청 취소',

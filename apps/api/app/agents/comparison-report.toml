@@ -1,7 +1,7 @@
 # 비교·결정.
 
 key = "comparison-report"
-# Withdrawn (D21): offered to no one for new use; its abilities are the 「option-comparison」 skill.
+# Withdrawn: offered to no one for new use; its abilities are the 「option-comparison」 skill.
 # The rows, copies and conversations built on it keep working.
 withdrawn = true
 order = 2

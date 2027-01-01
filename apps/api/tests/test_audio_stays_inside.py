@@ -43,7 +43,7 @@ def outbound(monkeypatch):
             return _Response(answer["status"], {"text": "안녕하세요", "language": "ko"})
 
     monkeypatch.setattr(httpx, "AsyncClient", _Client)
-    # A leftover setting from the removed outside-model fallback must change nothing.
+    # A leftover outside-model setting changes nothing.
     monkeypatch.setenv("STT_OR_MODEL", "openrouter/voxtral")
     return seen, answer
 

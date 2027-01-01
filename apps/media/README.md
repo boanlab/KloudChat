@@ -7,7 +7,7 @@ audio piece for speech-to-text, pick scene-change frames, extract a frame) and d
 itself. The server is the Python standard library only.
 
 The container joins an internal network with no route out, holds no secrets, mounts the
-API's file storage read-only and writes only to a tmpfs. With `MEDIA_URL` blank on the API,
+API's file storage read-only and writes only to a tmpfs. With `KCHAT_MEDIA_URL` blank,
 audio and video are transcribed whole at upload and no frames are read.
 
 ## Running
@@ -29,7 +29,7 @@ docker compose logs -f media
 | `GET /health` | | `{ok, jobs}`; 503 when ffmpeg does not run |
 | `POST /probe` | `{key}` | duration, start, `hasVideo`, `hasAudio`, size, codecs, format, `maxSeconds` |
 | `POST /audio` | `{key, start, duration}` | `audio/flac`, 16 kHz mono, at most 30 minutes |
-| `POST /scenes` | `{key, threshold, min_gap, max_gap, max_frames, fps}` | `{frames: [{t, score}], seconds, mode}`; 413 past `MEDIA_MAX_SECONDS` |
+| `POST /scenes` | `{key, threshold, min_gap, max_gap, max_frames, fps}` | `{frames: [{t, score}], seconds, mode, sampled}`; 413 past `MEDIA_MAX_SECONDS` |
 | `POST /frame` | `{key, t, width}` | `image/jpeg` |
 
 Errors are `{"detail": "<reason>"}`: 422 for a file ffmpeg cannot read, 504 for a step past

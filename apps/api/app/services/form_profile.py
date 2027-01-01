@@ -71,7 +71,6 @@ _A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 _W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 _REL = "http://schemas.openxmlformats.org/package/2006/relationships"
-_HP = "http://www.hancom.co.kr/hwpml/2011/paragraph"
 _S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 
 _PARSER = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)

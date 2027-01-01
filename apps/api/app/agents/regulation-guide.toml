@@ -1,7 +1,7 @@
 # 규정·업무 안내 — answers from an organisation's own regulations, cited.
 
 key = "regulation-guide"
-# Withdrawn (D21): offered to no one for new use.
+# Withdrawn: offered to no one for new use.
 # The rows, copies and conversations built on it keep working.
 withdrawn = true
 order = 0

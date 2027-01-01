@@ -507,7 +507,7 @@ async def test_egress_policy_denies_raw_immediately_after_other_worker_revokes_i
 
 def test_model_boundary_comes_from_the_kloudllm_name() -> None:
     """KloudLLM never sends a `local/` model out; a twin makes it `hybrid` (KloudChat may
-    move a saturated turn there). Old self-declared boundary fields are not read."""
+    move a saturated turn there). Self-declared boundary fields are not read."""
     strict = _shape(
         {
             "model_name": "local/qwen",

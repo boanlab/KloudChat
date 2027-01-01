@@ -16,9 +16,9 @@ runs:
         cache: npm
         cache-dependency-path: apps/web/package-lock.json
 
-    # `ci`: the lockfile is the contract. An install now and then leaves out a native
-    # optional package (rolldown's binding) or fails on the network; a second clean install
-    # is enough, and the first failure stays in the log.
+    # `ci`: the lockfile is the contract. An install can drop a native optional package
+    # (rolldown's binding) or fail on the network; one more clean install covers both, and
+    # the first failure stays in the log.
     - name: Install
       shell: bash
       working-directory: apps/web

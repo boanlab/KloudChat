@@ -56,7 +56,7 @@ The stage `check:skills` (`services/post_checks.py`) runs every script once (`fi
 what code can fix safely comes back fixed in `text`, what needs the writer in `rewrite`. The
 judge's quotes are confirmed by a second reading that must quote the material's own words;
 the writer then rewrites once with only those problems, the scripts run again with
-`final: true` (now fixing by code what is left), and a judged sentence still there word for
+`final: true` (fixing by code what is left), and a judged sentence still there word for
 word is taken out. The step records what was fixed, sent back and left.
 
 Every script also has a CLI: `python scripts/<entry>.py '<JSON>'`, the last line of output

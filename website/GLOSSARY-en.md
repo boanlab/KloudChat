@@ -30,8 +30,11 @@ Korean guide and on Korean screens.
 | MCP | MCP server | |
 | 에이전트 | agent | |
 | 스킬 | skill | |
-| 템플릿 | template | The artifact's structure (text formatting, 「서식」, is "formatting") |
-| 테마 | theme | The artifact's look (colors, typefaces, tone) |
+| 양식 / 양식 파일 | form / form file | A .pptx, .docx, .hwpx or .xlsx file a document is built on |
+| 디자인 지침 | design brief | Written colors, fonts and table style for a project or agent |
+| 모양 | Appearance | Panel menu for one document's style, accent color and typeface |
+| 서식 | formatting | Text formatting |
+| 파일함 | Files | Sidebar screen |
 | 프로젝트 | project | |
 | 메모리 | memory | |
 | 보고서 | report | |

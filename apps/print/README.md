@@ -13,8 +13,7 @@ blank page it starts on; documents embed their pictures as `data:` URIs.
 It starts with the stack (`docker compose up -d`; image `boanlab/kloudchat-print`, or
 `docker-compose.build.yml` to build it) and listens on 8200 inside the `printer` network only.
 The API finds it through `KCHAT_PRINT_BASE_URL` (default `http://kloudchat-print:8200`). With
-that blank, PDF exports still work, drawn by the API's structural renderer without the
-template's own layout.
+that blank, PDF exports still work, drawn by the API's structural renderer.
 
 The image carries Chromium (Playwright's headless shell), LibreOffice Impress, poppler, elkjs
 and the fonts documents use (Nanum, Pretendard, Selawik, Gelasio). Compose runs it with
@@ -24,9 +23,9 @@ and the fonts documents use (Nanum, Pretendard, Selawik, Gelasio). Compose runs 
 
 | Endpoint | Body | Answer |
 | --- | --- | --- |
-| `GET /health` | | `{ok, zombies}`; starts a browser page, and answers 503 when more than 200 defunct processes pile up |
+| `GET /health` | | `{ok, zombies}`; opens a browser page, and answers 503 when more than 200 defunct processes pile up |
 | `POST /pdf` | `{html}` (at most 32 MB) | `application/pdf`; the page's `@page` rule sets the paper; 504 `print_timeout` after 30 s |
-| `POST /layout` | `{graphs: [ELK graph, …]}` (1–16, each at most 256 KB of JSON) | `{graphs: […]}` with positions, sizes and edge routes, in the order sent; 413 `layout_too_large`, 422 `layout_failed` |
+| `POST /layout` | `{graphs: [ELK graph, …]}` (1–16, each at most 256 KB of JSON) | `{graphs: […]}` with positions, sizes and edge routes, in the order sent; 413 `layout_too_large`, 422 `layout_failed`, 504 `layout_timeout` after 10 s |
 | `POST /pptx/png` | `{pptx, dpi}`: the `.pptx` base64-encoded (at most 8 MB), `dpi` 72–300 (default 192) | `image/png` of the first slide, through LibreOffice and poppler; 422 `bad_pptx` / `render_failed`, 503 `render_unavailable`, 504 `render_timeout` |
 
 LibreOffice runs one conversion at a time. A slide goes through an intermediate `.odp` whose
