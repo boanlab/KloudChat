@@ -1,6 +1,9 @@
-"""Sanitising outside text for log lines."""
+"""Log format, and sanitising outside text for log lines."""
 
 from __future__ import annotations
+
+import logging
+import time
 
 _MAX = 200
 
@@ -14,3 +17,22 @@ def safe(value: object, limit: int = _MAX) -> str:
     text = str(value).replace("\r", " ").replace("\n", " ")
     cleaned = "".join(" " if ch in _STRIP else ch for ch in text)
     return cleaned[:limit] + ("…" if len(cleaned) > limit else "")
+
+
+def configure() -> None:
+    """One UTC-stamped format for every line, uvicorn's included."""
+    logging.basicConfig(level=logging.INFO)
+    form = logging.Formatter("%(asctime)sZ %(levelname)s %(name)s: %(message)s",
+                             "%Y-%m-%dT%H:%M:%S")
+    form.converter = time.gmtime
+    for handler in logging.getLogger().handlers:
+        handler.setFormatter(form)
+    for name in ("uvicorn", "uvicorn.error"):
+        logger = logging.getLogger(name)
+        logger.handlers.clear()
+        logger.propagate = True
+    # its lines carry the query string, and with it `?t=` tokens; `kchat.access` replaces them
+    logging.getLogger("uvicorn.access").disabled = True
+    # logs every URL called, keys and search words in the query included
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)

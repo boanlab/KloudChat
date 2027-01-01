@@ -191,3 +191,18 @@ async def test_a_password_reset_lifts_the_lock(action: str) -> None:
     db.add(AuditEvent(action=action, target="lock@example.com"))
     await db.commit()
     assert (await _login(db, "lock@example.com", "correct-horse-battery")).user is not None
+
+
+@pytest.mark.asyncio
+async def test_a_suspended_account_s_attempt_is_recorded_and_locks_nothing() -> None:
+    db = await _session()
+    db.add(User(id="s1", email="off@example.com", name="정지",
+                password_hash=hash_password("correct-horse-battery"),
+                status=UserStatus.suspended))
+    await db.commit()
+    for _ in range(settings.login_max_failures + 1):
+        refused = await _fails_with(db, "off@example.com", "correct-horse-battery")
+        assert (refused.status_code, refused.detail) == (403, "account_suspended")
+    rows = (await db.exec(select(AuditEvent))).all()
+    assert {(r.actor_id, r.action, r.detail, r.severity) for r in rows} == {
+        ("s1", "login", "suspended", "warn")}

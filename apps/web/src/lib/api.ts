@@ -1274,6 +1274,38 @@ export const usageApi = {
   },
 }
 
+export type SecurityAlertKind =
+  | 'login_locked'
+  | 'login_spray'
+  | 'token_reuse'
+  | 'admin_granted'
+  | 'audit_tampered'
+  | 'audit_restarted'
+  | 'log_output'
+
+export interface SecurityAlertRow {
+  id: string
+  kind: SecurityAlertKind
+  subject: string
+  detail: { ip?: string; by?: string; accounts?: number; changed?: number; missing?: number; unsealed?: number; ends?: boolean }
+  count: number
+  firstAt: string
+  lastAt: string
+}
+
+export interface SecurityState {
+  alerts: SecurityAlertRow[]
+  /** The last tamper check of the audit trail; null before the first. */
+  check: { at: string; ok: boolean; checked: number } | null
+}
+
+export const securityApi = {
+  state: () => call<SecurityState>('/admin/security'),
+  acknowledge: (ids: string[]) =>
+    call<SecurityState>('/admin/security/acknowledge', { method: 'POST', body: JSON.stringify({ ids }) }),
+  check: () => call<SecurityState>('/admin/security/check', { method: 'POST' }),
+}
+
 /* ── sessions: one resource for all five surfaces, by `kind` ── */
 
 /** Server shape. Differs from `Message` in `steps` and `attachments` — see `toMessage`. */
@@ -3210,7 +3242,8 @@ export const issuesApi = {
     call<CursorPage<IssueRow> & { unread: number }>(
       `/issues/page${queryOf({ cursor: params.cursor, limit: params.limit, offset: params.offset || undefined, unread: params.unread ? 'true' : undefined })}`,
     ),
-  unread: () => call<{ count: number }>('/issues/unread'),
+  /** `alerts`: open security alerts, administrators only. */
+  unread: () => call<{ count: number; alerts?: number }>('/issues/unread'),
   get: (id: string) => call<IssueDetail>(`/issues/${id}`),
   markRead: (id: string) => call<{ ok: boolean }>(`/issues/${id}/read`, { method: 'POST' }),
   reply: (id: string, text: string) => call<IssueReply>(`/issues/${id}/replies`, body({ body: text })),

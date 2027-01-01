@@ -15,7 +15,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 import jwt
-from sqlalchemy import String, and_, cast, delete, null, or_, update
+from sqlalchemy import String, and_, cast, null, or_, update
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -23,7 +23,8 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 from app.models.chat import ChatSession, Message, PipelineRun
 from app.models.governance import Governance
-from app.models.user import AuditEvent, utcnow
+from app.models.user import utcnow
+from app.services import audit_chain
 
 log = logging.getLogger(__name__)
 
@@ -816,7 +817,7 @@ async def sweep_audit(db: AsyncSession) -> int:
     if policy.audit_retention_years <= 0:
         return 0
     cutoff = _years_before(utcnow(), policy.audit_retention_years)
-    gone = (await db.exec(delete(AuditEvent).where(col(AuditEvent.at) < cutoff))).rowcount
+    gone = await audit_chain.purge(db, cutoff)
     if gone:
         log.info("retention: deleted %d audit events older than %s", gone, cutoff.date())
     return gone

@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     db_pool_size: int = 10
     db_max_overflow: int = 20
 
+    #: Log copies besides the console. Empty folder: no files.
+    log_dir: str = ""
+    log_keep_days: int = Field(default=366, ge=1)
+    #: udp://, tcp:// or tls://host:port (`?ca=` a CA file for tls). Empty: none.
+    log_syslog_url: str = ""
+
     jwt_secret: str = Field(default="change-me", min_length=8)
     #: Seals secrets at rest. Empty: derived from jwt_secret (rotation breaks stored secrets).
     secret_key: str = ""

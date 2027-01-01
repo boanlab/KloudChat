@@ -492,7 +492,7 @@ async def _gather(base_url: str, query: str, *, scholarly: bool = False) -> list
             return await searxng(base_url, query, 8, kind="papers")
         return await searxng(base_url, query, _PER_QUERY)
     except (httpx.HTTPError, ValueError) as exc:
-        log.info("research search failed for %r: %s", query[:60], exc)
+        log.info("research search failed: %s", type(exc).__name__)
         return []
 
 

@@ -28,3 +28,23 @@ If the policy can't be loaded, sending is blocked in Chat, reports and slides fo
 ## Audit log
 
 The audit log records the time, account, action, target and access location. It covers sign-ins, failures, approvals, suspensions, permission changes, setting changes, key issuance and revocation, password resets, token reuse detection and more. Search by account, action or IP address. Select the Time, Action, Target or Access location heading to sort. **Export CSV** downloads all pages with the current filters and sort order (up to 50,000 rows), and the export itself is recorded in the audit log. You can't edit or delete individual entries. If **Audit log retention** is set, only entries past the period are deleted.
+
+### Tamper check
+
+Each audit log entry is sealed with a secret key held by the server, and the database refuses changes to and deletion of sealed entries. Once a day every entry is checked for changes, deletions and insertions, and the result appears above the audit log. Select **Check now** to check at any time.
+
+The check can't find a database rolled back to an earlier point as a whole, or an entry changed before it was sealed (usually 30 seconds; up to 6 hours for personal data entries). Compare the log with the copies in the log files or on the log server. The server administrator sets up the log server.
+
+### Security alerts
+
+When something looks suspicious, the account menu shows it and the details appear above the audit log. If [mail](system.md) is set up, every administrator also gets an email. Select **Mark as reviewed** to clear an alert.
+
+| Alert | When |
+|---|---|
+| Account locked after repeated failed sign-ins | An account was locked after failed sign-ins in a row |
+| Failed sign-ins to many accounts from one IP address | 20 or more accounts failed to sign in from one address within 10 minutes |
+| Used sign-in token presented again | The sign-in may have been stolen. That sign-in is ended automatically |
+| Administrator role granted | A user was made an administrator |
+| Audit log may have been tampered with | The tamper check found a problem |
+| Audit log protection started over | Expected right after an update or a change of the signing key. Otherwise, the seals may have been deleted |
+| Logs can't be saved or sent | Log files couldn't be written or the log server couldn't be reached for 5 minutes or more |

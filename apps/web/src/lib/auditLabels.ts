@@ -31,6 +31,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'user.model_picks_reset': '사용자 모델 선택 재설정',
   'credits.set': '크레딧 변경',
   'user.export': '사용자 목록 내보내기',
+  'alert.acknowledge': '보안 알림 확인',
   'audit.export': '감사 로그 내보내기',
   'key.create': 'API 키 발급',
   'key.revoke': 'API 키 폐기',
@@ -149,6 +150,7 @@ const DELETION_ACTIONS = new Set(DELETION_CODES)
 const LOGIN_DETAIL: Record<string, string> = {
   failed: '로그인 실패',
   locked: '로그인 잠김',
+  suspended: '정지된 계정 로그인 시도',
   refresh_reuse: '토큰 재사용 감지',
 }
 
@@ -164,7 +166,7 @@ export const ACTION_GROUPS: { id: string; label: string; codes: string; side: 's
   { id: 'reviews', label: '검토 · 승인', codes: 'pipeline.approve,pipeline.reject,skill.approve,skill.reject', side: 'system' },
   { id: 'issues', label: '문제 신고', codes: 'issue.*', side: 'system' },
   { id: 'storage', label: '저장 공간', codes: 'storage.*', side: 'system' },
-  { id: 'exports', label: '내보내기', codes: 'audit.*', side: 'system' },
+  { id: 'exports', label: '내보내기 · 보안 알림', codes: 'audit.*,alert.*', side: 'system' },
   { id: 'security', label: '보안 이벤트', codes: 'token.*,model.fallback', side: 'system' },
   { id: 'auth', label: '로그인 · 계정 보안', codes: 'login,signup,signup.*,terms.*,google.*,logout,password.*,session.*', side: 'user' },
   { id: 'keys', label: 'API 키', codes: 'key.*', side: 'user' },
@@ -351,6 +353,7 @@ const DETAIL_WORD: Record<string, string> = {
   rotated: '새 키 발급',
   failed: '',
   locked: '',
+  suspended: '',
   refresh_reuse: '',
 }
 

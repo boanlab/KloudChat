@@ -10,6 +10,7 @@ from sqlmodel import func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.core.db import get_session
+from app.core.request_id import name_user
 from app.core.security import decode_access_token
 from app.models.user import User, UserRole, UserStatus, utcnow
 from app.services.credits import refill_if_due
@@ -60,6 +61,7 @@ async def current_identity(request: Request, db: DbSession) -> User:
     user = await db.get(User, claims.get("sub"))
     if user is None or signed_out(user, claims):
         raise UNAUTHORIZED
+    name_user(user.id)
     if user.status is UserStatus.suspended:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_suspended")
 
@@ -86,6 +88,7 @@ async def current_viewer(request: Request, db: DbSession) -> User:
     user = await db.get(User, claims.get("sub"))
     if user is None or signed_out(user, claims):
         raise UNAUTHORIZED
+    name_user(user.id)
     if user.status is UserStatus.suspended:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_suspended")
     if user.status is UserStatus.pending:

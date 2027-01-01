@@ -167,7 +167,8 @@ app/
 ├── core/                   config.py (settings — the only place the app key lives), db.py,
 │                           security.py (argon2id, JWT, refresh hashing), deps.py (current_identity
 │                           allows pending / current_viewer also takes ?t= / current_user /
-│                           require_admin), request_id.py, logs.py (sanitising outside text)
+│                           require_admin), request_id.py (and access line), logs.py (format, sanitising),
+│                           log_output.py (daily files, syslog)
 ├── models/                 SQLAlchemy tables: user, chat, workspace, shelf,
 │                           announcement, legal, push, issues, metrics, governance, settings
 ├── schemas/                camelCase wire format (1:1 with apps/web/src/types.ts)
@@ -186,6 +187,7 @@ app/
     │                       allowance, monthly refill, pre-flight check, settlement
     ├── chat.py · agent.py · context.py · workspace_context.py   Streamed turn, tool-calling loop,
     │                       system prompt assembly
+    ├── audit_chain.py · security_alerts.py                 Audit trail seals, administrators' alerts
     ├── governance.py · netguard.py · ratelimit.py            Policy, PII masking, privacy guard,
     │                       where an outside fetch may go, 429 backoff
     ├── report/ · deck/ · page.py · outline.py · research.py   Document producers and planning

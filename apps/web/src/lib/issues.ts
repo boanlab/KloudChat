@@ -64,6 +64,8 @@ interface IssueStore {
   open: boolean
   target: IssueTarget
   unread: number
+  /** Open security alerts; administrators only, on the same poll. */
+  alerts: number
   openReport: (target?: IssueTarget) => void
   close: () => void
   refreshUnread: () => Promise<void>
@@ -73,12 +75,13 @@ export const useIssues = create<IssueStore>((set) => ({
   open: false,
   target: {},
   unread: 0,
+  alerts: 0,
   openReport: (target = {}) => set({ open: true, target }),
   close: () => set({ open: false }),
   refreshUnread: async () => {
     try {
-      const { count } = await issuesApi.unread()
-      set({ unread: count })
+      const { count, alerts = 0 } = await issuesApi.unread()
+      set({ unread: count, alerts })
     } catch {
       /* the badge is a convenience; a failed read leaves it as it was */
     }

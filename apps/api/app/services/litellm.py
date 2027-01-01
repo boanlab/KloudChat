@@ -528,7 +528,7 @@ async def key_spend(secret: str) -> dict[str, float] | None:
             response.raise_for_status()
             info = (response.json() or {}).get("info") or {}
     except (httpx.HTTPError, ValueError) as exc:
-        log.info("key spend unreadable: %s", exc)
+        log.info("key spend unreadable: %s", type(exc).__name__)  # its text has the key
         return None
     return {
         "spend": float(info.get("spend") or 0.0),

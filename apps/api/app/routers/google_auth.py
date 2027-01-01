@@ -80,6 +80,10 @@ async def callback(
         await _issue_session(db, response, user, request=request)
     except GoogleError as exc:
         await db.rollback()
+        if exc.code == "suspended":
+            await _audit(db, request, "login", None, target=who.email, detail="suspended",
+                         severity="warn")
+            await db.commit()
         response = _back(cfg.base_url, path, exc.code)
         if exc.code == "link":
             # proven at Google; the account's own password proves the other half (`auth.login`)

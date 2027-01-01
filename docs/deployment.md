@@ -160,10 +160,11 @@ address wherever port 5173 is reachable by anyone else. See
 
 ```nginx
 # At http level: $uri is the normalised path with the query string already
-# stripped, which is what keeps access tokens out of the log (see below).
+# stripped, which is what keeps access tokens out of the log (see below). No referer:
+# it can carry a password reset code.
 log_format KloudChat '$remote_addr - $remote_user [$time_local] '
                  '"$request_method $uri $server_protocol" $status $body_bytes_sent '
-                 '"$http_referer" "$http_user_agent"';
+                 '"$http_user_agent"';
 
 server {
   listen 443 ssl;
@@ -317,7 +318,8 @@ before launch: a backup that has never been restored is not yet known to work.
 `KCHAT_SECRET_KEY` in your secret store — restoring a database with a different
 signing key invalidates every issued access token, and with a different
 `KCHAT_SECRET_KEY` makes every stored secret (the KloudLLM app key, users' model keys,
-connector credentials) unreadable.
+connector credentials) unreadable. It also seals the audit trail: with another one the seals
+start over, and administrators get an alert saying so.
 
 ## Upgrades
 
@@ -416,6 +418,38 @@ docker compose logs api | grep -E 'request_id=<id>|kchat.client'
 docker compose logs api --tail=100
 docker compose ps
 ```
+
+What is recorded where:
+
+| Record | Where | Kept |
+| --- | --- | --- |
+| Sign-ins and sign-outs, failures, account, key, setting and policy changes, deletions, privacy decisions | Database, **Policy › Audit log** | As set under **Audit log retention** |
+| Every API request: time, client address, account id, path, status, duration, request id | `data/logs/kloudchat-<date>.log` (`kchat.access`) | `KCHAT_LOG_KEEP_DAYS`, default 366 |
+| A copy of every audit event, as JSON | The same file (`kchat.audit`) | The same |
+| Web requests and the other containers | `docker compose logs <service>` | 10 files of 50 MB, until the container is replaced |
+
+Dates are UTC, every `api` replica writes to the same file, and only its owner (uid 1000) and
+root can read it. `data/logs` is not in
+`scripts/backup.sh`.
+
+To send the API's log to a log server as well, set `KCHAT_LOG_SYSLOG_URL` in `.env` and
+recreate `api`:
+
+```bash
+KCHAT_LOG_SYSLOG_URL=tls://logs.example.com:6514    # or tcp://…:514, udp://…:514
+```
+
+Lines are RFC 5424, newline-terminated over TCP and TLS; audit events use the `authpriv`
+facility with the JSON as the message, the rest `local0`. TLS checks the server's
+certificate against the system CAs, or a mounted file: `tls://…:6514?ca=/path/in/container`.
+While the server is unreachable up to 20,000 lines wait in memory, and after five minutes
+administrators get a security alert. UDP cannot tell whether lines arrive.
+
+A log server on another host is also what settles a dispute about the audit log: whoever
+controls this host holds the key that seals the audit events
+([Policy](../website/docs/admin/policy.md)). Log lines hold IP addresses, account ids and
+account emails, so treat them as personal data, and keep the periods in the privacy policy in
+step with these settings.
 
 Non-destructive integration checks against a live stack:
 

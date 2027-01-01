@@ -12,6 +12,7 @@ from sqlalchemy import or_
 from sqlmodel import select
 
 from app.core.db import SessionLocal
+from app.core.request_id import name_user
 from app.models.user import User, UserStatus
 from app.services import credits, governance, saturation, settings_store
 from app.services import models as model_service
@@ -87,6 +88,8 @@ async def caller_of(secret: str, *, fresh: bool = False) -> User | None:
     refuse a revoked one)."""
     owner = await _owner_of(secret, fresh=fresh)
     user = await _user_of(owner[0]) if owner else None
+    if user is not None:
+        name_user(user.id)
     return user if user is not None and user.status is UserStatus.active else None
 
 
@@ -126,6 +129,8 @@ async def owner_inactive(secret: str) -> bool:
     if owner is None:
         return False
     user = await _user_of(owner[0])
+    if user is not None:
+        name_user(user.id)
     return owner[1] if user is None else user.status is not UserStatus.active
 
 

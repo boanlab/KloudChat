@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core import log_output, logs
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.request_id import RequestIdMiddleware, tag_log_lines
@@ -39,6 +40,7 @@ from app.routers import (
     push,
     runs,
     search,
+    security,
     sessions,
     shares,
     sheet,
@@ -61,6 +63,7 @@ from app.services import (
     index_cleanup,
     litellm,
     ocr_jobs,
+    security_alerts,
     settings_store,
     starter,
     stop_signal,
@@ -72,7 +75,8 @@ from app.services import user_templates as user_template_service
 from app.services.perf import collector as perf_collector
 from app.services.perf import live as perf_live
 
-logging.basicConfig(level=logging.INFO)
+logs.configure()
+log_output.attach(settings.log_dir, settings.log_keep_days, settings.log_syslog_url)
 # warnings and errors raised while serving a request carry its X-Request-ID
 tag_log_lines()
 log = logging.getLogger("kchat")
@@ -194,6 +198,8 @@ async def lifespan(app: FastAPI):
     blank_docs_task = asyncio.create_task(blank_docs.watch())
     # conversation retention, hourly
     retention = asyncio.create_task(governance.watch_retention())
+    # audit trail seals and security alerts
+    security_task = asyncio.create_task(security_alerts.watch())
     # cross-replica stop delivery; no extra connection for a single replica
     stop_listener = (
         asyncio.create_task(stop_signal.listen(sessions.claims.fire_stop_locally))
@@ -223,6 +229,7 @@ async def lifespan(app: FastAPI):
     key_usage.cancel()
     blank_docs_task.cancel()
     retention.cancel()
+    security_task.cancel()
     if stop_listener is not None:
         stop_listener.cancel()
     if perf_task is not None:
@@ -259,6 +266,7 @@ app.include_router(announcements.router, prefix=settings.api_prefix)
 app.include_router(llm_audio.router)  # ahead of the proxy's catch-all
 app.include_router(llm.router)
 app.include_router(admin.router, prefix=settings.api_prefix)
+app.include_router(security.router, prefix=settings.api_prefix)
 app.include_router(models.router, prefix=settings.api_prefix)
 app.include_router(sessions.router, prefix=settings.api_prefix)
 app.include_router(context_usage.router, prefix=settings.api_prefix)
