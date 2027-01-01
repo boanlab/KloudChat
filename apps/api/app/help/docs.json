@@ -1712,7 +1712,7 @@
 "path": "write/slides",
 "title": "슬라이드 작성",
 "heading": "구성 확인 항목",
-"text": "- 장 제목과 순서\n- **자료를 어떻게 사용하나요?**: 발표용(발표하며 설명) 또는 배포용(자료만 전달)\n\n디자인은 구성 카드에서 선택하지 않습니다. 프로젝트의 테마와 템플릿 또는 요청 내용에 따라 결정됩니다."
+"text": "- 장 제목과 순서\n- **자료를 어떻게 사용하나요?**: 발표용(발표하며 설명) 또는 배포용(자료만 전달)\n\n디자인은 구성 카드에서 선택하지 않습니다. 양식 파일, 디자인 지침, 요청 내용에 따라 정해집니다."
 },
 {
 "lang": "ko",
@@ -3462,7 +3462,7 @@
 "path": "write/slides",
 "title": "Writing slides",
 "heading": "Confirming the structure",
-"text": "- Slide titles and their order\n- **How will you use this?**: **For presenting** (with narration) or **For sharing** (handing out the slides only)\n\nYou don't choose the design on the structure card. It depends on the project's theme and template, or on your request."
+"text": "- Slide titles and their order\n- **How will you use this?**: **For presenting** (with narration) or **For sharing** (handing out the slides only)\n\nYou don't choose the design on the structure card. It follows the form file, the design brief and your request."
 },
 {
 "lang": "en",
