@@ -874,6 +874,7 @@ async def get_governance(admin: AdminUser, db: DbSession):
         "intentFilter": policy.intent_filter,
         "blockedCategories": list(policy.blocked_categories or []),
         "retentionDays": policy.retention_days,
+        "auditRetentionYears": policy.audit_retention_years,
         "idleTimeoutMinutes": policy.idle_timeout_minutes,
     }
 
@@ -902,6 +903,8 @@ async def put_governance(payload: GovernanceIn, request: Request, admin: AdminUs
     if "strict_local_web_search" in patch and patch["strict_local_web_search"] is None:
         # null is no setting: unchanged
         del patch["strict_local_web_search"]
+    if patch.get("audit_retention_years", 0) is None:
+        del patch["audit_retention_years"]
     if patch.get("pii_masking", policy.pii_masking):
         # masking: no raw-delivery exception, persisted so unmasking can't revive it
         patch["allow_user_raw_external"] = False
@@ -952,6 +955,7 @@ async def put_governance(payload: GovernanceIn, request: Request, admin: AdminUs
     governance.invalidate()
 
     cleared = await governance.sweep_expired(db)
+    await governance.sweep_audit(db)
     await db.commit()
     return {
         "ok": True,

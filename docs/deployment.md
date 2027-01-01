@@ -278,29 +278,40 @@ doubles as the image namespace, so no workflow edit is required.
 
 ## Backups
 
-Two things are stateful and both matter:
+Two things are stateful and both matter: the database, and `data/files` (uploads and
+generated media, which the database references by id). `scripts/backup.sh` takes both into
+one dated directory. It needs `rsync` and the running `db` container. Run it daily from
+root's crontab (`sudo crontab -e`), since docker creates `data` as root:
 
-```bash
-# Database — users, sessions, artifacts, the credit ledger
-# (-U is KCHAT_DB_USER, default kchat; the database is always kchat)
-docker compose exec -T db pg_dump -U kchat kchat | gzip > kloudchat-$(date +%F).sql.gz
-
-# Blobs — uploads and generated media. The database references these by id.
-tar czf kloudchat-files-$(date +%F).tar.gz data/files
+```cron
+30 3 * * * cd /srv/kloudchat && bash scripts/backup.sh >> /var/log/kloudchat-backup.log 2>&1
 ```
 
-Take both at the same time. A database restored without its blobs leaves
-artifacts whose content 404s.
+| `.env` | Default | |
+| --- | --- | --- |
+| `KCHAT_BACKUP_DIR` | `data/backups` | Where backups go. The default is on the same disk as the data; use another disk or a mounted share in production. |
+| `KCHAT_BACKUP_KEEP_DAYS` | `14` | Days a backup is kept. |
 
-Restore into a fresh install — an empty `./data/postgres` — because the dump
-recreates every table:
+- Unchanged files are hard links to the previous backup, so a day costs the database dump
+  and the new files. Use a filesystem that supports hard links; to copy backups elsewhere use
+  `rsync -aH`.
+- A failed run exits non-zero and removes no earlier backup. Watch the log, or the age of
+  the newest directory.
+- What users delete stays in the backups until they expire. The privacy policy draft has a
+  blank for this period.
+
+Restore into a fresh install, with an empty `./data/postgres`:
 
 ```bash
-docker compose up -d db
-gunzip -c kloudchat-<date>.sql.gz | docker compose exec -T db psql -U kchat kchat
-tar xzf kloudchat-files-<date>.tar.gz     # from the repository root: recreates data/files
+b=data/backups/<date>T<time>
+docker compose up -d --wait db
+docker compose exec -T db pg_restore -U kchat -d kchat --exit-on-error < $b/db.dump
+mkdir -p data/files && sudo rsync -a --delete $b/files/ data/files/
 docker compose up -d
 ```
+
+(`-U` is `KCHAT_DB_USER`; the database is always `kchat`.) Try a restore on another host
+before launch: a backup that has never been restored is not yet known to work.
 
 `.env` is not in a backup by design. Keep `KCHAT_JWT_SECRET` and
 `KCHAT_SECRET_KEY` in your secret store — restoring a database with a different
@@ -319,10 +330,10 @@ docker compose logs migrate   # the migration's output
 ```
 
 Migrations run automatically in the one-shot `migrate` container
-(`alembic upgrade head`) before the `api` replicas start. Take a database dump
+(`alembic upgrade head`) before the `api` replicas start. Run `scripts/backup.sh`
 first — Alembic has no down-migration guarantee here.
 
-Rolling back means restoring the dump, not running a downgrade.
+Rolling back means restoring that backup, not running a downgrade.
 
 A `strict-local/<id>` name saved by an earlier version becomes `local/<id>`.
 Conversations that used one stay internal-only (「내부 전용」). Agents, defaults

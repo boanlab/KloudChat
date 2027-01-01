@@ -58,6 +58,10 @@ class Governance(SQLModel, table=True):
     retention_days: int = Field(
         default=0, sa_column=Column(Integer, nullable=False, server_default="0")
     )
+    #: audit log, whole years; 0 keeps everything
+    audit_retention_years: int = Field(
+        default=0, sa_column=Column(Integer, nullable=False, server_default="0")
+    )
     updated_at: datetime = Field(
         default_factory=utcnow, sa_column=Column(DateTime(timezone=True), nullable=False)
     )

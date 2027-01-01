@@ -9,7 +9,7 @@
 | Conversations | Questions you enter and the answers | Providing answers, keeping your history | {{chat_retention}} |
 | Material and results | Attachments, project files, memory and notes, documents, images and audio you create | Writing answers and documents, keeping results | Until you delete it or your account is deleted |
 | Usage records | Models used, amount of use, time of use | Managing usage, running the Service | Until the account is deleted |
-| Access and audit records | Access time, IP address, browser information, sign-ins and key actions | Responding to security incidents, preventing misuse | 【Access record retention period】 |
+| Access and audit records | Access time, IP address, browser information, sign-ins and key actions | Responding to security incidents, preventing misuse | {{access_retention}} |
 | Notifications (optional) | Registration details of the device that receives notifications | Sending notices such as completed work | Until you turn notifications off or your account is deleted |
 | Support and reports (optional) | Your message and any conversation copy you attach | Answering you, investigating errors | Until the account is deleted |
 
@@ -52,7 +52,7 @@ Personal data may be transferred outside Korea when you use an external model.
 
 ## 6. Destruction
 
-Personal data is destroyed without delay once its retention period ends or its purpose is met. Electronic files are deleted in a way that makes recovery difficult. Deleting an account also deletes its conversations, files and results; access and audit records are kept for the period in section 1.
+Personal data is destroyed without delay once its retention period ends or its purpose is met. Electronic files are deleted in a way that makes recovery difficult. Deleting an account also deletes its conversations, files and results; access and audit records are kept for the period in section 1. Copies left in backups are deleted when the backup retention period (【Backup retention period】) ends.
 
 ## 7. Your rights
 

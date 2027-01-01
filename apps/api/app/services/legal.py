@@ -91,6 +91,13 @@ def _kept(days: int, lang: str) -> str:
             else "Until you delete it or your account is deleted")
 
 
+def _access_kept(years: int, lang: str) -> str:
+    """Blank for the institution to fill in while no period is set."""
+    if years > 0:
+        return f"{years}년" if lang == "ko" else f"{years} year{'s' if years > 1 else ''}"
+    return "【접속 기록 보유 기간】" if lang == "ko" else "【Access record retention period】"
+
+
 #: received from Google by those who sign in with it
 _GOOGLE_ROW = {
     ("privacy", "ko"): "| Google 로그인(선택) | Google 계정의 이름, 이메일 주소, 계정 식별자 | "
@@ -115,6 +122,7 @@ async def starter(kind: str, lang: str) -> str:
     for key, value in {
         "service": (await settings_store.brand())["name"],
         "chat_retention": _kept(policy.retention_days, lang),
+        "access_retention": _access_kept(policy.audit_retention_years, lang),
         "handling": _handling(policy, lang),
         "session_days": str(settings.refresh_token_ttl_days),
     }.items():

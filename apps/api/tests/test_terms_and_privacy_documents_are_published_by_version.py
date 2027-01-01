@@ -87,6 +87,20 @@ async def test_the_starter_text_carries_the_service_and_its_policy(db, monkeypat
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["privacy", "collection"])
+async def test_the_starter_text_states_the_audit_retention_once_it_is_set(db, monkeypatch, kind):
+    assert "【접속 기록 보유 기간】" in await legal.starter(kind, "ko")
+
+    async def policy(force: bool = False):
+        return Governance(audit_retention_years=3)
+
+    monkeypatch.setattr(governance, "current", policy)
+    ko, en = await legal.starter(kind, "ko"), await legal.starter(kind, "en")
+    assert "| 3년 |" in ko and "접속 기록 보유 기간" not in ko
+    assert "| 3 years |" in en and "Access record retention" not in en
+
+
+@pytest.mark.anyio
 async def test_a_draft_is_for_administrators_only(db):
     saved = await router.save_draft("terms", _text(ko="【기관명】 약관"), ADMIN, db)
     assert saved["source"] == "draft" and saved["bodyKo"] == "【기관명】 약관"

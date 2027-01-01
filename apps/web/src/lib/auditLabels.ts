@@ -190,6 +190,7 @@ export const FIELD_LABEL: Record<string, string> = {
   intent_filter: '차단 단어 필터',
   blocked_categories: '차단할 주제',
   retention_days: '대화 보관 기간',
+  audit_retention_years: '감사 로그 보관 기간',
   idle_timeout_minutes: '유휴 자동 로그아웃',
   published_concurrency_max: '공유 챗봇 동시 답변 수',
   strict_local_web_search: '내부 전용 대화의 웹 검색',
@@ -461,6 +462,7 @@ export function valueWords(
   }
   if (typeof value === 'number') {
     if (field === 'retention_days') return value ? t('{n}일').replace('{n}', String(value)) : t('계속 보관')
+    if (field === 'audit_retention_years') return value ? t(value === 1 ? '1년' : '{n}년').replace('{n}', String(value)) : t('계속 보관')
     if (field === 'idle_timeout_minutes') return value ? t('{n}분').replace('{n}', String(value)) : t('사용 안 함')
     return value.toLocaleString()
   }

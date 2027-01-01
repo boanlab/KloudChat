@@ -184,11 +184,14 @@ export function SecuritySection() {
   const [retention, setRetention] = useState<string | null>(null)
   const [shortening, setShortening] = useState<number | null>(null)
   const retentionDays = retention !== null && /^\d{1,5}$/.test(retention.trim()) ? Number(retention) : null
+  const [shorteningAudit, setShorteningAudit] = useState<number | null>(null)
   const [swept, setSwept] = useState<number | null>(null)
 
   useEffect(() => {
     void loadGovernance()
   }, [loadGovernance])
+
+  const auditYears = governance?.auditRetentionYears ?? 0
 
   const apply = async (patch: Partial<NonNullable<typeof governance>>) => {
     const cleared = await setGovernance(patch)
@@ -435,6 +438,38 @@ export function SecuritySection() {
             }}
             title={t('대화 보관 기간을 줄일까요?')}
             description={t.n('저장하는 즉시 모든 사용자의 대화에서 {n}일이 지난 내용이 삭제되며 되돌릴 수 없습니다.', shortening ?? 0)}
+            confirmLabel={t('줄이고 삭제')}
+          />
+        </Card>
+
+        <Card className="flex flex-wrap items-start gap-3 p-4">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="text-base font-medium">{t('감사 로그 보관 기간')}</p>
+            <p className="text-base text-muted">{t('설정한 기간이 지난 감사 로그를 삭제합니다.')}</p>
+          </div>
+          <Select
+            aria-label={t('감사 로그 보관 기간')}
+            value={String(auditYears)}
+            onChange={(e) => {
+              const years = Number(e.target.value)
+              if (years > 0 && (auditYears === 0 || years < auditYears)) setShorteningAudit(years)
+              else void apply({ auditRetentionYears: years })
+            }}
+            className="w-full sm:w-56"
+          >
+            <option value="0">{t('계속 보관')}</option>
+            {[...new Set([1, 2, 3, 5, 10, auditYears])].filter(Boolean).sort((a, b) => a - b).map((years) => (
+              <option key={years} value={years}>{t.n('{n}년', years)}</option>
+            ))}
+          </Select>
+          <ConfirmDialog
+            open={shorteningAudit !== null}
+            onClose={() => setShorteningAudit(null)}
+            onConfirm={() => {
+              if (shorteningAudit !== null) void apply({ auditRetentionYears: shorteningAudit })
+            }}
+            title={t('감사 로그 보관 기간을 줄일까요?')}
+            description={t.n('저장하는 즉시 {n}년이 지난 감사 로그가 삭제되며 되돌릴 수 없습니다.', shorteningAudit ?? 0)}
             confirmLabel={t('줄이고 삭제')}
           />
         </Card>
