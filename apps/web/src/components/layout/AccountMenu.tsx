@@ -33,6 +33,7 @@ function AccountItems() {
   const logout = useStore((s) => s.logout)
   const pendingUsers = useStore((s) => s.usersPage?.summary.pending ?? 0)
   const unreadIssues = useIssues((s) => s.unread)
+  const alerts = useIssues((s) => s.alerts)
   const unreadNotices = useUnreadAnnouncements()
   // Current conversation, attachable to a 「문의·신고」 report.
   const sessionId = useMatch('/s/:sessionId')?.params.sessionId
@@ -105,7 +106,9 @@ function AccountItems() {
           <MenuItem icon={<Activity size={14} />} onClick={() => navigate('/admin/performance')}>
             {t('성능 모니터링')}
           </MenuItem>
-          <MenuItem icon={<ShieldCheck size={14} />} onClick={() => navigate('/admin/governance')}>
+          <MenuItem icon={<ShieldCheck size={14} />} onClick={() => navigate('/admin/governance')}
+            hint={alerts > 0 ? `${t('보안 알림')} ${alerts}` : undefined}
+          >
             {t('감사 로그')}
           </MenuItem>
           <MenuItem icon={<Server size={14} />} onClick={() => navigate('/admin/system')}>
@@ -127,6 +130,7 @@ export function AccountMenu() {
   const user = useStore((s) => s.user)
   const pendingUsers = useStore((s) => s.usersPage?.summary.pending ?? 0)
   const unreadIssues = useIssues((s) => s.unread)
+  const alerts = useIssues((s) => s.alerts)
   const unreadNotices = useUnreadAnnouncements()
 
   return (
@@ -148,6 +152,14 @@ export function AccountMenu() {
             <span className="block truncate text-base font-medium">{user?.name}</span>
             <span className="block truncate text-xs text-faint">{user?.email}</span>
           </span>
+          {alerts > 0 && (
+            <span
+              aria-label={t('보안 알림 {n}건').replace('{n}', String(alerts))}
+              className="shrink-0 rounded-control bg-danger/15 px-1.5 text-xs font-medium text-danger"
+            >
+              {alerts}
+            </span>
+          )}
           {user?.role === 'admin' && pendingUsers > 0 && (
             <span
               aria-label={t('승인 대기 {n}건').replace('{n}', String(pendingUsers))}
@@ -186,6 +198,7 @@ export function AccountMenuCompact() {
   const user = useStore((s) => s.user)
   const pendingUsers = useStore((s) => s.usersPage?.summary.pending ?? 0)
   const unreadIssues = useIssues((s) => s.unread)
+  const alerts = useIssues((s) => s.alerts)
   const unreadNotices = useUnreadAnnouncements()
 
   return (
@@ -200,8 +213,8 @@ export function AccountMenuCompact() {
           style={{ background: user?.avatarColor }}
         >
           {user?.name?.[0] ?? 'U'}
-          {((user?.role === 'admin' && pendingUsers > 0) || unreadIssues > 0 || unreadNotices > 0) && (
-            <span className={`absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-bg ${unreadIssues > 0 || unreadNotices > 0 ? 'bg-accent' : 'bg-warn'}`} />
+          {((user?.role === 'admin' && pendingUsers > 0) || unreadIssues > 0 || unreadNotices > 0 || alerts > 0) && (
+            <span className={`absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-bg ${alerts > 0 ? 'bg-danger' : unreadIssues > 0 || unreadNotices > 0 ? 'bg-accent' : 'bg-warn'}`} />
           )}
         </button>
       )}

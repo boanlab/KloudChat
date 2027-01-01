@@ -131,6 +131,7 @@ async function adminFixture(page: Page, info: TestInfo): Promise<Fixture> {
       Object.assign(fx.governance, patch)
       return json({ ok: true, clearedMessages: 0 })
     }
+    if (method === 'GET' && path === '/admin/security') return json({ alerts: [], check: null })
     if (method === 'GET' && path === '/admin/audit') {
       fx.auditAsks.push(url.searchParams)
       const sort = url.searchParams.get('sort') ?? 'at'
@@ -541,6 +542,35 @@ test('admin usage takes a custom date range and asks the server for exactly thos
   await expect.poll(() => asked.at(-1)).toBe('?start=2026-10-01&end=2026-10-15')
   await page.getByRole('button', { name: '30일' }).click()
   await expect.poll(() => asked.at(-1)).toBe('?days=30')
+  expect(fx.unexpected).toEqual([])
+})
+
+test('security alerts reach the menu and clear once reviewed @phone', async ({ page }, info) => {
+  const fx = await adminFixture(page, info)
+  const at = '2026-11-13T01:00:00.000Z'
+  const alert = (id: string, kind: string, subject: string, detail = {}, count = 1) => ({ id, kind, subject, detail, count, firstAt: at, lastAt: at })
+  let alerts = [
+    alert('1', 'audit_tampered', '', { changed: 1, missing: 2, unsealed: 0, ends: true }),
+    alert('2', 'login_locked', 'person@example.test', { ip: '203.0.113.7' }, 3),
+  ]
+  const state = () => ({ alerts, check: { at, ok: false, checked: 10 } })
+  await page.route('**/api/issues/unread', (route) => route.fulfill({ json: { count: 0, alerts: alerts.length } }))
+  await page.route('**/api/admin/security', (route) => route.fulfill({ json: state() }))
+  await page.route('**/api/admin/security/acknowledge', (route) => {
+    const { ids } = route.request().postDataJSON() as { ids: string[] }
+    alerts = alerts.filter((row) => !ids.includes(row.id))
+    return route.fulfill({ json: state() })
+  })
+  await page.goto('/admin/governance')
+  const box = page.getByTestId('security-alerts')
+  await expect(box).toContainText('수정 1건 · 삭제 2건', { timeout: 15_000 })
+  await expect(box).toContainText('person@example.test · IP 203.0.113.7 · 3회 발생')
+  await expect(page.getByText('위·변조 의심', { exact: false }).last()).toBeVisible()
+  await page.screenshot({ path: info.outputPath('alerts.png') })
+  await box.getByRole('button', { name: '확인 완료', exact: true }).first().click()
+  await expect(box.getByRole('button', { name: '확인 완료', exact: true })).toHaveCount(1)
+  await box.getByRole('button', { name: '확인 완료', exact: true }).click()
+  await expect(box).toHaveCount(0)
   expect(fx.unexpected).toEqual([])
 })
 

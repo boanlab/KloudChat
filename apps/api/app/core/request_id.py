@@ -1,19 +1,49 @@
-"""`X-Request-ID` on every response, and on the log lines of a failed request."""
+"""`X-Request-ID` on every response and on the log lines of a failed request, and one access
+line per request."""
 
 from __future__ import annotations
 
 import logging
 import re
+import time
 import uuid
 from contextvars import ContextVar
 
+from starlette.requests import Request
+
+from app.core.logs import safe
+
 log = logging.getLogger("kchat.request")
+access = logging.getLogger("kchat.access")
 
 HEADER = b"x-request-id"
 # A caller's id kept only when it is short and plain; anything else is replaced, not echoed.
 _SAFE = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 current: ContextVar[str] = ContextVar("request_id", default="")
+#: what the access line says of this request
+_line: ContextVar[dict | None] = ContextVar("access_line", default=None)
+#: polled by probes
+_QUIET = {"/api/health"}
+
+
+def name_user(user_id: str) -> None:
+    """Who is asking, for the access line."""
+    line = _line.get()
+    if line is not None:
+        line["user"] = user_id
+
+
+def _write_access(scope, request_id: str, line: dict, started: float) -> None:
+    """Never the query string: media routes carry an access token there."""
+    from app.core.deps import client_ip
+
+    if scope.get("path") in _QUIET:
+        return
+    access.info('%s user=%s "%s %s" %s %dms request_id=%s',
+                safe(client_ip(Request(scope)), 64) or "-", line.get("user", "-"),
+                scope.get("method"), safe(scope.get("path")), line.get("status", "-"),
+                (time.monotonic() - started) * 1000, request_id)
 
 
 def _incoming(scope) -> str:
@@ -37,10 +67,14 @@ class RequestIdMiddleware:
         request_id = _incoming(scope) or uuid.uuid4().hex
         token = current.set(request_id)
         state = {"started": False}
+        line: dict = {}
+        line_token = _line.set(line)
+        began = time.monotonic()
 
         async def stamp(message):
             if message.get("type") == "http.response.start":
                 state["started"] = True
+                line["status"] = message.get("status")
                 headers = [
                     (k, v) for k, v in message.get("headers") or [] if k.lower() != HEADER
                 ]
@@ -62,6 +96,8 @@ class RequestIdMiddleware:
                 await send({"type": "http.response.body", "body": b"Internal Server Error"})
             raise
         finally:
+            _write_access(scope, request_id, line, began)
+            _line.reset(line_token)
             current.reset(token)
 
 

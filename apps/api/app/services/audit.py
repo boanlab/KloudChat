@@ -20,6 +20,7 @@ ACTIONS: frozenset[str] = frozenset(
         "google.link",
         "signup.verification_resent",
         "login",
+        "logout",
         "password.change",
         "password.reset_requested",
         "password.reset",
@@ -41,6 +42,7 @@ ACTIONS: frozenset[str] = frozenset(
         "credits.set",
         "user.export",
         "audit.export",
+        "alert.acknowledge",
         # admin: keys, settings, policy, branding
         "key.create",
         "key.revoke",
@@ -120,11 +122,12 @@ SYSTEM_PREFIXES: tuple[str, ...] = (
     "skill.reject",
     "storage.",
     "audit.",
+    "alert.",
     "token.",
     "model.fallback",
 )
 #: `login` rows whose detail marks a refused or suspicious sign-in
-SYSTEM_LOGIN_DETAILS: tuple[str, ...] = ("failed", "locked", "refresh_reuse")
+SYSTEM_LOGIN_DETAILS: tuple[str, ...] = ("failed", "locked", "suspended", "refresh_reuse")
 #: automatic per-turn records; real, but not what an administrator reads the trail for
 ROUTINE_PREFIXES: tuple[str, ...] = (
     "routing.",

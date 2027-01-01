@@ -22,7 +22,7 @@ from app.models.workspace import Artifact, StoredFile
 from app.schemas.auth import Wire
 from app.services import audit as audit_service
 from app.services import files as file_service
-from app.services import issue_snapshot, paging
+from app.services import issue_snapshot, paging, security_alerts
 from app.services import push as push_service
 
 log = logging.getLogger(__name__)
@@ -313,8 +313,12 @@ async def _unread_count(db: DbSession, user_id: str) -> int:
 
 @router.get("/issues/unread")
 async def unread_issues(user: CurrentUser, db: DbSession):
-    """Count of my reports with unread admin activity."""
-    return {"count": await _unread_count(db, user.id)}
+    """Count of my reports with unread admin activity; an administrator's open security alerts
+    come along, so the badges take one poll."""
+    out = {"count": await _unread_count(db, user.id)}
+    if user.role is UserRole.admin:
+        out["alerts"] = await security_alerts.unread(db)
+    return out
 
 
 @router.get("/issues/page")

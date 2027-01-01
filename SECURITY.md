@@ -88,7 +88,8 @@ Two behaviours look like bugs and are not:
 **The routes that serve media accept the access token as a `?t=` query
 parameter** (for example `GET /api/files/{id}/content`). `<img>`, `<audio>` and
 `<video>` cannot send an `Authorization` header, and the token lives in memory
-rather than in a cookie. The token appears in access logs as a result, so the
+rather than in a cookie. KloudChat's own access logs leave the query
+string out; a proxy in front has to do the same (`docs/deployment.md`). The
 exception is attached to those routes (`core/deps.py:current_viewer`) rather
 than to the default dependency.
 

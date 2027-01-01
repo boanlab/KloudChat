@@ -30,8 +30,15 @@ x-first-install-seeds: &first-install-seeds
   SELF_HOSTED_CHAT_THINKING: ${KCHAT_SELF_HOSTED_CHAT_THINKING:-false}
   EXTERNAL_CHAT_THINKING: ${KCHAT_EXTERNAL_CHAT_THINKING:-false}
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 50m
+    max-file: "10"
+
 services:
   db:
+    logging: *logging
     container_name: kloudchat-db
     image: postgres:16.13
     restart: unless-stopped
@@ -53,15 +60,17 @@ services:
 
   # Bind mounts are created root-owned; the API runs as uid 1000.
   init:
+    logging: *logging
     container_name: kloudchat-init
     image: alpine:3.20
     restart: 'no'
-    command: ["sh", "-c", "mkdir -p /d/files /d/uv-cache && chown -R 1000:1000 /d/files /d/uv-cache"]
+    command: ["sh", "-c", "mkdir -p /d/files /d/uv-cache /d/logs && chown -R 1000:1000 /d/files /d/uv-cache /d/logs"]
     volumes:
       - ./data:/d
 
   # One-shot migrations before any `api` replica starts; no replica races `alembic upgrade`.
   migrate:
+    logging: *logging
     container_name: kloudchat-migrate
     image: boanlab/kloudchat-api:latest
     restart: 'no'
@@ -74,6 +83,7 @@ services:
     command: ["alembic", "upgrade", "head"]
 
   api:
+    logging: *logging
     image: boanlab/kloudchat-api:latest
     restart: unless-stopped
     init: true  # reaps orphans of tool, MCP and skill subprocesses, as for print
@@ -103,6 +113,10 @@ services:
       # default) is the ceiling across every replica sharing the database.
       DB_POOL_SIZE: ${KCHAT_DB_POOL_SIZE:-10}
       DB_MAX_OVERFLOW: ${KCHAT_DB_MAX_OVERFLOW:-20}
+      # Log copies besides `docker compose logs`: one file a day, and a syslog server.
+      LOG_DIR: ${KCHAT_LOG_DIR-/srv/data/logs}
+      LOG_KEEP_DAYS: ${KCHAT_LOG_KEEP_DAYS:-366}
+      LOG_SYSLOG_URL: ${KCHAT_LOG_SYSLOG_URL:-}
       JWT_SECRET: ${KCHAT_JWT_SECRET:?set KCHAT_JWT_SECRET — openssl rand -hex 32}
       SECRET_KEY: ${KCHAT_SECRET_KEY:-}
       VAPID_PRIVATE_KEY: ${KCHAT_VAPID_PRIVATE_KEY:-}
@@ -171,6 +185,7 @@ services:
       - ./mcp:/srv/mcp:ro
       # uv's cache for PEP 723 script dependencies.
       - ./data/uv-cache:/srv/data/uv-cache
+      - ./data/logs:/srv/data/logs
       # Read-only host views for the admin Performance page (services/perf/host.py):
       # host and per-container CPU, memory, disk and network. No docker socket;
       # leave both out to run without host figures.
@@ -198,6 +213,7 @@ services:
   # network with no route out; apps/print/main.py also aborts every request
   # inside the browser.
   print:
+    logging: *logging
     container_name: kloudchat-print
     image: boanlab/kloudchat-print:latest
     restart: unless-stopped
@@ -222,6 +238,7 @@ services:
   # Debian's unmodified program, never linked into the app (NOTICE). It reads uploads through a
   # read-only mount, holds no secrets, and its network has no route out.
   media:
+    logging: *logging
     container_name: kloudchat-media
     image: boanlab/kloudchat-media:latest
     restart: unless-stopped
@@ -251,6 +268,7 @@ services:
   # The only thing the browser talks to: static bundle plus a proxy for /api
   # and /llm.
   web:
+    logging: *logging
     container_name: kloudchat-web
     image: boanlab/kloudchat-web:latest
     restart: always

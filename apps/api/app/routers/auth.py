@@ -197,6 +197,7 @@ async def _issue_session(
 #: audit actions on the user's own access log
 _ACCOUNT_ACTIONS = (
     "login",
+    "logout",
     "signup",
     "signup.verified",
     "signup.verification_resent",
@@ -468,6 +469,9 @@ async def login(payload: LoginRequest, request: Request, response: Response, db:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid_credentials")
 
     if user.status is UserStatus.suspended:
+        await _audit(db, request, "login", user.id, target=email, detail="suspended",
+                     severity="warn")
+        await db.commit()
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="account_suspended")
 
     if needs_rehash(user.password_hash):
@@ -553,6 +557,8 @@ async def logout(request: Request, response: Response, db: DbSession):
         row = (await db.exec(select(RefreshToken).where(RefreshToken.token_hash == digest))).first()
         if row:
             await _revoke_family(db, row.family_id, RevokeReason.logout)
+            user = await db.get(User, row.user_id)
+            await _audit(db, request, "logout", row.user_id, target=user.email if user else "")
             await db.commit()
     _clear_refresh_cookie(response)
 

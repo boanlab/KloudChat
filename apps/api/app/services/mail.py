@@ -138,5 +138,16 @@ def approval_message(*, name: str, link: str) -> tuple[str, str]:
     return subject, body
 
 
-__all__ = ["MailError", "approval_message", "invite_message", "reset_message", "send",
-           "verification_message"]
+def alert_message(*, lines: list[str], link: str) -> tuple[str, str]:
+    """Subject and body for new security alerts."""
+    subject = f"KloudChat 보안 알림 {len(lines)}건"
+    body = (
+        "KloudChat에서 확인이 필요한 일이 발생했습니다.\n\n"
+        + "".join(f"- {line}\n" for line in lines)
+        + f"\n아래 주소에서 내용을 확인하세요.\n\n{link}\n"
+    )
+    return subject, body
+
+
+__all__ = ["MailError", "alert_message", "approval_message", "invite_message", "reset_message",
+           "send", "verification_message"]

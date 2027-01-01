@@ -228,6 +228,16 @@ OCR, speech and image calls use it that way.
 Which vision model reads frames is the OCR one (System settings › Features › Text from scans): only a
 strict-local model with vision is ever sent a frame.
 
+### Logs
+
+| `.env` | Container | Default |
+| --- | --- | --- |
+| `KCHAT_LOG_DIR` | `LOG_DIR` | `/srv/data/logs` (`data/logs` on the host); empty writes no files |
+| `KCHAT_LOG_KEEP_DAYS` | `LOG_KEEP_DAYS` | `366` |
+| `KCHAT_LOG_SYSLOG_URL` | `LOG_SYSLOG_URL` | empty: no log server |
+
+What the lines hold and how to send them on: [Operational checks](deployment.md#operational-checks).
+
 ### Database
 
 | `.env` | Container | Default |

@@ -17,6 +17,7 @@ from sqlmodel import SQLModel, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.governance import Governance
+from app.models.security import AuditChain, AuditSeal
 from app.models.settings import SystemSetting
 from app.models.user import ApiKey, AuditEvent, User
 from app.schemas.admin import GovernanceIn
@@ -55,7 +56,8 @@ async def local():
                 column.server_default = None
     engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool,
                                  connect_args={"check_same_thread": False})
-    tables = [metadata.tables[m.__tablename__] for m in (User, ApiKey, SystemSetting, AuditEvent)]
+    tables = [metadata.tables[m.__tablename__] for m in (User, ApiKey, SystemSetting, AuditEvent,
+                                                     AuditSeal, AuditChain)]
     async with engine.begin() as conn:
         await conn.run_sync(metadata.create_all, tables=tables)
 
