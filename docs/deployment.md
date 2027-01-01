@@ -428,7 +428,8 @@ What is recorded where:
 | A copy of every audit event, as JSON | The same file (`kchat.audit`) | The same |
 | Web requests and the other containers | `docker compose logs <service>` | 10 files of 50 MB, until the container is replaced |
 
-Dates are UTC, and every `api` replica writes to the same file. `data/logs` is not in
+Dates are UTC, every `api` replica writes to the same file, and only its owner (uid 1000) and
+root can read it. `data/logs` is not in
 `scripts/backup.sh`.
 
 To send the API's log to a log server as well, set `KCHAT_LOG_SYSLOG_URL` in `.env` and

@@ -39,6 +39,7 @@ def test_a_file_a_day_and_old_ones_go(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "kloudchat-2027-01-01.log", "kloudchat-2027-01-02.log", "notes.txt"]
     assert (tmp_path / "kloudchat-2027-01-01.log").read_text() == "one\n둘\n"
+    assert (tmp_path / "kloudchat-2027-01-01.log").stat().st_mode & 0o777 == 0o600
 
 
 def test_a_folder_that_cannot_be_written_fails_quietly_and_is_noticed(tmp_path, monkeypatch):

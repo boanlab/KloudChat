@@ -48,7 +48,7 @@ class DailyFile(logging.Handler):
         self.close_file()
         self.folder.mkdir(parents=True, exist_ok=True)
         self._fd = os.open(self.folder / f"kloudchat-{day}.log",
-                           os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o640)
+                           os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         self._day = day
         self._prune(day)
         return self._fd
