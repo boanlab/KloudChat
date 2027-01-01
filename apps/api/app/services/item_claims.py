@@ -2,8 +2,7 @@
 
 When the material lists compared options one per line, a writer fills every comparison cell and
 takes what it lacks from a neighbouring item (「C | 국내 데이터센터」 from B). `misbound` finds
-cells
-and single-item sentences whose words the material says only of other items; `settled` writes
+cells and single-item sentences whose words the material says only of other items; `settled` writes
 「자료 없음」 in a cell still standing after repair. `owner_blanks` finds empty owner cells
 (「담당 | [담당자]」) of a comparison or plan.
 """

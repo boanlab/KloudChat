@@ -229,25 +229,6 @@ def _turn_reasoning_fields(
     return ({str(model["id"]): wanted} if wanted else None), note
 
 
-def _apply_effective_model(routing: dict[str, Any], model: dict) -> dict[str, Any]:
-    """Updates privacy routing after a clean Auto decision."""
-    model_id = model["id"]
-    return {
-        **routing,
-        "routedModels": [model_id],
-        "effectiveModels": [model_id],
-        "actualModels": [],
-        "dataBoundary": model.get("dataBoundary") or "unknown",
-        "modelRoutes": [
-            {
-                "routedModel": model_id,
-                "actualModel": None,
-                "dataBoundary": model.get("dataBoundary") or "unknown",
-            }
-        ],
-    }
-
-
 def _substitution_routing(requested: dict, effective: dict) -> dict[str, Any]:
     """Routing metadata for a non-privacy fallback (report, slides)."""
     effective_id = effective["id"]

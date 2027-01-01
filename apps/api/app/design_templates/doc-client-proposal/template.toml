@@ -3,7 +3,7 @@ kind = "document"
 # pipeline, and its genre rule in `genre.md`.
 doc_format = "client_proposal"
 
-# 규칙은 서식 지침과 에이전트 지침에 둔다. 견적·요구 ID 검사는 뒤에 서버 훅으로 붙는다.
+# Rules in the template's and agent's instructions; quote and requirement-ID checks in server hooks.
 skills = []
 # Run by the server before and after writing (app/skills/README.md).
 check_skills = ["gap-check", "grounding-check"]

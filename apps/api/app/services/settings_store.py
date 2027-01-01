@@ -33,7 +33,7 @@ LITELLM_STT_KEY_FOR = "litellm.stt_key_for"
 #: the KloudLLM team per-person keys join (`app-<name>`'s id); unset → the application key's own
 LITELLM_TEAM_ID = "litellm.team_id"
 
-#: "1" once every allowlisted key was re-pushed after the `strict-local/` → `local/` rename
+#: "1" once every allowlisted key has been re-pushed under `local/` model names
 #: (`litellm.resync_allowlists_once`)
 LITELLM_ALLOWLISTS_RESYNCED = "litellm.allowlists_resynced"
 

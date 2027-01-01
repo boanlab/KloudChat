@@ -6,7 +6,7 @@ cover_page = false
 # 본문 서체는 디자인의 서체(명조·고딕)를 따른다. 제목은 고딕 그대로.
 body_face = "design"
 
-# 규칙은 서식 지침과 에이전트 지침에 둔다. 검사는 서버 훅이 맡는다.
+# Rules in the template's and agent's instructions; checks in server hooks.
 skills = []
 # Run by the server before and after writing (app/skills/README.md).
 check_skills = ["gap-check", "grounding-check"]

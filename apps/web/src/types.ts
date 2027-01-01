@@ -1608,32 +1608,6 @@ export interface TemplateFormat {
   subtitle: boolean
 }
 
-/** A person's template (`ut-<id>`), as the editor reads and writes it. */
-export interface UserTemplate {
-  id: string
-  name: string
-  description: string
-  category: string
-  fills: string[]
-  examplePrompt: string
-  instructions: string
-  checklist: string
-  genre: string
-  docFormat: TemplateFormat
-  coverPage: boolean
-  bodyFace: '' | 'design'
-  checkSkills: string[]
-  checkOptions: string[]
-  questions: GapQuestion[]
-  process: Partial<ProcessSettings>
-  formName: string
-  hasForm: boolean
-  visibility: 'private' | 'org'
-  mine: boolean
-  ownerName: string
-  updatedAt: string | null
-}
-
 export interface TemplateCatalogue {
   numberings: TemplateFormat['numbering'][]
   heads: TemplateFormat['head'][]

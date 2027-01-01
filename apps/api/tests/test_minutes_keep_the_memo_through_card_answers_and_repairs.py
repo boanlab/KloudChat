@@ -48,7 +48,7 @@ def _minutes_bundle(text: str) -> Bundle:
 
 
 def test_the_card_s_conditions_are_no_pasted_material_and_the_memo_stays_the_meeting():
-    # the block alone once read as the pasted material, the memo above it lost
+    # the card's conditions block is not the pasted material; the memo above it stays
     assert "덧붙인 조건" not in report.writing._request_material(CARDED)
     memo = meeting_memo.of_request(CARDED)
     assert memo.startswith(TUTOR) and "있는 자료로 진행해 주세요" in memo

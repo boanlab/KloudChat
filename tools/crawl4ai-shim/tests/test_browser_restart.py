@@ -188,7 +188,7 @@ def test_the_check_exits_when_restarts_do_not_help(monkeypatch):
 
 
 def test_a_real_browser_recovers_from_a_killed_driver(monkeypatch):
-    """Chromium in the image: kill the Playwright driver as in the outage, then recover."""
+    """Chromium in the image: kill the Playwright driver, then recover."""
     import psutil  # with crawl4ai, in the image alone
 
     cfg = app.BrowserConfig(headless=True, verbose=False, light_mode=True, text_mode=True)

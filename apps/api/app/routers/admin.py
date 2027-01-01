@@ -986,7 +986,7 @@ async def suspend(user_id: str, request: Request, admin: AdminUser, db: DbSessio
     await litellm_service.set_key_blocked(user, True, await _named_secrets(db, user))
     db.add(user)
 
-    # access tokens live until expiry; refresh stops now
+    # access tokens live until expiry; refresh stops at once
     tokens = (
         await db.exec(
             select(RefreshToken).where(

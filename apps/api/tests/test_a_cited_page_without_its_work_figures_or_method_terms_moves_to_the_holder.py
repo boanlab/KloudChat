@@ -108,5 +108,5 @@ def test_long_runs_of_spaces_finish_quickly(linear_scan):
         citations.cite_order([_section(text)], [VILLAGE])
         citations.credit_attachments([_section(text)], SOURCES, TEXTS)
 
-    # up to the 50,000 spaces this always read
+    # up to 50,000 spaces
     linear_scan(run, 12_500)

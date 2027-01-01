@@ -1,10 +1,9 @@
 kind = "deck"
-# Not in the pickers (2026-10): old conversations and agents that chose it still use it.
+# Not in the pickers: conversations and agents that chose it still use it.
 listed = false
 
-# 이 서식이 데려오는 절차 — 카탈로그 스킬의 catalog_key.
-# 서식은 모양을 주고 스킬은 그 모양을 채우는 규칙을 준다. 문서 생성 시
-# 자동으로 붙고 skills_applied 로 화면에 공지된다.
+# Catalogue skills (`catalog_key`) this template brings: the template gives the shape, the
+# skills the rules that fill it. Attached on generation, announced as `skills_applied`.
 skills = []
 name = "편집형 덱"
 description = "제목 아래 얇은 구분선을 두고 본문을 왼쪽에 배치해 오른쪽 여백을 살린 밝은 디자인"
@@ -12,7 +11,7 @@ category = "발표"
 fills = ["주제", "청중", "발표 시간"]
 example_prompt = "팀 케이스 분석을 15분 발표 자료로 만들어 줘. 청중은 같은 수업을 듣는 학생들이고, 같은 파일을 A4로 뽑아 나눠 볼 거야.\n\n주제: "
 seed_from = "_deck"
-# 무대가 이 서식으로 여는 얼굴. 제목 아래 가로 룰과 왼쪽 일곱 칸 — 무대의 기본 얼굴 그대로.
+# Stage look: a rule under the title and a seven-column left grid; the stage default.
 look = "editorial"
 layouts = ["cover", "bullets", "quote", "split", "table"]
 

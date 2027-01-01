@@ -1,10 +1,10 @@
 """A report's last shape before it becomes an HWP or Word file handed to its reader.
 
 On screen a report keeps its 「[n]」 citations and 「(확인 필요)」 marks (panels open and list
-them).
-A file's reader has neither panel, so a work document's file names its sources in a short 「근거
-자료」 list, and every marked value becomes a named blank the requester fills (「[처리량]」), never
-a value left standing as if checked. Academic writing keeps its numbered citations and references.
+them). A file's reader has neither panel, so a work document's file names its sources in a short
+「근거 자료」 list, and every marked value becomes a named blank the requester fills
+(「[처리량]」), never a value left standing as if checked. Academic writing keeps its numbered
+citations and references.
 """
 
 from __future__ import annotations

@@ -33,7 +33,7 @@ SKILL_OF = {
     "document": "document-drafting",
     "slides": "deck-writing",
 }
-#: withdrawn, and its work is not a skill any more (a chatbot is built from the agent form)
+#: withdrawn with no skill (a chatbot is built from the agent form)
 WITHOUT_SKILL = {"regulation-guide"}
 
 

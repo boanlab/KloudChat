@@ -319,7 +319,7 @@ async def test_a_pipeline_cannot_run_the_agent_it_is_bound_to(wired):
         mins.pipeline_id = doc.id
         db.add(mins)
         await db.commit()
-        # Now 회의록 runs `doc`; a pipeline that runs 회의록 would call itself.
+        # 회의록 runs `doc`; a pipeline that runs 회의록 would call itself.
         loop = await up.validate_draft(up.ValidateIn(id=doc.id, stages=[
             {"kind": "agent", "ref": p.mins.id}]), p.me, db)
         assert [x["code"] for x in loop["problems"]] == ["recursion"]
@@ -573,7 +573,7 @@ def test_the_migration_adds_and_drops_user_pipelines_on_sqlite():
         with Operations.context(MigrationContext.configure(conn)):
             migration.upgrade()
         columns = {c["name"] for c in sa.inspect(conn).get_columns("user_pipelines")}
-        # `agent_id` and `kind` came later (0060), `edges` with branches (0077).
+        # `agent_id` and `kind` are added by 0060, `edges` by 0077.
         assert {c.name for c in UserPipeline.__table__.columns} - {
             "agent_id", "kind", "edges"} == columns
         assert "pipeline_id" in {c["name"] for c in sa.inspect(conn).get_columns("agents")}
@@ -598,7 +598,7 @@ async def test_a_pipeline_bound_to_an_agent_is_not_a_starting_point(wired):
         mins.pipeline_id = runs_cmp.id
         db.add(mins)
         await db.commit()
-        # A pipeline bound to an agent is that agent's 진행 과정 now, not one to start from.
+        # A pipeline bound to an agent is that agent's 진행 과정, not one to start from.
         listed = await up.list_mine(p.me, db)
         assert [r["id"] for r in listed] == [runs_mins.id]
         assert listed[0]["problems"] == [] and listed[0]["boundAgents"] == []

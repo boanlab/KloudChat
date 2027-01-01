@@ -14,16 +14,16 @@ runtime. The browser only ever talks to the KloudChat API.
 
 **Six surfaces, one workspace.** Chat, Report, Sheet, Slides,
 Image and Audio share the same projects, knowledge files, memories,
-agents and skills. Everything a turn produces — a document, a deck, a chart, a
-picture, a clip — is an **artifact**, kept in its own gallery and exportable:
+agents and skills. What a turn produces is kept in the **file box** (파일함):
 
-| Artifact | Exports |
+| Tab | Holds |
 | --- | --- |
-| Report — an HWP file (default) or a Word file | HWPX, HWP, DOCX |
-| Deck — a PowerPoint file | PPTX |
-| Chart | PNG, SVG, CSV |
+| Working documents (작업 문서) | Reports (an HWP file by default, or a Word file), decks (PowerPoint) and sheets (Excel) |
+| Generated (만든 파일) | Pictures, sound and video |
+| Artifacts (아티팩트) | HTML pages, code files, charts (PNG, SVG, CSV) and diagrams |
+| Uploaded files (올린 파일) | What people attached or uploaded |
 
-HWP, Word and PowerPoint files open in their own editors in the right-hand
+HWP, Word, PowerPoint and Excel files open in their own editors in the right-hand
 panel. Pictures can be edited (a new version, the original kept) by models that
 accept an image.
 
@@ -167,23 +167,25 @@ The account menu's **Manage** (관리) section:
 | Entry | Route | Contents |
 | --- | --- | --- |
 | Manage users | `/admin/users` | Signup approval, monthly credit allowance, suspension, API keys of an account |
-| Manage reports | `/admin/issues` | Reports and questions sent from the app |
-| Usage lookup | `/admin/usage` | Organisation-wide usage by person, model and surface |
+| Manage feedback & issues | `/admin/issues` | Reports and questions sent from the app |
+| Manage announcements | `/admin/announcements` | Posts shown to everyone, with their dates |
+| Usage reports | `/admin/usage` | Organisation-wide usage by person, model and surface |
 | Performance | `/admin/performance` | API and host figures, and per-model calls, errors and latency |
-| Audit log | `/admin/governance` | Who did what and when, split into admin · system records and user activity |
+| Audit log | `/admin/governance` | Who did what and when, split into admin · system records and user activity; security alerts |
 | System settings | `/admin/system` | The tabs below |
 
-**System** tabs:
+**System settings** tabs:
 
 | Tab | Contents |
 | --- | --- |
 | Proxy | KloudLLM gateway address, LiteLLM address, KloudLLM app key, connection test, model list refresh, models hidden for an unknown price |
-| Features | Enabled surfaces; tools gateway address and per-feature endpoints; OCR mode, vision model and page limit |
 | Model | The default model of each surface, whether models think before answering |
+| Features | Enabled surfaces; tools gateway address and per-feature endpoints; OCR mode, vision model and page limit |
 | Policy | Privacy guard and PII masking, internal material on strict-local, intent filter, retention, idle sign-out |
+| Sign-up | Signup mode, allowed mail domains, email verification, a new account's monthly credits |
+| Terms & notices | Privacy policy, terms and notices: drafts, publishing, versions people agree to |
+| Email | SMTP for password reset and email verification |
 | Branding | Name and logo for the sidebar and the sign-in screen |
-| Mail | SMTP for password reset and email verification |
-| Signup | Signup mode, allowed mail domains, email verification, a new account's monthly credits |
 
 Chat is always on. Reports, sheets and slides are on by default. Images and
 audio cost credits per generation, so they default to off; a disabled surface disappears from the UI *and* the server
@@ -221,13 +223,14 @@ without a translation fall back to Korean. The user guide is published at
 | `/` · `/new/:kind` | Home and a new conversation on a surface (`chat`, `report`, `sheet`, `slides`, `image`, `av`) |
 | `/s/:id` | A conversation, with its artifacts in the right-hand panel |
 | `/projects` · `/projects/:id` | Project instructions, design brief and form files, the knowledge shelf (sources, Studio, notes), conversations and memories |
-| `/artifacts` | Every artifact, filtered by kind, with a way back to its conversation |
-| `/files` | The file box: uploads and generated files, listed apart |
+| `/files` | The file box: working documents, generated files, artifacts and uploads (`?tab=working\|made\|artifacts`); `/artifacts` opens its Artifacts tab |
 | `/customize` | **Customize** — agents, skills and MCP servers (`?tab=agents\|skills\|connectors`), including what others shared (MCP servers are shared by reference); an agent's step canvas at `/customize/agents/:id/chain`; bundles at `/customize/bundles` |
 | `/history` | Conversation history — selective and bulk deletion |
 | `/usage` | Your own usage, by day, model and surface |
 | `/issues` | Questions and reports you sent, with the answers |
+| `/announcements` | Announcements from the administrators |
 | `/settings` · `/settings/{preferences,personalization,memory,keys,access,notifications,app}` | Profile and password / defaults / about-me and response style / memories / API keys / sign-ins / notifications and push / install as an app |
+| `/legal/:kind` | The published privacy policy, terms and notices (no sign-in needed) |
 | `/agent-setup` · `/api-setup` | Coding-agent and API connection guides (**Agent setup**, **API access**) |
 | `/share/:token` | A read-only shared link |
 | `/admin/…` | See [What an administrator controls](#what-an-administrator-controls) |
@@ -240,6 +243,9 @@ without a translation fall back to Korean. The user guide is published at
 - **Report** — the outline is proposed first and writing starts once you
   approve it. The result is an HWP file (a Word file when asked), opened in
   its editor; saving keeps versions.
+- **Sheet** — a spreadsheet opened in its Excel editor; the model reads the
+  workbook, edits cells and formulas, or builds a new one, and the person's own
+  edits are saved the same way.
 - **Slides** — the outline is approved first, then the deck is written slide
   by slide and saved as a PowerPoint file on the chosen slide template or the
   conversation's PowerPoint form, opened in its editor.
@@ -277,7 +283,7 @@ KloudChat/
 ├── docs/                             Architecture, configuration, deployment, development, tools
 ├── website/                          User guide (Docusaurus, Korean and English)
 ├── tools/                            The tools stack: gateway, search, fetch, code sandbox, research, index, OCR
-├── scripts/                          Integration checks against a running stack, rolling API restart
+├── scripts/                          Integration checks against a running stack, backups, rolling API restart
 ├── mcp/                              MCP stdio server scripts (YouTube transcripts)
 ├── docker-compose.yml                Runs the published images
 ├── docker-compose.build.yml          Builds the images from this checkout

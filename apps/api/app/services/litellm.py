@@ -282,9 +282,8 @@ async def sync_allowed_models(user: User, secrets: list[str]) -> bool:
 
 
 async def resync_allowlists_once(session_factory) -> bool:
-    """Push every account's allowlist onto its keys once: keys minted before the rename may
-    still allow only `strict-local/<id>`, which KloudLLM no longer serves. Done when every push
-    landed; the gateway down → retried at the next start."""
+    """One-time push of every account's allowlist onto its keys, so no key keeps a model id the
+    gateway does not serve. Done when every push landed; gateway down → retried at next start."""
     from sqlmodel import col, select
 
     from app.models.user import ApiKey

@@ -38,6 +38,11 @@ Edit the Markdown under `docs/`. When you change a Korean page, change the
 English file at the same path under `i18n/en/docusaurus-plugin-content-docs/current/`
 as well, so the two languages stay in step.
 
+The pages also feed the in-app help. After changing them, rebuild it with
+`python apps/api/scripts/build_help.py` (run from the repository root);
+`apps/api/tests/test_app_help.py` fails while `apps/api/app/help/docs.json` is
+out of date.
+
 After changing site strings such as the landing page or the top menu, refresh
 the English list and fill in the new entries:
 

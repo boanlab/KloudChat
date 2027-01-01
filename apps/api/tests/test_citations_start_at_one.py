@@ -1,4 +1,4 @@
-"""Cited sources renumbered from 1 in reading order (a list once read 「[5] [7] [8] [10]」)."""
+"""Cited sources renumbered from 1 in reading order."""
 from __future__ import annotations
 
 from app.services import agent

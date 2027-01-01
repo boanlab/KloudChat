@@ -18,7 +18,7 @@ export function HubTopBar({
   tab: string
   tabLabel: string
   title: string
-  /** Middle crumb target when not a hub tab (내 템플릿). */
+  /** Middle crumb target when not the hub tab (an agent's own screen). */
   to?: string
 }) {
   const t = useT()
@@ -45,11 +45,11 @@ export function HubTopBar({
   )
 }
 
-export function BackLink({ tab, label, to }: { tab: string; label: string; to?: string }) {
+export function BackLink({ tab, label }: { tab: string; label: string }) {
   const t = useT()
   return (
     <Link
-      to={to ?? `/customize?tab=${tab}`}
+      to={`/customize?tab=${tab}`}
       className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
     >
       <ArrowLeft size={14} aria-hidden />

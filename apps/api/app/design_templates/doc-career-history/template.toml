@@ -4,7 +4,7 @@ kind = "document"
 doc_format = "career_history"
 cover_page = false
 
-# 규칙은 서식 지침과 에이전트 지침에 둔다. 기간 계산·금지어 검사는 뒤에 서버 훅으로 붙는다.
+# Rules in the template's and agent's instructions; period and banned-word checks in server hooks.
 skills = []
 # Run by the server before and after writing (app/skills/README.md).
 # Job titles and product names are traced to the material too.

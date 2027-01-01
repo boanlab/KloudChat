@@ -172,7 +172,7 @@ async def test_a_question_on_the_deck_screen_is_answered_not_called_a_new_docume
     # answered from the deck, not refused nor called a new document
     assert "새로 쓰려면" not in text and text == _ANSWER
     assert bundle.document.sections == CHARTED
-    # a request that reads as none is still told the old way
+    # a request that reads as none still gets the new-document note
     bundle = _deck_bundle("다른 회사 소개 자료")
     events = []
     with pytest.raises(Stop):

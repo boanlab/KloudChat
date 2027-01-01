@@ -552,7 +552,7 @@ async def test_a_suggestion_names_its_figure_kind_and_a_figure_takes_the_diagram
     # A kind the diagram path does not draw is a picture, drawn as asked.
     assert picture is not None and picture.figure == ""
     assert picture.prompt == "a cleanroom technician"
-    # No catalogue is offered any more: the kinds are the prompt's own.
+    # No catalogue placeholder: the kinds are the prompt's own.
     assert "{catalogue}" not in figures._ONE_PROMPT and '"figure"' in figures._ONE_PROMPT
 
 

@@ -6,8 +6,8 @@ it. The API asks for one step at a time:
     GET  /health
     POST /probe   {key}                                  -> {duration, width, height, ...}
     POST /audio   {key, start, duration}                 -> audio/flac, 16 kHz mono
-    POST /scenes  {key, threshold, min_gap, max_gap, max_frames}
-                                                          -> {frames: [{t, score}], seconds}
+    POST /scenes  {key, threshold, min_gap, max_gap, max_frames, fps}
+                                                          -> {frames: [{t, score}], seconds, mode, sampled}
     POST /frame   {key, t, width}                        -> image/jpeg
 
 `key` is a storage key under MEDIA_ROOT (the API's file storage, read-only). Internal network only,

@@ -216,8 +216,7 @@ ADMIN_EMAIL=you@example.com ADMIN_PASS=… bash scripts/smoke-test.sh
 ```
 
 `.env` is parsed rather than sourced, and only credential keys are read: it
-holds values that are not shell (`KCHAT_CORS_ORIGINS` is a JSON array), and
-executing it would be a surprising thing for a test script to do. Set
+holds values that are not shell (`KCHAT_CORS_ORIGINS` is a JSON array). Set
 `KCHAT_ENV_FILE` to read a different file, or point it at `/dev/null` to skip
 the file entirely.
 
@@ -238,9 +237,7 @@ account, so run `API=http://localhost:5173/api bash scripts/e2e-seed.sh` first
 
 **Do not override `--workers`.** The config pins `workers: 1`. Every spec uses
 the same account and several pick "the most recent X"; in parallel they produce
-failures that have nothing to do with the app. Isolation would mean an account
-per file, and an account needs administrator approval — one worker is the
-cheaper honest answer.
+failures that have nothing to do with the app.
 
 **The image and audio specs spend real credits.** Each creates at most
 one artifact, to check that the quote and the charge agree. Skip them while
@@ -340,9 +337,9 @@ root and the API runs as uid 1000. Check that it completed:
 `docker compose ps -a | grep init`.
 
 **Every `/api/` call 502s after recreating `api`.** The web container's
-nginx resolves the upstream through a variable on every request (Docker's
-resolver, 10-second validity), so this should not persist; if it does, check
-that `KCHAT_API_URL` is set on `kloudchat-web`.
+nginx re-resolves the upstream through Docker's resolver (10-second validity),
+so this clears within seconds; if it does not, check `KCHAT_API_URL` on
+`kloudchat-web`.
 
 **The model list is empty.** `GET /api/admin/settings` reports which models
 were dropped and why. A model whose price is unknown is removed deliberately —

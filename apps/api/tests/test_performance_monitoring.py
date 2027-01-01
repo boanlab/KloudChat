@@ -28,23 +28,7 @@ from app.services.perf import host, live, rules, sources, store
 NOW = datetime(2026, 10, 9, 12, 0, tzinfo=UTC)
 
 
-# ── Prometheus text and vLLM ────────────────────────────────────────────
-
-
-def _vllm(running: float, waiting: float, kv: float, gen: float, ttft: dict[str, float]) -> str:
-    lines = [
-        f'vllm:num_requests_running{{engine="0",model_name="local/qwen3.8-27b"}} {running}',
-        f'vllm:num_requests_waiting{{engine="0",model_name="local/qwen3.8-27b"}} {waiting}',
-        f'vllm:kv_cache_usage_perc{{engine="0",model_name="local/qwen3.8-27b"}} {kv}',
-        f'vllm:generation_tokens_total{{engine="0",model_name="local/qwen3.8-27b"}} {gen}',
-        'vllm:num_preemptions_total{engine="0",model_name="local/qwen3.8-27b"} 3',
-    ]
-    for le, count in ttft.items():
-        lines.append(
-            f'vllm:time_to_first_token_seconds_bucket{{engine="0",le="{le}",'
-            f'model_name="local/qwen3.8-27b"}} {count}'
-        )
-    return "\n".join(lines) + "\n"
+# ── model log ───────────────────────────────────────────────────────────
 
 
 def test_the_model_log_becomes_latency_errors_and_a_minute_marker():

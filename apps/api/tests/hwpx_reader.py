@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import re
 import xml.etree.ElementTree as ET
 import zipfile
@@ -12,7 +11,6 @@ from typing import Any
 from app.services import richtext
 from app.services.files import open_capped_zip
 
-log = logging.getLogger(__name__)
 
 #: `hh:charPr height` in HWPUNIT (1/100 pt)
 _PT = 100.0

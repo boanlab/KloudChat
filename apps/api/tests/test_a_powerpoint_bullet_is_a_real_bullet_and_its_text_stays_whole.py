@@ -51,7 +51,7 @@ def _assert_real_bullet(paragraph, accent: str, char: str = "•") -> None:
 
 
 def old_style(data: bytes) -> bytes:
-    """The deck as the house exporter wrote it before: each bullet a bold 「• 」 run in the
+    """A deck in the older house export style: each bullet a bold 「• 」 run in the
     bullet's colour, `a:buNone`, no hanging indent."""
     prs = _prs(data)
     for slide in prs.slides:

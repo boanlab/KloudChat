@@ -226,7 +226,7 @@ The `media` service runs ffmpeg for the API's video jobs ([apps/media](../apps/m
   memory. Compose caps it at `KCHAT_MEDIA_CPUS` (4) and `KCHAT_MEDIA_MEMORY` (2 GB).
 - **Models.** Speech goes to KloudLLM's `/v1/audio/transcriptions` (`local/whisper-large-v3`),
   pictures to the strict-local vision model chosen under **System settings › Features › Text
-  from scans (OCR)**. Without a vision model
+  recognition (OCR)**. Without a vision model
   videos are read for their speech only; without the worker (`KCHAT_MEDIA_URL=`) audio and
   video are transcribed whole at upload (up to Whisper's 25 MB), with no frames.
 - **Size and proxies.** Audio and video go up in 8 MB pieces (`KCHAT_UPLOAD_PIECE_MB`) to
@@ -249,12 +249,10 @@ Docker Hub for `linux/amd64` and `linux/arm64`.
 | tag `v1.2.3-rc1` | `:1.2.3-rc1` — a prerelease never moves `:latest` |
 
 Version tags are immutable. `:latest` is not: both a release and a later push to
-`main` write it, so it points at whichever happened most recently — after
-tagging `v1.2.3`, the next merge moves `:latest` past it.
+`main` write it.
 
 **Pin a version tag in production**, by editing the `image:` lines in
-`docker-compose.yml`. `:latest` is only ever a convenience, and a pinned tag
-committed to your deployment branch is a record of what is running.
+`docker-compose.yml`.
 
 Running a fork's own build means changing the `boanlab/` namespace on the same
 lines to the Docker Hub account that published it.
@@ -338,20 +336,6 @@ first — Alembic has no down-migration guarantee here.
 
 Rolling back means restoring that backup, not running a downgrade.
 
-A `strict-local/<id>` name saved by an earlier version becomes `local/<id>`.
-Conversations that used one stay internal-only (「내부 전용」). Agents, defaults
-and preferences keep the model but not the restriction: when that model is full
-and has an outside twin, a turn whose content may leave can be answered outside.
-To keep a conversation inside, turn on 「내부 전용」 in it.
-
-A conversation on Super Agent becomes an ordinary one: it keeps its stored model,
-or the surface's default when it has none, and one on Super Agent (내부 전용)
-stays internal-only. A Super Agent start, whether the administrator's or a
-person's own, is replaced by the surface's default model; **new** conversations
-are internal-only only when 「내부 전용」 is turned on in them. Check
-**시스템 설정 › 모델** after the upgrade. API callers of `kloudchat/super-agent`
-must name a model.
-
 ### Restarting the API without cutting answers
 
 `docker compose up -d` recreates every `api` replica at once, so answers in
@@ -392,17 +376,17 @@ curl -fsS localhost:5173/api/health
 # {"status":"ok","litellm":"ok"}
 ```
 
-`status` and `litellm` are reported separately on purpose: they are different
-facts, and an operator has to be able to tell which side is down.
+`status` and `litellm` are reported separately.
 `"litellm":"unavailable"` with `"status":"ok"` means KloudChat is healthy and the
 backend is not — sign-in and history still work.
 
 `/api/health` answers `HEAD` too, for uptime probes that send it.
 
 `docker compose ps` shows each container's health: `api` probes `/api/health`,
-`web` its own `/version.json`, `print` `/health` (which starts a browser page and answers 503 once the container
-holds more than 200 defunct processes).
-Only `db` gates another service's start; the others are reported, not waited on.
+`web` its own `/version.json`, `print` and `media` their `/health` (the printer's answers
+503 once the container holds more than 200 defunct processes).
+Only `db` (healthy) and the one-shot `init` and `migrate` (completed) gate another
+service's start; the others are reported, not waited on.
 
 Every API answer carries an `X-Request-ID` (a proxy's own plain id is kept), and
 warnings and errors logged while serving it end in `[request_id=…]`. The web app
@@ -424,7 +408,7 @@ What is recorded where:
 
 | Record | Where | Kept |
 | --- | --- | --- |
-| Sign-ins and sign-outs, failures, account, key, setting and policy changes, deletions, privacy decisions | Database, **Policy › Audit log** | As set under **Audit log retention** |
+| Sign-ins and sign-outs, failures, account, key, setting and policy changes, deletions, privacy decisions | Database, **Audit log** | As set under **System settings › Policy › Audit log retention** |
 | Every API request: time, client address, account id, path, status, duration, request id | `data/logs/kloudchat-<date>.log` (`kchat.access`) | `KCHAT_LOG_KEEP_DAYS`, default 366 |
 | A copy of every audit event, as JSON | The same file (`kchat.audit`) | The same |
 | Web requests and the other containers | `docker compose logs <service>` | 10 files of 50 MB, until the container is replaced |

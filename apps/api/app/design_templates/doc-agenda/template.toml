@@ -4,7 +4,7 @@ kind = "document"
 doc_format = "agenda"
 cover_page = false
 
-# 규칙은 서식 지침에 둔다. 검사는 서버 훅이 맡는다.
+# Rules in the template's instructions; checks in server hooks.
 skills = []
 # Run by the server before and after writing (app/skills/README.md).
 check_skills = ["gap-check", "grounding-check"]

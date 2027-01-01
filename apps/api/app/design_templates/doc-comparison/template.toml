@@ -4,7 +4,7 @@ kind = "document"
 doc_format = "comparison"
 cover_page = false
 
-# 규칙은 서식 지침과 에이전트 지침에 둔다. 점수 재계산·빈칸 검사는 뒤에 서버 훅으로 붙는다.
+# Rules in the template's and agent's instructions; score recalculation and blank checks in server hooks.
 skills = []
 # Run by the server before and after writing (app/skills/README.md).
 check_skills = ["gap-check", "grounding-check"]

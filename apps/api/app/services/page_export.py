@@ -97,7 +97,6 @@ class _Reader(HTMLParser):
         if "num" in classes:
             self._skip = 1
             return
-        # block: section or div.cover
         if tag == "section" or (tag == "div" and "cover" in classes):
             self._open(classes, container=tag)
             return

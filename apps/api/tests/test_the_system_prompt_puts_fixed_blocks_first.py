@@ -48,7 +48,7 @@ def test_the_reordered_prompt_carries_every_block_of_the_old_one(
     new = _prompt(monkeypatch, kind, light, tools, search, **kwargs)
     assert sorted(old.split("\n\n")) == sorted(
         part for part in new.split("\n\n") if part != context._CONTRACTS_HOLD)
-    # the contracts once placed last keep their precedence in words
+    # the contracts keep their precedence in words, at the end
     assert new.endswith(context._CONTRACTS_HOLD)
     if not light:
         assert new.index(FRESHNESS_INSTRUCTION) < new.index("SYNTHETIC_WORKSPACE_INSTRUCTION")

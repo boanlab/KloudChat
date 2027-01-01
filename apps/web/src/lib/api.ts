@@ -13,7 +13,6 @@ import type {
   BundleSelection,
   ProcessMode,
   DesignTokens,
-  DocMarks,
   PipelineCatalogue,
   PipelineStep,
   PipelineVerdict,
@@ -848,7 +847,6 @@ export const adminApi = {
   /** Real message: a connection check passes with a sender the relay refuses. */
   testSmtp: (to?: string) =>
     call<{ ok: boolean; detail?: string }>('/admin/settings/smtp-test', body({ to: to ?? null })),
-  users: () => call<User[]>('/admin/users'),
   /** One page of the 사용자 list; the server searches, filters and sorts. */
   usersPage: (query: UserListQuery) => {
     const params = new URLSearchParams({
@@ -1940,8 +1938,6 @@ function artifactParams(params: ArtifactQuery = {}) {
 }
 
 export const artifactsApi = {
-  /** Blanks and findings re-located against the current body. */
-  marks: (id: string) => call<DocMarks>(`/artifacts/${id}/marks`),
   /** Several at once. Ids this account does not own are skipped. */
   removeMany: (ids: string[]) =>
     call<{ deleted: number }>('/artifacts/delete', body({ ids })),
@@ -1955,8 +1951,6 @@ export const artifactsApi = {
   get: (id: string) => call<ArtifactRow>(`/artifacts/${id}`),
   /** A web report as a 한글 file, a web deck as a PowerPoint file (made once, then the same). */
   asFile: (id: string) => call<ArtifactRow>(`/artifacts/${id}/as-file`, { method: 'POST' }),
-  create: (payload: { kind: string; title?: string; data?: unknown; sessionId?: string | null }) =>
-    call<ArtifactRow>('/artifacts', body(payload)),
   /** `expectedVersion`: conditional write; 409 if someone else got there first. */
   update: (
     id: string,
@@ -2281,29 +2275,9 @@ export function templateText(row: DesignTemplateRow, english: boolean) {
   }
 }
 
-/** A template's CSS and its wrappers, for the document editor's shadow root. */
-export interface TemplateStyle {
-  css: string
-  wrapCover: string
-  wrapBlock: string
-  wrapGroup: string
-}
-
 export const designTemplatesApi = {
   list: (surface?: SessionKind) =>
     call<DesignTemplateRow[]>(`/design-templates${surface ? `?surface=${surface}` : ''}`),
-  /** Stylesheet for the editor's shadow root (CSS, not a URL). */
-  style: (id: string, tokens?: DesignTokens | null) => {
-    const query = tokens
-      ? `?${new URLSearchParams({
-          accent: tokens.accent,
-          ink: tokens.ink,
-          muted: tokens.muted,
-          font: tokens.font,
-        })}`
-      : ''
-    return call<TemplateStyle>(`/design-templates/${encodeURIComponent(id)}/style${query}`)
-  },
 }
 
 export const skillsApi = {
@@ -3236,7 +3210,6 @@ async function issueBlob(path: string): Promise<Blob> {
 export const issuesApi = {
   sessionInfo: (sessionId: string) => call<IssueSessionInfo>(`/issues/session-info/${sessionId}`),
   create: (payload: IssueCreate) => call<IssueRow>('/issues', body(payload)),
-  list: () => call<IssueRow[]>('/issues'),
   /** My reports a page at a time; `unread` keeps those with admin activity I have not seen. */
   page: (params: { cursor?: string | null; limit?: number; offset?: number; unread?: boolean }) =>
     call<CursorPage<IssueRow> & { unread: number }>(
@@ -3509,7 +3482,6 @@ export const shelfApi = {
     call<StudioEstimate>(`/projects/${projectId}/studio/estimate`, body(request)),
   start: (projectId: string, request: StudioRequest) =>
     call<StudioItem>(`/projects/${projectId}/studio`, body(request)),
-  item: (id: string) => call<StudioItem>(`/studio/${id}`),
   regenerate: (id: string) => call<StudioItem>(`/studio/${id}/regenerate`, { method: 'POST' }),
   remove: (id: string) => call<void>(`/studio/${id}`, { method: 'DELETE' }),
   exportSet: (id: string, format: 'csv' | 'anki') => authedText(`/studio/${id}/export?format=${format}`),

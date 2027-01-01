@@ -1,9 +1,4 @@
-/**
- * The feature grid: four tiles in a 12-column bed, alternating 7/5 and 5/7 so the row break falls
- * in a different place each time. The two wide tiles carry a screenshot that runs to the tile's
- * bottom edge; the two narrow ones lead with an icon. Same tokens, radius and motion curve as the
- * rest of the page.
- */
+/* Feature grid: four tiles on 12 columns, 7/5 then 5/7; wide tiles end in a screenshot, narrow ones lead with an icon. */
 
 .features {
   padding: 4.5rem 0;
@@ -40,8 +35,7 @@
   border-color: color-mix(in srgb, var(--ifm-color-primary) 45%, var(--ifm-color-emphasis-300));
 }
 
-/* A tile with no screenshot stretches to its neighbour's height, so the space below the text
-   would read as a hole. A wash of the page accent makes it a surface instead. */
+/* Accent wash fills the height a narrow tile takes from its wide neighbour. */
 .cellNarrow .tile {
   padding-bottom: 1.6rem;
   background:
@@ -75,8 +69,7 @@
   color: var(--ifm-color-content-secondary);
 }
 
-/* The screenshot sits on the tile floor, cropped at the top of the card image so the tile shows a
-   working surface rather than a shrunken full page. */
+/* Screenshot at the tile floor, cropped to its top part. */
 .tileShotFrame {
   margin: 1.4rem -1.6rem 0;
   border-top: 1px solid var(--ifm-color-emphasis-300);

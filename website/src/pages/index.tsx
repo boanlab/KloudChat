@@ -11,11 +11,7 @@ import HomepageFeatures from '@site/src/components/HomepageFeatures';
 import Reveal from '@site/src/components/Reveal';
 import styles from './index.module.css';
 
-/**
- * Landing page: real screenshots only, no drawn illustrations; the hero follows the site
- * theme in light and dark; every visible string goes through Translate (English in
- * i18n/en/code.json).
- */
+/** Landing page. Every visible string goes through Translate (English in i18n/en/code.json). */
 
 function Hero() {
   return (
@@ -205,7 +201,7 @@ function DocMap() {
 
 export default function Home(): ReactNode {
   const { siteConfig } = useDocusaurusContext();
-  // Description meta tag, translated here: Docusaurus does not extract siteConfig.tagline.
+  // Translated here: Docusaurus does not extract siteConfig.tagline.
   const description = translate({
     id: 'home.tagline',
     message: '업무에 사용하는 AI를 조직이 직접 운영합니다',

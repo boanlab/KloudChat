@@ -140,7 +140,7 @@ describe('officeReportRequest', () => {
     expect(officeReportRequest('한글 파일로 회의 메모 정리해 줘')).toBeNull()
     expect(officeReportRequest('한글 문서로 보고서 쓰는 방법 알려줘')).toBeNull()
     expect(officeReportRequest('이 보고서를 Word로 고쳐 줘')).toBeNull()
-    // no file named: the HTML report as before
+    // no file named: the HTML report
     expect(officeReportRequest('2027 사업계획 보고서 써줘')).toBeNull()
   })
 

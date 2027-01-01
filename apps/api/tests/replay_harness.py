@@ -22,8 +22,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "replay"
 Patch = Callable[[Any, str, Any], None]
 
 
-#: the records were made when a self-hosted model was called as `strict-local/<id>`; the same
-#: model is `local/<id>` now
+#: Self-hosted model prefix in the records; the code sends `local/<id>`.
 _RECORDED_PREFIX = "strict-local/"
 
 
@@ -158,8 +157,7 @@ def pin_recorded_defaults(patch: Patch) -> None:
 
     patch(settings_store, "model_roles", model_roles)
 
-    # The tie-break model of the records: the 122B (a separate setting then, the Super Agent's
-    # `document_hard` row now); a `local/` model, strict on a strict-local turn too.
+    # Tie-break model of the records: the 122B, a `local/` model, strict on a strict-local turn too.
     def recorded_tiebreak(model: str) -> str:
         return "local/qwen3.5-122b"
 

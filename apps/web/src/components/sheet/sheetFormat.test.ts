@@ -20,7 +20,6 @@ describe('formatValue', () => {
     expect(formatValue(0.5, '0%')).toBe('50%')
   })
   it('writes a date serial as a date', () => {
-    // 2026-10-13
     expect(formatValue(46308, 'yyyy-mm-dd')).toBe('2026-10-13')
   })
   it('keeps a currency sign and quoted unit text', () => {

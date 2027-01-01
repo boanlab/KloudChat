@@ -20,7 +20,7 @@ unless you ask us not to.
 ## Supported versions
 
 KloudChat is pre-1.0. Fixes land on `main` and in the next tagged release; there
-are no maintained backport branches yet. Run `:latest` or a recent tag.
+are no backport branches. Run `:latest` or a recent tag.
 
 ## Scope
 
@@ -36,10 +36,8 @@ In scope, and treated as vulnerabilities:
   or that bills one account for another's usage.
 - Share links that expose more than the shared artifact, or that survive
   revocation.
-- Published chatbots that reach past their approved version and fixed
-  material, expose another visitor's conversation, answer on an audience or
-  channel (link, embed, API, MCP) an administrator has not approved, or can be
-  framed by a site outside their embed list.
+- Shared skills, agents, bundles or MCP servers that reach past what their
+  owner shared, or run without the administrator approval they require.
 - Turns, pictures or document edits carrying internal material, or detected
   personal data, leaving the organisation's own models (an external model,
   or the OpenRouter twin of a `local/` model) against the governance policy

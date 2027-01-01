@@ -90,8 +90,8 @@ def test_the_persona_question_reads_the_guides_agent_page():
 
 @pytest.mark.parametrize("question", [_PERSONA, "How do I create an agent?"])
 def test_an_app_answer_is_held_to_the_guide(question):
-    """The answer names only what the guide describes; the fallback once invented 「매주 정해진
-    요일에 자동 발송」. What the guide does not cover is said, with where to look."""
+    """The answer names only what the guide describes; what the guide does not cover is said,
+    with where to look."""
     lang = "en" if question.isascii() else "ko"
     block = app_help.block(question, lang=lang)
     assert "Never describe a feature they do not mention" in block

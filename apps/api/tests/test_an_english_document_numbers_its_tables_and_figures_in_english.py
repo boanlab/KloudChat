@@ -1,6 +1,6 @@
 """A document written in English numbers its tables and figures in English (「**Table 1. …**」,
 「*Figure 1. …*」, 「See Table 1 for …」); every reader of captions takes both languages; a
-Korean document is numbered as before."""
+Korean document keeps Korean numbering."""
 
 from __future__ import annotations
 

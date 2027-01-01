@@ -178,9 +178,10 @@ code. Documentation describes the current state, not how it got there.
 Comments and developer documentation are in English; a Korean comment is a
 brief noun phrase (nominal style, ending in a noun).
 
-**Screens speak one vocabulary.** What a turn produces is an **artifact** (아티팩트); a
-**template** (템플릿) is a document's structure and a **theme** (테마) its look.
-`apps/api/tests/test_screens_use_one_set_of_words.py` fails on retired words,
+**Screens speak one vocabulary.** A page, code file, chart or diagram a turn produces is
+an **artifact** (아티팩트); a company's own document to write on is a **form** (양식); a look
+described in words is a **design brief** (디자인 지침).
+`apps/api/tests/test_screens_use_one_set_of_words.py` fails on replaced words,
 and `test_the_app_does_not_narrate_its_own_changes.py` on screens or guide
 pages that describe a reorganisation (Korean phrases such as "옮겼습니다", "moved", or
 "예전 이름", "old name") instead of the current state.
@@ -283,7 +284,7 @@ behaviour.
 
 | English | Korean | Meaning |
 | --- | --- | --- |
-| Delete | 삭제 | Destroy something the user owns (conversation, chatbot, section, slide, table, file, key) |
+| Delete | 삭제 | Destroy something the user owns (conversation, section, slide, table, file, key) |
 | Remove | 제거 | Take something out of a list, connection or attachment without destroying the original |
 | Clear | 지우기 | Empty a value, format or filter (filter, formatting, color, search) |
 | Upload | 올리기 | Send a file to the app (not 업로드) |
@@ -297,8 +298,8 @@ behaviour.
 | Internal only | 내부 전용 | A conversation, column or mode that uses internal models only; `strict-local` stays in code and API ids, never on a screen |
 | Switch (to an external model) | 외부 모델로 전환 | What happens when an internal model is at capacity: 이용량이 많을 때 (not 붐비면, 넘기다, 대체) |
 | Explore | 탐색 | Sub-tab for browsing what can be added (agents, skills, MCP servers); not 카탈로그 |
-| Share (an agent as a chatbot) | 공유하기 | The owner's word; the page visitors use is a 챗봇. Not 공개 |
-| Share scopes | 우리 조직 / 링크를 아는 사람 / 누구나 | Who can open a shared chatbot; the last two need administrator approval (승인 요청하기). Not 구성원 공개 / 링크 공개 / 외부 공개 |
+| Share | 공유 | Give others access: an agent, skill or MCP server to 우리 조직, a conversation or artifact by link. Not 공개 |
+| Link scopes | 계정이 있는 사람 / 링크를 아는 사람 | Who can open a shared link. Not 구성원 공개 / 링크 공개 / 외부 공개 |
 
 Every change to a Korean string changes its key in `lib/i18n.ts` and every use
 of the literal (web, e2e, API messages, tests) in the same commit.
@@ -326,7 +327,7 @@ of the literal (web, e2e, API messages, tests) in the same commit.
 KloudChat/
 ├── apps/
 │   ├── web/          React 19 + Vite + Tailwind v4 single-page app
-│   ├── api/          FastAPI — auth, sessions, jobs, artifacts, the app key
+│   ├── api/          FastAPI — auth, sessions, artifacts, background jobs, the app key
 │   ├── print/        Headless Chromium + LibreOffice — HTML to PDF, slide pictures
 │   └── media/        ffmpeg worker for uploaded audio and video
 ├── docs/             Architecture and operator guides
@@ -337,7 +338,7 @@ KloudChat/
 └── docker-compose*.yml
 ```
 
-Start with [`docs/architecture.md`](docs/architecture.md). It documents what the
-code currently does and why the load-bearing decisions are the way they are.
+Start with [`docs/architecture.md`](docs/architecture.md): what the code does and
+why the load-bearing decisions are the way they are.
 
 [backend]: https://github.com/boanlab/KloudLLM

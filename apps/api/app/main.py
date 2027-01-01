@@ -175,13 +175,13 @@ async def lifespan(app: FastAPI):
         await starter.sync_catalog_at_startup(SessionLocal)
     except Exception as exc:  # noqa: BLE001 — the owner's next sign-in syncs it
         log.warning("catalogue not synced at startup: %s", exc)
-    # templates are agents now: any left over are moved
+    # leftover user templates moved to agents
     try:
         if moved := await user_template_service.move_to_agents(SessionLocal):
             log.info("%d templates moved to agents", moved)
     except Exception as exc:  # noqa: BLE001 — tried again at the next start
         log.warning("templates not moved to agents: %s", exc)
-    # keys minted before the `local/` rename: allowlists pushed again, once
+    # one-time push of every key allowlist to the gateway
     resync = asyncio.create_task(_resync_allowlists())
     # 기본 제공 copies anyone lacks; background: servers may be slow to list tools
     defaults = asyncio.create_task(_provide_defaults())

@@ -1,5 +1,5 @@
-"""Report sections reach storage as Markdown however they are saved; HTML (an older client, an
-older version, a stored report from before the change) is sanitised and converted."""
+"""Report sections reach storage as Markdown however they are saved; HTML (an older client or a
+stored HTML report) is sanitised and converted."""
 
 from __future__ import annotations
 

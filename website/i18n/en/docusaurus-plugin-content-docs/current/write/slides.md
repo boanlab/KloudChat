@@ -15,7 +15,7 @@ Slides are created as a PowerPoint file. After the structure is set and each sli
 - Slide titles and their order
 - **How will you use this?**: **For presenting** (with narration) or **For sharing** (handing out the slides only)
 
-You don't choose the design on the structure card. It depends on the project's theme and template, or on your request.
+You don't choose the design on the structure card. It follows the form file, the [design brief](../personal/projects.md#design-brief) and your request.
 
 ## Structure by purpose
 

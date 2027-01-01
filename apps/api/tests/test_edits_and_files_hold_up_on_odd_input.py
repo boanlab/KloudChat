@@ -1,4 +1,4 @@
-"""Document edits, uploads and helpers on input that used to break or misplace them."""
+"""Document edits, uploads and helpers on odd input."""
 
 from __future__ import annotations
 

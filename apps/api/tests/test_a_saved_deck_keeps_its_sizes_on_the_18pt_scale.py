@@ -1,4 +1,4 @@
-"""Moving the deck body scale from 22 to 18 pt rewrites saved decks so no slide changes size."""
+"""Migration 0076 rescales saved decks to the 18 pt body so no slide changes size."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def test_every_body_slide_keeps_the_size_it_was_drawn_at():
     slides = data["slides"]
     sizes = [deck_type.TYPE["body"] * s.get("textScale", 1.0) for s in slides[1:4]]
     assert [round(size) for size in sizes] == [22, 18, 12]
-    # The 18 pt slide is now the plain size; covers and closings carry no scale.
+    # The 18 pt slide is the plain size; covers and closings carry no scale.
     assert "textScale" not in slides[2]
     assert "textScale" not in slides[0] and "textScale" not in slides[4]
 

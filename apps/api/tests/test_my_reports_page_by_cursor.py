@@ -1,4 +1,4 @@
-"""「문의·신고」: my reports a page at a time past the old 200, and only the unread ones."""
+"""「문의·신고」: my reports a page at a time beyond the capped 200-item list, and only the unread ones."""
 
 from __future__ import annotations
 

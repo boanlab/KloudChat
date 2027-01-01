@@ -6,7 +6,7 @@ import { useStore } from '@/store/useStore'
 import type { Agent, SessionKind, Skill, StoreSkill } from '@/types'
 import type { ItemType } from './itemIcons'
 
-/** Hub tabs in order; templates picked in agent form and composer, themes and memory in 설정. */
+/** Hub tabs, in order. */
 export const HUB_TABS = ['agents', 'skills', 'connectors'] as const
 export type HubTab = (typeof HUB_TABS)[number]
 
